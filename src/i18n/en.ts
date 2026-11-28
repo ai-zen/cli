@@ -257,12 +257,12 @@ export const en: Record<string, string> = {
   "cmd.ws.none": "The host has no workspaces yet",
   "cmd.ws.newHintLocal": "Use /ws new to register the current directory as a workspace",
   "cmd.ws.newHintRemote":
-    "Use /ws new <absolute path on the host> to create one (that directory is on the host machine)",
+    "Use /ws new <path on the host> to create one (~ stands for the host's home directory; that directory is on the host machine)",
   "cmd.ws.newNeedsPath":
-    "A remote host needs an absolute path: /ws new <path> (the directory is on the host machine, so it cannot be guessed here)",
+    "A remote host needs a path: /ws new <path> (a leading ~ means the host's home directory; the directory is on the host machine, so it cannot be guessed here)",
   "cmd.ws.createFailed": "Could not create the workspace: {error}",
   "cmd.ws.unknownArg":
-    "Unknown argument: {arg} (usage: /ws, or /ws new [absolute path], or /ws delete <name or id>)",
+    "Unknown argument: {arg} (usage: /ws, or /ws new [path], or /ws delete <name or id>)",
   // Deleting a workspace takes its sessions with it and leaves the directory untouched. Both facts have
   // to be said, or the user reads "/ws delete" as "delete that directory".
   "cmd.ws.deleteUsage": "Usage: /ws delete <name or id> (/ws lists the ones that exist)",
@@ -432,9 +432,9 @@ export const en: Record<string, string> = {
     "The host runs on another machine: both the list below and the path you type are on that machine",
   "ws.newLabel": "New workspace…",
   "ws.loading": "Reading workspaces…",
-  "ws.pathTitle": "Workspace directory (absolute path on the host)",
-  "ws.pathHelp": "e.g. /srv/repos/api — this path is on the host machine, not on this one",
-  "ws.pathEmpty": "Enter an absolute path on the host",
+  "ws.pathTitle": "Workspace directory (path on the host)",
+  "ws.pathHelp": "e.g. /srv/repos/api, or a path starting with ~ (the host's home directory) — this path is on the host machine, not on this one",
+  "ws.pathEmpty": "Enter a path on the host",
   "ws.pathSubmit": "Use this directory",
   "ws.exit": "Quit",
   "ws.keys": "↑↓ select · Enter confirm · Esc quit",

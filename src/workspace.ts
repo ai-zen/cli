@@ -114,7 +114,7 @@ export async function workspaceById(
 /**
  * 「这个目录的工作区」：有就复用、没有就登记（cwd 唯一，宿主不让重复登记）。
  *
- * `cwd` 原样递上去：路径归一是宿主的事（`workspace.create` 要求绝对路径并自己 `resolve`），客户端不
+ * `cwd` 原样递上去：路径归一是宿主的事（`workspace.create` 自己展开开头的 `~`、自己 `resolve`），客户端不
  * 做路径运算 —— 否则远端宿主上的 `/srv/proj` 在一台 Windows 客户端上会被解析成另一个字符串，而那个字
  * 符串只存在于本机。
  */
