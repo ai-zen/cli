@@ -39,6 +39,10 @@
 - **The hardware cursor is not drawn while streaming** — the position is still reported, and
   `?25h` is dropped at the layer that writes to the terminal.
 - **The sub-agent panel collapses as soon as it is idle**, and the view returns to the main agent.
+- **The form API follows the host's rename** — `QuestionView` became `FormRequestView`, the
+  session's `questions` became `forms` (with `refreshForms` / `onForm` / `FormSlot`), the screen is
+  `form-request.ts` and the function is `askForm`, and the notice key is `notice.formsReadFailed`.
+  The old `question.*` group is gone from the legacy contract mirror.
 - **A workspace path may start with `~`** — the host expands it against its own home directory, and
   the prompts no longer claim the path has to be absolute.
 - **The client's language is sent to the host on connect**, in one direction only.
