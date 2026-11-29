@@ -254,7 +254,8 @@ export const zh: Record<string, string> = {
   "cmd.ws.switched": "已切换到工作区「{name}」（{path}）· 当前会话不变，新建会话将放在这里",
   "cmd.ws.none": "宿主上暂无任何工作区",
   "cmd.ws.newHintLocal": "用 /ws new 把当前目录登记成工作区",
-  "cmd.ws.newHintRemote": "用 /ws new <宿主上的路径> 新建（可用 ~ 表示宿主的家目录；那个目录在宿主那台机器上）",
+  "cmd.ws.newHintRemote":
+    "用 /ws new <宿主上的路径> 新建（可用 ~ 表示宿主的家目录；那个目录在宿主那台机器上）",
   "cmd.ws.newNeedsPath": "连接远端宿主时需提供路径：/ws new <路径>（可用 ~；该目录位于宿主机器上）",
   "cmd.ws.createFailed": "工作区创建失败：{error}",
   "cmd.ws.unknownArg":
@@ -415,7 +416,8 @@ export const zh: Record<string, string> = {
   "ws.newLabel": "新建工作区…",
   "ws.loading": "正在读取工作区…",
   "ws.pathTitle": "工作区目录（宿主上的路径）",
-  "ws.pathHelp": "示例：/srv/repos/api，或以 ~ 开头（宿主上的家目录）。该路径位于宿主机器，不是本机",
+  "ws.pathHelp":
+    "示例：/srv/repos/api，或以 ~ 开头（宿主上的家目录）。该路径位于宿主机器，不是本机",
   "ws.pathEmpty": "请填写宿主上的路径",
   "ws.pathSubmit": "使用这个目录",
   "ws.exit": "退出",

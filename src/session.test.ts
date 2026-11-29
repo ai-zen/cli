@@ -517,9 +517,7 @@ describe("RemoteChatSession：发一句", () => {
   it("宿主拒绝（例如有表单挡着）进通知栏，不抛（抛出去会变成未处理的 rejection）", async () => {
     const host = hostLike({
       reply: (method) =>
-        method === "runtime.agent.send"
-          ? new Error("还有一张表单没答（form_pending）")
-          : undefined,
+        method === "runtime.agent.send" ? new Error("还有一张表单没答（form_pending）") : undefined,
     });
     const { session, notifier } = await open(host);
 

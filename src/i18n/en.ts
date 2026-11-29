@@ -433,7 +433,8 @@ export const en: Record<string, string> = {
   "ws.newLabel": "New workspace…",
   "ws.loading": "Reading workspaces…",
   "ws.pathTitle": "Workspace directory (path on the host)",
-  "ws.pathHelp": "e.g. /srv/repos/api, or a path starting with ~ (the host's home directory) — this path is on the host machine, not on this one",
+  "ws.pathHelp":
+    "e.g. /srv/repos/api, or a path starting with ~ (the host's home directory) — this path is on the host machine, not on this one",
   "ws.pathEmpty": "Enter a path on the host",
   "ws.pathSubmit": "Use this directory",
   "ws.exit": "Quit",

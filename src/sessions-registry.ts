@@ -473,8 +473,7 @@ export class SessionRegistry implements SessionHub {
         connection: this.connection,
         // 作答走这一段的格子：会话开出来时屏幕可能还没挂上来（启动期先开会话问模型），
         // 那时格子是空的，如实回 `null`（标题句会进通知栏）；只有听这一段的那一屏会写进来。
-        onForm: async (request) =>
-          formSlot.handler ? await formSlot.handler(request) : null,
+        onForm: async (request) => (formSlot.handler ? await formSlot.handler(request) : null),
       },
       notifier,
     );

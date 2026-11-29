@@ -1579,7 +1579,9 @@ describe("表单（到交接线时宿主出表单）", () => {
 
   /** 某一帧里有没有「这一行就是个按钮」——按钮行独自占一行（`│  同意  │`），提示行里的不算 */
   function hasButtonRow(frame: string, label: string): boolean {
-    return frame.split("\n").some((row) => new RegExp(`[│|]\\s*\\[?${label}\\]?\\s*[│|]`).test(row));
+    return frame
+      .split("\n")
+      .some((row) => new RegExp(`[│|]\\s*\\[?${label}\\]?\\s*[│|]`).test(row));
   }
 
   /**
