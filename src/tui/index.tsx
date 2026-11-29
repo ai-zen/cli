@@ -617,7 +617,7 @@ export async function runTui(options: RunTuiOptions): Promise<void> {
       const connection = await openConnection(options.env, gate.settings);
       closeConnection = () => void connection.close();
       /**
-       * 把本机语言同步给宿主一次：宿主渲染的句子（题、通知、错误）得跟界面说同一门语言。
+       * 把本机语言同步给宿主一次：宿主渲染的句子（表单、通知、错误）得跟界面说同一门语言。
        *
        * 方向只有这一个——宿主的语言不回头覆盖本机偏好（理由见 `syncLocaleToHost`）。
        */

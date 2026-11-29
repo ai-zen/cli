@@ -9,7 +9,7 @@
  *   · `agent.send` 带的是什么（`workspaceId` + `agentId` + `content` + `messageId` + `sessionId`）；
  *   · 等结局的判据只有契约事实（新消息出现了 + 忙闲回到 `idle` + 没有还在写的 AgentDefinition 消息）；
  *   · 忙闲落回 `idle` 就补拉一次（`resync`），速率用消息上的 `usage` 合计定格；
- *   · 通知、问题、名册、subagent 那一栏各自从哪来、按什么过滤。
+ *   · 通知、表单、名册、subagent 那一栏各自从哪来、按什么过滤。
  *
  * 守的是新事实：`session.open` 一次取全、`HostEvent` 的整条消息、会话行上的 `modelId` /
  * `thinkingLevel` 两个字段。守行为的断言（谁被叫、次序、文案）一条没删。
@@ -34,7 +34,7 @@ import type {
   MirrorSessionRow,
   NoticeOrigin,
   NoticeTone,
-  QuestionView,
+  FormRequestView,
 } from "./session/types.js";
 
 const SESSION = "sess-1";
@@ -100,7 +100,7 @@ const usage = (completion: number): AgentNS.Usage => ({
   total_tokens: 10 + completion,
 });
 
-const question = (overrides: Partial<QuestionView> = {}): QuestionView => ({
+const request = (overrides: Partial<FormRequestView> = {}): FormRequestView => ({
   id: "q-1",
   sessionId: SESSION,
   message: "要交接吗？",
@@ -117,7 +117,7 @@ const question = (overrides: Partial<QuestionView> = {}): QuestionView => ({
 interface HostLike {
   connection: FakeConnection;
   open: { current: FakeOpen };
-  questions: QuestionView[];
+  forms: FormRequestView[];
   /** 宿主配置（`api.config.get` 的回执） */
   config: { models: unknown[]; defaultAgent?: string; presets: unknown };
   /** AgentDefinition（`api.config.agents.get` 的回执；`null` = 定义没了） */
@@ -128,7 +128,7 @@ interface HostLike {
 function hostLike(
   options: {
     open?: FakeOpen;
-    questions?: QuestionView[];
+    forms?: FormRequestView[];
     config?: Partial<HostLike["config"]>;
     definition?: { modelId?: string; name: string } | null;
     workspaces?: HostLike["workspaces"];
@@ -141,7 +141,7 @@ function hostLike(
   const host: HostLike = {
     connection: undefined as unknown as FakeConnection,
     open: { current: options.open ?? openView() },
-    questions: options.questions ?? [],
+    forms: options.forms ?? [],
     config: {
       models: [{ id: "test-model", name: "Test", vision: false }],
       defaultAgent: "default",
@@ -164,10 +164,10 @@ function hostLike(
       switch (method) {
         case "session.open":
           return host.open.current;
-        case "question.list":
-          return host.questions;
-        case "question.answer":
-          return question();
+        case "form.list":
+          return host.forms;
+        case "form.answer":
+          return request();
         case "notice.list":
           return [];
         case "notice.deleteAll":
@@ -514,18 +514,18 @@ describe("RemoteChatSession：发一句", () => {
     expect(host.connection.calls.filter((call) => call.method === "asset.upload")).toHaveLength(0);
   });
 
-  it("宿主拒绝（例如有问题挡着）进通知栏，不抛（抛出去会变成未处理的 rejection）", async () => {
+  it("宿主拒绝（例如有表单挡着）进通知栏，不抛（抛出去会变成未处理的 rejection）", async () => {
     const host = hostLike({
       reply: (method) =>
         method === "runtime.agent.send"
-          ? new Error("还有一道题没答（question_pending）")
+          ? new Error("还有一张表单没答（form_pending）")
           : undefined,
     });
     const { session, notifier } = await open(host);
 
     await expect(session.send("你好")).resolves.toBeUndefined();
     expect(notifier.notices.at(-1)?.tone).toBe("error");
-    expect(notifier.notices.at(-1)?.text).toContain("question_pending");
+    expect(notifier.notices.at(-1)?.text).toContain("form_pending");
   });
 
   it("活着：不多打一次 `agent.wake`（那是无谓的往返）", async () => {
@@ -1117,52 +1117,52 @@ describe("RemoteChatSession：通知", () => {
   });
 });
 
-describe("RemoteChatSession：问题对象", () => {
-  it("打开时问一次 `question.list`（题不落库，只活在内存里）", async () => {
-    const host = hostLike({ questions: [question()] });
+describe("RemoteChatSession：表单", () => {
+  it("打开时问一次 `form.list`（表单不落库，只活在内存里）", async () => {
+    const host = hostLike({ forms: [request()] });
     const { session } = await open(host);
 
-    expect(host.connection.methods()).toContain("question.list");
-    expect(session.questions.map((item) => item.id)).toEqual(["q-1"]);
+    expect(host.connection.methods()).toContain("form.list");
+    expect(session.forms.map((item) => item.id)).toEqual(["q-1"]);
   });
 
-  it("`question.list` 问不到：说一句（题不上屏，用户就答不了它）", async () => {
+  it("`form.list` 问不到：说一句（表单不上屏，用户就答不了它）", async () => {
     const host = hostLike({
-      reply: (method) => (method === "question.list" ? new Error("question.list 没成") : undefined),
+      reply: (method) => (method === "form.list" ? new Error("form.list 没成") : undefined),
     });
     const { notifier } = await open(host);
 
     expect(notifier.notices.at(-1)?.text).toContain(
-      t("notice.questionsReadFailed", { error: "" }).slice(0, 6),
+      t("notice.formsReadFailed", { error: "" }).slice(0, 6),
     );
   });
 
-  it("有人作答：把候选里的 value 交回去，答完那道题就没了", async () => {
-    const host = hostLike({ questions: [question()] });
-    const asked = question();
+  it("有人作答：把面板里的值交回去，答完那张表单就没了", async () => {
+    const host = hostLike({ forms: [request()] });
+    const asked = request();
     const { session } = await open(host, {
-      onQuestion: async () => ({ action: "accept", content: { mode: "self" } }),
+      onForm: async () => ({ action: "accept", content: { mode: "self" } }),
     });
 
-    emit(host, { type: "question.asked", sessionId: SESSION, question: asked });
+    emit(host, { type: "form.requested", sessionId: SESSION, request: asked });
     await flush();
 
-    const answer = host.connection.calls.filter((call) => call.method === "question.answer").at(-1);
+    const answer = host.connection.calls.filter((call) => call.method === "form.answer").at(-1);
     expect(answer?.params).toEqual({
-      questionId: "q-1",
+      formId: "q-1",
       answer: { action: "accept", content: { mode: "self" } },
     });
-    expect(session.questions).toEqual([]);
+    expect(session.forms).toEqual([]);
   });
 
-  it("没人能答：不作答，只把题干放进通知栏（替用户选等于替他做决定）", async () => {
+  it("没人能答：不作答，只把标题句放进通知栏（替用户填等于替他做决定）", async () => {
     const host = hostLike();
     const { notifier } = await open(host);
 
-    emit(host, { type: "question.asked", sessionId: SESSION, question: question() });
+    emit(host, { type: "form.requested", sessionId: SESSION, request: request() });
     await flush();
 
-    expect(host.connection.methods()).not.toContain("question.answer");
+    expect(host.connection.methods()).not.toContain("form.answer");
     expect(notifier.notices.at(-1)).toEqual({
       text: "要交接吗？",
       tone: "info",

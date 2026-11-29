@@ -33,7 +33,7 @@ The default call is not persisted: on the local path not even a project row is c
 
 ## Nobody to ask
 
-A one-shot call has no interactive interface, so this path installs no question board: questions from the host (which handoff executor to use, a form requested by an MCP server) stay pending instead of being answered on the user's behalf. For those features, use the interactive interface.
+A one-shot call has no interactive interface, so this path installs no form board: forms from the host (which handoff executor to use, an MCP server asking for parameters) stay pending instead of being answered on the user's behalf. For those features, use the interactive interface.
 
 ## Exit codes
 
@@ -74,5 +74,5 @@ Both paths share the same connection logic, the same configuration and the same 
 | Session | Not created by default; only with `--save` | Always inside a session |
 | Output | stdout carries only the answer | Full-frame redraws |
 | Logs | stderr | `<data root>/logs/cli/cli.log` |
-| Questions | Not shown; stay pending | Answered in an overlay |
+| Forms | Not shown; stay pending | Answered in an overlay |
 | Exit | Process ends | Program exits, host keeps running |

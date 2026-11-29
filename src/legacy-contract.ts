@@ -137,36 +137,6 @@ export interface NoticeView {
 /** 「不能立刻交接」的拒因（四个词，全仓唯一一套） */
 export type HandoffRefusalReason = "no_agent" | "working" | "output_paused" | "handoff_in_progress";
 
-export type QuestionKind = "handoff" | "confirmation";
-
-export type QuestionState = "pending" | "answered";
-
-export interface QuestionOption {
-  value: string;
-  label: LocalizedText;
-  detail: LocalizedText | null;
-}
-
-export interface QuestionAnswer {
-  value: string;
-  answeredAt: string;
-  answeredBy: string | null;
-}
-
-/** 问题对象（旧 `question.*` 的形状） */
-export interface QuestionView {
-  id: string;
-  sessionId: string;
-  kind: QuestionKind;
-  state: QuestionState;
-  prompt: LocalizedText;
-  options: QuestionOption[];
-  answer: QuestionAnswer | null;
-  blocking: boolean;
-  createdAt: string;
-  updatedAt: string;
-}
-
 /** 目录的事实：路径 + 还在不在 */
 export interface FolderFact {
   cwd: string;
@@ -528,29 +498,6 @@ export interface MessageListResult {
   messages: AgentNS.Message[];
 }
 
-export interface QuestionListParams {
-  sessionId: string;
-}
-
-export interface QuestionListResult {
-  questions: QuestionView[];
-}
-
-export interface QuestionAnswerParams {
-  questionId: string;
-  value: string;
-}
-
-export interface QuestionEffects {
-  handoffStarted: boolean;
-  handoffDeferredReason: HandoffRefusalReason | null;
-}
-
-export interface QuestionAnswerResult {
-  question: QuestionView;
-  effects: QuestionEffects;
-}
-
 export interface NoticeListParams {
   sessionId?: string;
   level?: NoticeLevel;
@@ -766,8 +713,6 @@ export interface MethodMap {
   };
   "runtime.agent.runOnce": { params: SessionTransientParams; result: SessionTransientResult };
   "message.list": { params: MessageListParams; result: MessageListResult };
-  "question.list": { params: QuestionListParams; result: QuestionListResult };
-  "question.answer": { params: QuestionAnswerParams; result: QuestionAnswerResult };
   "notice.list": { params: NoticeListParams; result: NoticeListResult };
   "notice.dismiss": { params: NoticeDismissParams; result: NoticeDismissResult };
   "notice.deleteAll": { params: NoticeClearParams; result: NoticeClearResult };
@@ -829,8 +774,6 @@ export const METHOD_NAMES = [
   "session.updateThresholds",
   "runtime.agent.runOnce",
   "message.list",
-  "question.list",
-  "question.answer",
   "notice.list",
   "notice.dismiss",
   "notice.deleteAll",

@@ -1,17 +1,17 @@
 /**
- * 题 → 表单覆盖层这一跳。规矩只有两条：把宿主的表原样塞进覆盖层；把面板交出来的答复原样交给
+ * 表单 → 覆盖层这一跳。规矩只有两条：把宿主的表原样塞进覆盖层；把面板交出来的答复原样交给
  * 会话层（`accept` 带内容、`cancel` 是关掉没作答）。
  *
  * 面板本身怎么画、按键怎么变，测在 `form-fields.test.ts`（纯状态机）与 `chat.test.tsx`
  * （打键盘的端到端）里 —— 这一层不该重复那两处的事。
  */
 import { describe, expect, it } from "vitest";
-import type { QuestionView } from "../../session/types.js";
-import { chooseQuestionAnswer } from "./question-choice.js";
+import type { FormRequestView } from "../../session/types.js";
+import { askForm } from "./form-request.js";
 import type { ChatOverlays, FormState } from "./use-overlays.js";
 
-/** 交接那道题：一个单选枚举字段 */
-const handoffQuestion = (): QuestionView => ({
+/** 交接那张表单：一个单选枚举字段 */
+const handoffForm = (): FormRequestView => ({
   id: "q1",
   sessionId: "c1",
   message: "上下文已用 92%，要交接吗？",
@@ -43,19 +43,19 @@ function makeOverlay() {
   return { setFormState, get: () => state };
 }
 
-describe("chooseQuestionAnswer（题 → 表单覆盖层）", () => {
-  it("把题的表原样塞进覆盖层（题干就是标题）", () => {
+describe("askForm（表单 → 覆盖层）", () => {
+  it("把表单的表原样塞进覆盖层（标题句就是标题）", () => {
     const { setFormState, get } = makeOverlay();
-    void chooseQuestionAnswer(setFormState, handoffQuestion());
+    void askForm(setFormState, handoffForm());
 
     const form = get()!;
     expect(form.title).toBe("上下文已用 92%，要交接吗？");
-    expect(form.schema).toEqual(handoffQuestion().requestedSchema);
+    expect(form.schema).toEqual(handoffForm().requestedSchema);
   });
 
   it("面板交出来的答复原样交给会话层", async () => {
     const { setFormState, get } = makeOverlay();
-    const answer = chooseQuestionAnswer(setFormState, handoffQuestion());
+    const answer = askForm(setFormState, handoffForm());
 
     get()!.resolve({ action: "accept", content: { mode: "self" } });
     await expect(answer).resolves.toEqual({ action: "accept", content: { mode: "self" } });
@@ -63,7 +63,7 @@ describe("chooseQuestionAnswer（题 → 表单覆盖层）", () => {
 
   it("关掉面板（Esc）：交的是 cancel", async () => {
     const { setFormState, get } = makeOverlay();
-    const answer = chooseQuestionAnswer(setFormState, handoffQuestion());
+    const answer = askForm(setFormState, handoffForm());
 
     get()!.resolve({ action: "cancel" });
     await expect(answer).resolves.toEqual({ action: "cancel" });

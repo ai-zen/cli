@@ -47,7 +47,7 @@ import { messageToLines, transcriptLines } from "./messages-view.js";
 import { welcomeLines } from "./welcome.js";
 import { PickerOverlay, FormOverlay } from "./overlays.js";
 import { CursorInputRow, type CursorPosition } from "./input-row.js";
-import { chooseQuestionAnswer } from "./question-choice.js";
+import { askForm } from "./form-request.js";
 import { schemaRows } from "./form-fields.js";
 import { runCommand, moveAfterGone } from "../../commands/index.js";
 import { t } from "../../i18n/index.js";
@@ -525,13 +525,13 @@ export function Chat(props: ChatScreenProps) {
           // 启动时进入的那个工作区（本机当前目录 / 远端上次进入的那个 / 屏上选的那个）：
           // 会话层只认它，不再拿 `process.cwd()` 去猜
           workspaceId: props.workspaceId,
-          // 宿主问过来一道题（到交接线、或者要确认不可撤销的动作）时怎么作答。
-          // 没人答就返回 `null`：这道题会一直挂着，宿主以 `question_pending` 拒绝后续发送 ——
-          // 替用户选一个选项等于替他做决定。
-          // 交接题答完之后的后续动作全在宿主那一侧（`question.answer` 的 `effects` 会说
+          // 宿主出过来一张表单（到交接线、或者服务器要填表）时怎么作答。
+          // 没人答就返回 `null`：这张表单会一直挂着，宿主听任后续发送被拒 ——
+          // 替用户填等于替他做决定。
+          // 交接答完之后的后续动作全在宿主那一侧（`form.answer` 的副作用会说
           // 「当场开始了没有 / 为什么没有」），这一屏不必再记一条记号去猜「搬没搬」——
           // 新契约的交接是原地换记忆，会话 id 不变，屏幕上什么都不会跳。
-          onQuestion: async (question) => await chooseQuestionAnswer(setFormState, question),
+          onForm: async (request) => await askForm(setFormState, request),
         },
         notifier,
       )

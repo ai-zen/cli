@@ -6,8 +6,8 @@
  *
  *   · `SelectItem` —— 命令层产出选项（`/model`、`/load`、`/back`、`/think` 各拼一份），覆盖层
  *     渲染它。它是这条边界的形状，不是某一侧的私有类型；
- *   · 交接方式三选一 —— 两边都不定义它：题由宿主出（`HandoffService.startAsked`），命令层只说
- *     哪一档，覆盖层只渲染宿主发来的 `QuestionView`（`tui/screens/question-choice.ts`）；
+ *   · 交接方式三选一 —— 两边都不定义它：表单由宿主出（`HandoffService.startAsked`），命令层只说
+ *     哪一档，覆盖层只渲染宿主发来的 `FormRequestView`（`tui/screens/form-request.ts`）；
  *   · `WizardEntryStep` —— 命令层能打开的向导入口步（`/config` 的菜单、`/mcp` 的那一屏）。
  *
  * 放在这里之后，「命令层 import 渲染层」这条越界在类型层就不存在了：`SelectItem` 与

@@ -1569,7 +1569,7 @@ describe("Esc 的优先级：忙 > 闸关 > 清草稿", () => {
   });
 });
 
-describe("问题对象（到交接线时宿主提问）", () => {
+describe("表单（到交接线时宿主出表单）", () => {
   beforeEach(() => {
     setLocale("zh");
     created.notifier = null;
@@ -1583,11 +1583,11 @@ describe("问题对象（到交接线时宿主提问）", () => {
   }
 
   /**
-   * 宿主问过来的那道交接题：一张表，一个单选枚举字段（宿主那一侧就是这么出题的）。
+   * 宿主出过来的那张交接表单：一张表，一个单选枚举字段（宿主那一侧就是这么出的）。
    *
    * 面板显示的是当前选中的那一项：← → 换、回车提交、Esc 关掉。
    */
-  const handoffQuestion = () => ({
+  const handoffForm = () => ({
     id: "q1",
     sessionId: "chat_test",
     message: "上下文已用 92%，要交接吗？",
@@ -1613,7 +1613,7 @@ describe("问题对象（到交接线时宿主提问）", () => {
     const { stdin, lastFrame, unmount } = mount();
     await flush();
 
-    const answering = created.options.onQuestion(handoffQuestion());
+    const answering = created.options.onForm(handoffForm());
     await waitFor(() => (lastFrame() ?? "").includes("上下文已用 92%，要交接吗？"));
     await flush(40);
     // 整张表就这一个问题：打开即展开候选，且没有任何按钮行（提示行里会出现「同意」二字）
@@ -1634,7 +1634,7 @@ describe("问题对象（到交接线时宿主提问）", () => {
     const { stdin, lastFrame, unmount } = mount();
     await flush();
 
-    const answering = created.options.onQuestion(handoffQuestion());
+    const answering = created.options.onForm(handoffForm());
     await waitFor(() => (lastFrame() ?? "").includes("(o) 原 agent 自交接"));
     await flush(40);
     stdin.write("\u001b");
@@ -1647,7 +1647,7 @@ describe("问题对象（到交接线时宿主提问）", () => {
     const { stdin, lastFrame, unmount } = mount();
     await flush();
 
-    const answering = created.options.onQuestion(handoffQuestion());
+    const answering = created.options.onForm(handoffForm());
     await waitFor(() => (lastFrame() ?? "").includes("(o) 原 agent 自交接"));
     await flush(40);
     // ↓↓ 到「不交接」，回车交卷

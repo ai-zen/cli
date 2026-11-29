@@ -298,12 +298,12 @@ function parseHandoffSelection(args: readonly string[]): HandoffSelection {
 /**
  * 交接执行者三选一的那三个零件（`HANDOFF_SKIP` / `handoffModeItems` / `toHandoffMode`）曾经住在这里。
  *
- * 现在一道题都不在命令层：`/handoff` `/migrate` 只说哪一档，没指定执行者时由宿主出题
- * （`HandoffService.startAsked`）—— 与阈值自动触发那一道是同一份题（同一份文案、同一个渲染）。两个
- * 入口各写一套题，用户看到的就是两种措辞：一个写着「由本会话的 Agent 生成交接文档」，一个写着
+ * 现在一张表单都不在命令层：`/handoff` `/migrate` 只说哪一档，没指定执行者时由宿主出表单
+ * （`HandoffService.startAsked`）—— 与阈值自动触发那一张是同一份（同一份文案、同一个渲染）。两个
+ * 入口各写一套表单，用户看到的就是两种措辞：一个写着「由本会话的 Agent 生成交接文档」，一个写着
  * 「自交接：在这段会话里接着写交接文档」。
  *
- * 选项、措辞、取舍说明全不归这一层：`pick()` 只收标签与值，题长什么样由产生它的那一侧说。
+ * 选项、措辞、取舍说明全不归这一层：`pick()` 只收标签与值，表单长什么样由产生它的那一侧说。
  */
 
 /**
@@ -1809,17 +1809,17 @@ const cmdKey: CommandHandler = async ({ openKeyEditor }) => {
  * 两条命令走的是同一条 `handoff.start`，靠入参 `kind` 分档（`document` / `swap`）：命令名字是两个
  * 动作、两个后果，混成一档它们就是同一条命令的两个名字。
  *
- * 谁去写：两条命令都不问，由宿主出题。旧版（`cli@1.0.2` 的 `auto-migrate-confirm.ts`）两条命令
+ * 谁去写：两条命令都不问，由宿主出表单。旧版（`cli@1.0.2` 的 `auto-migrate-confirm.ts`）两条命令
  * 都先问「自交接 / 独立摘要 / 跳过本次」。那一屏先被搬到命令层（只有 `/handoff` 问，`/migrate`
  * 不问），又被整个搬回宿主：手动输入命令与阈值自动触发是两件事，但「用哪种方式交接」只有一个答案 ——
- * 两处各写一份题，用户看到的就是两副面孔。于是现在题只有一份（`HandoffService.startAsked` 与
+ * 两处各写一份表单，用户看到的就是两副面孔。于是现在表单只有一份（`HandoffService.startAsked` 与
  * `automaticMode` 共用），命令层只说「哪一档」；显式写了 `/handoff self` `/migrate summary` 就不
- * 问 —— 选择题只是「没指定时」的那一问。
+ * 问 —— 三选一表单只是「没指定时」的那一问。
  *
  * 回执只有「开始了」：交接是要跑一阵的事，而 `handoff.start` 是一个 RPC，它只回「开始了」。文档
  * 路径不在回执里 —— 它要等写完才有；写到哪、成没成，走宿主的通知，界面不必自己猜。
  *
- * 没指定执行者时连这句「开始了」也不说：题一出来就是回执，用户答完才真正开跑，这时候报一句
+ * 没指定执行者时连这句「开始了」也不说：表单一出来就是回执，用户答完才真正开跑，这时候报一句
  * 「开始了」等于在他还没选之前就宣告了结果。
  *
  * 两条都不换屏、不换会话：换手是原地换记忆，id 不变、侧栏位置不变，旧记忆变成另一段
@@ -1837,11 +1837,11 @@ const cmdHandoff: CommandHandler = async ({ session, push, args }) => {
     return;
   }
   try {
-    // 只写文档那一档：`kind` 说清这一档不换手；没指定执行者时，宿主会先出那道三选题
+    // 只写文档那一档：`kind` 说清这一档不换手；没指定执行者时，宿主会先出那张三选一表单
     await session.handoff(
       handoff.mode === undefined ? { kind: "document" } : { kind: "document", mode: handoff.mode },
     );
-    // 显式挑了执行者才有「开始了」这一句：没指定时题就是回执（见上面那段注释）
+    // 显式挑了执行者才有「开始了」这一句：没指定时表单就是回执（见上面那段注释）
     if (handoff.mode !== undefined) push(t("cmd.handoff.started"));
   } catch (error: unknown) {
     push(t("cmd.handoff.failed", { error: messageOf(error) }), "error");
@@ -1860,7 +1860,7 @@ const cmdMigrate: CommandHandler = async ({ session, push, args }) => {
   }
   /*
    * 与 `/handoff` 同一条 procedure，但走的是换手那一档，执行者同样不问：没指定就交给宿主出那道
-   * 三选题（与阈值自动触发是同一份题）。显式写了 `/migrate self|summary` 就照它发。
+   * 三选一表单（与阈值自动触发是同一份）。显式写了 `/migrate self|summary` 就照它发。
    */
   try {
     // 换手那一档：写完文档，这段会话的记忆换成新的一份、旧记忆成为一段已存档会话
@@ -1868,7 +1868,7 @@ const cmdMigrate: CommandHandler = async ({ session, push, args }) => {
       handoff.mode === undefined ? { kind: "swap" } : { kind: "swap", mode: handoff.mode },
     );
     // 原地换手：会话 id 不变、屏幕不换。旧记忆变成的那一段在列表里按最后活动时刻排着
-    // （没指定执行者时题就是回执，不多说这一句）
+    // （没指定执行者时表单就是回执，不多说这一句）
     if (handoff.mode !== undefined) push(t("cmd.migrate.started"));
   } catch (error: unknown) {
     push(t("cmd.migrate.failed", { error: messageOf(error) }), "error");

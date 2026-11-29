@@ -150,7 +150,7 @@ function singleEnumOf(schema: FormSchemaView): { name: string; field: FormFieldV
   return enumValues(field) === undefined ? undefined : { name, field };
 }
 
-/** 一道题默认允许的三态（出题方没说话就是它） */
+/** 一份表单默认允许的三态（出表单方没说话就是它） */
 export const ALL_ACTIONS = ["accept", "decline", "cancel"] as const;
 
 export type FormAction = (typeof ALL_ACTIONS)[number];
@@ -158,7 +158,7 @@ export type FormAction = (typeof ALL_ACTIONS)[number];
 /**
  * 面板上要画的那几行按钮，按固定顺序（同意 → 拒绝 → 取消）。
  *
- * 出题方说不画就是空数组（一格枚举那种题：回车交卷、Esc 取消，按钮只是噪声）；不给就是三行都画。
+ * 出表单方说不画就是空数组（一格枚举那种表：回车交卷、Esc 取消，按钮只是噪声）；不给就是三行都画。
  */
 export function buttonsOf(buttons: readonly FormAction[] | undefined): FormAction[] {
   if (buttons === undefined) return [...ALL_ACTIONS];
@@ -549,7 +549,7 @@ export function fieldRows(): number {
 /**
  * 整张表占几行。
  *
- * 每个字段一行 + 按钮那几行（画几个由出题方给，见 `FormRequest.buttons`；不画就连前面那行空行
+ * 每个字段一行 + 按钮那几行（画几个由出表单方给，见 `FormRequest.buttons`；不画就连前面那行空行
  * 也省了）。只有枚举展开时会多出候选，那部分由覆盖层自己滚动（见 `formLines` 的 `maxRows`）。
  */
 export function schemaRows(schema: FormSchemaView, buttons?: readonly FormAction[]): number {
@@ -585,7 +585,7 @@ export interface FormTexts {
  * 进了编辑、而且那格是枚举时，才在它下面列一列候选：单选 `(o) 名字`，多选 `[x] 名字`。
  * 两种枚举同一个形状，只差一对括号。
  *
- * 最后是动作行（同意 / 拒绝 / 取消，具体几行由出题方给，见 `FormRequest.buttons`）。它们和字段共用
+ * 最后是动作行（同意 / 拒绝 / 取消，具体几行由出表单方给，见 `FormRequest.buttons`）。它们和字段共用
  * 同一条焦点线（下标从字段个数起）；方括号只画在焦点那一格上，其余用空格占同样的位 —— 选中与
  * 没选中占一样宽，换焦点时整行不跳。
  *

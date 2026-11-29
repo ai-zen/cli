@@ -1913,18 +1913,18 @@ describe("/lang：语言是用户的属性，不是连接的属性", () => {
 
 describe("/handoff 与 /migrate：同一个方法，两种后续，执行者都由宿主问", () => {
   /**
-   * 这一组钉住的是「命令层一道题都不出」：没指定执行者时它只发 `kind`，题由宿主出
-   * （`HandoffService.startAsked`）—— 手动与阈值撞线共用同一份题，客户端自己再拼一份就是两副面孔。
+   * 这一组钉住的是「命令层一张表单都不出」：没指定执行者时它只发 `kind`，表单由宿主出
+   * （`HandoffService.startAsked`）—— 手动与阈值撞线共用同一份表单，客户端自己再拼一份就是两副面孔。
    */
   it("/handoff 不写 mode：只发 kind，不问本地选择器、也不替用户说「开始了」", async () => {
     const { host, session, notices } = createHost();
 
     await runCommand("handoff", "/handoff", host);
 
-    // 题在宿主那一边：命令层连 `pick` 都不该碰
+    // 表单在宿主那一边：命令层连 `pick` 都不该碰
     expect(host.pick).not.toHaveBeenCalled();
     expect(session.handoff).toHaveBeenCalledWith({ kind: "document" });
-    // 题一出来就是回执：用户还没选，先报一句「开始了」等于替他宣告了
+    // 表单一出来就是回执：用户还没选，先报一句「开始了」等于替他宣告了
     expect(texts(notices)).toBe("");
     expect(host.clearTranscript).not.toHaveBeenCalled();
   });
@@ -3220,7 +3220,7 @@ describe("/title：让模型给这一段重新起个名字", () => {
 
 describe("/form：把每一种表单项摆出来（调试入口）", () => {
   /**
-   * 这一条拿的是同一张面板（`askForm` 就是题走的那一个口），所以用例只需要钉住两件：表里
+   * 这一条拿的是同一张面板（`askForm` 就是表单走的那一个口），所以用例只需要钉住两件：表里
    * 七种字段都在、提交之后交出来的内容被念了一遍。
    */
   it("七种字段都在表里：文本 / 邮箱 / 单选 / 数字 / 整数 / 布尔 / 多选", async () => {

@@ -88,7 +88,7 @@ export const en: Record<string, string> = {
   "notice.languageChanged": "Interface language switched to English",
   "notice.deleteAllHint": "Ctrl+X clears this session's notices; Ctrl+G clears all",
   "notice.deleteAllFailed": "Could not clear the notices: {error}",
-  "notice.questionsReadFailed": "Could not read pending questions: {error}",
+  "notice.formsReadFailed": "Could not read pending forms: {error}",
   "notice.noticesCatchupFailed": "Could not read the notices: {error}",
   "notice.mentionNoWorkspace": "No workspace entered yet: @ completion is unavailable",
   "notice.deleteAllAllTitle":

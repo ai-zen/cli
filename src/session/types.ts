@@ -322,8 +322,8 @@ export interface ChatSessionLike {
   /** 队列里还没被取走的条目（顺序即取走顺序） */
   readonly inbox: readonly InboxItem[];
   readonly inboxPending: number;
-  /** 挂在这段会话上的问题 */
-  readonly questions: readonly QuestionView[];
+  /** 挂在这段会话上的表单 */
+  readonly forms: readonly FormRequestView[];
   /** 生成速率快照（状态栏与 spinner 用；CLI 自己的估算口径） */
   readonly rateSample: RateSample;
 
@@ -387,18 +387,18 @@ export interface ChatSessionLike {
 }
 
 /**
- * 一段会话上挂着的一道题，就是一张表单（宿主那侧的形状照抄 MCP elicitation 的
+ * 一段会话上挂着的一份表单（宿主那侧的形状照抄 MCP elicitation 的
  * `requestedSchema`：扁平对象，属性用字符串/数字/布尔/单选枚举，数组只用作「多选枚举」）。
  *
  * 面板读 `requestedSchema`，自己决定每一格怎么画，不再有一份宿主挑好的候选。
  */
-export interface QuestionView {
+export interface FormRequestView {
   id: string;
   sessionId: string;
-  /** 题干（宿主已按当前语言渲染好的那句） */
+  /** 标题句（宿主已按当前语言渲染好的那句） */
   message: string;
   requestedSchema: FormSchemaView;
-  /** 面板上画哪几个按钮；不给就是三个都画（纯呈现，不改变这道题接受哪些答复） */
+  /** 面板上画哪几个按钮；不给就是三个都画（纯呈现，不改变这份表单接受哪些答复） */
   buttons?: readonly FormActionView[];
   blocking: boolean;
   createdAt: number;
@@ -527,8 +527,8 @@ export interface ChatSessionOptions {
   resume?: boolean;
   /** 要不要把这次打开的那段记成「上次打开的那段」（缺省 `true`） */
   remember?: boolean;
-  /** 宿主提问时界面怎么作答（`null` = 界面放弃作答） */
-  onQuestion?: (question: QuestionView) => Promise<FormAnswerView | null>;
+  /** 宿主出表单时界面怎么作答（`null` = 界面放弃作答） */
+  onForm?: (request: FormRequestView) => Promise<FormAnswerView | null>;
   /** 进程级的那一条连接：会话不建连接，只借它说话 */
   connection: HostConnection;
 }

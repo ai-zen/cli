@@ -442,7 +442,7 @@ describe("表单：摊成一行行", () => {
 });
 
 describe("表单：只有一格的枚举（打开即展开、回车交卷）", () => {
-  /** 一道只有三个候选的单选题（交接那道就是这个形状） */
+  /** 一张只有三个候选的单选表（交接那张就是这个形状） */
   const ONE_CHOICE: FormSchemaView = {
     type: "object",
     properties: {
@@ -460,7 +460,7 @@ describe("表单：只有一格的枚举（打开即展开、回车交卷）", (
     const start = initialEditing(ONE_CHOICE);
     expect(start.mode).toBe("editing");
 
-    // 宿主给 `buttons: []`（交接那道题就是这么出的）：只剩候选
+    // 宿主给 `buttons: []`（交接那张表单就是这么出的）：只剩候选
     const lines = formLines(ONE_CHOICE, start, TEXTS, undefined, []).map(lineText);
     expect(lines).toEqual(["+ 方式 *", "     (o) 自己", "     ( ) 独立", "     ( ) 不"]);
     expect(schemaRows(ONE_CHOICE, [])).toBe(lines.length);

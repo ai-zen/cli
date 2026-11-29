@@ -94,7 +94,7 @@ export const zh: Record<string, string> = {
   // 两个清空入口写在同一行提示里：分隔用「；」，栏位上的句子不加任何前缀
   "notice.deleteAllHint": "Ctrl+X 清除本会话的通知；Ctrl+G 清除全部",
   "notice.deleteAllFailed": "通知清空失败：{error}",
-  "notice.questionsReadFailed": "待答问题读取失败：{error}",
+  "notice.formsReadFailed": "待答表单读取失败：{error}",
   "notice.noticesCatchupFailed": "通知读取失败：{error}",
   "notice.mentionNoWorkspace": "尚未进入工作区：@ 补全暂不可用",
   // 三档粒度里的第三档（清全部）：它会把全局通知与别的会话的通知一起清掉，所以这一问要把这两件
@@ -344,7 +344,7 @@ export const zh: Record<string, string> = {
   "cmd.editor.failed": "编辑器打开失败：{error}",
   "cmd.unknown": "未知命令：{cmd}（输入 /help 查看可用命令）",
 
-  // 交接那三个选项的文案不在这里：题由宿主出（`HandoffService.startAsked`），措辞在
+  // 交接那三个选项的文案不在这里：表单由宿主出（`HandoffService.startAsked`），措辞在
   // `agents/packages/host/src/modules/handoff/service.ts` 那一处，与阈值撞线共用同一份。
   "agentTabs.main": "主助手",
   "chat.configReadFailed": "配置读取失败：{error}",

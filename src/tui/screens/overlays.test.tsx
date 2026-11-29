@@ -209,7 +209,7 @@ describe("FormOverlay", () => {
     form.unmount();
   });
 
-  it("出题方给空按钮表：一行按钮都不画，Esc 直接交 cancel", async () => {
+  it("出表单方给空按钮表：一行按钮都不画，Esc 直接交 cancel", async () => {
     const form = mountForm([]);
     await until(() => form.frame().includes("填一下"), "表单浮层画出来");
     await settle();

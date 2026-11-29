@@ -65,7 +65,7 @@ Commands that need an idle agent (`/model`, `/think`, `/back`, `/handoff`, `/mig
 Three kinds of overlay sit on top of the transcript and share the same layout budget:
 
 - **Pickers**: model, session, workspace, thinking level, command and file candidates. `↑↓` select, `Enter` confirms, `Esc` cancels
-- **Forms**: an MCP server asking for parameters, or the handoff executor question. `↑↓` moves between fields, `←→` changes a choice, space toggles a checkbox, `Enter` submits, `Esc` closes. Field types are text, email, single choice, multiple choice, number, integer, boolean
+- **Forms**: an MCP server asking for parameters, or the handoff executor form. `↑↓` moves between fields, `←→` changes a choice, space toggles a checkbox, `Enter` submits, `Esc` closes. Field types are text, email, single choice, multiple choice, number, integer, boolean
 - **Confirmations**: irreversible actions such as clearing all notices or upgrading the host
 
 `/form` lays out one of every field type at once, for checking rendering and keys.

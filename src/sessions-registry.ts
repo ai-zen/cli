@@ -39,7 +39,7 @@ import type {
 const MAX_BACKGROUND_NOTICES = 20;
 
 /** 宿主提问时怎么作答（屏幕给的） */
-type QuestionHandler = NonNullable<ChatSessionOptions["onQuestion"]>;
+type FormHandler = NonNullable<ChatSessionOptions["onForm"]>;
 
 /**
  * 一段会话「怎么作答」的那一格 —— 每段会话各持一个，可晚绑。
@@ -48,11 +48,11 @@ type QuestionHandler = NonNullable<ChatSessionOptions["onQuestion"]>;
  * `openTargetSession`），而作答只有屏幕做得了（它要弹选择器）。所以会话拿到的是一个转发器，
  * 读的是它自己这一格：屏幕 `enter` 时把自己的那一个写进来，屏幕走了就置回 `null`。
  *
- * 为什么按会话分而不是共用一个：后台那段会话推的题会被答到当前那一屏的选择器上 —— 用户以为
- * 眼前这一段被提问了，答完的字符串却回给了后台那段。屏幕与题对不上，比没人答更糟。
+ * 为什么按会话分而不是共用一个：后台那段会话推的表单会被答到当前那一屏的面板上 —— 用户以为
+ * 眼前这一段被提问了，答完的字符串却回给了后台那段。屏幕与表单对不上，比没人答更糟。
  */
-interface QuestionSlot {
-  handler: QuestionHandler | null;
+interface FormSlot {
+  handler: FormHandler | null;
 }
 
 /** 一条暂存下来的通知（与 `ChatSessionNotifier.onNotice` 同形） */
@@ -73,8 +73,8 @@ interface QueuedNotice {
 interface Entry {
   session: ChatSessionLike;
   channel: Channel;
-  /** 这一段「怎么作答」：只有听这一段的那个屏幕才写得进来（见 `QuestionSlot`） */
-  questionSlot: QuestionSlot;
+  /** 这一段「怎么作答」：只有听这一段的那个屏幕才写得进来（见 `FormSlot`） */
+  formSlot: FormSlot;
 }
 
 /** 一段会话的听众与后台通知（`session` 还没到手时它就要能用） */
@@ -252,7 +252,7 @@ export class SessionRegistry implements SessionHub {
    * 屏幕挂上来时走 `enter`，按 id 取现成的这一段（同一个 `sessionId` 只开一次）—— 于是「启动期
    * 开会话问模型」与「屏幕开会话」不会变成两次 `connection.open`、两套镜像订阅。
    *
-   * 这里不写作答者：没有屏幕可问，这一段的那一格就留着 `null`（题进通知栏，等屏幕挂上来再显示），
+   * 这里不写作答者：没有屏幕可问，这一段的那一格就留着 `null`（表单进通知栏，等屏幕挂上来再显示），
    * 哪一屏挂上来由 `enter` 写。
    *
    * 不放进 `SessionHub`：屏幕没有「先把会话开好」这个动作，它只有「借一段来看」。
@@ -268,10 +268,10 @@ export class SessionRegistry implements SessionHub {
     sink: ChatSessionNotifier,
   ): Promise<ChatSessionLike> {
     // 作答的那一格要等拿到 entry 才写得进去 —— 这时才知道是哪一段，而它只属于这一段。
-    // 会话在开的过程中推的题因此仍然没有人作答（slot 还是 `null`）：题进通知栏暂存，
+    // 会话在开的过程中推的表单因此仍然没有人作答（slot 还是 `null`）：表单进通知栏暂存，
     // 屏幕挂上来之后才显示。
     const entry = await this.openEntry(options);
-    if (options.onQuestion) entry.questionSlot.handler = options.onQuestion;
+    if (options.onForm) entry.formSlot.handler = options.onForm;
     entry.channel.sink = sink;
     this.current = entry;
     // 后台暂存的通知现在才有人看：切过来才显示，不占当时那一屏
@@ -287,9 +287,9 @@ export class SessionRegistry implements SessionHub {
     for (const entry of this.entries) {
       if (entry.channel.sink !== sink) continue;
       entry.channel.sink = null;
-      // 作答那一格跟着听众一起摘：那一屏已经不在了，往它那里投题没有去处
-      // （题会进通知栏等屏幕挂上来）
-      entry.questionSlot.handler = null;
+      // 作答那一格跟着听众一起摘：那一屏已经不在了，往它那里投表单没有去处
+      // （表单会进通知栏等屏幕挂上来）
+      entry.formSlot.handler = null;
     }
   }
 
@@ -465,20 +465,20 @@ export class SessionRegistry implements SessionHub {
       onChange: (immediate) => channel.sink?.onChange(immediate),
       onNotice: (text, tone, origin) => announce(channel, text, tone, origin),
     };
-    // 这一段自己的作答那一格（`QuestionSlot`）：转发器每次现读，屏幕晚绑也接得上
-    const questionSlot: QuestionSlot = { handler: null };
+    // 这一段自己的作答那一格（`FormSlot`）：转发器每次现读，屏幕晚绑也接得上
+    const formSlot: FormSlot = { handler: null };
     const session = await this.factory(
       {
         ...options,
         connection: this.connection,
         // 作答走这一段的格子：会话开出来时屏幕可能还没挂上来（启动期先开会话问模型），
-        // 那时格子是空的，如实回 `null`（题干会进通知栏）；只有听这一段的那一屏会写进来。
-        onQuestion: async (question) =>
-          questionSlot.handler ? await questionSlot.handler(question) : null,
+        // 那时格子是空的，如实回 `null`（标题句会进通知栏）；只有听这一段的那一屏会写进来。
+        onForm: async (request) =>
+          formSlot.handler ? await formSlot.handler(request) : null,
       },
       notifier,
     );
-    const entry: Entry = { session, channel, questionSlot };
+    const entry: Entry = { session, channel, formSlot };
     this.entries.push(entry);
     return entry;
   }

@@ -28,19 +28,19 @@ export interface PickerState {
 export interface FormState {
   title: string;
   schema: FormSchemaView;
-  /** 面板上画哪几个按钮（出题方给的）；不给就是三个都画 */
+  /** 面板上画哪几个按钮（出表单方给的）；不给就是三个都画 */
   buttons?: readonly FormAction[];
   resolve: (answer: FormAnswerView) => void;
 }
 
 export interface ChatOverlays {
   pickerState: PickerState | null;
-  /** 命令层推送选择器用（`runCommand` / `chooseQuestionAnswer` 的入参类型） */
+  /** 命令层推送选择器用（`runCommand` / `askForm` 的入参类型） */
   setPickerState: Dispatch<SetStateAction<PickerState | null>>;
   /** 作答：兑现 Promise 并关掉选择器（没有选择器时为空操作） */
   resolvePicker: (value: string | null) => void;
   formState: FormState | null;
-  /** 会话层推表单用（`chooseQuestionAnswer` 的入参类型） */
+  /** 会话层推表单用（`askForm` 的入参类型） */
   setFormState: Dispatch<SetStateAction<FormState | null>>;
   /** 表单作答：兑现 Promise 并关掉面板（没有表单时为空操作） */
   resolveForm: (answer: FormAnswerView) => void;

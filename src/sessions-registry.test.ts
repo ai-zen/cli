@@ -30,7 +30,7 @@ import type {
   HostEvent,
   MirrorSessionRow,
   NoticeTone,
-  QuestionView,
+  FormRequestView,
   RemovedSession,
 } from "./session/types.js";
 
@@ -69,8 +69,8 @@ function openView(id: string, overrides: Partial<FakeOpen> = {}): FakeOpen {
   };
 }
 
-/** 宿主问过来的一道题（题干已经是渲染好的人话） */
-function question(id: string, message: string, sessionId = "sess-1"): QuestionView {
+/** 宿主出过来的一份表单（标题句已经是渲染好的人话） */
+function form(id: string, message: string, sessionId = "sess-1"): FormRequestView {
   return {
     id,
     sessionId,
@@ -85,7 +85,7 @@ function question(id: string, message: string, sessionId = "sess-1"): QuestionVi
   };
 }
 
-/** 让挂起的微任务跑完（宿主推的题是会话那一层异步处理的） */
+/** 让挂起的微任务跑完（宿主推的表单是会话那一层异步处理的） */
 const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 /** 一段会话的打开视图与事件（`id` 决定是哪一段；测试里按需改） */
@@ -126,7 +126,7 @@ function hostLike(
       }
       const input = params as { sessionId?: string; workspaceId?: string; agentId?: string };
       switch (method) {
-        case "question.list":
+        case "form.list":
           return [];
         case "notice.list":
           return [];
@@ -461,7 +461,7 @@ describe("SessionRegistry：启动期先开会话（`open`），屏幕随后只�
     registry.disposeAll();
   });
 
-  it("作答那一手可以晚绑：没屏幕时如实回 null（题干进通知栏），屏幕挂上来之后就用它那个", async () => {
+  it("作答那一手可以晚绑：没屏幕时如实回 null（标题句进通知栏），屏幕挂上来之后就用它那个", async () => {
     const host = hostLike();
     const registry = new SessionRegistry(host.connection, QUIET_LOG);
     const primed = await registry.open({ agentId: "default", workspaceId: WORKSPACE });
@@ -469,11 +469,11 @@ describe("SessionRegistry：启动期先开会话（`open`），屏幕随后只�
     // 屏幕的那一手先摆在这儿：它该被写进 `enter` 拿到的那一格（这里是下面 `enter` 交的）
     const answered: string[] = [];
 
-    // 启动期（屏幕还没挂上来）宿主就问了一道题：这一段的格子还是空的，没人能答，题干进通知栏攒着
+    // 启动期（屏幕还没挂上来）宿主就出了一张表单：这一段的格子还是空的，没人能答，标题句进通知栏攒着
     host.connection.emit({
-      type: "question.asked",
+      type: "form.requested",
       sessionId: primed.sessionId,
-      question: question("q-1", "要交接吗", primed.sessionId),
+      request: form("q-1", "要交接吗", primed.sessionId),
     });
     await settle();
     // 作答者在 `enter` 之前根本不存在（不是全局挂着、也不是开局那个空手）
@@ -483,7 +483,7 @@ describe("SessionRegistry：启动期先开会话（`open`），屏幕随后只�
     await registry.enter(
       {
         sessionId: primed.sessionId,
-        onQuestion: async (asked) => {
+        onForm: async (asked) => {
           answered.push(asked.id);
           return { action: "accept" as const, content: { confirm: "yes" } };
         },
@@ -492,11 +492,11 @@ describe("SessionRegistry：启动期先开会话（`open`），屏幕随后只�
     );
     expect(screen.notices).toEqual([{ text: "要交接吗", tone: "info" }]);
 
-    // 屏幕挂上来之后的那一道题：交给屏幕作答（它那一格此时已写着屏幕那一手）
+    // 屏幕挂上来之后的那一张表单：交给屏幕作答（它那一格此时已写着屏幕那一手）
     host.connection.emit({
-      type: "question.asked",
+      type: "form.requested",
       sessionId: primed.sessionId,
-      question: question("q-2", "换记忆吗", primed.sessionId),
+      request: form("q-2", "换记忆吗", primed.sessionId),
     });
     await settle();
     expect(answered).toEqual(["q-2"]);
@@ -505,7 +505,7 @@ describe("SessionRegistry：启动期先开会话（`open`），屏幕随后只�
 });
 
 describe("SessionRegistry：作答那一手按会话各持一个", () => {
-  it("后台那段会话推的题不去问当前屏：当前屏的作答者一次都没被调，题干落进它自己那一格", async () => {
+  it("后台那段会话推的表单不去问当前屏：当前屏的作答者一次都没被调，标题句落进它自己那一格", async () => {
     const host = hostLike();
     const registry = new SessionRegistry(host.connection, QUIET_LOG);
     // 甲：屏幕挂上来了，把它自己的那一手写进了这一段的格子
@@ -514,7 +514,7 @@ describe("SessionRegistry：作答那一手按会话各持一个", () => {
     await registry.enter(
       {
         sessionId: "sess-1",
-        onQuestion: async (asked) => {
+        onForm: async (asked) => {
           answered.push(asked.id);
           return { action: "accept" as const, content: { confirm: "yes" } };
         },
@@ -524,34 +524,34 @@ describe("SessionRegistry：作答那一手按会话各持一个", () => {
     // 乙：只开着，没有屏幕（启动期先开好、还没切过去的那一种）
     await registry.open({ sessionId: "sess-2" });
 
-    // 乙推题：它那一格是空的 —— 绝不能拿甲那一手来答
+    // 乙推表单：它那一格是空的 —— 绝不能拿甲那一手来答
     host.connection.emit({
-      type: "question.asked",
+      type: "form.requested",
       sessionId: "sess-2",
-      question: question("q-b", "后台要交接吗", "sess-2"),
+      request: form("q-b", "后台要交接吗", "sess-2"),
     });
     await settle();
     expect(answered).toEqual([]);
     // 谁也没答：这一段没有作答者就不作答（不回宿主任意选项）
-    const answers = () => host.connection.calls.filter((call) => call.method === "question.answer");
+    const answers = () => host.connection.calls.filter((call) => call.method === "form.answer");
     expect(answers()).toHaveLength(0);
-    // 题不进别人那一屏：甲的屏幕一句都没收到
+    // 表单不进别人那一屏：甲的屏幕一句都没收到
     expect(screenA.notices).toEqual([]);
     // 而是进乙自己那一格的通知栏，切过去才看见
     const screenB = sink();
     await registry.enter({ sessionId: "sess-2" }, screenB);
     expect(screenB.notices).toEqual([{ text: "后台要交接吗", tone: "info" }]);
 
-    // 甲自己那一段推的题：照旧交给甲的作答者，答案回给宿主
+    // 甲自己那一段推的表单：照旧交给甲的作答者，答案回给宿主
     host.connection.emit({
-      type: "question.asked",
+      type: "form.requested",
       sessionId: "sess-1",
-      question: question("q-a", "换记忆吗", "sess-1"),
+      request: form("q-a", "换记忆吗", "sess-1"),
     });
     await settle();
     expect(answered).toEqual(["q-a"]);
     expect(answers()[0]?.params).toEqual({
-      questionId: "q-a",
+      formId: "q-a",
       answer: { action: "accept", content: { confirm: "yes" } },
     });
     registry.disposeAll();

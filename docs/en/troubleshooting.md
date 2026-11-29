@@ -33,7 +33,7 @@ The notice bar stays out of the transcript; `Ctrl+X` clears this session's notic
 | Handoff in progress, this message was not sent | Input is not accepted during a handoff; `Esc` abandons it and restores the state from before |
 | Handoff aborted, memory restored | You pressed `Esc` |
 | No workspace yet: `@` completion unavailable | No workspace has been selected, so there is no file list to complete from |
-| Failed to read pending questions / notices | The connection dropped; check whether the host is still running |
+| Failed to read pending forms / notices | The connection dropped; check whether the host is still running |
 
 ## Commands refused
 

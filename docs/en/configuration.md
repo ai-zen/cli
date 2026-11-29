@@ -76,7 +76,7 @@ No restart is needed after editing: use `/reload`, or wait for the host's `autoR
 
 ## Language
 
-`/lang` switches the interface language and writes `<data root>/cli/preferences.json`. The host's language is a separate setting: it lives in `language` in `config.json` and affects text the host produces (notices, questions, error messages). The client syncs its own language to the host once it connects, so the two normally agree.
+`/lang` switches the interface language and writes `<data root>/cli/preferences.json`. The host's language is a separate setting: it lives in `language` in `config.json` and affects text the host produces (notices, forms, error messages). The client syncs its own language to the host once it connects, so the two normally agree.
 
 ## Default agent
 

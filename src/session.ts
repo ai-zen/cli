@@ -5,7 +5,7 @@
  *
  * 1. 读事实：镜像（`connection.open(sessionId)` 一次取全，之后收 `HostEvent` 增量）、
  *    模型与档位（`api.config.get` 与 `api.config.agents.get`，派生成 `ModelState` /
- *    `ThinkingState`）、挂着的题（`api.question.list`）；
+ *    `ThinkingState`）、挂着的表单（`api.form.list`）；
  * 2. 转发命令：`agent.send` / `agent.wake` / 三道开关 / `session.*`，大多是一行；
  * 3. 把状态交给界面：`ChatSessionLike` 那些只读字段；
  * 4. 两样契约里没有、界面又要的推算：阶段行的文案（消费方算）、生成速率（本文件算）。
@@ -56,7 +56,7 @@ import type {
   ModelState,
   NoticeView,
   FormAnswerView,
-  QuestionView,
+  FormRequestView,
   ScopeReloadReport,
   SessionActivity,
   SessionSnapshot,
@@ -86,7 +86,7 @@ export class RemoteChatSession implements ChatSessionLike {
   private readonly connection: HostConnection;
   private readonly notifier: ChatSessionNotifier;
   /** 宿主提问时怎么作答；缺省为 `undefined`，即没人能答 */
-  private readonly questionHandler?: (question: QuestionView) => Promise<FormAnswerView | null>;
+  private readonly formHandler?: (request: FormRequestView) => Promise<FormAnswerView | null>;
   /** 挂在这条连接上的订阅（整组退订：`dispose` 时一次卸干净） */
   private readonly offs: Unsubscribe[];
   private readonly rate = new TokenRateMeter();
@@ -100,8 +100,8 @@ export class RemoteChatSession implements ChatSessionLike {
   private definitionModelId: string | null | undefined = undefined;
   /** 这段会话所在工作区的 cwd（宿主这一版只在 `workspace.list` 里给） */
   private workspaceCwdValue: string | null = null;
-  /** 挂着的题（`question.list` 一次 + `question.asked` 事件；题不落库，只在内存里） */
-  private questionsValue: QuestionView[] = [];
+  /** 挂着的表单（`form.list` 一次 + `form.requested` 事件；表单不落库，只在内存里） */
+  private formsValue: FormRequestView[] = [];
   /** 交接开始的那一刻（宿主只报是否在交接，不报开始时刻；这里记第一次看见它的时间） */
   private handoffSinceValue: string | null = null;
 
@@ -116,7 +116,7 @@ export class RemoteChatSession implements ChatSessionLike {
   private readonly waiters: Array<() => void> = [];
   /** 已经报过的失败（同一条消息的 `error` 只进一次通知栏） */
   private readonly reportedProblems = new Set<string>();
-  /** 正在问的那道题（同一道题只问一次） */
+  /** 正在作答的那张表单（同一张只办一次） */
   private readonly asking = new Set<string>();
   /** 速率表正在计的那一轮回答 */
   private rateRunning = false;
@@ -137,7 +137,7 @@ export class RemoteChatSession implements ChatSessionLike {
   ) {
     this.connection = connection;
     this.notifier = notifier;
-    this.questionHandler = input.onQuestion;
+    this.formHandler = input.onForm;
     this.mirror = opened.mirror;
     this.sessionIdValue = opened.mirror.session.id;
     this.configValue = opened.config;
@@ -172,8 +172,8 @@ export class RemoteChatSession implements ChatSessionLike {
     if (input.remember !== false) {
       await rememberSession(opened.mirror.session.workspaceId, opened.mirror.session.id, logger);
     }
-    // 建好之后补两样只在「打开这一刻」问得到的东西：挂着的题、以及连接建立之前登记过的通知
-    await session.refreshQuestions();
+    // 建好之后补两样只在「打开这一刻」问得到的东西：挂着的表单、以及连接建立之前登记过的通知
+    await session.refreshForms();
     await session.flushNotices();
     return session;
   }
@@ -317,8 +317,8 @@ export class RemoteChatSession implements ChatSessionLike {
     return this.inbox.length;
   }
 
-  get questions(): readonly QuestionView[] {
-    return this.questionsValue;
+  get forms(): readonly FormRequestView[] {
+    return this.formsValue;
   }
   get rateSample(): RateSample {
     return this.rate.snapshot();
@@ -345,7 +345,7 @@ export class RemoteChatSession implements ChatSessionLike {
    * 其余三件不在这里：不开开关（「用户点发送就是继续」那一手是 `resumeOutput`）、不判阶段、
    * 不替宿主兜底 —— 忙不忙不是判据，会话活着就收下入队，什么时候取走由宿主决定。
    *
-   * 同步拒绝（有未答的题挡着 / 目标未运行 / 连接已断）不进事件通道：那是「这条消息没发出去」，
+   * 同步拒绝（有未答的表单挡着 / 目标未运行 / 连接已断）不进事件通道：那是「这条消息没发出去」，
    * 报进通知栏，promise 照常 resolve。抛出去只会让调用方变成未处理的 rejection。
    */
   async send(
@@ -461,18 +461,18 @@ export class RemoteChatSession implements ChatSessionLike {
   }
 
   /**
-   * 让宿主重新发现能力（MCP 服务器、工具、skill、subagent），再把这一段手里的模型表与题重取一次。
+   * 让宿主重新发现能力（MCP 服务器、工具、skill、subagent），再把这一段手里的模型表与表单重取一次。
    *
    * 刷新是宿主那一侧的事（`scope.reload`）：`Scope` 按目录活在宿主进程里，客户端拿不到它，
    * 能做的只有要求刷新一次。回执里的数字是刷新的结果，原样交回调用方 —— 刷了几份、有没有没
    * 刷成的，只有宿主答得上来，这里不自己编。
    *
-   * 刷新之后模型表与题都可能变，重取一次是本该做的。
+   * 刷新之后模型表与表单都可能变，重取一次是本该做的。
    */
   async reload(): Promise<ScopeReloadReport> {
     const report = await this.connection.api.runtime.scope.reload.mutate();
     await this.refreshModelFacts();
-    await this.refreshQuestions();
+    await this.refreshForms();
     this.notifyChange(true);
     return report;
   }
@@ -665,14 +665,14 @@ export class RemoteChatSession implements ChatSessionLike {
       this.notifyChange(true);
       return;
     }
-    if (event.type === "question.asked") {
+    if (event.type === "form.requested") {
       if (event.sessionId !== this.sessionIdValue) return;
-      void this.onQuestion(event.question);
+      void this.onForm(event.request);
       return;
     }
-    if (event.type === "question.answered") {
+    if (event.type === "form.answered") {
       if (event.sessionId !== this.sessionIdValue) return;
-      this.questionsValue = this.questionsValue.filter((item) => item.id !== event.questionId);
+      this.formsValue = this.formsValue.filter((item) => item.id !== event.formId);
       this.signal();
       this.notifyChange(true);
       return;
@@ -728,38 +728,37 @@ export class RemoteChatSession implements ChatSessionLike {
   }
 
   /**
-   * 题交给界面作答（`question.answer`），答完那道题就没了。
+   * 表单交给界面作答（`form.answer`），答完那张表单就没了。
    *
    * 面板给回来的是三态中的一种：`accept`（带表单内容）、`decline`（显式拒绝）、`cancel`（关掉
-   * 没答）。`null` 是另一种事：没人作答（没有面板，或面板被关掉而这一题没有自己的去处）—— 题会
-   * 一直挂着，宿主随后以 `question_pending` 拒后续发送，那是实话；替用户答一份等于替用户做决定。
-   * 但题目本身要让人看见，所以那句题干进通知栏。
+   * 没答）。`null` 是另一种事：没人作答（没有面板，或面板被关掉）—— 表单会一直挂着，
+   * 所以那句标题进通知栏。
    */
-  private async onQuestion(question: QuestionView): Promise<void> {
-    this.replaceQuestion(question);
+  private async onForm(request: FormRequestView): Promise<void> {
+    this.replaceForm(request);
     this.notifyChange(true);
     if (this.disposed) return;
-    if (this.asking.has(question.id)) return;
+    if (this.asking.has(request.id)) return;
 
-    const handler = this.questionHandler;
+    const handler = this.formHandler;
     if (!handler) {
-      this.notifier.onNotice(question.message, "info");
+      this.notifier.onNotice(request.message, "info");
       return;
     }
-    this.asking.add(question.id);
+    this.asking.add(request.id);
     try {
-      const answer = await handler(question);
+      const answer = await handler(request);
       if (answer === null) {
-        this.notifier.onNotice(question.message, "info");
+        this.notifier.onNotice(request.message, "info");
         return;
       }
-      await this.connection.api.question.answer.mutate({ questionId: question.id, answer });
-      this.questionsValue = this.questionsValue.filter((item) => item.id !== question.id);
+      await this.connection.api.form.answer.mutate({ formId: request.id, answer });
+      this.formsValue = this.formsValue.filter((item) => item.id !== request.id);
       this.notifyChange(true);
     } catch (error) {
       this.notifier.onNotice(messageOf(error), "error");
     } finally {
-      this.asking.delete(question.id);
+      this.asking.delete(request.id);
     }
   }
 
@@ -928,17 +927,17 @@ export class RemoteChatSession implements ChatSessionLike {
     }
   }
 
-  /** 补一次挂着的题（题不落库，只在宿主的进程里，所以打开时要问一次） */
-  private async refreshQuestions(): Promise<void> {
+  /** 补一次挂着的表单（表单不落库，只在宿主的进程里，所以打开时要问一次） */
+  private async refreshForms(): Promise<void> {
     try {
-      const questions = await this.connection.api.question.list.query({
+      const forms = await this.connection.api.form.list.query({
         sessionId: this.sessionIdValue,
       });
-      this.questionsValue = questions;
+      this.formsValue = forms;
     } catch (error) {
-      // 问不到要说一句：挂着的题不上屏，用户就没法作答 —— 而宿主会用 `question_pending`
-      // 把所有后续发送都拒掉。开会话照旧不被打断（这里只报、不改流程），但这一句必须报出来。
-      this.notifier.onNotice(t("notice.questionsReadFailed", { error: messageOf(error) }), "error");
+      // 问不到要说一句：挂着的表单不上屏，用户就没法作答 —— 而宿主会把后续发送都拒掉。
+      // 开会话照旧不被打断（这里只报、不改流程），但这一句必须报出来。
+      this.notifier.onNotice(t("notice.formsReadFailed", { error: messageOf(error) }), "error");
     }
   }
 
@@ -983,10 +982,10 @@ export class RemoteChatSession implements ChatSessionLike {
     this.notifier.onNotice(problem.message, "error");
   }
 
-  /** 题换成新的那一版（同一 id 就地替换） */
-  private replaceQuestion(question: QuestionView): void {
-    const others = this.questionsValue.filter((item) => item.id !== question.id);
-    this.questionsValue = [...others, question];
+  /** 表单换成新的那一版（同一 id 就地替换） */
+  private replaceForm(request: FormRequestView): void {
+    const others = this.formsValue.filter((item) => item.id !== request.id);
+    this.formsValue = [...others, request];
   }
 
   /** 屏幕该重画了；卸载之后不再推 */
@@ -1022,7 +1021,7 @@ export async function createRemoteChatSession(
       ...(options.workspaceId !== undefined ? { workspaceId: options.workspaceId } : {}),
       ...(options.resume !== undefined ? { resume: options.resume } : {}),
       ...(options.remember !== undefined ? { remember: options.remember } : {}),
-      ...(options.onQuestion !== undefined ? { onQuestion: options.onQuestion } : {}),
+      ...(options.onForm !== undefined ? { onForm: options.onForm } : {}),
     },
     notifier,
     logger,

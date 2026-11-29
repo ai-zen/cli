@@ -138,9 +138,6 @@ export const LEGACY_METHODS: readonly LegacyMethodRow[] = [
 
   { legacy: "message.list", today: "session.open（`messages` 那一格）", status: "未搬" },
 
-  { legacy: "question.list", today: "question.list", status: "未搬" },
-  { legacy: "question.answer", today: "question.answer", status: "未搬" },
-
   { legacy: "notice.list", today: "notice.list", status: "未搬" },
   {
     legacy: "notice.dismiss",
