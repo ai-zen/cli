@@ -1,3 +1,59 @@
+## [1.1.0-alpha.5] - 2026-11-30
+
+> Two things arrived that the terminal had no surface for: the host's questions became forms, and
+> the host grew MCP elicitation, which raises the same form mid-call. Everything else in this entry
+> is the interface catching up — pickers that scroll, one status bar fact instead of two, one frame
+> per answer instead of one per delta.
+
+### ✨ Added
+
+- **A form panel** — `FormRequest` is drawn field by field (text, number, integer, boolean,
+  single-choice, multi-choice). Two levels: the row is the cursor, Enter opens it, the buttons sit
+  on one line and `←` / `→` moves between them, `[提交]` / `[取消]` at the end. A one-field form
+  submits on Enter without drawing buttons; Esc answers `cancel`, which is what closing a panel
+  means now.
+- **`/form`** — puts every field kind on screen at once, so a change to the panel can be looked at
+  without waiting for a server to raise one.
+- **`/title`** — asks the model to name this session again.
+
+### 🧹 Changed
+
+- **`/model` is two levels**: endpoint first, then the models under it. The configuration centre's
+  model management follows the same order.
+- **`/sessions` follows the host's order** — last activity, not creation time.
+- **A session name shows where it came from**: a placeholder says "new session · time", an archived
+  name carries a word saying so.
+- **The status bar's identity block is model · thinking level.** The "current agent" cell is gone;
+  it repeated what the composer already said.
+- **Streaming renders from a per-turn frame buffer** — one answer no longer re-renders the whole
+  view for every delta.
+- **The sub-agent roster's end criterion** is the delegation tool's result message being final,
+  rather than a timer or a count.
+- **The queue shows each entry's priority**, spelled `high` / `low`.
+- **Pickers scroll** instead of overflowing or truncating.
+- **A bracketed paste is inserted as text**, with `\r\n` and control characters flattened.
+- **Busy commands are gated**: `/model` `/think` `/back` `/handoff` `/migrate` refuse with
+  "unavailable while processing" while this session is running — they change settings the running
+  batch is using.
+- **Alt is not a modifier for shortcuts**; the ones that used it moved to Ctrl.
+- **The hardware cursor is not drawn while streaming** — the position is still reported, and
+  `?25h` is dropped at the layer that writes to the terminal.
+- **The sub-agent panel collapses as soon as it is idle**, and the view returns to the main agent.
+- **A workspace path may start with `~`** — the host expands it against its own home directory, and
+  the prompts no longer claim the path has to be absolute.
+- **The client's language is sent to the host on connect**, in one direction only.
+- **Notices are cleared at the moment of sending**, both levels, including the host's copy.
+
+### 🐛 Fixed
+
+- **A handoff no longer fails on a session that never ran**: the dead session is woken first.
+
+### 🧪 Tests
+
+- The four "sub-agent outcome" cases wait for the frame to be drawn instead of betting on one
+  flush.
+- Each e2e case brings its own free port, so a local host on 8790 is no longer fought over.
+
 ## [1.1.0-alpha.4] - 2026-11-23
 
 > `1.0.2` was the last release cut, and everything after it — the move from a program that ran
