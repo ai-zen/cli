@@ -66,7 +66,7 @@ Type `/` to open the candidate menu, `/help` to list everything. Commands are a 
 |---|---|
 | `/reload` | Reload tools, skills and MCP servers |
 | `/upgrade` | Upgrade the host to the highest version among the release tags |
-| `/version` | Show the versions of the CLI, SDK and Core, plus the host |
+| `/version` | Show host-side SDK / Core and the host version |
 | `/help` | Show help |
 | `/form` | Debug: lay out one of every form field |
 | `/editor` | Compose a long message in an external editor |
@@ -77,7 +77,7 @@ Type `/` to open the candidate menu, `/help` to list everything. Commands are a 
 
 `/reload` is what you use after adding files to a capability directory or editing `mcp.json`. Automatic refresh on the host side is governed by `autoRefreshTools`; when that is `off`, this command is the only way to make new capabilities take effect.
 
-`/version` prints four cells on one line: CLI, SDK, Core and host. The first three are inlined into the client (marked as such); the host cell comes from a live `host.version` call, and reads "unknown" when the host does not answer — a remote host runs its own set of versions, so filling that cell with the local numbers would be a lie.
+`/version` prints four cells on one line: CLI, host, and the host-side SDK and Core. The last three come from the host's own reply (`host.version` now carries `deps`) and describe **what that machine is actually running** — a remote host runs different packages from the ones inlined into the client. When the host does not answer, those cells read "unknown" rather than the client's own numbers.
 
 ## Two command attributes
 

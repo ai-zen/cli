@@ -36,7 +36,7 @@ import { agentListOf, toDefinition } from "../agents-store.js";
 import { resolveCredential } from "../config-editor.js";
 import { checkAgentSwitch, listAgentChoices } from "../agent-switch.js";
 import { STAGE_TEXT } from "../host-stage.js";
-import { CLI_VERSION, CORE_VERSION, SDK_VERSION } from "../version.js";
+import { CLI_VERSION } from "../version.js";
 import { SUPPORTED_LOCALES, getLocale, normalizeLocale, t } from "../i18n/index.js";
 import { persistLocale } from "../i18n/preferences.js";
 import { parseMcpScope, pickStartScope } from "../mcp-command.js";
@@ -1896,18 +1896,24 @@ const cmdMigrate: CommandHandler = async ({ session, push, args }) => {
  * 只读、不改任何状态，也不调模型：不需要空闲、不拦输入框。
  */
 const cmdVersion: CommandHandler = async ({ push, api }) => {
-  let host = t("cmd.version.hostUnknown");
+  const unknown = t("cmd.version.hostUnknown");
+  let host = unknown;
+  let sdk = unknown;
+  let core = unknown;
   try {
-    host = (await api.host.version.query()).version;
+    const reported = await api.host.version.query();
+    host = reported.version;
+    sdk = reported.deps.sdk;
+    core = reported.deps.core;
   } catch {
-    // 连不上 / 宿主没回执：保持「未知」，这一条命令不该因为宿主不在就整条失败
+    // 连不上 / 宿主没回执：三格都保持「未知」，这一条命令不该因为宿主不在就整条失败
   }
   push(
     t("cmd.version.line", {
       cli: CLI_VERSION,
-      sdk: SDK_VERSION,
-      core: CORE_VERSION,
       host,
+      sdk,
+      core,
     }),
   );
 };

@@ -1,3 +1,12 @@
+## [1.1.0-alpha.7] - 2026-11-30
+
+### 🐛 Fixed
+
+- **`/version` reports the versions that are actually running.** It used to print the CLI plus the
+  `sdk` and `core` **inlined into this bundle**, which say nothing about a remote host. It now asks
+  the host once (`host.version`) and prints `cli · host · sdk (host side) · core (host side)`; when
+  the host does not answer, those three cells read "unknown" instead of showing the local numbers.
+
 ## [1.1.0-alpha.6] - 2026-11-30
 
 > One visible change: the phase line can now tell "still connecting" from "accepted, waiting for the

@@ -35,7 +35,7 @@ import type { LiveSession } from "../sessions-registry.js";
 import type { FormSchemaView } from "../session/types.js";
 import { useTempAiZenDir } from "../test-support/temp-dir.js";
 import { setLocale, t } from "../i18n/index.js";
-import { CLI_VERSION, CORE_VERSION, SDK_VERSION } from "../version.js";
+import { CLI_VERSION } from "../version.js";
 
 /**
  * 独立的临时 `AI_ZEN_DIR`：`/lang` 会把语言偏好写盘。
@@ -2026,19 +2026,26 @@ describe("/help：说明就是命令表里的本地词条", () => {
 });
 
 describe("/version：客户端内联的三层 + 宿主那一版", () => {
-  it("问一次 `host.version`，把四层版本印成一行", async () => {
+  it("问一次 `host.version`：宿主那一版与它这一份里的 sdk / core", async () => {
     const { host, calls, notices } = createHost({
-      routes: { "host.version": () => ({ version: "0.2.0-alpha.2" }) },
+      routes: {
+        "host.version": () => ({
+          version: "0.2.0-alpha.4",
+          deps: { sdk: "2.0.0-alpha.6", core: "5.0.0-alpha.6" },
+        }),
+      },
     });
 
     await runCommand("version", "/version", host);
 
     expect(calls.map((call) => call.method)).toEqual(["host.version"]);
     const text = texts(notices);
+    // 客户端自己的那一版
     expect(text).toContain(CLI_VERSION);
-    expect(text).toContain(SDK_VERSION);
-    expect(text).toContain(CORE_VERSION);
-    expect(text).toContain("0.2.0-alpha.2");
+    // 宿主报的三格（不是客户端内联的 sdk / core）
+    expect(text).toContain("0.2.0-alpha.4");
+    expect(text).toContain("2.0.0-alpha.6");
+    expect(text).toContain("5.0.0-alpha.6");
   });
 
   it("宿主问不到：那一格写「未知」，命令不失败", async () => {
@@ -2047,12 +2054,13 @@ describe("/version：客户端内联的三层 + 宿主那一版", () => {
 
     await runCommand("version", "/version", host);
 
+    // 宿主不在：三格都写「未知」，客户端那一版照旧
     expect(texts(notices)).toBe(
       t("cmd.version.line", {
         cli: CLI_VERSION,
-        sdk: SDK_VERSION,
-        core: CORE_VERSION,
         host: t("cmd.version.hostUnknown"),
+        sdk: t("cmd.version.hostUnknown"),
+        core: t("cmd.version.hostUnknown"),
       }),
     );
   });
