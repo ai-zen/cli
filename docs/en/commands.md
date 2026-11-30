@@ -66,6 +66,7 @@ Type `/` to open the candidate menu, `/help` to list everything. Commands are a 
 |---|---|
 | `/reload` | Reload tools, skills and MCP servers |
 | `/upgrade` | Upgrade the host to the highest version among the release tags |
+| `/version` | Show the versions of the CLI, SDK and Core, plus the host |
 | `/help` | Show help |
 | `/form` | Debug: lay out one of every form field |
 | `/editor` | Compose a long message in an external editor |
@@ -75,6 +76,8 @@ Type `/` to open the candidate menu, `/help` to list everything. Commands are a 
 `/upgrade` upgrades the host, not the client: it asks the release tags for the highest version, compares, confirms, then has the host record the version for its next start and exit because of the upgrade; installing and starting are up to whatever launched it. Other clients on this machine (including the desktop app) disconnect meanwhile. Sessions and history are in the database and survive the restart, but the request that was in flight is interrupted.
 
 `/reload` is what you use after adding files to a capability directory or editing `mcp.json`. Automatic refresh on the host side is governed by `autoRefreshTools`; when that is `off`, this command is the only way to make new capabilities take effect.
+
+`/version` prints four cells on one line: CLI, SDK, Core and host. The first three are inlined into the client (marked as such); the host cell comes from a live `host.version` call, and reads "unknown" when the host does not answer — a remote host runs its own set of versions, so filling that cell with the local numbers would be a lie.
 
 ## Two command attributes
 

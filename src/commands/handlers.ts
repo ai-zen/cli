@@ -36,6 +36,7 @@ import { agentListOf, toDefinition } from "../agents-store.js";
 import { resolveCredential } from "../config-editor.js";
 import { checkAgentSwitch, listAgentChoices } from "../agent-switch.js";
 import { STAGE_TEXT } from "../host-stage.js";
+import { CLI_VERSION, CORE_VERSION, SDK_VERSION } from "../version.js";
 import { SUPPORTED_LOCALES, getLocale, normalizeLocale, t } from "../i18n/index.js";
 import { persistLocale } from "../i18n/preferences.js";
 import { parseMcpScope, pickStartScope } from "../mcp-command.js";
@@ -1885,6 +1886,32 @@ const cmdMigrate: CommandHandler = async ({ session, push, args }) => {
  * 顺带的好处：`/help` 不需要网络往返，宿主连不上也能看（它正是「不知道该怎么办」时最该能用的那条
  * 命令）。
  */
+/**
+ * `/version`：客户端内联的三层版本 + 此刻连着的宿主版本。
+ *
+ * 三个客户端版本是构建期注入的字面量（`version.ts`），与 `--version` 同一个来源；宿主的版本只有
+ * 连上才问得到（`host.version`），且那是**那台机器上真正在跑的那一版** —— 远端宿主与客户端内联的
+ * sdk/core 不是同一套，所以这一格不问就不填，问不到就写「未知」，不拿本机数字顶替。
+ *
+ * 只读、不改任何状态，也不调模型：不需要空闲、不拦输入框。
+ */
+const cmdVersion: CommandHandler = async ({ push, api }) => {
+  let host = t("cmd.version.hostUnknown");
+  try {
+    host = (await api.host.version.query()).version;
+  } catch {
+    // 连不上 / 宿主没回执：保持「未知」，这一条命令不该因为宿主不在就整条失败
+  }
+  push(
+    t("cmd.version.line", {
+      cli: CLI_VERSION,
+      sdk: SDK_VERSION,
+      core: CORE_VERSION,
+      host,
+    }),
+  );
+};
+
 const cmdHelp: CommandHandler = async ({ push }) => {
   const lines = [t("cmd.help.title")];
   for (const hint of getCommandHints()) {
@@ -2198,6 +2225,7 @@ const HANDLERS: Record<CommandName, CommandHandler> = {
   lang: cmdLang,
   handoff: cmdHandoff,
   migrate: cmdMigrate,
+  version: cmdVersion,
   help: cmdHelp,
   /** 杀死 Agent（与删除分开：那一段会话还在，只是没有 Agent 了） */
   kill: cmdKill,

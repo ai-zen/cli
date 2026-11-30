@@ -35,6 +35,7 @@ import type { LiveSession } from "../sessions-registry.js";
 import type { FormSchemaView } from "../session/types.js";
 import { useTempAiZenDir } from "../test-support/temp-dir.js";
 import { setLocale, t } from "../i18n/index.js";
+import { CLI_VERSION, CORE_VERSION, SDK_VERSION } from "../version.js";
 
 /**
  * 独立的临时 `AI_ZEN_DIR`：`/lang` 会把语言偏好写盘。
@@ -2020,6 +2021,40 @@ describe("/help：说明就是命令表里的本地词条", () => {
     expect(text).toContain("/free");
     expect(text).toContain(t("cmd.free.desc"));
     expect(text).toContain("/exit /quit");
+    expect(text).toContain("/version");
+  });
+});
+
+describe("/version：客户端内联的三层 + 宿主那一版", () => {
+  it("问一次 `host.version`，把四层版本印成一行", async () => {
+    const { host, calls, notices } = createHost({
+      routes: { "host.version": () => ({ version: "0.2.0-alpha.2" }) },
+    });
+
+    await runCommand("version", "/version", host);
+
+    expect(calls.map((call) => call.method)).toEqual(["host.version"]);
+    const text = texts(notices);
+    expect(text).toContain(CLI_VERSION);
+    expect(text).toContain(SDK_VERSION);
+    expect(text).toContain(CORE_VERSION);
+    expect(text).toContain("0.2.0-alpha.2");
+  });
+
+  it("宿主问不到：那一格写「未知」，命令不失败", async () => {
+    // 没给 `host.version` 的打桩 —— 台架会抛，等价于连不上 / 宿主没回执
+    const { host, notices } = createHost();
+
+    await runCommand("version", "/version", host);
+
+    expect(texts(notices)).toBe(
+      t("cmd.version.line", {
+        cli: CLI_VERSION,
+        sdk: SDK_VERSION,
+        core: CORE_VERSION,
+        host: t("cmd.version.hostUnknown"),
+      }),
+    );
   });
 });
 

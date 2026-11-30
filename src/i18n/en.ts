@@ -161,6 +161,7 @@ export const en: Record<string, string> = {
   "cmd.key.desc": "Set the endpoint's API key",
   "cmd.handoff.desc": "Write the handoff document only (no memory swap)",
   "cmd.migrate.desc": "Write the document and swap now (old one archived)",
+  "cmd.version.desc": "Show CLI, SDK, Core and host versions",
   "cmd.help.desc": "Show this help",
   // `/kill` removes the agent and keeps the session row and its history; `/delete` is a hard delete
   "cmd.kill.desc": "Kill this session's agent (history stays)",
@@ -225,6 +226,9 @@ export const en: Record<string, string> = {
   "cmd.think.cancelled": "Reasoning effort change cancelled",
   "cmd.think.unchanged": "Reasoning effort unchanged",
   "cmd.help.title": "Available commands:",
+  // The three client versions are inlined into the bundle; the host one comes from its own reply
+  "cmd.version.line": "cli {cli} · sdk {sdk} (inlined) · core {core} (inlined) · host {host}",
+  "cmd.version.hostUnknown": "unknown (the host did not answer)",
   "cmd.new.started": "Started a new session",
   "cmd.load.none": "No saved sessions yet",
   "cmd.load.titleReplacing": "Pick a session to open (this one keeps running in the background)",

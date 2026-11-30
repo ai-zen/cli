@@ -166,6 +166,7 @@ export const zh: Record<string, string> = {
   "cmd.key.desc": "设置端点的 API Key",
   "cmd.handoff.desc": "仅生成交接文档（不切换记忆）",
   "cmd.migrate.desc": "生成交接文档并切换记忆（旧记忆归档）",
+  "cmd.version.desc": "显示 CLI / SDK / Core 与宿主的版本",
   "cmd.help.desc": "显示帮助",
   // `/kill` 收掉 Agent，会话行与历史不动；`/delete` 是硬删，不可撤销
   "cmd.kill.desc": "终止当前会话的 Agent（保留历史）",
@@ -225,6 +226,9 @@ export const zh: Record<string, string> = {
   "cmd.think.cancelled": "已取消思考强度切换",
   "cmd.think.unchanged": "思考强度未变更",
   "cmd.help.title": "可用命令：",
+  // 版本那一行：客户端三层是内联进产物的，宿主那一格来自它自己的回执
+  "cmd.version.line": "cli {cli} · sdk {sdk}（内联）· core {core}（内联）· host {host}",
+  "cmd.version.hostUnknown": "未知（宿主没有回执）",
   "cmd.new.started": "已新建会话",
   "cmd.load.none": "暂无已保存的会话",
   "cmd.load.titleReplacing": "选择要打开的会话（当前会话将在后台继续运行）",

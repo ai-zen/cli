@@ -163,6 +163,14 @@ const REGISTRY_ENTRIES = [
   // 交接要换记忆 / 写文档：宿主在跑的时候拒（「等它答完再交接」），客户端提前拦
   { name: "handoff", descriptionKey: "cmd.handoff.desc", blocksInput: true, needsIdle: true },
   { name: "migrate", descriptionKey: "cmd.migrate.desc", blocksInput: true, needsIdle: true },
+  /**
+   * `/version`：客户端这一份的内联版本（CLI / SDK / Core）加上此刻连着的宿主版本。
+   *
+   * 三层客户端版本是构建期注入的字面量（`version.ts`），不会变；宿主的版本只有连上才知道，
+   * 所以这条命令问一句 `host.version`，问不到就如实说「未知」—— 远端宿主是另一套版本，
+   * 拿本机那份数字顶替就是假话。
+   */
+  { name: "version", descriptionKey: "cmd.version.desc" },
   { name: "help", descriptionKey: "cmd.help.desc" },
   /**
    * `/kill` 杀死一段会话的 `Agent`（`agent.kill`）：能让一段会话死的三条路之一，而且只有这一条
