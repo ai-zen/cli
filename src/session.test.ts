@@ -686,7 +686,9 @@ describe("RemoteChatSession：复活 / 暂停 / 继续", () => {
     const { session } = await open(host);
 
     await expect(session.wake()).rejects.toThrow("runtime.agent.wake 没成");
-    await expect(session.resumeInboxOutput()).rejects.toThrow("runtime.agent.resumeInboxOutput 没成");
+    await expect(session.resumeInboxOutput()).rejects.toThrow(
+      "runtime.agent.resumeInboxOutput 没成",
+    );
   });
 
   it("中止走 `agent.abort`（不抛：它是后台一手，失败只进通知栏）", async () => {

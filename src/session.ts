@@ -423,7 +423,9 @@ export class RemoteChatSession implements ChatSessionLike {
 
   /** 暂停：只关输出开关（`agent.pauseInboxOutput`）。留给程序化与内部用，界面上不暴露 */
   async pauseInboxOutput(): Promise<void> {
-    await this.connection.api.runtime.agent.pauseInboxOutput.mutate({ sessionId: this.sessionIdValue });
+    await this.connection.api.runtime.agent.pauseInboxOutput.mutate({
+      sessionId: this.sessionIdValue,
+    });
     this.notifyChange(true);
   }
 
@@ -433,7 +435,9 @@ export class RemoteChatSession implements ChatSessionLike {
    * 错照旧往上抛：调用方（`runSubmit`）要说清楚「开关没开成，所以这条消息没发」。
    */
   async resumeInboxOutput(): Promise<void> {
-    await this.connection.api.runtime.agent.resumeInboxOutput.mutate({ sessionId: this.sessionIdValue });
+    await this.connection.api.runtime.agent.resumeInboxOutput.mutate({
+      sessionId: this.sessionIdValue,
+    });
     this.notifyChange(true);
   }
 

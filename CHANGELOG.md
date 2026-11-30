@@ -1,3 +1,24 @@
+## [1.1.0-alpha.6] - 2026-11-30
+
+> One visible change: the phase line can now tell "still connecting" from "accepted, waiting for the
+> first token". Everything else follows the host's event rename.
+
+### ✨ Added
+
+- **`连接中…` and `等待首字…` are now two different facts.** The assistant placeholder exists before
+  the request is sent, so both phases used to collapse into "waiting for the first token". The session
+  remembers which message the host reported as opened (`agent.request-open`) and the phase line picks
+  between the two; the wording is unchanged.
+
+### 🧹 Changed
+
+- **Event names follow the host**: `start` / `stop` / `kill` / `abort` / `idle` / `working`, the four
+  `inbox-*` switches, `outer-loop-*`, `inner-loop-*`, `tool-*`, `unknown-tool`, `sub-agent-*`,
+  `inbox-*`, `message-*`, `request-ready`, `request-open`, `response-finished`, `denied`, `failed`,
+  `observer-failed`.
+- **`session.pauseInboxOutput` / `resumeInboxOutput`** — the same two switches, named after the queue
+  they belong to.
+
 ## [1.1.0-alpha.5] - 2026-11-30
 
 > Two things arrived that the terminal had no surface for: the host's questions became forms, and
