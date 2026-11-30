@@ -63,7 +63,7 @@ describe("AgentTabs（主 / 子 Agent 切换条）", () => {
       [
         { id: "main", label: "主AGENT" },
         { id: "a", label: "查日志", status: "error" },
-        { id: "b", label: "补测试", status: "aborted" },
+        { id: "b", label: "补测试", status: "abort" },
       ],
       "main",
     );
@@ -87,11 +87,11 @@ describe("AgentTabs（主 / 子 Agent 切换条）", () => {
     expect(agentStatusColor("ended")).toBe(theme.ok);
     expect(agentStatusColor("idle")).toBe(theme.dim);
     expect(agentStatusColor("error")).toBe(theme.error);
-    expect(agentStatusColor("aborted")).toBe(theme.faint);
+    expect(agentStatusColor("abort")).toBe(theme.faint);
     // 五种状态各自一个颜色，没有两种挤在一起
     expect(
       new Set(
-        (["working", "ended", "idle", "error", "aborted"] as const).map((status) =>
+        (["working", "ended", "idle", "error", "abort"] as const).map((status) =>
           agentStatusColor(status),
         ),
       ).size,

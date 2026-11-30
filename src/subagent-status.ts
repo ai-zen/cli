@@ -23,7 +23,7 @@ import type { SubAgentFact } from "./session/types.js";
  * 前三格是名册本来就有的（`AgentNS.AgentState` + `ended`）；后两格是从它自己的消息上推出来的结局，
  * `aborted`（被叫停）与 `error`（出错）不是一回事，所以它们不是同一个别名。
  */
-export type SubAgentStatus = AgentNS.AgentState | "ended" | "error" | "aborted";
+export type SubAgentStatus = AgentNS.AgentState | "ended" | "error" | "abort";
 
 /**
  * 名册那一行加它自己的消息，得出那一格状态。
@@ -40,7 +40,7 @@ export function subAgentStatusOf(
   // 一条话都没有：只知道它散场了（名册那一格），不编结局
   if (!last) return fact.state;
   if (last.status === AgentNS.MessageStatus.Error || last.error != null) return "error";
-  if (last.status === AgentNS.MessageStatus.Aborted) return "aborted";
+  if (last.status === AgentNS.MessageStatus.Aborted) return "abort";
   // 有话说完了、既没报错也没被叫停：名册那一格说了算（`ended` / `idle`）
   return fact.state;
 }
@@ -50,7 +50,7 @@ export function subAgentStatusOf(
  *
  * `ended` 与 `aborted` 分开：被叫停不是坏掉，失败也不是被叫停。
  */
-export type SubAgentEnding = "ended" | "error" | "aborted";
+export type SubAgentEnding = "ended" | "error" | "abort";
 
 export interface SubAgentEndingFact {
   ending: SubAgentEnding;
@@ -79,7 +79,7 @@ export function subAgentEndingOf(
   messages: readonly AgentNS.Message[],
 ): SubAgentEndingFact | null {
   const status = subAgentStatusOf(fact, messages);
-  if (status !== "ended" && status !== "error" && status !== "aborted") return null;
+  if (status !== "ended" && status !== "error" && status !== "abort") return null;
   const last = messages[messages.length - 1];
   const reason = last?.error?.message;
   return {

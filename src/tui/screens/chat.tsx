@@ -982,7 +982,7 @@ export function Chat(props: ChatScreenProps) {
        */
       if (session.outputPaused === true) {
         try {
-          await session.resumeOutput();
+          await session.resumeInboxOutput();
         } catch (error) {
           noticeChannel.push(
             t("notice.resumeFailed", {
@@ -1060,7 +1060,7 @@ export function Chat(props: ChatScreenProps) {
             : t("notice.subAgentFailedWhy", { name: fact.name, error: ending.reason }),
           "error",
         );
-      } else if (ending.ending === "aborted") {
+      } else if (ending.ending === "abort") {
         noticeChannel.push(t("notice.subAgentAborted", { name: fact.name }));
       } else {
         noticeChannel.push(t("notice.subAgentDone", { name: fact.name }));
@@ -1550,7 +1550,7 @@ export function Chat(props: ChatScreenProps) {
         // 去的，静默失败等于让他以为开关开了。不吞、也不重试 —— 用户再按一下就是重试。
         const current = sessionRef.current;
         if (current?.outputPaused === true) {
-          void current.resumeOutput().catch((error: unknown) => {
+          void current.resumeInboxOutput().catch((error: unknown) => {
             noticeChannel.push(
               t("notice.resumeFailed", {
                 error: error instanceof Error ? error.message : String(error),
@@ -1661,6 +1661,7 @@ export function Chat(props: ChatScreenProps) {
   const phaseFacts: PhaseFacts = {
     status: activity,
     messages,
+    openedMessageId: session?.openedMessageId ?? null,
     handingOff,
   };
   /** 当前查看的子 Agent；栏目已收起或这一项过期时回落到主 Agent */

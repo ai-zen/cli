@@ -308,6 +308,13 @@ export interface ChatSessionLike {
   readonly alive: boolean | null;
   /** 在交接态就是开始时刻；不在就是 `null` */
   readonly handoffSince: string | null;
+  /**
+   * 这一轮请求已经出去（响应头到了）的那条 assistant 消息的 id；还没有就是 `null`。
+   *
+   * 只为一件事：那条消息在「还在建连」与「服务端已受理、等第一个 token」这两段里都是空的，
+   * 阶段行要分开它们，得有人记住这件事（宿主在 `request-open` 那一拍告诉我们）。
+   */
+  readonly openedMessageId: string | null;
 
   /** 状态栏的块（按建议的摆放顺序），每次读都现拼（`status-blocks.ts`） */
   readonly blocks: readonly StatusBlock[];
@@ -341,10 +348,10 @@ export interface ChatSessionLike {
   ): Promise<void>;
   /** 确保这段会话有 `Agent`（`agent.wake`） */
   wake(): Promise<void>;
-  /** 暂停：只关输出开关（`agent.pauseOutput`） */
-  pauseOutput(): Promise<void>;
-  /** 继续：只开输出开关，不投递任何内容（`agent.resumeOutput`） */
-  resumeOutput(): Promise<void>;
+  /** 暂停：只关输出开关（`agent.pauseInboxOutput`） */
+  pauseInboxOutput(): Promise<void>;
+  /** 继续：只开输出开关，不投递任何内容（`agent.resumeInboxOutput`） */
+  resumeInboxOutput(): Promise<void>;
   /** 等这一条消息有下文（界面用它包忙碌态，stdio 用它等答案） */
   waitForReply(): Promise<void>;
   /** 中止在途的请求与工具，并把输出开关关上（`agent.abort`） */

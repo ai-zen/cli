@@ -62,7 +62,7 @@ describe("subAgentStatusOf（subagent 那一格说的是什么）", () => {
 
   it("最后一条消息 status 是 `aborted` → 被叫停（与「失败」不是一回事）", () => {
     expect(subAgentStatusOf(fact("ended"), [said({ status: AgentNS.MessageStatus.Aborted })])).toBe(
-      "aborted",
+      "abort",
     );
   });
 
@@ -114,7 +114,7 @@ describe("subAgentEndingOf（结束了要说的那句话从哪里来）", () => 
   it("被叫停不是失败：单独一格", () => {
     expect(
       subAgentEndingOf(fact("ended"), [said({ id: "s-5", status: AgentNS.MessageStatus.Aborted })]),
-    ).toEqual({ ending: "aborted", key: "s-5" });
+    ).toEqual({ ending: "abort", key: "s-5" });
   });
 });
 

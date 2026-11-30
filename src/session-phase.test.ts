@@ -60,8 +60,12 @@ const inline = (messages: AgentNS.Message[]) => ({
  * 只有交接那一条用例会显式把它写成 `true` —— 生产里两个调用点（会话屏、`/sessions`）都从
  * `session.handoffSince` 现取现传，不存在「忘了传」这一路径。
  */
-const line = (facts: Omit<PhaseFacts, "handingOff"> & { handingOff?: boolean }) =>
-  phaseLine({ handingOff: false, ...facts });
+const line = (
+  facts: Omit<PhaseFacts, "handingOff" | "openedMessageId"> & {
+    handingOff?: boolean;
+    openedMessageId?: string | null;
+  },
+) => phaseLine({ handingOff: false, openedMessageId: null, ...facts });
 
 describe("phaseLine（契约事实 → 阶段那一句话）", () => {
   it("手上没活 → `null`（不占行）", () => {
@@ -87,17 +91,25 @@ describe("phaseLine（契约事实 → 阶段那一句话）", () => {
     const said = [
       line({ status: "working", messages: [] }), // 这一批还没落下来 → 连接中
       line({ status: "working", messages: [user()] }), // 用户那句刚落 → 连接中
-      line({ status: "working", messages: [user(), assistant()] }), // 那条还空着 → 等待首字
+      // 占位在、请求还没被受理 → 仍是连接中（与上一格分开是 `request-open` 的用处）
+      line({ status: "working", messages: [user(), assistant()], openedMessageId: null }),
       line(inline([user(), assistant({ reasoning_content: "想一想" })])), // 在想
       line(inline([user(), assistant({ content: "答案" })])), // 在输出
     ];
     for (const phase of said) expect(phase).not.toContain("排队");
-    expect(said).toEqual(["连接中…", "连接中…", "等待首字…", "思考中…", "输出中…"]);
+    expect(said).toEqual(["连接中…", "连接中…", "连接中…", "思考中…", "输出中…"]);
   });
 
-  it("没排队、助手那条还空着 → 等待首字…（请求已发出，服务端还没吐字）", () => {
+  it("请求已 open、助手那条还空着 → 等待首字…（服务端受理了，还没吐字）", () => {
     setLocale("zh");
-    expect(line(inline([user(), assistant()]))).toBe("等待首字…");
+    expect(line({ ...inline([user(), assistant()]), openedMessageId: "m1" })).toBe("等待首字…");
+  });
+
+  it("占位在、但这一轮还没 open → 连接中…（还在建连，与服务端排队不是一回事）", () => {
+    setLocale("zh");
+    expect(line({ ...inline([user(), assistant()]), openedMessageId: null })).toBe("连接中…");
+    // open 的是别的（上一轮）那条：这一轮仍然算没 open
+    expect(line({ ...inline([user(), assistant()]), openedMessageId: "别的" })).toBe("连接中…");
   });
 
   it("思考与正文分开：只有 reasoning_content 说思考中，有正文才说输出中", () => {

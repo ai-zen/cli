@@ -663,13 +663,13 @@ describe("RemoteChatSession：复活 / 暂停 / 继续", () => {
     const { session } = await open(host);
 
     await session.wake();
-    await session.pauseOutput();
-    await session.resumeOutput();
+    await session.pauseInboxOutput();
+    await session.resumeInboxOutput();
 
     for (const method of [
       "runtime.agent.wake",
-      "runtime.agent.pauseOutput",
-      "runtime.agent.resumeOutput",
+      "runtime.agent.pauseInboxOutput",
+      "runtime.agent.resumeInboxOutput",
     ]) {
       const call = host.connection.calls.filter((item) => item.method === method).at(-1);
       expect(call?.params, method).toEqual({ sessionId: SESSION });
@@ -679,14 +679,14 @@ describe("RemoteChatSession：复活 / 暂停 / 继续", () => {
   it("`start` / `resume` 失败照抛（「按发送」那条路得知道这一步没成，不能假装发过了）", async () => {
     const host = hostLike({
       reply: (method) =>
-        method === "runtime.agent.wake" || method === "runtime.agent.resumeOutput"
+        method === "runtime.agent.wake" || method === "runtime.agent.resumeInboxOutput"
           ? new Error(`${method} 没成`)
           : undefined,
     });
     const { session } = await open(host);
 
     await expect(session.wake()).rejects.toThrow("runtime.agent.wake 没成");
-    await expect(session.resumeOutput()).rejects.toThrow("runtime.agent.resumeOutput 没成");
+    await expect(session.resumeInboxOutput()).rejects.toThrow("runtime.agent.resumeInboxOutput 没成");
   });
 
   it("中止走 `agent.abort`（不抛：它是后台一手，失败只进通知栏）", async () => {

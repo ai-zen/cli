@@ -55,7 +55,7 @@ export function agentStatusColor(status: AgentTabStatus, blinkOn = true): string
   if (status === "working") return blinkOn ? theme.running : theme.faint;
   if (status === "ended") return theme.ok;
   if (status === "error") return theme.error;
-  if (status === "aborted") return theme.faint;
+  if (status === "abort") return theme.faint;
   return theme.dim;
 }
 

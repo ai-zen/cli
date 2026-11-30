@@ -104,6 +104,8 @@ export class RemoteChatSession implements ChatSessionLike {
   private formsValue: FormRequestView[] = [];
   /** 交接开始的那一刻（宿主只报是否在交接，不报开始时刻；这里记第一次看见它的时间） */
   private handoffSinceValue: string | null = null;
+  /** 这一轮请求已经 open 的那条消息（宿主 `agent.request-open` 报过来） */
+  private openedMessageIdValue: string | null = null;
 
   /**
    * 发出去那一刻已有的消息 id。`waitForReply` 靠它判断这一条是否已经有下文 —— 它不是「一轮」
@@ -227,6 +229,10 @@ export class RemoteChatSession implements ChatSessionLike {
   get alive(): boolean | null {
     return this.mirror.snapshot().alive;
   }
+  get openedMessageId(): string | null {
+    return this.openedMessageIdValue;
+  }
+
   get handoffSince(): string | null {
     return this.mirror.snapshot().handingOff ? (this.handoffSinceValue ?? "") : null;
   }
@@ -342,7 +348,7 @@ export class RemoteChatSession implements ChatSessionLike {
    * 「会话启动失败」的上下文；投递被拒（比如中间那一段已被终止）只报原文。唤醒失败时不投递 ——
    * 只发出半句比完全不发更糟。
    *
-   * 其余三件不在这里：不开开关（「用户点发送就是继续」那一手是 `resumeOutput`）、不判阶段、
+   * 其余三件不在这里：不开开关（「用户点发送就是继续」那一手是 `resumeInboxOutput`）、不判阶段、
    * 不替宿主兜底 —— 忙不忙不是判据，会话活着就收下入队，什么时候取走由宿主决定。
    *
    * 同步拒绝（有未答的表单挡着 / 目标未运行 / 连接已断）不进事件通道：那是「这条消息没发出去」，
@@ -415,19 +421,19 @@ export class RemoteChatSession implements ChatSessionLike {
     this.notifyChange(true);
   }
 
-  /** 暂停：只关输出开关（`agent.pauseOutput`）。留给程序化与内部用，界面上不暴露 */
-  async pauseOutput(): Promise<void> {
-    await this.connection.api.runtime.agent.pauseOutput.mutate({ sessionId: this.sessionIdValue });
+  /** 暂停：只关输出开关（`agent.pauseInboxOutput`）。留给程序化与内部用，界面上不暴露 */
+  async pauseInboxOutput(): Promise<void> {
+    await this.connection.api.runtime.agent.pauseInboxOutput.mutate({ sessionId: this.sessionIdValue });
     this.notifyChange(true);
   }
 
   /**
-   * 继续：只开输出开关，不投递任何内容（`agent.resumeOutput`）。
+   * 继续：只开输出开关，不投递任何内容（`agent.resumeInboxOutput`）。
    *
    * 错照旧往上抛：调用方（`runSubmit`）要说清楚「开关没开成，所以这条消息没发」。
    */
-  async resumeOutput(): Promise<void> {
-    await this.connection.api.runtime.agent.resumeOutput.mutate({ sessionId: this.sessionIdValue });
+  async resumeInboxOutput(): Promise<void> {
+    await this.connection.api.runtime.agent.resumeInboxOutput.mutate({ sessionId: this.sessionIdValue });
     this.notifyChange(true);
   }
 
@@ -694,6 +700,10 @@ export class RemoteChatSession implements ChatSessionLike {
         break;
       case "session.handoff":
         this.handoffSinceValue = event.handingOff ? new Date().toISOString() : null;
+        break;
+      case "agent.request-open":
+        // 只留最近那一条：阶段行问的是「最后那条 assistant 消息 open 了没有」
+        this.openedMessageIdValue = event.messageId;
         break;
       default:
         break;

@@ -142,8 +142,8 @@ const { created, createFakeSession } = vi.hoisted(() => {
       updateModel: vi.fn(async () => undefined),
       // 复活 / 暂停 / 继续：三个动作各管一件事，「按发送」那三步由屏幕编排
       start: vi.fn(async () => undefined),
-      pauseOutput: vi.fn(async () => undefined),
-      resumeOutput: vi.fn(async () => undefined),
+      pauseInboxOutput: vi.fn(async () => undefined),
+      resumeInboxOutput: vi.fn(async () => undefined),
       // `send()`（受理即回）+ `waitForReply()`（等这一句有了下文）：假件里这一句同步就答完了，
       // 所以后者立即 resolve —— 断言看的是 `send` 有没有被叫、参数对不对。
       waitForReply: vi.fn(async () => {}),
@@ -545,7 +545,7 @@ describe("Chat 集成（拆分前的护栏）", () => {
     expect(created.session.start).not.toHaveBeenCalled();
     expect(created.session.send).toHaveBeenCalledWith("醒醒", [], []);
     // 输出开关本来就开着：没人去动它（每一步只看自己那一格）
-    expect(created.session.resumeOutput).not.toHaveBeenCalled();
+    expect(created.session.resumeInboxOutput).not.toHaveBeenCalled();
     unmount();
   });
 
@@ -560,8 +560,8 @@ describe("Chat 集成（拆分前的护栏）", () => {
     await submit(stdin, "接着说");
     await waitFor(() => created.session.send.mock.calls.length === 1);
 
-    expect(created.session.resumeOutput).toHaveBeenCalledTimes(1);
-    expect(created.session.resumeOutput.mock.invocationCallOrder[0]!).toBeLessThan(
+    expect(created.session.resumeInboxOutput).toHaveBeenCalledTimes(1);
+    expect(created.session.resumeInboxOutput.mock.invocationCallOrder[0]!).toBeLessThan(
       created.session.send.mock.invocationCallOrder[0]!,
     );
     // 活着：不必复活
@@ -578,7 +578,7 @@ describe("Chat 集成（拆分前的护栏）", () => {
 
     expect(created.session.send).toHaveBeenCalledWith("你好", [], []);
     expect(created.session.start).not.toHaveBeenCalled();
-    expect(created.session.resumeOutput).not.toHaveBeenCalled();
+    expect(created.session.resumeInboxOutput).not.toHaveBeenCalled();
     unmount();
   });
 
@@ -586,7 +586,7 @@ describe("Chat 集成（拆分前的护栏）", () => {
     const { stdin, lastFrame, unmount } = mount();
     await flush();
     created.session.outputPaused = true;
-    created.session.resumeOutput = vi.fn(async () => {
+    created.session.resumeInboxOutput = vi.fn(async () => {
       throw new Error("正在交接");
     });
     created.notifier.onChange(true);
@@ -1334,7 +1334,7 @@ describe("Chat 集成（拆分前的护栏）", () => {
     addSubAgent("半截话", "reviewer", "working");
     await repaint();
 
-    created.session.__subMessages.get("call-1")[0].status = "aborted";
+    created.session.__subMessages.get("call-1")[0].status = "abort";
     created.session.subAgents[0].state = "ended";
     await repaint();
 
@@ -1489,7 +1489,7 @@ describe("Esc 的优先级：忙 > 闸关 > 清草稿", () => {
     stdin.write("\u001b"); // lone ESC 需 ~20ms（ink 的序列判定）
     await flush(40);
 
-    expect(created.session.resumeOutput).toHaveBeenCalledTimes(1);
+    expect(created.session.resumeInboxOutput).toHaveBeenCalledTimes(1);
     // 这是「继续」，不是「停」—— 不能在这一步中断一次
     expect(created.session.abort).not.toHaveBeenCalled();
     // 草稿留着：Esc 在这一档是开开关，不是清空键
@@ -1511,7 +1511,7 @@ describe("Esc 的优先级：忙 > 闸关 > 清草稿", () => {
 
     expect(created.session.abort).toHaveBeenCalledTimes(1);
     // 想的是「立刻停」，不能给它开开关
-    expect(created.session.resumeOutput).not.toHaveBeenCalled();
+    expect(created.session.resumeInboxOutput).not.toHaveBeenCalled();
     unmount();
   });
 
@@ -1524,7 +1524,7 @@ describe("Esc 的优先级：忙 > 闸关 > 清草稿", () => {
     await flush(40);
 
     expect(inputLineOf(lastFrame() ?? "")).not.toContain("要清掉的草稿");
-    expect(created.session.resumeOutput).not.toHaveBeenCalled();
+    expect(created.session.resumeInboxOutput).not.toHaveBeenCalled();
     expect(created.session.abort).not.toHaveBeenCalled();
     unmount();
   });
@@ -1553,7 +1553,7 @@ describe("Esc 的优先级：忙 > 闸关 > 清草稿", () => {
     const { stdin, lastFrame, unmount } = mount();
     await flush();
     created.session.outputPaused = true;
-    created.session.resumeOutput = vi.fn(async () => {
+    created.session.resumeInboxOutput = vi.fn(async () => {
       throw new Error("正在交接");
     });
     created.notifier.onChange(true);
@@ -1564,7 +1564,7 @@ describe("Esc 的优先级：忙 > 闸关 > 清草稿", () => {
 
     expect(lastFrame() ?? "").toContain("正在交接");
     // 只按了一次就只试一次：重试是用户再按一下
-    expect(created.session.resumeOutput).toHaveBeenCalledTimes(1);
+    expect(created.session.resumeInboxOutput).toHaveBeenCalledTimes(1);
     unmount();
   });
 });

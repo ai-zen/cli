@@ -40,6 +40,13 @@ export interface PhaseFacts {
   /** 这段会话的消息（`session.messages`，主线；subagent 的消息不在里面） */
   messages: readonly AgentNS.Message[];
   /**
+   * 这一轮请求已经 open（响应头到了）的那条 assistant 消息的 id（`session.openedMessageId`）。
+   *
+   * 只为把「还在建连」与「服务端已受理、等第一个 token」分开：那两段里 assistant 消息都是空的，
+   * 光看消息分不出来。
+   */
+  openedMessageId: string | null;
+  /**
    * 正在交接（`session.handoffSince`）—— 为 `true` 时文案盖过下面所有阶段。
    *
    * 交接期间这一段照旧有自己的忙闲与两道开关（`handoff` 不在四件事里），所以不能把它塞进
@@ -95,8 +102,11 @@ export function phaseLine(facts: PhaseFacts): string | null {
 
   if (hasText(last.content)) return t("phase.streaming");
   if ((last.reasoning_content ?? "").length > 0) return t("phase.thinking");
-  // 请求已发出、首字未到（服务端排队 / 冷启动都算这一段）
-  return t("phase.waitingFirstToken");
+  // 还没有 open = 请求还没被服务端受理（建连 / 装配那一段）；open 之后才是「等第一个 token」
+  // （服务端排队、推理模型冷启动都算这一段）。
+  return last.id !== undefined && last.id === facts.openedMessageId
+    ? t("phase.waitingFirstToken")
+    : t("phase.connecting");
 }
 
 /** 一条消息的内容段里有没有正文（字符串或段数组两种形状） */

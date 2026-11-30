@@ -1280,6 +1280,7 @@ describe("workingSpinnerLabel（忙碌期 spinner 文案）", () => {
           status: "working",
           messages: [userTurn({ reasoning_content: "x" })],
           handingOff: false,
+        openedMessageId: null,
         },
         null,
       ),
@@ -1290,6 +1291,7 @@ describe("workingSpinnerLabel（忙碌期 spinner 文案）", () => {
           status: "working",
           messages: [userTurn({ content: "答案" })],
           handingOff: false,
+        openedMessageId: null,
         },
         "upgrade",
       ),
@@ -1306,6 +1308,7 @@ describe("workingSpinnerLabel（忙碌期 spinner 文案）", () => {
             }),
           ],
           handingOff: false,
+        openedMessageId: null,
         },
         null,
       ),
@@ -1314,7 +1317,7 @@ describe("workingSpinnerLabel（忙碌期 spinner 文案）", () => {
 
   it("阻塞命令执行中（没有「在忙」那一格）：显示命令名，不是笼统的「处理中」", () => {
     const label = workingSpinnerLabel(
-      { status: "idle", messages: [], handingOff: false },
+      { status: "idle", messages: [], handingOff: false, openedMessageId: null },
       "update",
     );
     expect(label).toBe(t("cmd.running", { name: "update" }));

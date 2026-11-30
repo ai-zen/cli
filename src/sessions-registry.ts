@@ -352,6 +352,7 @@ export class SessionRegistry implements SessionHub {
       phaseText: phaseLine({
         status: entry.session.status,
         messages: entry.session.messages,
+        openedMessageId: entry.session.openedMessageId,
         // `/sessions` 那一行也要说得出「这段在交接」，否则它看起来只是闲着
         handingOff: entry.session.handoffSince !== null,
       }),
