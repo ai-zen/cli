@@ -1,3 +1,17 @@
+## [Unreleased]
+
+### 🐛 Fixed
+
+- **The shell hook no longer loses the mistyped command to the CLI's own options.** The function body
+  written into the rc file is now `ai --tui --new -- "$@"`. Without that `--`, words inside the
+  command were parsed as ai's flags: typing `gti --version` printed the CLI's version and never opened
+  the interface, `foo --help` printed help, and a first word of `hook` (`hook install`) actually
+  edited the rc file. A `--` also stops `hook` / `help` / `version` from being read as subcommands,
+  since that check used to look at the first positional argument alone.
+
+  Existing installs pick this up by running `ai hook install` once more: the installed block is
+  compared by content and rewritten in place.
+
 ## [1.1.0-alpha.7] - 2026-11-30
 
 ### 🐛 Fixed
