@@ -232,7 +232,7 @@ describe("tui：把首条消息与这一次的事实一起递下去", () => {
     expect(calls.tui[0].initialPrompt).toBeUndefined();
   });
 
-  it('--tui --new "$@"（shell 钩子那条）→ 首条消息 + 要求新会话', async () => {
+  it('--tui --new -- "$@"（shell 钩子那条）→ 首条消息 + 要求新会话', async () => {
     const { app, calls } = makeApp(["--tui", "--new", "git psu"]);
     await app.run();
     expect(calls.tui[0].initialPrompt).toBe("git psu");

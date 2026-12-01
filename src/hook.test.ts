@@ -49,13 +49,13 @@ const read = () => fs.readFile(rcFile, "utf-8");
 const countBlocks = (content: string) => content.split(MARKER_START).length - 1;
 
 describe("installHook", () => {
-  it('写入 bash 钩子，函数体为 `ai --tui --new "$@"`', async () => {
+  it('写入 bash 钩子，函数体为 `ai --tui --new -- "$@"`', async () => {
     await installHook();
     const content = await read();
     expect(content).toContain(MARKER_START);
     expect(content).toContain(MARKER_END);
     expect(content).toContain("command_not_found_handle() {");
-    expect(content).toContain('  ai --tui --new "$@"');
+    expect(content).toContain('  ai --tui --new -- "$@"');
     // 钩子总是开一条新会话：不续接该目录的上一轮会话
     expect(countBlocks(content)).toBe(1);
   });
@@ -77,7 +77,7 @@ describe("installHook", () => {
     expect(countBlocks(second)).toBe(1);
   });
 
-  it('已装旧函数体（`ai --tui "$@"`）时原地升级到最新版本', async () => {
+  it('已装旧函数体（`ai --tui --new "$@"`，没有 `--`）时原地升级到最新版本', async () => {
     // 模拟上一个版本装下的钩子（MARKER 未变，函数体是旧写法）
     await fs.writeFile(
       rcFile,
@@ -86,7 +86,7 @@ describe("installHook", () => {
         "",
         MARKER_START,
         "command_not_found_handle() {",
-        '  ai --tui "$@"',
+        '  ai --tui --new "$@"',
         "}",
         MARKER_END,
         "",
@@ -96,8 +96,8 @@ describe("installHook", () => {
 
     await installHook();
     const content = await read();
-    expect(content).toContain('ai --tui --new "$@"');
-    expect(content).not.toContain('ai --tui "$@"');
+    expect(content).toContain('ai --tui --new -- "$@"');
+    expect(content).not.toContain('ai --tui --new "$@"');
     expect(countBlocks(content)).toBe(1);
     expect(content).toContain("export FOO=1");
   });
@@ -127,7 +127,7 @@ describe("installHook", () => {
     const content = await read();
     expect(countBlocks(content)).toBe(1);
     expect(content).not.toContain('aiz "$@"');
-    expect(content).toContain('ai --tui --new "$@"');
+    expect(content).toContain('ai --tui --new -- "$@"');
   });
 
   it("rc 读不出来（不是「不存在」）：命令失败，rc 一个字节都没动", async () => {
@@ -148,7 +148,7 @@ describe("installHook", () => {
     await installHook();
     const content = await read();
     expect(content).toContain("command_not_found_handler() {");
-    expect(content).toContain('ai --tui --new "$@"');
+    expect(content).toContain('ai --tui --new -- "$@"');
   });
 });
 

@@ -410,7 +410,7 @@ async function runChat(
   /** 重挂载后要展示一次的系统提示（如 `/model` 的写入结果；旧实例已卸载，新屏是它唯一的去处） */
   let initialNotice: string | undefined;
   /**
-   * shell 钩子（`ai --tui --new "$@"`）带来的首条消息。
+   * shell 钩子（`ai --tui --new -- "$@"`）带来的首条消息。
    * 只发一次：挂载后置空，否则重挂载（切模型 / `/lang` 等）会反复重发。
    */
   let initialPrompt = options.initialPrompt;
@@ -518,7 +518,7 @@ export interface RunTuiOptions {
   /**
    * 进入会话屏后自动作为首条消息发送的内容。
    *
-   * 来源只有一处：shell 兜底钩子 `ai --tui --new "$@"`（命令不存在时把原命令带进来）。
+   * 来源只有一处：shell 兜底钩子 `ai --tui --new -- "$@"`（命令不存在时把原命令带进来）。
    * 不预填到输入框——钩子的语义就是「这条命令执行不了，需要处理」，等用户再敲一次回车没有意义。
    */
   initialPrompt?: string;

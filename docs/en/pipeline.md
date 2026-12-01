@@ -55,10 +55,11 @@ ai hook              # show usage only
 
 The target depends on `$SHELL`: if it contains `zsh` the hook is `command_not_found_handler` in `~/.zshrc`; if it contains `bash` it is `command_not_found_handle` in `~/.bashrc`. Other shells are unsupported and the command says so.
 
-The hook runs `ai --tui --new "$@"`, not the pipeline:
+The hook runs `ai --tui --new -- "$@"`, not the pipeline:
 
 - `--tui`: whoever mistyped a command is sitting at a terminal and wants a conversation they can follow up on; the pipeline would print one paragraph and exit with no history
 - `--new`: every mistyped command opens a new session. Otherwise the content would be appended to whatever long session this directory last used, scrambling both context and session name
+- `--`: the separator. Everything to the left is ai's own options, everything to the right is the mistyped command verbatim. Without it, `--version` / `--help` / `--server` inside that command are taken as ai's own arguments (typing `gti --version` would print the version and never open the interface), and a first word of `hook` would edit the rc file
 - `"$@"` preserves word splitting, so arguments containing spaces survive
 
 The hook block is delimited by a fixed pair of markers inside the rc file, and both install and uninstall rely on them. Those two marker lines are not translated — translate them and the old block can never be found again, leaving the user with a pile of duplicate hooks.

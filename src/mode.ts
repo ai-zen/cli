@@ -12,7 +12,12 @@
  * 环境变量 —— 那两件事都归 `env.ts`（`serverUrlError` / `resolveCliEnv`）。
  *
  * shell 钩子不属于纯 stdio：钩子的发起场景是人坐在交互终端前敲错了命令，因此它走
- * `ai --tui --new "$@"` 进 TUI 并把原命令作为首条消息发送；写成 `ai "$@"` 会让钩子会话落到管道模式。
+ * `ai --tui --new -- "$@"` 进 TUI 并把原命令作为首条消息发送；写成 `ai "$@"` 会让钩子会话落到管道模式。
+ *
+ * 那个 `--` 不是装饰：敲错的命令里可能带着 `--help` / `--version` / `--server` 这类词，
+ * 不隔开就会被当成 ai 自己的选项（`gti --version` 于是打印出 ai 的版本，根本进不了界面）。
+ * 隔开之后还有一件事要做：`--` 之后的 `hook` / `help` / `version` 不再当子命令，
+ * 否则敲错一个叫 `hook` 的命令会真去改 rc 文件。
  *
  * 本模块不触碰 stdin/stdout、不 import React / Ink：模式判定与路由是启动链上最不能出错的一环，必须
  * 被用例覆盖。
@@ -90,6 +95,13 @@ export function resolveInvocation(argv: string[], tty: TtyState): Invocation {
    */
   let serverUrl: string | undefined;
   let passthrough = false;
+  /**
+   * 见过 `--` 吗。见到之后的一切都是待发送的文字，不再算 subcommand。
+   *
+   * 只看 `positional[0]` 不够：`ai --tui --new -- hook install` 里第一个位置参数
+   * 也是 `hook`，不把这一位带上，敲错一个叫 `hook` 的命令就会去写用户的 rc 文件。
+   */
+  let promptOnly = false;
 
   // 下标循环：`--server` 要吃掉下一个参数当值（`for…of` 拿不到它）
   for (let index = 0; index < argv.length; index += 1) {
@@ -100,6 +112,7 @@ export function resolveInvocation(argv: string[], tty: TtyState): Invocation {
     }
     if (arg === "--") {
       passthrough = true;
+      promptOnly = true;
       continue;
     }
     if (arg === "--save") {
@@ -136,8 +149,8 @@ export function resolveInvocation(argv: string[], tty: TtyState): Invocation {
     positional.push(arg);
   }
 
-  // 子命令短路（与运行模式无关的管理动作）
-  if (positional[0] === "hook") {
+  // 子命令短路（与运行模式无关的管理动作）。`--` 之后的词不参与这一层，它们是要发给 AI 的原话
+  if (!promptOnly && positional[0] === "hook") {
     const action = positional[1];
     if (action && HOOK_ACTIONS.has(action))
       return { kind: "hook", action: action as "install" | "uninstall" };
@@ -152,8 +165,9 @@ export function resolveInvocation(argv: string[], tty: TtyState): Invocation {
   if (wantVersion) return { kind: "version" };
   // `ai help` / `ai version`：单词形式与 `--help` / `--version` 等价。
   // 只在它是唯一参数时判定 —— `ai help me refactor this` 仍然是在提问。
-  if (positional.length === 1 && positional[0] === "help") return { kind: "help" };
-  if (positional.length === 1 && positional[0] === "version") return { kind: "version" };
+  if (!promptOnly && positional.length === 1 && positional[0] === "help") return { kind: "help" };
+  if (!promptOnly && positional.length === 1 && positional[0] === "version")
+    return { kind: "version" };
 
   const instruction = positional.join(" ").trim();
 

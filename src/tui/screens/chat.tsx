@@ -185,7 +185,7 @@ export interface ChatScreenProps {
    */
   initialAssetIds?: readonly string[];
   /**
-   * 启动后自动作为首条消息发送的内容（shell 钩子 `ai --tui --new "$@"`）。
+   * 启动后自动作为首条消息发送的内容（shell 钩子 `ai --tui --new -- "$@"`）。
    *
    * 与 `initialInput` 的区别：那个是预填到输入框、等用户确认；这个是直接发出去。
    * 它按普通消息发送，不经过斜杠命令解析——钩子带来的可能是 `/opt/bin/foo`

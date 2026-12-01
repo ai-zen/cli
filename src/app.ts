@@ -292,7 +292,7 @@ export class CliApp {
         });
 
       case "tui":
-        // `initialPrompt`（来自 shell 钩子 `ai --tui --new "$@"`）会作为首条消息自动发送；
+        // `initialPrompt`（来自 shell 钩子 `ai --tui --new -- "$@"`）会作为首条消息自动发送；
         // `newSession`（`--new`）要求跳过续接、开一条新会话
         await this.runTuiImpl({
           initialPrompt: invocation.initialPrompt,

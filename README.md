@@ -91,7 +91,7 @@ ai hook install      # write a command_not_found_* hook into ~/.zshrc or ~/.bash
 ai hook uninstall
 ```
 
-The hook runs `ai --tui --new "$@"`: it opens the interface, starts a new session, and sends the mistyped command as the first message. Shells other than `zsh` and `bash` are unsupported.
+The hook runs `ai --tui --new -- "$@"`: it opens the interface, starts a new session, and sends the mistyped command as the first message. Shells other than `zsh` and `bash` are unsupported.
 
 ## Documentation
 

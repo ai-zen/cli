@@ -40,12 +40,15 @@ function detectShell(): { rcFile: string; hookFn: string } | null {
  * 生成被写入 rc 文件的钩子函数体。
  *
  * 必须带 `--tui`：钩子的发起场景是人坐在交互终端前把命令敲错了，不是脚本调用，所以要把原命令带进
- * TUI 当首条消息（`ai --tui --new "$@"`），而不是落到管道模式吐一段字就退出 —— 那样没有历史，也不
+ * TUI 当首条消息（`ai --tui --new -- "$@"`），而不是落到管道模式吐一段字就退出 —— 那样没有历史，也不
  * 能追问。另带 `--new`：钩子总是开一条新会话，不续接该目录上一次的会话，否则敲错一次命令就把内容
  * 追加进原有的长会话，上下文与会话名都会被打乱。`"$@"` 保留分词，避免原本带空格的参数被拼坏。
+ *
+ * `--` 把原命令与 ai 自己的选项隔开：敲错的命令里很可能就有 `--version`、`--help`
+ * 或 `--server`，不隔开会被当成 ai 的参数（`gti --version` 会打印 ai 的版本，然后什么都不问）。
  */
 function hookCode(hookFn: string): string {
-  return ["", MARKER_START, `${hookFn}() {`, '  ai --tui --new "$@"', "}", MARKER_END, ""].join(
+  return ["", MARKER_START, `${hookFn}() {`, '  ai --tui --new -- "$@"', "}", MARKER_END, ""].join(
     "\n",
   );
 }

@@ -132,7 +132,7 @@ describe("resolveInvocation", () => {
 });
 
 /**
- * `--tui`：显式覆盖「有参数 → stdio」的规则。shell 钩子（`ai --tui --new "$@"`）靠它进 TUI，
+ * `--tui`：显式覆盖「有参数 → stdio」的规则。shell 钩子（`ai --tui --new -- "$@"`）靠它进 TUI，
  * 把敲错的命令当首条消息发给模型，而不是落到管道模式输出一段就退出。
  */
 describe("resolveInvocation / --tui（shell 钩子路径）", () => {
@@ -169,6 +169,63 @@ describe("resolveInvocation / --tui（shell 钩子路径）", () => {
       instruction: "--tui",
       save: false,
     });
+  });
+});
+
+/**
+ * shell 钩子实际发出的 argv：`ai --tui --new -- "$@"`。
+ *
+ * `--` 是分界线：左边是 ai 自己的选项，右边是敲错的那条命令。少了它，命令里的 `--help` /
+ * `--version` / `--server` 会被当成 ai 的选项（`gti --version` 于是打印版本、根本不进界面），
+ * 首词是 `hook` 时还会真去写 rc 文件。
+ */
+describe("resolveInvocation / shell 钩子的 argv（`--tui --new -- <原命令>`）", () => {
+  const hookArgv = (...words: string[]) => ["--tui", "--new", "--", ...words];
+
+  it("原命令里的 --version / --help 不再是 ai 的选项", () => {
+    expect(resolveInvocation(hookArgv("gti", "--version"), TTY)).toEqual({
+      kind: "tui",
+      initialPrompt: "gti --version",
+      newSession: true,
+    });
+    expect(resolveInvocation(hookArgv("foo", "--help"), TTY)).toEqual({
+      kind: "tui",
+      initialPrompt: "foo --help",
+      newSession: true,
+    });
+  });
+
+  it("首词是 hook 也不装钩子：`--` 之后不算子命令", () => {
+    expect(resolveInvocation(hookArgv("hook", "install"), TTY)).toEqual({
+      kind: "tui",
+      initialPrompt: "hook install",
+      newSession: true,
+    });
+  });
+
+  it("原命令里的 --server 不改连接目标，原样进提示词", () => {
+    expect(resolveInvocation(hookArgv("--server", "ws://x", "foo"), TTY)).toEqual({
+      kind: "tui",
+      initialPrompt: "--server ws://x foo",
+      newSession: true,
+    });
+  });
+
+  it("help / version 这类单词命令也只是消息", () => {
+    expect(resolveInvocation(hookArgv("help"), TTY)).toEqual({
+      kind: "tui",
+      initialPrompt: "help",
+      newSession: true,
+    });
+    expect(resolveInvocation(hookArgv("version"), TTY)).toEqual({
+      kind: "tui",
+      initialPrompt: "version",
+      newSession: true,
+    });
+  });
+
+  it("钩子那条 argv 在非 TTY 上仍然是 tui-rejected（不降级为管道）", () => {
+    expect(resolveInvocation(hookArgv("gti"), PIPE_OUT)).toEqual({ kind: "tui-rejected" });
   });
 });
 
