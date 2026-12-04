@@ -172,6 +172,8 @@ export const zh: Record<string, string> = {
   "wiz.imageModels.newItem": "＋ 新建图片模型",
   "wiz.imageModels.subtitle": "共 {n} 个 · 选中后就地编辑或删除",
   "wiz.imageModels.detailTitle": "◆ 图片模型 · {name}",
+  "wiz.imageModels.restore": "恢复出厂",
+  "wiz.imageModels.restored": "已把图片模型 {name} 恢复成出厂那份",
   "wiz.imageModels.delete": "删除图片模型",
   "wiz.imageModels.deleted": "已删除图片模型 {name}",
   "wiz.imageModels.createTitle": "新建图片模型 · 名称",

@@ -960,8 +960,10 @@ describe("图片模型", () => {
       },
     });
     await tick();
-    // 出厂那一条也有「删除」：归用户，不是代码给的事实
-    expect(lastFrame() ?? "").toContain(t("wiz.imageModels.delete"));
+    // 出厂那一条给的是「恢复出厂」而不是「删除」：删了它下次启动会回来，那是骗人；
+    // 但它可以编辑 —— 改了就是用户的那一条
+    expect(lastFrame() ?? "").toContain(t("wiz.imageModels.restore"));
+    expect(lastFrame() ?? "").not.toContain(t("wiz.imageModels.delete"));
 
     for (let i = 0; i < 3; i += 1) {
       stdin.write(DOWN); // 名称/端点/模型名 → 尺寸

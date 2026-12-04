@@ -172,6 +172,8 @@ export const en: Record<string, string> = {
   "wiz.imageModels.newItem": "+ New image model",
   "wiz.imageModels.subtitle": "{n} total · select one to edit or delete in place",
   "wiz.imageModels.detailTitle": "◆ Image model · {name}",
+  "wiz.imageModels.restore": "Restore to factory",
+  "wiz.imageModels.restored": "Image model {name} restored to the factory copy",
   "wiz.imageModels.delete": "Delete image model",
   "wiz.imageModels.deleted": "Deleted image model {name}",
   "wiz.imageModels.createTitle": "New image model · name",

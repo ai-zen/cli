@@ -1,5 +1,7 @@
 ## [Unreleased]
 
+## [1.1.0-alpha.9] - 2026-12-04
+
 ## [1.1.0-alpha.8] - 2026-12-04
 
 ### Changed
@@ -37,6 +39,11 @@
 
 ### 🐛 Fixed
 
+- **Image models can be taken over and handed back.** The detail screen now shows 出厂 / 自建 from the
+  row itself (`custom`) rather than from the endpoint, offers 「恢复出厂」 for the rows that ship with
+  the app (putting the factory copy back and handing the row back to managed), and offers 「删除」 only
+  for rows that are no longer factory-managed — a factory row's delete was refused by the host, so
+  the button would only have produced an error.
 - **Image models are editable again.** The previous release made every model on a catalog endpoint
   read-only, image models included — but image models carry no code-only facts (no family, no
   window, no levels), so the factory rows are now just a first-run seed and belong to the user:

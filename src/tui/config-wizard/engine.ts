@@ -61,6 +61,8 @@ export interface WizardWriters extends FieldWriters {
   resetModel: (modelId: string, message: string) => Promise<string | null>;
   createImageModel: (model: ImageModelDefinition, message: string) => Promise<string | null>;
   deleteImageModel: (modelId: string, message: string) => Promise<string | null>;
+  /** 恢复出厂（`config.imageModels.reset`）：出厂那条原样换回来，`custom` 一并交还托管 */
+  resetImageModel: (modelId: string, message: string) => Promise<string | null>;
   createAgent: (definition: AgentDefinitionInput, message: string) => Promise<string | null>;
   deleteAgent: (agentId: string, message: string) => Promise<string | null>;
   /** 存一条 MCP（`mcp.save`）；`previousName` 与 `server.id` 不同时表示改名 */
@@ -264,6 +266,14 @@ export function useWizardEngine(props: ConfigWizardProps): WizardEngine {
 
   const resetModel: WizardWriters["resetModel"] = async (modelId, message) => {
     const outcome = await attempt(() => api.config.models.reset.mutate({ id: modelId }));
+    if (!outcome.ok) return outcome.message;
+    setConfig(outcome.result.config);
+    record(message);
+    return null;
+  };
+
+  const resetImageModel: WizardWriters["resetImageModel"] = async (modelId, message) => {
+    const outcome = await attempt(() => api.config.imageModels.reset.mutate({ id: modelId }));
     if (!outcome.ok) return outcome.message;
     setConfig(outcome.result.config);
     record(message);
@@ -495,6 +505,7 @@ export function useWizardEngine(props: ConfigWizardProps): WizardEngine {
     updateModel,
     deleteModel,
     resetModel,
+    resetImageModel,
     createImageModel,
     updateImageModel,
     deleteImageModel,

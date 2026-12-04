@@ -11,7 +11,8 @@ import { NEW_MODEL, NEW_IMAGE_MODEL } from "./types.js";
 import { WizardContext } from "./engine.js";
 import { ListStep } from "./list.js";
 import { DetailAction, DetailStep } from "./detail.js";
-import { familyNames, isCatalogEndpoint } from "@ai-zen/agents-sdk";
+import { DEFAULT_APP_CONFIG, familyNames, isCatalogEndpoint } from "@ai-zen/agents-sdk";
+import type { ImageModelDefinition } from "@ai-zen/agents-sdk";
 import { PromptScreen } from "./prompt.js";
 import { t } from "../../i18n/index.js";
 
@@ -27,9 +28,21 @@ import { t } from "../../i18n/index.js";
  * 与出厂模型的比例同源（交接 40% / 阻断 80%，硬线恒在软线的 2 倍处）。模型真实窗口客户端
  * 不知道（那不是配置里的一格），所以这是一个能就地改的起点，不是对窗口的判断。
  */
-/** 这一条挂在哪个端点：目录里的（代码里出厂的那个端点）还是用户自己加的 */
+/** 这一条模型挂在哪个端点：目录里的（代码里出厂的那个端点）还是用户自己加的 */
 function kindLabel(catalog: boolean): string {
   return catalog ? t("wiz.kind.factory") : t("wiz.kind.custom");
+}
+
+/**
+ * 图片模型的归属：它不按端点判（图片模型没有代码才知道的事实），而是看这一行有没有被用户接管。
+ *
+ * 出厂带的那几条在没被改过之前是「出厂」，发版能改进它们；用户一改就归他，`恢复出厂` 才交回去。
+ */
+function imageKindLabel(model: ImageModelDefinition): string {
+  const managed =
+    model.custom !== true &&
+    (DEFAULT_APP_CONFIG.imageModels ?? []).some((item) => item.id === model.id);
+  return managed ? t("wiz.kind.factory") : t("wiz.kind.custom");
 }
 
 export function renderModelsStep(ctx: WizardContext): ReactNode {
@@ -44,6 +57,7 @@ export function renderModelsStep(ctx: WizardContext): ReactNode {
     resetModel,
     createImageModel,
     deleteImageModel,
+    resetImageModel,
     setError,
     modelFields,
     imageModelFields,
@@ -289,29 +303,47 @@ export function renderModelsStep(ctx: WizardContext): ReactNode {
         rows={rows}
         title={t("wiz.imageModels.detailTitle", { name })}
         details={[
-          t("wiz.models.detailLine", {
-            id: model.id,
-            kind: kindLabel(isCatalogEndpoint(model.endpointId)),
-          }),
+          t("wiz.models.detailLine", { id: model.id, kind: imageKindLabel(model) }),
           t("wiz.detail.moveHint"),
         ]}
         fields={imageModelFields(model)}
         notice={notice}
         actions={[
-          {
-            label: t("wiz.imageModels.delete"),
-            danger: true,
-            cost: deleteCost,
-            // 正被「默认图片模型」指着时宿主会改去指向别的（改不了就拒），那句话原样上屏
-            run: async () => {
-              const failure = await deleteImageModel(
-                model.id,
-                t("wiz.imageModels.deleted", { name }),
-              );
-              if (!failure) go({ kind: "image-models" });
-              return failure;
-            },
-          },
+          // 恢复出厂：出厂带的那几条、以及被改过（`custom`）之后想交回去的那一条
+          ...(imageModels.some((item) => item.id === model.id) &&
+          (DEFAULT_APP_CONFIG.imageModels ?? []).some((item) => item.id === model.id)
+            ? [
+                {
+                  label: t("wiz.imageModels.restore"),
+                  run: async () => {
+                    const failure = await resetImageModel(
+                      model.id,
+                      t("wiz.imageModels.restored", { name }),
+                    );
+                    return failure;
+                  },
+                },
+              ]
+            : []),
+          // 出厂托管的那条不能删（删了下次启动会回来）；改过或自建的那条随便删
+          ...(imageKindLabel(model) === t("wiz.kind.factory")
+            ? []
+            : [
+                {
+                  label: t("wiz.imageModels.delete"),
+                  danger: true,
+                  cost: deleteCost,
+                  // 正被「默认图片模型」指着时宿主会改去指向别的（改不了就拒），那句话原样上屏
+                  run: async () => {
+                    const failure = await deleteImageModel(
+                      model.id,
+                      t("wiz.imageModels.deleted", { name }),
+                    );
+                    if (!failure) go({ kind: "image-models" });
+                    return failure;
+                  },
+                },
+              ]),
         ]}
         onBack={() => go({ kind: "image-models" })}
       />
