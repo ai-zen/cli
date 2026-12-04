@@ -1,7 +1,12 @@
 // 默认项子菜单 / 选择默认值（一次改动一次调用：`config.defaults.update` | `config.update`）
 import { ReactNode } from "react";
 import { SelectItem } from "../components.js";
-import { endpointKeyState, findEndpoint, findModel } from "../../config-editor.js";
+import {
+  endpointKeyState,
+  findEndpoint,
+  findModel,
+  modelsUsingEndpoint,
+} from "../../config-editor.js";
 import { topLevelAgents } from "../../agents-store.js";
 import type { AppConfig } from "../../config.js";
 import { DefaultTarget } from "./types.js";
@@ -30,6 +35,13 @@ const FALLBACK_TOOL_ROUND_STRATEGY = "fill";
 /** 自动命名开关的两档（屏上的值；写进契约时变成布尔） */
 const AUTO_TITLE_ON = "on";
 const AUTO_TITLE_OFF = "off";
+
+/** 默认项里的模型类那三格：它们都指向一个模型 id，都走两级挑法 */
+function picksModel(target: DefaultTarget): boolean {
+  return (
+    target === "defaultModel" || target === "defaultMigrationModel" || target === "namingModel"
+  );
+}
 
 /** 中断策略两项与自动命名开关都是「固定几档」，没有「不设置」那一档 */
 function isFixed(target: DefaultTarget): boolean {
@@ -151,10 +163,50 @@ export function renderDefaultsStep(ctx: WizardContext): ReactNode {
   if (activeStep.kind === "pick-default") {
     const target = activeStep.target;
     const fixed = isFixed(target);
+
+    /**
+     * 模型类那三格的第一级：先选端点。
+     *
+     * 平铺一张全模型清单的问题与模型管理那边一样：订阅式端点一家带进来十几条，同名的一大堆，
+     * 只靠提示栏里的端点名区分。所以两种挑法只有一种：端点 → 模型（`/model`、模型管理、首启
+     * 引导都是这一种）。
+     */
+    if (picksModel(target) && activeStep.endpointId === undefined) {
+      const endpointIds = config.endpoints
+        .filter((endpoint) => modelsUsingEndpoint(config, endpoint.id).length > 0)
+        .map((endpoint) => endpoint.id);
+      const current = config[target];
+      const currentEndpoint = config.models.find((model) => model.id === current)?.endpointId;
+      return (
+        <ListStep
+          columns={cols}
+          rows={rows}
+          title={labelOf(target)}
+          subtitle={t("wiz.model.endpointSubtitle")}
+          warning={error ?? undefined}
+          items={endpointIds.map((id) => {
+            const name = findEndpoint(config, id)?.name ?? id;
+            const count = modelsUsingEndpoint(config, id).length;
+            return {
+              label: id === currentEndpoint ? `${name}${t("common.current")}` : name,
+              value: id,
+              hint: t("wiz.model.endpointHint", { n: count }),
+            };
+          })}
+          onPick={(endpointId) => go({ kind: "pick-default", target, endpointId })}
+          onCancel={() => go({ kind: "defaults" })}
+        />
+      );
+    }
+
     /** 当前值打上「（当前）」标记；`value` 仍是写入用的那个字符串 */
     const mark = (value: string, current: string, label: string) =>
       `${label}${value === current ? t("common.current") : ""}`;
-    const modelItems: SelectItem<string>[] = config.models.map((model) => {
+    const modelItems: SelectItem<string>[] = (
+      picksModel(target) && activeStep.endpointId !== undefined
+        ? modelsUsingEndpoint(config, activeStep.endpointId)
+        : config.models
+    ).map((model) => {
       const key = endpointKeyState(config, model);
       return {
         label: model.name || model.id,
@@ -206,7 +258,7 @@ export function renderDefaultsStep(ctx: WizardContext): ReactNode {
         hint: t("wiz.defaults.agentHint", { id: agent.id }),
       }));
     } else {
-      // 兜底模型 / 迁移模型 / 取名模型：同一个模型清单
+      // 默认模型 / 迁移模型 / 取名模型：第二级就是这一家底下的那几条
       items = modelItems;
     }
     // id 型默认值可以「不设置」（`null` = 清掉这一项）
@@ -251,7 +303,13 @@ export function renderDefaultsStep(ctx: WizardContext): ReactNode {
             ? t("wiz.defaults.autoTitleSubtitle")
             : fixed
               ? t("wiz.defaults.strategySubtitle")
-              : t("wiz.defaults.pickSubtitle")
+              : picksModel(target) && activeStep.endpointId !== undefined
+                ? t("wiz.model.endpointSubtitleOf", {
+                    endpoint:
+                      findEndpoint(config, activeStep.endpointId)?.name ?? activeStep.endpointId,
+                    n: modelsUsingEndpoint(config, activeStep.endpointId).length,
+                  })
+                : t("wiz.defaults.pickSubtitle")
         }
         warning={error ?? undefined}
         items={items}
@@ -263,7 +321,14 @@ export function renderDefaultsStep(ctx: WizardContext): ReactNode {
             else go({ kind: "defaults" });
           })();
         }}
-        onCancel={() => go({ kind: "defaults" })}
+        onCancel={() =>
+          // 第二级按 Esc 退回端点那一步，「不选了」才退到默认项菜单
+          go(
+            picksModel(target) && activeStep.endpointId !== undefined
+              ? { kind: "pick-default", target }
+              : { kind: "defaults" },
+          )
+        }
       />
     );
   }

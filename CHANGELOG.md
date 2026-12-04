@@ -1,5 +1,18 @@
 ## [Unreleased]
 
+### Changed
+
+- **Every model picker now works the same way: provider first, then its models.** `/model` and the
+  model manager already did that; the three default slots in `/config` → defaults (default model,
+  migration model, naming model) and the agent definition's model field offered one flat list of
+  every model instead, so a subscription endpoint's dozen names sat next to each other and only the
+  hint column said which provider they came from. They now open the same two-level picker, Esc steps
+  back one level, and a model the agent definition has not pinned is shown as following the default
+  model. The default-image-model slot stays a flat list: image models have their own (short) list.
+- **`兜底模型` is now `默认模型`** — the same wording as 默认图片模型 / 默认助手定义 / 默认迁移模型
+  on the same screen. It is the global `defaultModel`, so nothing is lost, and "fallback to what?"
+  no longer needs explaining.
+
 ### 💥 Breaking
 
 - **Thinking levels come from the model, not from a patch table.** `config.get` no longer returns

@@ -99,7 +99,14 @@ export type WizardStep =
   /** 首启引导的第二步：那一家服务商的密钥（保存后定首要模型并关闭） */
   | { kind: "onboarding-key"; endpointId: string }
   | { kind: "defaults" }
-  | { kind: "pick-default"; target: DefaultTarget }
+  /**
+   * 挑一个默认值。
+   *
+   * 模型类的那三格（默认模型 / 迁移模型 / 取名模型）分两级：先选端点、再选那一家底下的模型
+   *（与模型管理、`/model` 同一种挑法），`endpointId` 就是这两级的游标 —— 缺它时列端点，有它时
+   * 列那一家的模型。策略类与开关类只一级，不认这一格。
+   */
+  | { kind: "pick-default"; target: DefaultTarget; endpointId?: string }
   | { kind: "endpoints" }
   | { kind: "endpoint"; endpointId: string }
   | { kind: "models" }
@@ -127,6 +134,11 @@ export type WizardStep =
   | { kind: "agents" }
   | { kind: "agent"; agentId: string }
   | { kind: "agent-perms"; agentId: string }
+  /**
+   * AgentDefinition 的模型：同一种两级挑法（先端点、再模型），`endpointId` 是那个游标。
+   * 与默认项那三格共用一套屏，只是写完东西不一样（这里写 `agentDefinition.modelId`）。
+   */
+  | { kind: "agent-model"; agentId: string; endpointId?: string }
   /** AgentDefinition 的多行文本子屏（提示词 / 函数说明 / 参数 schema），内容交给 `$EDITOR` */
   | { kind: "agent-text"; agentId: string; field: AgentTextField }
   | { kind: "agent-new" }

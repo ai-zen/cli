@@ -508,24 +508,17 @@ export function createFieldBuilders(deps: FieldBuilderDeps): FieldBuilders {
       {
         key: "modelId",
         label: t("field.model"),
-        kind: "enum",
-        // 定义没绑模型时显示它会落到的那一个（`AppConfig.defaultModel` 兜底，宿主按三级解析）
-        value:
-          (agent.modelId ? (modelLabel ?? agent.modelId) : t("common.unset")) || t("common.unset"),
-        options: config.models.map((model) => ({ label: model.name || model.id, value: model.id })),
-        commit: (raw) =>
-          raw === agent.modelId
-            ? null
-            : writers.setAgentModel(
-                agent.id,
-                raw,
-                t("wiz.agentFieldUpdated", {
-                  kind: kindName,
-                  id: agent.id,
-                  label: t("field.model"),
-                  suffix: "",
-                }),
-              ),
+        // 挑模型与其它处同一种挑法（端点 → 模型），所以它是一个子屏而不是下拉：平铺一张全模型
+        // 清单的话，同一家的十几条只能靠提示栏区分。写入在 `agent-model` 那一屏里发生。
+        kind: "open",
+        value: agent.modelId
+          ? (modelLabel ?? agent.modelId)
+          : config.defaultModel
+            ? t("wiz.agents.followingDefault", {
+                model: findModel(config, config.defaultModel)?.name ?? config.defaultModel,
+              })
+            : t("common.unset"),
+        open: () => go({ kind: "agent-model", agentId: agent.id }),
       },
     ];
     if (isAdjustable(thinking)) {

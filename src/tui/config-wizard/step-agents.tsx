@@ -24,7 +24,9 @@ import { agentKindLabel, subAgentList, topLevelAgents } from "../../agents-store
 import {
   agentPromptText,
   endpointKeyState,
+  findEndpoint,
   findModel,
+  modelsUsingEndpoint,
   parseFunctionParameters,
   uniqueAgentId,
   withAgentFunction,
@@ -64,6 +66,7 @@ export function renderAgentsStep(ctx: WizardContext): ReactNode {
     createAgent,
     deleteAgent,
     updateAgent,
+    setAgentModel,
     setError,
     agentFields,
     agentPermFields,
@@ -208,6 +211,87 @@ export function renderAgentsStep(ctx: WizardContext): ReactNode {
         fields={agentPermFields(agent)}
         notice={notice}
         onBack={() => go({ kind: "agent", agentId: agent.id })}
+      />
+    );
+  }
+
+  if (activeStep.kind === "agent-model") {
+    const agent = agents.agents.find((item) => item.id === activeStep.agentId)!;
+    const kindName = agentKindLabel(agent);
+    const back = () => go({ kind: "agent", agentId: agent.id });
+    const commit = (modelId: string): Promise<string | null> =>
+      modelId === agent.modelId
+        ? Promise.resolve(null)
+        : setAgentModel(
+            agent.id,
+            modelId,
+            t("wiz.agentFieldUpdated", {
+              kind: kindName,
+              id: agent.id,
+              label: t("field.model"),
+              suffix: "",
+            }),
+          );
+
+    // 第一级：端点（与默认项、模型管理、`/model` 同一种挑法）
+    if (activeStep.endpointId === undefined) {
+      const endpoints = config.endpoints.filter(
+        (endpoint) => modelsUsingEndpoint(config, endpoint.id).length > 0,
+      );
+      const currentEndpoint = config.models.find(
+        (model) => model.id === (agent.modelId ?? config.defaultModel),
+      )?.endpointId;
+      return (
+        <ListStep
+          columns={cols}
+          rows={rows}
+          title={t("field.model")}
+          subtitle={t("wiz.model.endpointSubtitle")}
+          warning={error ?? undefined}
+          items={endpoints.map((endpoint) => ({
+            label:
+              endpoint.id === currentEndpoint
+                ? `${endpoint.name || endpoint.id}${t("common.current")}`
+                : endpoint.name || endpoint.id,
+            value: endpoint.id,
+            hint: t("wiz.model.endpointHint", {
+              n: modelsUsingEndpoint(config, endpoint.id).length,
+            }),
+          }))}
+          onPick={(endpointId) => go({ kind: "agent-model", agentId: agent.id, endpointId })}
+          onCancel={back}
+        />
+      );
+    }
+
+    // 第二级：这一家底下的模型
+    const endpointId = activeStep.endpointId;
+    return (
+      <ListStep
+        columns={cols}
+        rows={rows}
+        title={t("field.model")}
+        subtitle={t("wiz.model.endpointSubtitleOf", {
+          endpoint: findEndpoint(config, endpointId)?.name ?? endpointId,
+          n: modelsUsingEndpoint(config, endpointId).length,
+        })}
+        warning={error ?? undefined}
+        items={modelsUsingEndpoint(config, endpointId).map((model) => ({
+          label:
+            model.id === agent.modelId
+              ? `${model.name || model.id}${t("common.current")}`
+              : model.name || model.id,
+          value: model.id,
+          hint: model.id,
+        }))}
+        onPick={(modelId) => {
+          void (async () => {
+            const failure = await commit(modelId);
+            if (failure) setError(failure);
+            else back();
+          })();
+        }}
+        onCancel={() => go({ kind: "agent-model", agentId: agent.id })}
       />
     );
   }

@@ -1034,7 +1034,7 @@ describe("默认项", () => {
     unmount();
   });
 
-  it("选默认模型：一次改动只发一次 config.defaults.update", async () => {
+  it("选默认模型：先端点、再模型，一次改动只发一次 config.defaults.update", async () => {
     const { stdin, calls, unmount } = mount({
       initialStep: { kind: "pick-default", target: "defaultModel" },
       handlers: {
@@ -1042,13 +1042,45 @@ describe("默认项", () => {
       },
     });
     await tick();
-    stdin.write(ENTER); // 第一个候选就是那条模型
+    // 第一级：只有 deepseek 挂着模型（my-gateway 不在端点清单里）
+    stdin.write(ENTER);
+    await tick();
+    stdin.write(ENTER); // 第二级：这一家的第一条模型
     await until(() => calls.length > 0, "改默认模型的那次写入落地");
     expect(calls).toHaveLength(1);
     expect(calls[0]).toEqual({
       method: "config.defaults.update",
       params: { defaultModel: "deepseek-v4-flash" },
     });
+    unmount();
+  });
+
+  /**
+   * 两级挑法：第二级按 Esc 退回第一级（端点），不是一步退到默认项菜单 —— 否则「换一家看看」
+   * 得从菜单重新进来一遍。
+   */
+  it("挑模型第二级按 Esc：退回端点那一级，一次写入都没有", async () => {
+    const { stdin, calls, lastFrame, unmount } = mount({
+      initialStep: { kind: "pick-default", target: "defaultModel" },
+      handlers: { "config.defaults.update": () => ({ config: makeConfig() }) },
+    });
+    await tick();
+    stdin.write(ENTER); // 进第二级
+    await tick();
+    expect(lastFrame() ?? "").toContain(
+      t("wiz.model.endpointSubtitleOf", {
+        endpoint: "DeepSeek",
+        n: 1,
+      }),
+    );
+
+    stdin.write(ESC);
+    // lone ESC 要等 ink 自己的序列判定（~20ms）才认成 Esc
+    await until(
+      () => (lastFrame() ?? "").includes(t("wiz.model.endpointSubtitle")),
+      "退回端点那一级",
+    );
+    expect(calls).toEqual([]);
     unmount();
   });
 
@@ -1060,12 +1092,11 @@ describe("默认项", () => {
       },
     });
     await tick();
-    // 列表 = 每条可用模型 + 末尾的「（未设置）」：往下走完模型数那一截就到了
-    // 夹具里现在有两条模型（deepseek-v4-flash、mine-model）
-    for (let i = 0; i < 2; i += 1) {
-      stdin.write(DOWN);
-      await tick();
-    }
+    stdin.write(ENTER); // 第一级：端点
+    await tick();
+    // 第二级 = 这一家的模型（一条）+ 末尾的「（未设置）」
+    stdin.write(DOWN);
+    await tick();
     stdin.write(ENTER);
     await until(() => calls.length > 0, "改命名模型的那次写入落地");
     expect(calls[0]).toEqual({
@@ -1691,9 +1722,11 @@ describe("Agent", () => {
     await tick();
     stdin.write(DOWN); // → 模型
     await tick();
-    stdin.write(ENTER); // 打开候选
+    stdin.write(ENTER); // 进子屏：第一级是端点
     await tick();
-    stdin.write(ENTER); // 选第一个（DeepSeek-V4-Flash）
+    stdin.write(ENTER); // 只有 deepseek 挂着模型
+    await tick();
+    stdin.write(ENTER); // 第二级：这一家的第一条（DeepSeek-V4-Flash）
     await until(() => calls.length > 0, "设置模型的那次写入落地");
     expect(calls).toHaveLength(1);
     expect(calls[0]).toEqual({
