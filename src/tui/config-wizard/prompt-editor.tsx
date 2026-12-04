@@ -160,8 +160,8 @@ export function PromptEditorScreen({
 
   setCursorPosition(undefined);
   useInput(
-    (_char, key) => {
-      if (key.escape) onBack();
+    (char, key) => {
+      if (key.escape || (char === "c" && key.ctrl)) onBack();
       else if (key.return && !busy) {
         setBusy(true);
         void launch().finally(() => setBusy(false));

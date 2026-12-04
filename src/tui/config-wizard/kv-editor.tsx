@@ -89,7 +89,7 @@ export function KvEditorScreen({
 
   useInput(
     (char, key) => {
-      if (key.escape) {
+      if (key.escape || (char === "c" && key.ctrl)) {
         onBack();
         return;
       }

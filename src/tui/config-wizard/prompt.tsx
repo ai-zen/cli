@@ -133,7 +133,7 @@ export function PromptScreen(props: PromptScreenProps) {
   useInput((char, key) => {
     // 终端应答序列（如 Kitty 查询应答 `[?0u`）不是用户输入，丢弃
     if (isTerminalReply(char)) return;
-    if (key.escape) {
+    if (key.escape || (char === "c" && key.ctrl)) {
       props.onCancel();
       return;
     }

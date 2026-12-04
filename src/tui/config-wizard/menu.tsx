@@ -39,8 +39,10 @@ export function MenuStep({
 }: MenuStepProps) {
   const { setCursorPosition } = useCursor();
   setCursorPosition(undefined); // 无文本编辑：隐藏硬件光标
-  useInput((_char, key) => {
-    if (key.escape) onClose();
+  // `Ctrl+C` 与 `Esc` 同义：别处每一屏都收这两个键，只有向导里曾经只认 `Esc`，
+  // 于是「按了它一下、屏幕上什么都没发生」（`RENDER_OPTIONS.exitOnCtrlC` 是关的，没有默认兜底）
+  useInput((char, key) => {
+    if (key.escape || (key.ctrl && char === "c")) onClose();
   });
 
   const imageModels = config.imageModels ?? [];

@@ -189,7 +189,7 @@ export function DetailStep({
     (char, key) => {
       if (isTerminalReply(char)) return;
       if (editing) {
-        if (key.escape) {
+        if (key.escape || (char === "c" && key.ctrl)) {
           setEditing(false);
           setError(null);
           return;
@@ -233,7 +233,7 @@ export function DetailStep({
         if (char && !key.ctrl && !key.meta) insert(char);
         return;
       }
-      if (key.escape) {
+      if (key.escape || (char === "c" && key.ctrl)) {
         onBack();
         return;
       }

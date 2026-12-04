@@ -32,8 +32,8 @@ export function ListStep<T>({
   const { setCursorPosition } = useCursor();
   // 列表屏无文本编辑：显式隐藏硬件光标，避免沿用上一屏（会话屏）的位置
   setCursorPosition(undefined);
-  useInput((_char, key) => {
-    if (key.escape) onCancel();
+  useInput((char, key) => {
+    if (key.escape || (key.ctrl && char === "c")) onCancel();
   });
 
   const headerRows: Row[] = [
