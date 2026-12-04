@@ -212,7 +212,7 @@ interface SessionStub {
   model: { modelId: string; name: string; vision: boolean; source: "agent" | "session" };
   modelId: string;
   /** 忙闲那一格（`null` = 读数还没回来；`/model` `/think` 忙时那一问看它） */
-  status: "working" | "idle" | null;
+  status: "working" | "queued" | "idle" | null;
   /** 死活那一格：这一段此刻有没有 agent（`/kill` 的代价与「已经是死的」那一支看它） */
   alive: boolean | null;
   /** 排队条数（`/kill` 说「几条会作废」看它；会话那边 = `inbox.length`） */
