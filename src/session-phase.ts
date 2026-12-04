@@ -8,7 +8,9 @@
  *
  * 推的依据只有这几样，全在契约里：
  *
- *   1. 忙闲那一格（`SessionState.status`）：`idle` 就没在动，没什么可说的；
+ *   1. 忙闲那一格（`SessionState.status`）：不是 `working` 就没在跑，没什么可说的 —— `idle` 是真没活，
+ *      `queued` 是「本批收口了、队列里还压着没取走」（那句话归排队区与状态栏的闸门说，不由阶段行说：
+ *      它说「这一任此刻在干什么」，而这一格说的是「它已经不在干什么了」）；
  *   2. 最后一条消息的 `role` 与 `status`：AgentDefinition 那条还在 `pending` / `writing`，
  *      就是还没有开始输出；
  *   3. 那条 AgentDefinition 消息的 `reasoning` / `content` / `tool_calls` / `finish_reason`：
@@ -66,6 +68,8 @@ export function phaseLine(facts: PhaseFacts): string | null {
   // 交接优先，而且不看忙闲：交接期间这一段可能在写文档（忙），也可能在等它们收口（闲），
   // 但界面该说的是同一句 —— 「正在交接」。
   if (facts.handingOff) return t("phase.handoff");
+  // 只有 `working` 才是一段正在进行的活：`idle` 与 `queued` 都没有「此刻在干什么」可报
+  //（后者要说的那句是「还有几条没被取走」，那是排队区与状态栏闸门的事）。
   if (facts.status !== "working") return null;
   const messages = facts.messages;
   const last = messages[messages.length - 1];

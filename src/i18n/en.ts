@@ -9,7 +9,7 @@
 export const en: Record<string, string> = {
   "input.placeholder": "Type a message, / commands, @ files…",
   "input.hint.ready": "Enter send · Ctrl+J newline · / commands · PgUp history",
-  "input.hint.paused": "Esc resume · Enter send · Ctrl+J newline · PgUp history",
+  "input.hint.paused": "Esc resumes taking · Enter send · Ctrl+J newline · PgUp history",
   "input.hint.scrolling": "↕ browsing history · PgUp/PgDn pages · sending jumps back to the bottom",
   "input.hint.initializing": "Initializing…",
   "mention.scanning": "Reading workspace files…",
@@ -20,9 +20,13 @@ export const en: Record<string, string> = {
   // client from each message's `usage` (the host neither counts nor stores nor reports them); NBSP keeps
   // the number and its unit on one line when the bar wraps.
   "status.busy": "working",
+  "status.queued": "queued",
   "status.idle": "idle",
-  "status.inputPaused": "input paused",
-  "status.outputPaused": "output paused",
+  "status.gate": "{name}\u00a0{state}",
+  "status.gateInput": "inbox",
+  "status.gateOutput": "taking",
+  "status.gateOpen": "open",
+  "status.gateClosed": "paused",
   "status.dead": "terminated",
   "status.noModel": "—",
   "status.effort": " · thinking ",
@@ -242,6 +246,7 @@ export const en: Record<string, string> = {
   "cmd.sessions.cancelled": "Switch cancelled",
   "cmd.sessions.already": "Already on this session",
   "cmd.sessions.idle": "idle",
+  "cmd.sessions.queued": "queued (work stacked up, not running)",
   "cmd.sessions.working": "working",
   "cmd.sessions.dead": "no agent (a message brings it back)",
   "cmd.sessions.inboxPending": "{n} pending",

@@ -249,26 +249,44 @@ function statusBlockSegments(block: StatusBlock, hint: string | undefined): Stat
       ];
     }
     case "gates": {
-      // 四件事：闲 / 忙、输入开关、输出开关、会话存活状态。
+      // 五件事：在跑 / 压着 / 闲、两道闸门、会话存活状态。
       //
-      // 忙闲常显（一个字）—— 它是每一秒都在变的那一格，也是用户最关心的；两开关与存活状态只在
-      // 非默认时出现：它们正常就是「开 / 开 / 活」，把三个「正常」也画上去是每帧占三个词的
-      // 宽度而零信息。异常时它们各自出自己那一句，不合并成一个「暂停」。
+      // 忙闲那三个字常显 —— 它是每一秒都在变的那一格，也是用户最关心的。
+      //
+      // 两道闸门也常显，各占一个「名字 + 状态」：`收信 开` / `受理 停`。不合并成一个「暂停」、
+      // 也不只在关闭时冒出来 —— 用户要的正是「此刻到底哪一道关着」：一道关着时投递进去只会排队，
+      // 而界面上看不见这一格的话，「消息发出去了却没有任何动静」就无从解释。默认那两个字
+      //（`开 开`）看着是白占宽度，但它是这道判断的另一半：只有常态也画出来，「停」才是一个
+      // 有对照的事实。
+      //
+      // 读数没到（`null`）时那一格不说：不拿「开」替一个还不知道的读数垫背。
       const { status, inputPaused, outputPaused, alive } = block.facts;
-      // 读数还没到：一个字都不说（不借「闲」占位，那是要报给用户的事实）
+      // 忙闲都没读到：一个字都不说（不借「闲」占位，那是要报给用户的事实）
       if (status === null) return [];
       const segments: StatusSegment[] = [
         status === "working"
           ? { text: t("status.busy"), color: theme.accent }
-          : { text: t("status.idle"), color: theme.dim },
+          : status === "queued"
+            ? { text: t("status.queued"), color: theme.warn }
+            : { text: t("status.idle"), color: theme.dim },
       ];
       const pushGate = (text: string, color: string) => {
         segments.push({ text: INNER_SEPARATOR, color: theme.dim });
         segments.push({ text, color });
       };
+      const gate = (name: string, paused: boolean | null) => {
+        if (paused === null) return;
+        pushGate(
+          t("status.gate", {
+            name,
+            state: paused ? t("status.gateClosed") : t("status.gateOpen"),
+          }),
+          paused ? theme.warn : theme.dim,
+        );
+      };
       if (alive === false) pushGate(t("status.dead"), theme.error);
-      if (outputPaused === true) pushGate(t("status.outputPaused"), theme.warn);
-      if (inputPaused === true) pushGate(t("status.inputPaused"), theme.warn);
+      gate(t("status.gateInput"), inputPaused);
+      gate(t("status.gateOutput"), outputPaused);
       return segments;
     }
     case "usage": {

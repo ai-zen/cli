@@ -75,6 +75,15 @@ describe("phaseLine（契约事实 → 阶段那一句话）", () => {
     expect(line({ status: null, messages: [assistant()] })).toBeNull();
   });
 
+  /**
+   * `queued` 是「本批收口了、队列里还压着没取走」：它同样没有「此刻在干什么」可报 —— 说「在等
+   * 工具返回」会把中断那一刻的阶段永远挂在屏上（那件事已经结束了）。
+   */
+  it("有活压着但没在跑（queued）→ 也不占行；那条 fact 归排队区与状态栏闸门说", () => {
+    setLocale("zh");
+    expect(line({ status: "queued", messages: [user(), assistant()] })).toBeNull();
+  });
+
   it("忙、但这一批的消息还没落下来 → 连接中…", () => {
     setLocale("zh");
     expect(line({ status: "working", messages: [] })).toBe("连接中…");

@@ -640,6 +640,9 @@ function sessionHint(row: SessionListRow): string {
 /**
  * 状态那一格（只有本进程订阅着的那一段才走这里）：忙闲 / 存活、「在忙什么」、排队条数。
  *
+ * 三格分开说：`working` 说「在忙什么」，`queued` 说「有活压着但没在跑」（后面那行排队条数是它的
+ * 依据，两处不重复：一格说状态、一格说条数）。
+ *
  * 读数还没到（`status === null`）时忙闲那一位不占格：不知道就不说，不拿「空闲」充当读数。没有
  * Agent 的那一段直接说没有 Agent（它要发消息才会被唤醒）。
  */
@@ -647,6 +650,7 @@ function activityHint(live: LiveSession): string[] {
   const parts: string[] = [];
   if (live.alive === false) parts.push(t("cmd.sessions.dead"));
   else if (live.status === "working") parts.push(live.phaseText ?? t("cmd.sessions.working"));
+  else if (live.status === "queued") parts.push(t("cmd.sessions.queued"));
   else if (live.status === "idle") parts.push(t("cmd.sessions.idle"));
   if (live.inboxPending > 0) parts.push(t("cmd.sessions.inboxPending", { n: live.inboxPending }));
   return parts;
@@ -2259,12 +2263,13 @@ export async function runCommand(name: string, raw: string, host: ChatCommandHos
    * 「忙时不能执行」的统一一道门（判据见 `CommandMeta.needsIdle`）。
    *
    * 拦在这里而不是每条命令自己写：`/back` `/model` `/think` `/handoff` `/migrate` 的理由各不
-   * 一样（宿主会拒 / 在运行中换模型与思考档），但判据是同一个 —— 这一段此刻是否在跑。写成一张表
+   * 一样（宿主会拒 / 在运行中换模型与思考档），但判据是同一个 —— 这一段此刻是不是真的闲着
+   * （`working` 在跑、`queued` 还有活压着没跑，两者都拦）。写成一张表
    * 加一道门，新增命令只改表；散在五处则迟早有一条忘写，而忘写的后果是用户走完选择器才拿到一个错。
    *
    * `status === null`（读数还没回来）按不忙处理：不拿「还没读到」当「在忙」拦人。
    */
-  if (commandNeedsIdle(canonical) && host.session.status === "working") {
+  if (commandNeedsIdle(canonical) && host.session.status !== "idle" && host.session.status !== null) {
     host.notice(t("cmd.needsIdle", { name: `/${canonical}` }), "error");
     return;
   }

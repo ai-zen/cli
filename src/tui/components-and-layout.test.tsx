@@ -110,7 +110,7 @@ describe("StatusBar", () => {
       totalTokens?: number | null;
       rate?: { live: number | null; average: number | null; running: boolean } | null;
       working?: boolean;
-      status?: "working" | "idle";
+      status?: "working" | "queued" | "idle";
       inputPaused?: boolean;
       outputPaused?: boolean;
       alive?: boolean;
@@ -155,23 +155,45 @@ describe("StatusBar", () => {
     expect(identity).not.toContain("default");
   });
 
-  it("四件事上屏：处理中 / 空闲各占一格，闸关与死只在非默认时出现（PRD 4.4）", () => {
-    // 正常：只说「空闲」—— 两个开关开着、人活着，写出来是零信息
+  it("四件事上屏：在跑 / 待取 / 空闲那一格 + 两道闸门常显 + 死只在非默认时出现（PRD 4.4）", () => {
+    // 正常态：忙闲那一个字 + 两道闸门各一个「名字 状态」—— 闸门常显，不靠「关了才冒出来」表达
     const idle = plainRows({ blocks: blocksOf() }, 400).join("\n");
     expect(idle).toContain(t("status.idle"));
-    expect(idle).not.toContain(t("status.outputPaused"));
-    expect(idle).not.toContain(t("status.inputPaused"));
+    expect(idle).toContain(
+      normalize(t("status.gate", {
+        name: t("status.gateInput"),
+        state: t("status.gateOpen"),
+      })),
+    );
+    expect(idle).toContain(
+      normalize(t("status.gate", {
+        name: t("status.gateOutput"),
+        state: t("status.gateOpen"),
+      })),
+    );
     expect(idle).not.toContain(t("status.dead"));
 
-    // 中断之后（输出开关关）且正忙：两个事实各说各的，绝不压成一个「暂停」
+    // 中断之后（输出开关关）且正忙：三件事各说各的，绝不压成一个「暂停」
     const paused = plainRows(
       { blocks: blocksOf({ status: "working", outputPaused: true }) },
       400,
     ).join("\n");
     expect(paused).toContain(t("status.busy"));
-    expect(paused).toContain(t("status.outputPaused"));
-    // 「空闲」与「输出开关关」分得开：忙的那一帧不该出现「空闲」
+    expect(paused).toContain(
+      normalize(t("status.gate", {
+        name: t("status.gateOutput"),
+        state: t("status.gateClosed"),
+      })),
+    );
+    // 「空闲」与「受理停」分得开：忙的那一帧不该出现「空闲」
     expect(paused).not.toContain(t("status.idle"));
+
+    // 有活压着但没在跑：第三格单独一个词，不并进「处理中」
+    const queued = plainRows({ blocks: blocksOf({ status: "queued", outputPaused: true }) }, 400)
+      .join("\n");
+    expect(queued).toContain(t("status.queued"));
+    expect(queued).not.toContain(t("status.busy"));
+    expect(queued).not.toContain(t("status.idle"));
 
     // 死了：说「已终止」并标红（别让它看着像「空闲」）
     const dead = plainRows({ blocks: blocksOf({ alive: false }) }, 400).join("\n");
@@ -288,14 +310,18 @@ describe("StatusBar", () => {
 
     // 每行不得超宽（超了就说明装行算错，会把整帧顶高）
     for (const row of rows) expect(displayWidth(row)).toBeLessThanOrEqual(40);
-    // 块是原子的：40 列放不下两块并排 → 一块一整行，块内不被劈开
-    expect(rows).toHaveLength(4);
+    // 块是原子的：40 列放不下两块并排 → 一块一整行，块内不被劈开。
+    //
+    // 五块各一行：忙闲那两个字 + 两道闸门（`收信 开` / `受理 开`）已经装不进身份那一行。
+    expect(rows).toHaveLength(5);
     expect(rows[0]).toContain("◆ m1");
     expect(rows[0]).toContain("思考 高");
-    expect(rows[1]).toContain("本次 1284 tok");
-    expect(rows[1]).toContain("累计 20345 tok");
-    expect(rows[2]).toContain("⚡ 42 tok/s");
-    expect(rows[3]).toContain("Enter 发送");
+    expect(rows[1]).toContain(t("status.gateInput"));
+    expect(rows[1]).toContain(t("status.gateOutput"));
+    expect(rows[2]).toContain("本次 1284 tok");
+    expect(rows[2]).toContain("累计 20345 tok");
+    expect(rows[3]).toContain("⚡ 42 tok/s");
+    expect(rows[4]).toContain("Enter 发送");
 
     // 布局拿到的行数与实测一致：差一行输入框就会整体位移（IME 候选框跟着偏）
     const layout = computeChatLayout({

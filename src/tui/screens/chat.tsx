@@ -260,7 +260,7 @@ export function Chat(props: ChatScreenProps) {
    * 就有值了 —— 屏幕上的每一个事实都是从这里现取的，不另存副本。
    */
   const session = sessionRef.current;
-  /** 宿主的忙闲那一格（`working` / `idle`；`null` = 还没读到） */
+  /** 宿主的忙闲那一格（`working` / `queued` / `idle`；`null` = 还没读到） */
   const activity: SessionActivity | null = session?.status ?? null;
   /**
    * 「正在交接」：这一段在写交接文档，记忆还没换完。
@@ -1639,7 +1639,8 @@ export function Chat(props: ChatScreenProps) {
 
   const messages = session?.messages ?? [];
   const subAgents = session?.subAgents ?? [];
-  /** 手上有没有活：宿主的忙闲那一格，或者一条阻塞型命令正在跑 */
+  /** 手上有没有活：宿主的忙闲那一格（只看 `working` —— `queued` 是「有活压着但没在跑」，
+   * 不给它一条阶段行），或者一条阻塞型命令正在跑 */
   const generating = activity === "working";
   const working = generating || blockingCommand !== null;
   /**

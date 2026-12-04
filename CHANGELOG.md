@@ -9,8 +9,23 @@
 - **Creating a model asks for its family.** The wizard has one extra step (`family`, required): the
   request shape is a choice the user makes, not something guessed from the endpoint.
 
+### 💥 Breaking
+
+- **The status bar always shows both gates: `收信 开` / `受理 停`.** They used to appear only once
+  closed, as `已停止接收` / `已暂停处理` — which said that something was off but not which of the two
+  was, and said nothing at all in the normal case. Both are always drawn now (`开` dim, `停` warn),
+  and the activity word next to them gained a third value, `待取`: the host no longer folds "a batch
+  finished with messages still queued" into "working", so an interrupted turn stops describing a step
+  that already ended (it used to stay on 处理中 forever, which read as "still running").
+- **Commands that need an idle session now also refuse a `queued` one.** `/back` `/model` `/think`
+  `/handoff` `/migrate` are blocked when the host reports work stacked up without anything running.
+
 ### 🐛 Fixed
 
+- **An aborted turn can no longer leave the phase line stuck.** It used to say `等待工具返回…`
+  forever when the interrupt landed while a tool was running and messages were queued behind it:
+  the host kept reporting `working` (nothing said otherwise) while nothing was running. With the
+  third state, that frame says `待取 · 收信 开 · 受理 停` and the phase line is simply absent.
 - **The shell hook no longer loses the mistyped command to the CLI's own options.** The function body
   written into the rc file is now `ai --tui --new -- "$@"`. Without that `--`, words inside the
   command were parsed as ai's flags: typing `gti --version` printed the CLI's version and never opened

@@ -17,7 +17,7 @@
 export const zh: Record<string, string> = {
   "input.placeholder": "输入消息，/ 命令，@ 文件…",
   "input.hint.ready": "Enter 发送 · Ctrl+J 换行 · / 命令 · PgUp 看历史",
-  "input.hint.paused": "Esc 继续 · Enter 发送 · Ctrl+J 换行 · PgUp 看历史",
+  "input.hint.paused": "Esc 恢复受理 · Enter 发送 · Ctrl+J 换行 · PgUp 看历史",
   "input.hint.scrolling": "↕ 正在查看历史 · PgUp/PgDn 翻页 · 发送后返回底部",
   "input.hint.initializing": "初始化中…",
   "mention.scanning": "正在读取工作区文件…",
@@ -27,9 +27,13 @@ export const zh: Record<string, string> = {
   // 各自只有一处定义（英文是 ` · agent ` / ` · thinking `）。用量那两个数由客户端从消息的 `usage` 上
   // 算（宿主不算、不存、不报），单位用不换行空格绑定，窄屏折行时不会被拆成「1284」/「tok」。
   "status.busy": "处理中",
+  "status.queued": "待取",
   "status.idle": "空闲",
-  "status.inputPaused": "已停止接收",
-  "status.outputPaused": "已暂停处理",
+  "status.gate": "{name}\u00a0{state}",
+  "status.gateInput": "收信",
+  "status.gateOutput": "受理",
+  "status.gateOpen": "开",
+  "status.gateClosed": "停",
   "status.dead": "已终止",
   "status.noModel": "—",
   "status.effort": " · 思考 ",
@@ -241,6 +245,7 @@ export const zh: Record<string, string> = {
   "cmd.sessions.cancelled": "已取消会话切换",
   "cmd.sessions.already": "已是当前会话",
   "cmd.sessions.idle": "空闲",
+  "cmd.sessions.queued": "待取（有活压着没跑）",
   "cmd.sessions.working": "处理中",
   "cmd.sessions.dead": "未运行（发送消息时自动启动）",
   "cmd.sessions.inboxPending": "排队中 {n} 条",

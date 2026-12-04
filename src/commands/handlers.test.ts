@@ -1059,6 +1059,31 @@ describe("忙时禁用", () => {
     expect(calls).toEqual([]);
   });
 
+  /**
+   * `queued` 不是闲着：本批收口了，但队列里那几条还没被取走 —— 它们下一批就会拿新参数去跑。
+   * 所以这几条命令在 `queued` 上与 `working` 同一道门，一条规则，不按命令再分一次。
+   */
+  it("有活压着没跑（status 是 queued）时同样拦：不是「闲着」", async () => {
+    for (const [name, raw] of [
+      ["back", "/back"],
+      ["handoff", "/handoff"],
+      ["model", "/model"],
+      ["think", "/think"],
+    ] as const) {
+      const { host, calls, notices } = createHost({
+        session: {
+          status: "queued",
+          messages: [{ id: "u-1", createdAt: 1, role: AgentNS.Role.User, content: "第一句" }],
+        },
+      });
+
+      await runCommand(name, raw, host);
+
+      expect(calls).toEqual([]);
+      expect(texts(notices)).toBe(t("cmd.needsIdle", { name: `/${name}` }));
+    }
+  });
+
   it("`/clear` 忙时照旧可用（只清屏，上下文一个字不动）", async () => {
     const { host } = createHost({ session: { status: "working" } });
 

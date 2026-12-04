@@ -88,8 +88,13 @@ export interface ThinkingState {
   params: Record<string, unknown>;
 }
 
-/** 忙闲那一格（`working` / `idle`） */
-export type SessionActivity = "working" | "idle";
+/**
+ * 忙闲那一格：`working`（正在跑）/ `queued`（本批收口了，队列里还压着没取走的）/ `idle`（真空）。
+ *
+ * 三格是两件事：「在跑」与「有活但没在跑」。并成一格的话，中断之后（输出开关被关上、队列里还剩
+ * 几条）界面会把一个已经不存在的阶段永远挂在阶段行上。
+ */
+export type SessionActivity = "working" | "queued" | "idle";
 
 /** 一条还在队列里的消息（`session.open` 的 `inbox` 折成界面要的那一行） */
 export interface InboxItem {

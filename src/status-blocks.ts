@@ -13,7 +13,7 @@
  * 累计用量取全部 assistant 消息的 `usage` 求和（含各层级 subagent）。数字由客户端从消息上算
  * （`session.ts` 的 `lastTotalTokens()` / `totalTokens()`），不向宿主讨一个不存在的字段。
  *
- * 五块，顺序即摆放顺序：身份（模型 · 思考强度）、四件事（闲 / 忙、输入开关、输出开关、会话存活）、
+ * 五块，顺序即摆放顺序：身份（模型 · 思考强度）、四件事（在跑 / 压着 / 闲、收信闸门、受理闸门、会话存活）、
  * 用量（本次 tok / 累计 tok，算不出来就整段不占位，见 `tui/components.tsx`）、速率（生成中显示
  * 实时估算、结束后显示这一轮的平均，见 `session-rate.ts`）、快捷键。
  *
@@ -43,7 +43,7 @@ export type StatusBlock =
    */
   | { id: "usage"; facts: { lastTokens: number | null; totalTokens: number | null } }
   /**
-   * 四件事：闲 / 忙、输入开关、输出开关、会话存活。
+   * 四件事：在跑 / 压着 / 闲、收信闸门、受理闸门、会话存活。
    *
    * 它们是四件事，不是四格合成值：压成一格必然有一项报不出来。
    * 这里也不合成 —— 每一格各自一格，界面上怎么写由 `tui/components.tsx` 决定。
@@ -79,7 +79,7 @@ export interface StatusBlockFacts {
   totalTokens: number | null;
   /** 生成速率快照（`session.rateSample`；生成中为实时值，结束后保留平均） */
   rate: RateSample | null;
-  /** 手上有没有活（`session.status === "working"`）：速率那一段据此决定说实时还是说平均 */
+  /** 手上有没有活（`session.status === "working"`；`queued` 不算，没在生成）：速率那一段据此说实时还是说平均 */
   working: boolean;
   /** 四件事（`PRD 4.4`）：闲忙 / 输入开关 / 输出开关 / 死活，各一格，不推算、不合成 */
   status: SessionActivity | null;
