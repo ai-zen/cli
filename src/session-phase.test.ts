@@ -2,7 +2,7 @@
  * 阶段文案用例：几样契约事实 → 一句话。
  *
  * 新契约里没有阶段值（没有六态、没有 `generation`）：宿主只报忙闲，更细的「在想 / 在拼工具 /
- * 在等工具 / 在出字」由客户端按那条消息的 `status` / `reasoning_content` / `content` /
+ * 在等工具 / 在出字」由客户端按那条消息的 `status` / `reasoning` / `content` /
  * `tool_calls` 自己推。所以这里断言的是「事实 → 人话」这一层，一句话都不许变成可以存下来的一格。
  *
  * 「排队」不在这一层：队里那几句由屏上那块排队区逐条回显（见 `tui/components.tsx` 的 `InboxArea`）。
@@ -93,7 +93,7 @@ describe("phaseLine（契约事实 → 阶段那一句话）", () => {
       line({ status: "working", messages: [user()] }), // 用户那句刚落 → 连接中
       // 占位在、请求还没被受理 → 仍是连接中（与上一格分开是 `request-open` 的用处）
       line({ status: "working", messages: [user(), assistant()], openedMessageId: null }),
-      line(inline([user(), assistant({ reasoning_content: "想一想" })])), // 在想
+      line(inline([user(), assistant({ reasoning: { text: "想一想" } })])), // 在想
       line(inline([user(), assistant({ content: "答案" })])), // 在输出
     ];
     for (const phase of said) expect(phase).not.toContain("排队");
@@ -112,11 +112,11 @@ describe("phaseLine（契约事实 → 阶段那一句话）", () => {
     expect(line({ ...inline([user(), assistant()]), openedMessageId: "别的" })).toBe("连接中…");
   });
 
-  it("思考与正文分开：只有 reasoning_content 说思考中，有正文才说输出中", () => {
+  it("思考与正文分开：只有 reasoning 说思考中，有正文才说输出中", () => {
     setLocale("zh");
-    expect(line(inline([user(), assistant({ reasoning_content: "想一想" })]))).toBe("思考中…");
+    expect(line(inline([user(), assistant({ reasoning: { text: "想一想" } })]))).toBe("思考中…");
     expect(
-      line(inline([user(), assistant({ reasoning_content: "想一想", content: "答案是" })])),
+      line(inline([user(), assistant({ reasoning: { text: "想一想" }, content: "答案是" })])),
     ).toBe("输出中…");
   });
 
@@ -169,7 +169,7 @@ describe("phaseLine（契约事实 → 阶段那一句话）", () => {
     setLocale("zh");
     const lines = [
       line({ status: "working", messages: [] }), // 连上了
-      line(inline([user(), assistant({ reasoning_content: "x" })])), // 在想
+      line(inline([user(), assistant({ reasoning: { text: "x" } })])), // 在想
       line(inline([user(), assistant({ content: "x" })])), // 在输出
       line(inline([user(), assistant({ tool_calls: [toolCall()] })])), // 调工具
       line(
@@ -184,7 +184,7 @@ describe("phaseLine（契约事实 → 阶段那一句话）", () => {
 
   it("英文界面同一套事实换一种说法", () => {
     setLocale("en");
-    expect(line(inline([user(), assistant({ reasoning_content: "x" })]))).toBe("Thinking…");
+    expect(line(inline([user(), assistant({ reasoning: { text: "x" } })]))).toBe("Thinking…");
     expect(
       line(
         inline([

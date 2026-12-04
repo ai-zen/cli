@@ -331,10 +331,10 @@ function setupConfigDir(aizDir: string, options: SetupOptions = {}): void {
             id: "deepseek-flash",
             name: "DeepSeek-Flash",
             endpointId: "deepseek",
+            family: "deepseek-chat",
             modelName: "deepseek-flash",
             description: "DeepSeek 旗舰模型",
             defaultParams: { thinking: { type: "disabled" } },
-            tokenThresholds: { handoff: 250000, guard: 375000 },
             // custom: true → 用户自有，避免被 SDK「出厂模型清单同步」替换
             custom: true,
           },

@@ -13,7 +13,7 @@
  * 数字才是真的误导。
  *
  * 两个输入都由调用方从已有的事实上取：增量文本来自正在拼的那条消息（`content` /
- * `reasoning_content`），真实用量是消息上 `usage.completion_tokens` 的合计（core 不给求和函数，
+ * `reasoning.text`），真实用量是消息上 `usage.completion_tokens` 的合计（core 不给求和函数，
  * 合计由调用方加）。这里不认识 chunk 的形状，也不接受「服务端算好的一份增量」—— 那类摘录就是
  * 同一个概念的第二个定义。
  */

@@ -14,7 +14,6 @@ beforeEach(() => setLocale("zh"));
 
 /** 宿主算好的思考现状（`ThinkingState` 的四个事实） */
 const thinkingOf = (over: Partial<ThinkingState> = {}): ThinkingState => ({
-  preset: "deepseek",
   levels: ["low", "high", "max", "off"],
   selected: null,
   source: "following_default",
@@ -53,7 +52,6 @@ describe("isAdjustable（能不能调档只看宿主给的 levels / source）", 
   it("一个档位都没有 → 不可调（宿主说 not_adjustable）", () => {
     expect(
       isAdjustable({
-        preset: null,
         levels: [],
         selected: null,
         source: "not_adjustable",
@@ -66,7 +64,6 @@ describe("isAdjustable（能不能调档只看宿主给的 levels / source）", 
 describe("thinkingView 状态栏文案与置灰", () => {
   it("不可调档 → 「—」并置灰", () => {
     const view = thinkingView({
-      preset: null,
       levels: [],
       selected: null,
       source: "not_adjustable",
@@ -89,7 +86,7 @@ describe("thinkingView 状态栏文案与置灰", () => {
       thinkingOf({
         selected: null,
         source: "custom",
-        params: { reasoning_effort: "ultra" },
+        params: { reasoningLevel: "ultra" },
       }),
     );
     expect(view).toEqual({ text: "自定义", dimmed: false });
@@ -105,7 +102,7 @@ describe("thinkingView 状态栏文案与置灰", () => {
       thinkingOf({
         selected: "high",
         source: "manual",
-        params: { thinking: { type: "enabled" }, reasoning_effort: "high" },
+        params: { thinking: { type: "enabled" }, reasoningLevel: "high" },
       }),
     );
     expect(high).toEqual({ text: "高", dimmed: false });
@@ -131,7 +128,7 @@ describe("thinkingView 状态栏文案与置灰", () => {
 
   it("用户在策略表里自建的档位名原样显示（不显示成「?」）", () => {
     const view = thinkingView(
-      thinkingOf({ preset: "mine", levels: ["turbo"], selected: "turbo", source: "manual" }),
+      thinkingOf({ levels: ["turbo"], selected: "turbo", source: "manual" }),
     );
     expect(view.text).toBe("turbo");
     expect(view.dimmed).toBe(false);

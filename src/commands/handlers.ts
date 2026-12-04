@@ -47,7 +47,6 @@ import {
   effortLabelText,
   isAdjustable,
   modelParamsWithLevel,
-  presetOf,
   thinkingView,
 } from "../reasoning-effort.js";
 import type { LiveSession } from "../sessions-registry.js";
@@ -1421,9 +1420,7 @@ const cmdThink: CommandHandler = async ({ session, api, push, args, pick, setEff
       ? toDefinition((await api.config.agents.get.query({ agentId: session.agentId })).definition)
       : null;
   const thinking =
-    snapshot && definition
-      ? agentThinkingOf(definition, snapshot.config, snapshot.presets)
-      : session.thinking;
+    snapshot && definition ? agentThinkingOf(definition, snapshot.config) : session.thinking;
   // 生效模型的 id：`null` = 这一段现在指不到模型（宿主这一版会把「没有可用模型」的会话留在
   // 这一格上），那时如实说「没有模型」，不编一个 id 出来
   const modelId =
@@ -1509,18 +1506,11 @@ const cmdThink: CommandHandler = async ({ session, api, push, args, pick, setEff
       await api.config.agents.update.mutate({
         agentId: session.agentId,
         change: {
-          modelParams: modelParamsWithLevel(
-            definition?.modelParams,
-            snapshot!.presets,
-            presetOf(snapshot!.presets, thinking.preset),
-            next,
-          ),
+          modelParams: modelParamsWithLevel(definition?.modelParams, next),
         },
       })
     ).definition;
-    setEffortView(
-      thinkingView(agentThinkingOf(toDefinition(updated), snapshot!.config, snapshot!.presets)),
-    );
+    setEffortView(thinkingView(agentThinkingOf(toDefinition(updated), snapshot!.config)));
     await session.reload();
     push(
       t("effort.summary", { label: effortLabelText(next), id: session.agentId, model: modelLabel }),

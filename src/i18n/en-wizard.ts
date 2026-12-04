@@ -14,7 +14,7 @@ export const en: Record<string, string> = {
   "field.description": "Description",
   "field.endpoint": "Endpoint",
   "field.modelName": "Model name",
-  "field.reasoningPreset": "Reasoning preset",
+  "field.reasoningPreset": "Reasoning levels",
   "field.handoffThreshold": "Handoff threshold",
   "field.guardThreshold": "Guard threshold",
   "field.vision": "Vision",
@@ -62,6 +62,8 @@ export const en: Record<string, string> = {
 
   // Persist feedback: full sentences, parameterised rather than concatenated
   "wiz.endpointUpdated": "Endpoint {name}: {label} updated",
+  "wiz.modelReadOnly":
+    "This model comes from the built-in catalog: it cannot be edited here (a release changes it)",
   "wiz.modelUpdated": "Model {name}: {label} updated{suffix}",
   "wiz.imageModelUpdated": "Image model {name}: {label} updated{suffix}",
   "wiz.mcpFieldUpdated": "MCP server {id}: {label} updated ({scope})",
@@ -149,6 +151,8 @@ export const en: Record<string, string> = {
   "wiz.models.endpointHint": "{n} models{state}",
   "wiz.models.endpointEmpty": "no models yet",
   "wiz.models.ofEndpoint": "Models · {endpoint}",
+  "wiz.models.ofEndpointCatalog":
+    "The built-in catalog provides these {n}: a release changes them, here you can only pick",
   "wiz.models.ofEndpointSubtitle": "{n} models · pick one to edit or delete",
   "wiz.models.ofEndpointEmpty": "Nothing here yet · pick “New model” to add one for this provider",
   "wiz.models.detailTitle": "◆ Model · {name}",
@@ -159,6 +163,8 @@ export const en: Record<string, string> = {
   "wiz.models.deleted": "Deleted model {name}",
   "wiz.models.createTitle": "New model · name",
   "wiz.models.createDesc": "Identifies the model in the config and the status bar, e.g. {example}",
+  "wiz.models.familyTitle": "Which protocol this model speaks",
+  "wiz.models.familyDesc": "The family decides how requests are shaped (one of: {families})",
   "wiz.models.created": "Created model {name} ({id}, marked as custom)",
   "wiz.models.noEndpoint": "⚠ No endpoint yet — cannot create one; add an endpoint first",
   "wiz.models.defaultEndpoint": "Binds the default endpoint: {endpoint}",
@@ -318,7 +324,7 @@ export const en: Record<string, string> = {
     "The model bound to this agent is not in the config: check Models, or bind another one",
   "wiz.model.endpointNoKey":
     'The bound endpoint "{endpoint}" has no API key yet (using it will fail)',
-  "wiz.agent.thinkingLine": "reasoning preset {preset} · levels {levels}",
+  "wiz.agent.thinkingLine": "reasoning levels {levels}",
   "wiz.agent.thinkingFixed": "Reasoning effort: {state} (this model has a single level)",
   "wiz.agent.newPromptNote": 'The prompt starts empty — fill in "System prompt" after creating it',
   "wiz.agent.editorSubtitle":
@@ -326,8 +332,6 @@ export const en: Record<string, string> = {
   "wiz.agent.fnParamsSubtitle":
     "A JSON object; Enter opens the system editor, and saving validates and writes immediately",
   "wiz.agentThinkingUpdated": "Agent {id}: reasoning effort → {level}",
-  "wiz.models.defaultThresholds":
-    "Both thresholds start at the factory recommendation (handoff {handoff} / guard {guard}); editable in place afterwards",
   "wiz.imageModels.modelNameHint": "The model name starts as the same name; editable afterwards",
   "wiz.endpoint.noKey": "(no API key)",
   "wiz.defaults.fallbackModel": "Fallback model",

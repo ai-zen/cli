@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { writeFileSync } from "node:fs";
 import { Message } from "@ai-zen/agents-core";
 import { render } from "ink-testing-library";
-import type { AgentDefinition, AppConfig, McpEntry, ReasoningPresets } from "../config.js";
+import type { AgentDefinition, AppConfig, McpEntry } from "../config.js";
 import type { HostClient } from "../server-client/index.js";
 import {
   ConfigWizard,
@@ -124,16 +124,29 @@ const makeConfig = (): AppConfig => ({
       description: "备用",
       capabilities: { filesApi: true },
     },
+    // 自建端点：目录里没有它，它上面的模型归用户，可增删改
+    {
+      id: "gw-mine",
+      name: "自建网关",
+      baseUrl: "https://gw.example.com/v1",
+      apiKey: "sk-mine",
+    },
   ],
   models: [
     {
       id: "deepseek-v4-flash",
       name: "DeepSeek-V4-Flash",
       endpointId: "deepseek",
-      tokenThresholds: { handoff: 250_000, guard: 375_000 },
+      family: "deepseek-chat",
+      reasoningLevels: ["low", "high"],
       defaultParams: {},
-      reasoningPreset: "deepseek",
-      custom: false,
+    },
+    {
+      id: "mine-model",
+      name: "我的模型",
+      endpointId: "my-gateway",
+      family: "openai-chat",
+      reasoningLevels: ["low", "high"],
     },
   ],
   imageModels: [
@@ -142,22 +155,11 @@ const makeConfig = (): AppConfig => ({
       name: "CogView-4",
       endpointId: "openai",
       modelName: "cogview-4",
-      custom: true,
     },
   ],
   defaultAgent: "default",
   defaultImageModel: "cogview-4",
   maxToolOutput: 32768,
-});
-
-/** 档位表（模型上的 `reasoningPreset` 指它的键） */
-const makePresets = (): ReasoningPresets => ({
-  deepseek: {
-    levels: {
-      low: { thinking: { type: "enabled" }, reasoning_effort: "low" },
-      high: { thinking: { type: "enabled" }, reasoning_effort: "high" },
-    },
-  },
 });
 
 const makeAgents = (): AgentDefinition[] => [
@@ -168,8 +170,8 @@ const makeAgents = (): AgentDefinition[] => [
     messages: [Message.System("你是默认助手定义"), Message.User("开始吧")],
     modelId: "deepseek-v4-flash",
     modelParams: {},
+    tokenThresholds: { handoff: 100_000, guard: 200_000 },
     permissions: { tools: { allow: ["*"] } },
-    custom: false,
     createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
   },
@@ -179,8 +181,8 @@ const makeAgents = (): AgentDefinition[] => [
     description: "只管审稿",
     messages: [Message.System("")],
     modelParams: {},
+    tokenThresholds: { handoff: 100_000, guard: 200_000 },
     function: { name: "review", description: "审稿", parameters: { type: "object" } },
-    custom: true,
     createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
   },
@@ -215,7 +217,6 @@ const fakeEditor = (content: string) => (_editor: string, file: string) => {
 interface MountOptions {
   handlers?: Record<string, (params: unknown) => unknown>;
   config?: AppConfig;
-  presets?: ReasoningPresets;
   agents?: AgentDefinition[];
   servers?: McpEntry[];
   /** 每个 AgentDefinition 上挂着几段会话（向导宿主数出来的；不给 = 数不出来，代价那一句不给数字） */
@@ -234,7 +235,6 @@ function mount(options: MountOptions = {}) {
       host={fake.host}
       workspaceId="ws-1"
       config={options.config ?? makeConfig()}
-      presets={options.presets ?? makePresets()}
       agents={options.agents ?? makeAgents()}
       servers={options.servers ?? makeServers()}
       sessionsByAgent={options.sessionsByAgent}
@@ -653,76 +653,69 @@ describe("模型", () => {
    * 平铺那两个毛病都在这条用例里钉住：清单只列这一家的（别家的一条都不出现），
    * 「新建模型」在第二级（建出来就绑这家，不再默认绑第一个端点）。
    */
-  it("先选供应商再选模型：第二级只列这一家的，且「新建模型」建在这家下面", async () => {
-    const config: AppConfig = {
-      ...makeConfig(),
-      models: [
-        ...makeConfig().models,
-        {
-          id: "gpt-sol",
-          name: "GPT-6.1 Sol",
-          endpointId: "openai",
-          tokenThresholds: { handoff: 400_000, guard: 800_000 },
-        },
-      ],
-    };
-    const { stdin, lastFrame, calls, unmount } = mount({
-      config,
-      initialStep: { kind: "models" },
-      handlers: {
-        "config.models.create": () => ({ config }),
-      },
+  it("第二级只列这一家的；目录端点不给「新建」", async () => {
+    const { lastFrame, unmount } = mount({
+      initialStep: { kind: "models-of-endpoint", endpointId: "openai" },
     });
     await tick();
 
-    // 第一级：供应商（两家都在，DeepSeek 有 1 条、OpenAI 有 1 条）
-    expect(lastFrame() ?? "").toContain("DeepSeek");
-    expect(lastFrame() ?? "").toContain("OpenAI");
-    expect(lastFrame() ?? "").not.toContain("DeepSeek-V4-Flash");
-
-    stdin.write(DOWN); // 第二项 = OpenAI（顺序 = 配置里端点的顺序）
-    await tick();
-    stdin.write(ENTER);
-    await tick();
-
-    // 第二级：只有 OpenAI 那一条
     const frame = lastFrame() ?? "";
-    expect(frame).toContain("GPT-6.1 Sol");
+    // 只列 OpenAI 那一家底下的（它的模型不在出厂清单里也要列），其余端点的不出现
     expect(frame).not.toContain("DeepSeek-V4-Flash");
-    expect(frame).toContain(t("wiz.models.newItem"));
+    expect(frame).not.toContain("我的模型");
+    // 目录端点：没有「新建模型」，副标题说清这些是代码给的
+    expect(frame).not.toContain(t("wiz.models.newItem"));
+    expect(frame).toContain(t("wiz.models.ofEndpointCatalog", { n: 0 }));
+    unmount();
+  });
 
-    // 「新建模型」在这家下面建：第一项就是它
+  it("自建端点上有「新建模型」，建在这家下面", async () => {
+    const config = makeConfig();
+    const { stdin, calls, lastFrame, unmount } = mount({
+      config,
+      initialStep: { kind: "models-of-endpoint", endpointId: "gw-mine" },
+      handlers: { "config.models.create": () => ({ config }) },
+    });
+    await tick();
+    expect(lastFrame() ?? "").toContain(t("wiz.models.newItem"));
+
     stdin.write(ENTER);
     await tick();
     stdin.write("My Model");
     await tick();
     stdin.write(ENTER);
+    // 第二步：选族（`family` 必填）。先让一拍，等新屏挂上再敲键
+    await tick();
+    stdin.write("openai-chat");
+    await tick();
+    stdin.write(ENTER);
+    await tick();
     await until(() => calls.length > 0, "新建模型的那次写入落地");
+
     expect(calls[0]).toEqual({
       method: "config.models.create",
       params: {
         model: {
           id: "my-model",
           name: "My Model",
-          // 建在选中的那一家下面（旧版固定绑第一个端点）
-          endpointId: "openai",
-          tokenThresholds: { handoff: 128_000, guard: 256_000 },
+          endpointId: "gw-mine",
+          family: "openai-chat",
         },
       },
     });
     unmount();
   });
 
-  it("改交接阈值：一次 config.models.update，两条阈值一起给", async () => {
+  it("改交接阈值：一次 agentDefinition.update，两条阈值一起给（阈值是 agent 的策略）", async () => {
     const { stdin, calls, unmount } = mount({
-      initialStep: { kind: "model", modelId: "deepseek-v4-flash" },
+      initialStep: { kind: "agent", agentId: "default" },
       handlers: {
-        "config.models.update": () => ({ config: makeConfig() }),
+        "config.agents.update": () => ({ definition: makeAgents()[0]! }),
       },
     });
     await tick();
     for (let i = 0; i < 4; i += 1) {
-      stdin.write(DOWN); // 名称/端点/模型名/思考策略 → 交接阈值
+      stdin.write(DOWN); // 名称/描述/模型/思考档位 → 交接阈值
       await tick();
     }
     stdin.write(ENTER);
@@ -730,18 +723,18 @@ describe("模型", () => {
     // 清掉原值再输入
     stdin.write("\u0015"); // Ctrl+U
     await tick();
-    stdin.write("100000");
+    stdin.write("120000");
     await tick();
     stdin.write(ENTER);
     await until(() => calls.length > 0, "改交接阈值的那次写入落地");
 
     expect(calls).toHaveLength(1);
     expect(calls[0]).toEqual({
-      method: "config.models.update",
-      // `tokenThresholds` 是整格替换（宿主按它判两条线的大小关系），所以两条一起给
+      method: "config.agents.update",
       params: {
-        id: "deepseek-v4-flash",
-        change: { tokenThresholds: { handoff: 100_000, guard: 375_000 } },
+        agentId: "default",
+        // `tokenThresholds` 整格替换（宿主按它判两条线的大小关系），所以两条一起给
+        change: { tokenThresholds: { handoff: 120_000, guard: 200_000 } },
       },
     });
     unmount();
@@ -749,9 +742,9 @@ describe("模型", () => {
 
   it("阈值越线由宿主判定：宿主说不行就原样上屏", async () => {
     const { stdin, lastFrame, unmount } = mount({
-      initialStep: { kind: "model", modelId: "deepseek-v4-flash" },
+      initialStep: { kind: "agent", agentId: "default" },
       handlers: {
-        "config.models.update": () => {
+        "config.agents.update": () => {
           throw Object.assign(new Error("bad"), {
             code: "invalid_params",
             message: "交接阈值必须小于阻断阈值",
@@ -782,14 +775,14 @@ describe("模型", () => {
 
   it("恢复出厂：一次 config.models.reset（出厂清单在宿主，客户端不判断）", async () => {
     const { stdin, calls, unmount } = mount({
-      initialStep: { kind: "model", modelId: "deepseek-v4-flash" },
+      initialStep: { kind: "model", modelId: "mine-model" },
       handlers: {
         "config.models.reset": () => ({ config: makeConfig() }),
       },
     });
     await tick();
-    for (let i = 0; i < 8; i += 1) {
-      stdin.write(DOWN); // 8 个字段之后是「恢复出厂设置」
+    for (let i = 0; i < 6; i += 1) {
+      stdin.write(DOWN); // 6 个字段之后是「恢复出厂设置」
       await tick();
     }
     stdin.write(ENTER);
@@ -799,50 +792,46 @@ describe("模型", () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]).toEqual({
       method: "config.models.reset",
-      params: { id: "deepseek-v4-flash" },
+      params: { id: "mine-model" },
     });
     unmount();
   });
 
   it("删模型：代价里点出会被改指的默认项，以及改指到哪一条", async () => {
-    // 两个模型同一个端点、三个默认项都指着要删的那个：宿主会把它俩改指到同端点的第一条剩余
+    // 自建端点上的两条模型、三个默认项都指着要删的那个：宿主会把它俩改指到同端点的第一条剩余
     const config: AppConfig = {
       ...makeConfig(),
       models: [
         {
-          id: "deepseek-v4-flash",
-          name: "DeepSeek-V4-Flash",
-          endpointId: "deepseek",
-          tokenThresholds: { handoff: 250_000, guard: 375_000 },
-          defaultParams: {},
-          custom: false,
+          id: "gw-a",
+          name: "网关模型 A",
+          endpointId: "gw-mine",
+          family: "openai-chat",
         },
         {
-          id: "deepseek-v4-pro",
-          name: "DeepSeek-V4-Pro",
-          endpointId: "deepseek",
-          tokenThresholds: { handoff: 250_000, guard: 375_000 },
-          defaultParams: {},
-          custom: true,
+          id: "gw-b",
+          name: "网关模型 B",
+          endpointId: "gw-mine",
+          family: "openai-chat",
         },
       ],
-      defaultModel: "deepseek-v4-flash",
-      defaultMigrationModel: "deepseek-v4-flash",
-      namingModel: "deepseek-v4-flash",
+      defaultModel: "gw-a",
+      defaultMigrationModel: "gw-a",
+      namingModel: "gw-a",
     };
     const { stdin, lastFrame, unmount } = mount({
       config,
-      initialStep: { kind: "model", modelId: "deepseek-v4-flash" },
+      initialStep: { kind: "model", modelId: "gw-a" },
     });
     await tick();
-    for (let i = 0; i < 9; i += 1) {
-      stdin.write(DOWN); // 8 个字段之后是「恢复出厂设置」，再一格格是「删除模型」
+    for (let i = 0; i < 7; i += 1) {
+      stdin.write(DOWN); // 6 个字段之后是「恢复出厂设置」，再一格是「删除模型」
       await tick();
     }
     stdin.write(ENTER); // 二次确认
     await until(() => (lastFrame() ?? "").includes("兜底模型将被改为指向"), "代价里点出默认项");
     const frame = lastFrame() ?? "";
-    expect(frame).toContain("「DeepSeek-V4-Pro」");
+    expect(frame).toContain("「网关模型 B」");
     // 三格默认项都指着它，三句都要摆出来
     expect(frame).toContain("默认迁移模型");
     expect(frame).toContain("取名模型");
@@ -853,12 +842,12 @@ describe("模型", () => {
     const { stdin, calls, lastFrame, unmount } = mount({
       config: {
         ...makeConfig(),
-        defaultModel: "deepseek-v4-flash",
+        defaultModel: "mine-model",
       },
-      initialStep: { kind: "model", modelId: "deepseek-v4-flash" },
+      initialStep: { kind: "model", modelId: "mine-model" },
     });
     await tick();
-    for (let i = 0; i < 9; i += 1) {
+    for (let i = 0; i < 7; i += 1) {
       stdin.write(DOWN);
       await tick();
     }
@@ -873,7 +862,7 @@ describe("模型", () => {
     stdin.write(ENTER);
     await until(() => !(lastFrame() ?? "").includes("兜底模型将被清空"), "回到详情屏");
     expect(calls).toEqual([]);
-    expect(lastFrame() ?? "").toContain("◆ 模型 · DeepSeek-V4-Flash");
+    expect(lastFrame() ?? "").toContain("◆ 模型 · 我的模型");
     unmount();
   });
 
@@ -888,6 +877,10 @@ describe("模型", () => {
     stdin.write("My GPT");
     await tick();
     stdin.write(ENTER);
+    await tick();
+    stdin.write("deepseek-chat");
+    await tick();
+    stdin.write(ENTER);
     await until(() => calls.length > 0, "新建模型的那次写入落地");
     expect(calls).toHaveLength(1);
     // `ModelService.add` 写前就要求两条阈值都是数字：给的是一个能就地改的起点
@@ -898,7 +891,7 @@ describe("模型", () => {
           id: "my-gpt",
           name: "My GPT",
           endpointId: "deepseek",
-          tokenThresholds: { handoff: 128_000, guard: 256_000 },
+          family: "deepseek-chat",
         },
       },
     });
@@ -918,6 +911,13 @@ describe("模型", () => {
     stdin.write("First");
     await tick();
     stdin.write(ENTER);
+
+    // 第二步：选族（`family` 必填）。先让一拍，等新屏挂上再敲键
+    await tick();
+    stdin.write("deepseek-chat");
+    await tick();
+    stdin.write(ENTER);
+    await tick();
     await until(() => calls.length > 0, "新建模型的那次写入落地");
     expect(calls.map((call) => call.method)).toEqual(["config.models.create"]);
     expect((calls[0]!.params as { model: { id: string } }).model.id).toBe("first");
@@ -952,8 +952,17 @@ describe("图片模型", () => {
   });
 
   it("删被默认图片模型指着的条目：宿主拒绝，屏上报出来", async () => {
+    // 目录端点上的图片模型由代码给（没有删除动作）：这条流程要用自建端点上的那一条
+    const config: AppConfig = {
+      ...makeConfig(),
+      imageModels: [
+        { id: "img-mine", name: "我的图片模型", endpointId: "gw-mine", modelName: "img-mine" },
+      ],
+      defaultImageModel: "img-mine",
+    };
     const { stdin, lastFrame, unmount } = mount({
-      initialStep: { kind: "image-model", modelId: "cogview-4" },
+      config,
+      initialStep: { kind: "image-model", modelId: "img-mine" },
       handlers: {
         "config.imageModels.delete": () => {
           throw referencedError();
@@ -1015,8 +1024,12 @@ describe("默认项", () => {
       },
     });
     await tick();
-    stdin.write(DOWN); // → 「（未设置）」
-    await tick();
+    // 列表 = 每条可用模型 + 末尾的「（未设置）」：往下走完模型数那一截就到了
+    // 夹具里现在有两条模型（deepseek-v4-flash、mine-model）
+    for (let i = 0; i < 2; i += 1) {
+      stdin.write(DOWN);
+      await tick();
+    }
     stdin.write(ENTER);
     await until(() => calls.length > 0, "改命名模型的那次写入落地");
     expect(calls[0]).toEqual({
@@ -1490,8 +1503,8 @@ describe("Agent", () => {
       handlers: { "config.agents.update": () => ({ definition: makeAgents()[0]! }) },
     });
     await tick();
-    // 名称 / 描述 / 模型 / 思考强度 → 系统提示词
-    for (let i = 0; i < 4; i += 1) {
+    // 名称 / 描述 / 模型 / 思考强度 / 交接阈值 / 守卫阈值 → 系统提示词
+    for (let i = 0; i < 6; i += 1) {
       stdin.write(DOWN);
       await tick();
     }
@@ -1528,7 +1541,7 @@ describe("Agent", () => {
       handlers: { "config.agents.update": () => ({ definition: makeAgents()[0]! }) },
     });
     await tick();
-    for (let i = 0; i < 4; i += 1) {
+    for (let i = 0; i < 6; i += 1) {
       stdin.write(DOWN);
       await tick();
     }
@@ -1556,7 +1569,7 @@ describe("Agent", () => {
     });
     await tick();
     // 名称 / 描述 / 模型 / 系统提示词 → 函数说明
-    for (let i = 0; i < 4; i += 1) {
+    for (let i = 0; i < 6; i += 1) {
       stdin.write(DOWN);
       await tick();
     }
@@ -1592,7 +1605,7 @@ describe("Agent", () => {
     });
     await tick();
     // 名称 / 描述 / 模型 / 系统提示词 / 函数说明 → 参数 schema
-    for (let i = 0; i < 5; i += 1) {
+    for (let i = 0; i < 7; i += 1) {
       stdin.write(DOWN);
       await tick();
     }
@@ -1676,8 +1689,8 @@ describe("Agent", () => {
       method: "config.agents.update",
       params: {
         agentId: "default",
-        // 定义里存的是展开后的参数（配置即事实），档位名只活在档位表里
-        change: { modelParams: { thinking: { type: "enabled" }, reasoning_effort: "high" } },
+        // 定义里存的就是档位名：翻成厂商参数是模型那一侧的事
+        change: { modelParams: { reasoningLevel: "high" } },
       },
     });
     unmount();
@@ -1735,12 +1748,12 @@ describe("Agent", () => {
       initialStep: { kind: "agent", agentId: "reviewer" },
       handlers: {
         "config.agents.delete": () => ({ agentId: "reviewer" }),
-        "config.get": () => ({ config: makeConfig(), presets: makePresets() }),
+        "config.get": () => ({ config: makeConfig() }),
       },
     });
     await tick();
     // 七个字段（名称/描述/模型/提示词/函数说明/参数 schema/权限）之后是删除动作
-    for (let i = 0; i < 7; i += 1) {
+    for (let i = 0; i < 9; i += 1) {
       stdin.write(DOWN);
       await tick();
     }
@@ -1760,7 +1773,7 @@ describe("Agent", () => {
       sessionsByAgent: { default: 5, reviewer: 3 },
     });
     await tick();
-    for (let i = 0; i < 7; i += 1) {
+    for (let i = 0; i < 9; i += 1) {
       stdin.write(DOWN);
       await tick();
     }
@@ -1780,7 +1793,7 @@ describe("Agent", () => {
       sessionsByAgent: null,
     });
     await tick();
-    for (let i = 0; i < 7; i += 1) {
+    for (let i = 0; i < 9; i += 1) {
       stdin.write(DOWN);
       await tick();
     }
@@ -1800,7 +1813,7 @@ describe("Agent", () => {
     });
     await tick();
     // default 这个 AgentDefinition 有六个字段（没有函数定义那两格：它不是子 Agent），之后是删除动作
-    for (let i = 0; i < 6; i += 1) {
+    for (let i = 0; i < 8; i += 1) {
       stdin.write(DOWN);
       await tick();
     }
@@ -1855,8 +1868,8 @@ describe("首启引导：选服务商 → 填密钥 → 定首要模型", () => 
         id: "gpt-primary",
         name: "GPT-6.1 Sol",
         endpointId: "openai",
+        family: "deepseek-chat",
         primary: true,
-        tokenThresholds: { handoff: 250_000, guard: 375_000 },
       },
     ],
   });

@@ -51,7 +51,6 @@ const { created, createFakeSession } = vi.hoisted(() => {
 
   /** 假会话的视图：状态栏身份块里那一格（思考档位）从这里来 */
   const fakeThinking = () => ({
-    preset: null,
     levels: [],
     selected: null,
     source: "not_adjustable" as const,
@@ -815,6 +814,7 @@ describe("Chat 集成（拆分前的护栏）", () => {
             id: "gpt-6-astra",
             name: "Astra",
             endpointId: "ep1",
+            family: "deepseek-chat",
             tokenThresholds: { handoff: 1, guard: 2 },
           },
         ],
@@ -876,6 +876,7 @@ describe("Chat 集成（拆分前的护栏）", () => {
             id: "gpt-6-astra",
             name: "Astra",
             endpointId: "ep1",
+            family: "deepseek-chat",
             tokenThresholds: { handoff: 1, guard: 2 },
           },
         ],
@@ -914,6 +915,7 @@ describe("Chat 集成（拆分前的护栏）", () => {
       id: `m-${index + 1}`,
       name: `模型 ${index + 1}`,
       endpointId: "ep-1",
+      family: "deepseek-chat",
       tokenThresholds: { handoff: 1000, guard: 2000 },
       defaultParams: {},
     }));

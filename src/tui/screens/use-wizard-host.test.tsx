@@ -32,6 +32,7 @@ const fakeConfig = () => ({
       id: "gpt-6",
       name: "GPT 6",
       endpointId: "e1",
+      family: "deepseek-chat",
       tokenThresholds: { handoff: 1000, guard: 2000 },
     },
   ],
@@ -59,10 +60,7 @@ const fakeServers = () => [
 ];
 
 /** 可替换的 `config.get` 实现：用例按需让它返回另一份配置或抛错 */
-let configImpl: () => Promise<unknown> = async () => ({
-  config: fakeConfig(),
-  presets: fakePresets(),
-});
+let configImpl: () => Promise<unknown> = async () => ({ config: fakeConfig() });
 
 /** 可替换的 `session.list` / `workspace.list` 实现（「删 AgentDefinition」的代价里那个数从这里数） */
 let workspacesImpl: () => Promise<unknown> = async () => [{ id: "ws-1", cwd: "/work/demo" }];
@@ -170,7 +168,6 @@ function Probe({ hasSession }: { hasSession: boolean }) {
       {[
         `step=${w.wizardStep ? w.wizardStep.kind : "null"}`,
         `config=${w.wizardConfig ? "loaded" : "null"}`,
-        `presets=${w.wizardPresets ? "loaded" : "null"}`,
         `agents=${w.wizardAgents ? w.wizardAgents.agents.length : "null"}`,
         `servers=${w.wizardServers ? w.wizardServers.length : "null"}`,
         // 每个 AgentDefinition 挂着几段会话（数不出来就是 null —— 那时代价只说人话）
@@ -183,7 +180,7 @@ function Probe({ hasSession }: { hasSession: boolean }) {
 async function probe(hasSession = true) {
   const { stdin, lastFrame, unmount } = render(<Probe hasSession={hasSession} />);
   const frame = () => (lastFrame() ?? "").trim();
-  const idle = "step=null config=null presets=null agents=null servers=null counts=null";
+  const idle = "step=null config=null agents=null servers=null counts=null";
   await until(() => frame() === idle, "探针画出来");
   // 画出来 ≠ 有人接键：`useInput` 的订阅在这之后一拍才写进 messages
   await settle();
@@ -196,7 +193,7 @@ async function probe(hasSession = true) {
 }
 
 /** 三份快照读齐、向导接管整屏之后的那一帧（「先读齐再接管」的可观测形态） */
-const MENU = "step=menu config=loaded presets=loaded agents=1 servers=1 counts={}";
+const MENU = "step=menu config=loaded agents=1 servers=1 counts={}";
 
 describe("useWizardHost", () => {
   beforeEach(() => {
@@ -205,7 +202,7 @@ describe("useWizardHost", () => {
     calls.restarted = 0;
     calls.reloaded = 0;
     calls.methods = [];
-    configImpl = async () => ({ config: fakeConfig(), presets: fakePresets() });
+    configImpl = async () => ({ config: fakeConfig() });
     workspacesImpl = async () => [{ id: "ws-1", cwd: "/work/demo" }];
     sessionsImpl = async () => [];
   });
@@ -258,6 +255,7 @@ describe("useWizardHost", () => {
             id: "gpt-6",
             name: "GPT 6",
             endpointId: "missing",
+            family: "deepseek-chat",
             tokenThresholds: { handoff: 1, guard: 2 },
           },
         ],

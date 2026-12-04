@@ -1341,12 +1341,13 @@ describe("RemoteChatSession：命令层要的那几个动作", () => {
   it("换思考档位：`session.updateThinkingLevel` 写会话行，回读之后 `thinking.selected` 当场生效", async () => {
     const host = hostLike({
       config: {
-        models: [{ id: "test-model", name: "Test", vision: false, reasoningPreset: "effort" }],
-        presets: { effort: { levels: { low: {}, high: {} } } },
+        models: [
+          { id: "test-model", name: "Test", vision: false, reasoningLevels: ["low", "high"] },
+        ],
       },
     });
     const { session } = await open(host);
-    // 档位表来自 `config.get().presets` 里那张表（按生效模型的 `reasoningPreset` 取）
+    // 可选档位来自模型自己声明的那些
     expect(session.thinking.levels).toEqual(["low", "high"]);
 
     host.open.current = openView({ session: sessionRow({ thinkingLevel: "high" }) });

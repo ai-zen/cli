@@ -21,7 +21,7 @@
 
 import { AgentNS, addUsage, sumUsage } from "@ai-zen/agents-core";
 import type { LogSink } from "@ai-zen/agents-logger";
-import type { AppConfig, ReasoningPresets } from "@ai-zen/agents-sdk";
+import { acceptsImages, declarationOf, type AppConfig } from "@ai-zen/agents-sdk";
 import { promises as fs } from "node:fs";
 import { dirname, join } from "node:path";
 import {
@@ -94,8 +94,8 @@ export class RemoteChatSession implements ChatSessionLike {
   private mirror: Awaited<ReturnType<HostConnection["open"]>>;
   private readonly sessionIdValue: string;
 
-  /** 配置那一份（模型表 + 档位表）；`null` = 还没读到 */
-  private configValue: { config: AppConfig; presets: ReasoningPresets } | null = null;
+  /** 配置那一份（模型表与它的事实）；`null` = 还没读到 */
+  private configValue: { config: AppConfig } | null = null;
   /** AgentDefinition 上绑的模型 id（`source` 那一格与 `/think` 的回落都看它）；`undefined` = 还没读到 */
   private definitionModelId: string | null | undefined = undefined;
   /** 这段会话所在工作区的 cwd（宿主这一版只在 `workspace.list` 里给） */
@@ -270,7 +270,16 @@ export class RemoteChatSession implements ChatSessionLike {
     return {
       modelId,
       name: row?.name ?? modelId ?? "",
-      vision: row?.vision === true,
+      // 能不能看图只问派生那一处（与出网判据同一个函数），不再各处去读 `vision`
+      vision:
+        row === undefined
+          ? false
+          : acceptsImages(
+              declarationOf(
+                row,
+                this.configValue?.config.endpoints?.find((item) => item.id === row.endpointId),
+              ),
+            ),
       // 会话行上那个 id 与 AgentDefinition 绑的相同时，这一段的模型来自定义；否则来自这一段自己
       source: modelId !== null && modelId === this.definitionModelId ? "agent" : "session",
     };
@@ -289,15 +298,12 @@ export class RemoteChatSession implements ChatSessionLike {
       effective === null
         ? undefined
         : this.configValue?.config.models.find((m) => m.id === effective);
-    const preset = model?.reasoningPreset ?? null;
-    const levels =
-      preset === null ? [] : Object.keys(this.configValue?.presets[preset]?.levels ?? {});
+    const levels = [...(model?.reasoningLevels ?? [])];
     const selected = this.mirror.session.thinkingLevel;
     if (levels.length === 0) {
-      return { preset, levels, selected, source: "not_adjustable", params: {} };
+      return { levels, selected, source: "not_adjustable", params: {} };
     }
     return {
-      preset,
       levels,
       selected,
       source: selected === null ? "following_default" : "manual",
@@ -850,7 +856,7 @@ export class RemoteChatSession implements ChatSessionLike {
   private sampleRate(message: AgentNS.Message): void {
     if (!this.rateRunning) return;
     const text = typeof message.content === "string" ? message.content : "";
-    const reasoning = message.reasoning_content ?? "";
+    const reasoning = message.reasoning?.text ?? "";
     const { text: fromText, reasoning: fromReasoning } = this.rateCursor;
     const added =
       text.slice(text.length > fromText ? fromText : text.length) +
@@ -1045,7 +1051,7 @@ export async function createRemoteChatSession(
 /** 打开一段会话之后手上有的那几样 */
 interface OpenedSession {
   mirror: Awaited<ReturnType<HostConnection["open"]>>;
-  config: { config: AppConfig; presets: ReasoningPresets } | null;
+  config: { config: AppConfig } | null;
   definitionModelId: string | null;
   /** 这段会话所在工作区的 cwd（目录事实那一格用） */
   workspaceCwd: string | null;
@@ -1124,10 +1130,8 @@ async function readWorkspaceCwd(
   }
 }
 
-/** 读一份配置（模型表 + 档位表）；读不到就是 `null`（派生视图会回落到 id 与空表） */
-async function readConfig(
-  connection: HostConnection,
-): Promise<{ config: AppConfig; presets: ReasoningPresets } | null> {
+/** 读一份配置；读不到就是 `null`（派生视图会回落到 id 与空档位表） */
+async function readConfig(connection: HostConnection): Promise<{ config: AppConfig } | null> {
   try {
     return await connection.api.config.get.query();
   } catch {

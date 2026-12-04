@@ -16,6 +16,7 @@
 // 正文交给 `agent-text` 子屏（`$EDITOR`）。本文件只做一件事：把「哪段文本、写成什么补丁」
 // 摊开写清楚 —— 三个字段三种形状，全在这一个分支里，读一遍就知道每次
 // `agentDefinition.update` 发的是什么。
+import type { AppConfig } from "../../config.js";
 import { ReactNode } from "react";
 import { Message } from "@ai-zen/agents-core";
 import { SelectItem } from "../components.js";
@@ -38,10 +39,23 @@ import { PromptScreen } from "./prompt.js";
 import { PromptEditorScreen } from "./prompt-editor.js";
 import { t } from "../../i18n/index.js";
 
+/**
+ * 新建 agent 时那两条线的起点：按生效模型的窗口算 40% / 80%（出厂口径）。
+ *
+ * 只算这一次：写进定义之后，这两条线就归这一条 agent 了 —— 换模型不再跟着变，改它要显式改。
+ */
+function thresholdsFor(
+  config: AppConfig,
+  modelId: string | undefined,
+): { handoff: number; guard: number } {
+  const window = config.models.find((model) => model.id === modelId)?.contextWindow;
+  if (window === undefined) return { handoff: 128_000, guard: 256_000 };
+  return { handoff: Math.floor(window * 0.4), guard: Math.floor(window * 0.8) };
+}
+
 export function renderAgentsStep(ctx: WizardContext): ReactNode {
   const {
     config,
-    presets,
     agents,
     error,
     notice,
@@ -112,7 +126,7 @@ export function renderAgentsStep(ctx: WizardContext): ReactNode {
   if (activeStep.kind === "agent") {
     const agent = agents.agents.find((item) => item.id === activeStep.agentId)!;
     const kindName = agentKindLabel(agent);
-    const thinking = agentThinkingOf(agent, config, presets);
+    const thinking = agentThinkingOf(agent, config);
     const model = findModel(config, agent.modelId ?? config.defaultModel);
     const key = model ? endpointKeyState(config, model) : null;
     /**
@@ -150,7 +164,6 @@ export function renderAgentsStep(ctx: WizardContext): ReactNode {
           ...(isAdjustable(thinking)
             ? [
                 t("wiz.agent.thinkingLine", {
-                  preset: thinking.preset ?? "",
                   levels: thinking.levels.join(" / "),
                 }),
               ]
@@ -342,6 +355,9 @@ export function renderAgentsStep(ctx: WizardContext): ReactNode {
                 // 提示词是 `agentDefinition.create` 的必填项（至少一条 system）；新建的这一条先是
                 // 空的，建完就在「AgentDefinition → 系统提示词」里写（宿主只校验非空 + 有 system，空串合法）
                 messages: [Message.System("")],
+                // 阈值是 agent 的策略，必填：新建时按它的生效模型算一次（窗口的 40% / 80%），
+                // 之后归这一条 agent 自己管，换模型不再跟着变
+                tokenThresholds: thresholdsFor(config, config.defaultModel),
               },
               t("wiz.agent.created", { kind: "Agent", name, id }),
             );

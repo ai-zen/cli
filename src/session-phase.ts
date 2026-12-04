@@ -11,7 +11,7 @@
  *   1. 忙闲那一格（`SessionState.status`）：`idle` 就没在动，没什么可说的；
  *   2. 最后一条消息的 `role` 与 `status`：AgentDefinition 那条还在 `pending` / `writing`，
  *      就是还没有开始输出；
- *   3. 那条 AgentDefinition 消息的 `reasoning_content` / `content` / `tool_calls` / `finish_reason`：
+ *   3. 那条 AgentDefinition 消息的 `reasoning` / `content` / `tool_calls` / `finish_reason`：
  *      思考在前、正文在后、工具调用在中间（core 的一条消息内部顺序恒定）。
  *
  * 外加一个只有工具那一段才需要的事实：工具结果消息（`role: tool`）回来了几条 —— 还有几条没回来
@@ -101,7 +101,7 @@ export function phaseLine(facts: PhaseFacts): string | null {
   }
 
   if (hasText(last.content)) return t("phase.streaming");
-  if ((last.reasoning_content ?? "").length > 0) return t("phase.thinking");
+  if ((last.reasoning?.text ?? "").length > 0) return t("phase.thinking");
   // 还没有 open = 请求还没被服务端受理（建连 / 装配那一段）；open 之后才是「等第一个 token」
   // （服务端排队、推理模型冷启动都算这一段）。
   return last.id !== undefined && last.id === facts.openedMessageId

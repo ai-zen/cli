@@ -19,13 +19,13 @@ beforeEach(() => setLocale("zh"));
  *   · 预检给出一句能上屏的话，或者在「清单里没这个 AgentDefinition」时把原因交回去，一处入参都不改。
  */
 
-/** 一个模型（`tokenThresholds` 是契约必填，用例不关心具体数值） */
+/** 一个模型（用例不关心具体数值） */
 function modelOf(id: string, name: string, endpointId: string): ModelDefinition {
   return {
     id,
     name,
     endpointId,
-    tokenThresholds: { handoff: 1000, guard: 2000 },
+    family: "deepseek-chat",
     defaultParams: {},
   };
 }
@@ -54,6 +54,7 @@ function definitionOf(overrides: Partial<AgentDefinition> = {}): AgentDefinition
     name: "默认 Agent",
     modelId: "m1",
     modelParams: {},
+    tokenThresholds: { handoff: 1000, guard: 2000 },
     messages: [],
     createdAt: "2026-10-01T00:00:00.000Z",
     updatedAt: "2026-10-01T00:00:00.000Z",

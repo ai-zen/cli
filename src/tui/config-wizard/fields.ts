@@ -21,6 +21,7 @@
 //     替换（不是深合并），所以那两处的补丁要把整串 / 整个对象带上（`withAgentPrompt` /
 //     `withAgentFunction`），只发改的那一句会把兄弟字段冲掉；思考档位同理，整份
 //     `modelParams` 一起发（`modelParamsWithLevel`）。
+import { isCatalogEndpoint } from "@ai-zen/agents-sdk";
 import type {
   AgentDefinition,
   AppConfig,
@@ -29,7 +30,6 @@ import type {
   McpEditableScope,
   McpServerDefinition,
   ModelDefinition,
-  ReasoningPresets,
 } from "../../config.js";
 import {
   agentPromptText,
@@ -50,7 +50,6 @@ import {
   isAdjustable,
   levelsOf,
   modelParamsWithLevel,
-  presetOf,
   thinkingView,
 } from "../../reasoning-effort.js";
 import { agentKindLabel } from "../../agents-store.js";
@@ -127,7 +126,6 @@ export interface FieldWriters {
 
 export interface FieldBuilderDeps {
   config: AppConfig;
-  presets: ReasoningPresets;
   writers: FieldWriters;
   go: (next: WizardStep) => void;
 }
@@ -148,7 +146,7 @@ export interface FieldBuilders {
 }
 
 export function createFieldBuilders(deps: FieldBuilderDeps): FieldBuilders {
-  const { config, presets, writers, go } = deps;
+  const { config, writers, go } = deps;
 
   /**
    * 「名称」字段：端点 / 模型 / 图片模型 / AgentDefinition 四处的形状逐字相同，只有写回目标不同。
@@ -185,8 +183,8 @@ export function createFieldBuilders(deps: FieldBuilderDeps): FieldBuilders {
   });
 
   /** 出厂托管 InboxEntry 的提示后缀：宿主会在写的时候把它转成自定义，这里只是告知 */
-  const factoryNote = (custom: boolean | undefined) =>
-    custom === true ? "" : t("wiz.factoryEditNote");
+  /** 目录端点上的模型在提示里带一句「会被发版覆盖」 */
+  const factoryNote = (catalog: boolean) => (catalog ? t("wiz.factoryEditNote") : "");
 
   /**
    * 端点详情字段（名称 / Base URL / API Key / 描述）。
@@ -230,22 +228,29 @@ export function createFieldBuilders(deps: FieldBuilderDeps): FieldBuilders {
     ];
   };
 
-  /** 模型详情字段；每个字段一次 `config.models.update`（宿主负责打上 `custom: true`） */
+  /**
+   * 模型详情字段。
+   *
+   * 目录端点上的模型只读：它们的事实由代码给，改它等于改一份会随发版覆盖掉的副本（宿主也会拒）。
+   * 这里的 `commit` 直接回一句话，比让用户填完再收一个错误好。自建端点上的模型照常可写。
+   */
   const modelFields = (model: ModelDefinition): DetailField[] => {
     const name = model.name || model.id;
+    const catalog = isCatalogEndpoint(model.endpointId);
     const save = (change: ModelChange, label: string) =>
-      writers.updateModel(
-        model.id,
-        change,
-        t("wiz.modelUpdated", { name, label, suffix: factoryNote(model.custom) }),
-      );
-    const thresholds = model.tokenThresholds;
-    // 可选档位 = 模型引用的策略在档位表里的键（客户端不抄策略表，只查它）
-    const levels = levelsOf(presetOf(presets, model.reasoningPreset));
-    const presetValue = model.reasoningPreset
+      catalog
+        ? Promise.resolve(t("wiz.modelReadOnly"))
+        : writers.updateModel(
+            model.id,
+            change,
+            t("wiz.modelUpdated", { name, label, suffix: factoryNote(false) }),
+          );
+    // 可选档位 = 模型自己声明的那几档（客户端不抄，只显示）
+    const levels = levelsOf(model);
+    const presetValue = levels.length
       ? t("wiz.presetLevels", {
-          name: model.reasoningPreset,
-          levels: levels.length ? levels.join(" / ") : t("common.empty"),
+          name: model.family,
+          levels: levels.join(" / "),
         })
       : t("common.notAdjustable");
     return [
@@ -261,40 +266,13 @@ export function createFieldBuilders(deps: FieldBuilderDeps): FieldBuilders {
         commit: (raw) => (raw ? save({ modelName: raw }, t("field.modelName")) : null),
       },
       {
-        key: "reasoningPreset",
+        key: "reasoningLevels",
         label: t("field.reasoningPreset"),
         kind: "text",
         value: presetValue,
-        initial: model.reasoningPreset ?? "",
-        // 策略名是否存在由宿主判（`invalid_params` 带着一句能上屏的话回来）
-        commit: (raw) => (raw ? save({ reasoningPreset: raw }, t("field.reasoningPreset")) : null),
-      },
-      {
-        key: "handoffTokens",
-        label: t("field.handoffThreshold"),
-        kind: "number",
-        value: String(thresholds.handoff),
-        initial: String(thresholds.handoff),
-        commit: (raw) => {
-          const n = Math.floor(Number(raw.trim()));
-          if (!Number.isFinite(n)) return t("err.positiveInteger");
-          return save(
-            { tokenThresholds: { ...thresholds, handoff: n } },
-            t("field.handoffThreshold"),
-          );
-        },
-      },
-      {
-        key: "guardTokens",
-        label: t("field.guardThreshold"),
-        kind: "number",
-        value: String(thresholds.guard),
-        initial: String(thresholds.guard),
-        commit: (raw) => {
-          const n = Math.floor(Number(raw.trim()));
-          if (!Number.isFinite(n)) return t("err.positiveInteger");
-          return save({ tokenThresholds: { ...thresholds, guard: n } }, t("field.guardThreshold"));
-        },
+        // 档位是模型的事实：这里只显示，改它要走模型自己的编辑（写入由宿主校验）
+        initial: "",
+        commit: () => null,
       },
       {
         key: "vision",
@@ -321,7 +299,11 @@ export function createFieldBuilders(deps: FieldBuilderDeps): FieldBuilders {
       writers.updateImageModel(
         model.id,
         change,
-        t("wiz.imageModelUpdated", { name, label, suffix: factoryNote(model.custom) }),
+        t("wiz.imageModelUpdated", {
+          name,
+          label,
+          suffix: factoryNote(isCatalogEndpoint(model.endpointId)),
+        }),
       );
     return [
       nameField(model.id, model.name, (next, label) => save({ name: next }, label)),
@@ -512,7 +494,7 @@ export function createFieldBuilders(deps: FieldBuilderDeps): FieldBuilders {
         change,
         t("wiz.agentFieldUpdated", { kind: kindName, id: agent.id, label, suffix: "" }),
       );
-    const thinking = agentThinkingOf(agent, config, presets);
+    const thinking = agentThinkingOf(agent, config);
     const modelLabel = findModel(config, agent.modelId ?? config.defaultModel)?.name;
     const fields: DetailField[] = [
       nameField(agent.id, agent.name, (next, label) => save({ name: next }, label)),
@@ -560,15 +542,29 @@ export function createFieldBuilders(deps: FieldBuilderDeps): FieldBuilders {
             : writers.setAgentThinking(
                 agent.id,
                 {
-                  modelParams: modelParamsWithLevel(
-                    agent.modelParams,
-                    presets,
-                    presetOf(presets, thinking.preset),
-                    raw,
-                  ),
+                  modelParams: modelParamsWithLevel(agent.modelParams, raw),
                 },
                 t("wiz.agentThinkingUpdated", { id: agent.id, level: raw }),
               ),
+      });
+    }
+    // 两条阈值线：它们是 agent 的策略（同一个模型可以被两条不同画法的会话共用），
+    // 所以写在 agent 这一屏，不写在模型上
+    for (const [key, label, pick] of [
+      ["handoffTokens", "field.handoffThreshold", "handoff"],
+      ["guardTokens", "field.guardThreshold", "guard"],
+    ] as const) {
+      fields.push({
+        key,
+        label: t(label),
+        kind: "number",
+        value: String(agent.tokenThresholds[pick]),
+        initial: String(agent.tokenThresholds[pick]),
+        commit: (raw) => {
+          const n = Math.floor(Number(raw.trim()));
+          if (!Number.isFinite(n)) return t("err.positiveInteger");
+          return save({ tokenThresholds: { ...agent.tokenThresholds, [pick]: n } }, t(label));
+        },
       });
     }
     fields.push({

@@ -123,7 +123,6 @@ describe("StatusBar", () => {
       source: "agent" as const,
     },
     thinking: {
-      preset: "reasoning",
       levels: ["off", "high"],
       selected: "high",
       source: "manual" as const,
@@ -718,7 +717,7 @@ describe("messageToLines（直接按 messages 渲染）", () => {
     const lines = messageToLines(
       msg({
         role: AgentNS.Role.Assistant,
-        reasoning_content: "想一想",
+        reasoning: { text: "想一想" },
         content: "最终答案",
         tool_calls: [
           { index: 0, id: "t", type: "function", function: { name: "read", arguments: "{}" } },
@@ -740,7 +739,7 @@ describe("messageToLines（直接按 messages 渲染）", () => {
     const lines = messageToLines(
       msg({
         role: AgentNS.Role.Assistant,
-        reasoning_content: "想一想",
+        reasoning: { text: "想一想" },
         tool_calls: [
           { index: 0, id: "t", type: "function", function: { name: "read", arguments: "{}" } },
         ],
@@ -1278,7 +1277,7 @@ describe("workingSpinnerLabel（忙碌期 spinner 文案）", () => {
       workingSpinnerLabel(
         {
           status: "working",
-          messages: [userTurn({ reasoning_content: "x" })],
+          messages: [userTurn({ reasoning: { text: "x" } })],
           handingOff: false,
           openedMessageId: null,
         },

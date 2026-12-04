@@ -244,7 +244,7 @@ function working(sessionId: string): HostEvent[] {
         createdAt: 2,
         role: AgentNS.Role.Assistant,
         status: AgentNS.MessageStatus.Writing,
-        reasoning_content: "想一想",
+        reasoning: { text: "想一想" },
       },
     },
     { type: "agent.status", sessionId, status: "working" },
@@ -348,7 +348,7 @@ describe("SessionRegistry：切走的那一段继续跑", () => {
         role: AgentNS.Role.Assistant,
         status: AgentNS.MessageStatus.Writing,
         content: "写到一半",
-        reasoning_content: "想一想",
+        reasoning: { text: "想一想" },
       },
     });
     expect(registry.list()[0]?.phaseText).toContain("输出");

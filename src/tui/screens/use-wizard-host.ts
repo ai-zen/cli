@@ -10,7 +10,7 @@
 // 读快照只有三处 procedure（`api.config.get` / `api.config.agents.list` / `api.config.mcp.list`），
 // 写全在向导屏里 —— 它拿的是同一条 `api`，所以这里不必再有一份「保存」的接口。
 import { useRef, useState } from "react";
-import type { AppConfig, McpEntry, ReasoningPresets } from "../../config.js";
+import type { AppConfig, McpEntry } from "../../config.js";
 import { agentListOf, type AgentList } from "../../agents-store.js";
 import { resolveCredential } from "../../config-editor.js";
 import type { HostConnection } from "../../session/types.js";
@@ -46,8 +46,6 @@ export interface WizardHostState {
   wizardStep: WizardStep | null;
   /** `config.get` 的那份配置 */
   wizardConfig: AppConfig | null;
-  /** 同一份出参里的档位表（模型上的 `reasoningPreset` 指它的键） */
-  wizardPresets: ReasoningPresets | null;
   /** `agentDefinition.list` 的定义清单（+ 默认 AgentDefinition id，来自 `config.defaultAgent`） */
   wizardAgents: AgentList | null;
   /** `mcp.list` 的服务器清单（每条带 `scope`） */
@@ -85,7 +83,6 @@ export function useWizardHost({
 }: WizardHostDeps): WizardHostState {
   const [wizardStep, setWizardStep] = useState<WizardStep | null>(null);
   const [wizardConfig, setWizardConfig] = useState<AppConfig | null>(null);
-  const [wizardPresets, setWizardPresets] = useState<ReasoningPresets | null>(null);
   const [wizardAgents, setWizardAgents] = useState<AgentList | null>(null);
   const [wizardServers, setWizardServers] = useState<McpEntry[] | null>(null);
   const [wizardSessionsByAgent, setWizardSessionsByAgent] = useState<Record<string, number> | null>(
@@ -113,16 +110,15 @@ export function useWizardHost({
    * 没影了。三份全拿到才画得出整屏 —— 向导屏是一个整体（菜单上同时印端点、模型、MCP 两层、AgentDefinition 与默认项），
    * 少一份就只能渲染半块屏。
    *
-   * `config.get` 一次给配置和档位表：它们是两个文件，但界面要同时看见（模型上那一格
-   * `reasoningPreset` 指的是表里的键），分两次取的话中间可能夹进另一处改动。
+   * `config.get` 一次给整份配置：分几次取的话中间可能夹进另一处改动，界面于是显示出自相矛盾的两半。
    */
   const readSnapshots = async () => {
-    const { config, presets } = await api.config.get.query();
+    const { config } = await api.config.get.query();
     // 清单原样交给 `agentListOf`：wire 上的定义只剩字段，转换只有那一处（`toDefinition`）
     const definitions = await api.config.agents.list.query();
     const servers =
       workspaceId === "" ? [] : (await api.config.mcp.list.query({ workspaceId })).servers;
-    return { config, presets, agents: agentListOf(definitions, config), servers };
+    return { config, agents: agentListOf(definitions, config), servers };
   };
 
   /**
@@ -160,14 +156,12 @@ export function useWizardHost({
     step: WizardStep,
     snapshots: {
       config: AppConfig;
-      presets: ReasoningPresets;
       agents: AgentList;
       servers: McpEntry[];
     },
     sessionsByAgent: Record<string, number> | null = null,
   ): Promise<WizardCloseResult | null> => {
     setWizardConfig(snapshots.config);
-    setWizardPresets(snapshots.presets);
     setWizardAgents(snapshots.agents);
     setWizardServers(snapshots.servers);
     setWizardSessionsByAgent(sessionsByAgent);
@@ -224,7 +218,6 @@ export function useWizardHost({
   const closeWizard = (result: WizardCloseResult) => {
     setWizardStep(null);
     setWizardConfig(null);
-    setWizardPresets(null);
     setWizardAgents(null);
     setWizardServers(null);
     setWizardSessionsByAgent(null);
@@ -255,7 +248,6 @@ export function useWizardHost({
   return {
     wizardStep,
     wizardConfig,
-    wizardPresets,
     wizardAgents,
     wizardServers,
     wizardSessionsByAgent,

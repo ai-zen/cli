@@ -48,7 +48,7 @@ const modelOf = (over: Partial<ModelDefinition> = {}): ModelDefinition => ({
   id: "deepseek-flash",
   name: "DeepSeek Flash",
   endpointId: "deepseek",
-  tokenThresholds: { handoff: 250_000, guard: 375_000 },
+  family: "deepseek-chat",
   defaultParams: {},
   ...over,
 });

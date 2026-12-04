@@ -1,7 +1,7 @@
 // 渲染层 —— 直接以 SDK 的 `AgentNS.Message[]` 为唯一数据源产出 RLine（不经过任何自定义中间模型）
 //
 // 顺序即真相：遍历 messages 数组（跨消息天然有序）；单条 assistant 内恒为
-// `reasoning_content → tool_calls → content`。因此 不需要 自定义 Block / LiveAssistant，
+// `reasoning → tool_calls → content`。因此 不需要 自定义 Block / LiveAssistant，
 // 也不需要把流式 delta 翻译成中间事件 —— 流式中 SDK 会实时更新「当前那条 message」，
 // 直接读它即可。
 import { AgentNS } from "@ai-zen/agents-core";
@@ -109,7 +109,7 @@ function renderMessageLines(message: AgentNS.Message, columns: number): RLine[] 
   }
 
   if (message.role === AgentNS.Role.Assistant) {
-    const reasoning = (message.reasoning_content ?? "").trim();
+    const reasoning = (message.reasoning?.text ?? "").trim();
     const content = messageText(message.content).trim();
     const tools = (message.tool_calls ?? []).filter((t) => t?.function?.name);
     // 占位（流式尚未产出任何内容）：不渲染，避免空标题
@@ -145,7 +145,7 @@ function renderMessageLines(message: AgentNS.Message, columns: number): RLine[] 
 
 /** 内容签名：流式中同一条消息会持续增长，用它判断是否需要重算 */
 function signature(message: AgentNS.Message): string {
-  const reasoning = message.reasoning_content?.length ?? 0;
+  const reasoning = message.reasoning?.text?.length ?? 0;
   const content =
     typeof message.content === "string"
       ? message.content.length

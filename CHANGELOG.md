@@ -1,5 +1,14 @@
 ## [Unreleased]
 
+### 💥 Breaking
+
+- **Thinking levels come from the model, not from a patch table.** `config.get` no longer returns
+  `presets`; the levels a model accepts are `ModelDefinition.reasoningLevels`, `/think` writes back
+  `{ reasoningLevel }`, and `reasoning-presets.json` is gone. A config written by an older version
+  keeps working: factory models adopt the factory family and level list on first load.
+- **Creating a model asks for its family.** The wizard has one extra step (`family`, required): the
+  request shape is a choice the user makes, not something guessed from the endpoint.
+
 ### 🐛 Fixed
 
 - **The shell hook no longer loses the mistyped command to the CLI's own options.** The function body

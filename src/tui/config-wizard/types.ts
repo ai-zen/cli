@@ -5,7 +5,6 @@ import type {
   EndpointDefinition,
   ImageModelDefinition,
   ModelDefinition,
-  ReasoningPresets,
 } from "../../config.js";
 import type { McpEditableScope, McpEntry, McpServerDefinition } from "../../config.js";
 import type { HostClient } from "../../server-client/index.js";
@@ -118,6 +117,8 @@ export type WizardStep =
   | { kind: "new-endpoint"; field: "name" | "baseUrl" | "apiKey"; draft: NewEndpointDraft }
   /** 新建模型：`endpointId` 是「在哪一家下面建的」（从第二级进来） */
   | { kind: "new-model"; endpointId: string }
+  /** 新建模型的第二步：选族（`family` 必填，缺了就没有可发出去的形状） */
+  | { kind: "new-model-family"; endpointId: string; name: string }
   | { kind: "new-image-model" }
   | { kind: "mcp"; scope: McpEditableScope }
   | { kind: "mcp-server"; scope: McpEditableScope; serverName: string }
@@ -185,7 +186,6 @@ export interface ConfigWizardProps {
   /** 打开向导时 `api.config.get.query()` 的那份配置 */
   config: AppConfig;
   /** 同一份出参里的档位表（模型上的 `reasoningPreset` 指它的键） */
-  presets: ReasoningPresets;
   /** 打开向导时 `api.config.agents.list.query()` 的定义清单 */
   agents: AgentDefinition[];
   /** 打开向导时 `api.config.mcp.list.query({ workspaceId })` 的服务器清单（每条带 `scope`） */

@@ -26,7 +26,6 @@ import type {
   McpEntry,
   McpServerDefinition,
   ModelDefinition,
-  ReasoningPresets,
 } from "../../config.js";
 import type {
   AgentDefinitionInput,
@@ -90,7 +89,6 @@ export interface WizardWriters extends FieldWriters {
 
 export interface WizardEngine extends WizardWriters, FieldBuilders {
   config: AppConfig;
-  presets: ReasoningPresets;
   /** AgentDefinition 清单（定义 + 默认 AgentDefinition id；后者来自 `config.defaultAgent`，每次现拼） */
   agents: AgentList;
   /** MCP 服务器清单（`mcp.list` 原样：每条带 `scope`） */
@@ -150,7 +148,6 @@ export function useWizardEngine(props: ConfigWizardProps): WizardEngine {
   const workspaceId = props.workspaceId;
 
   const [config, setConfig] = useState<AppConfig>(props.config);
-  const [presets, setPresets] = useState<ReasoningPresets>(props.presets);
   const [definitions, setDefinitions] = useState<AgentDefinition[]>(props.agents);
   const [servers, setServers] = useState<McpEntry[]>(props.servers);
   const [step, setStep] = useState<WizardStep>(props.initialStep ?? { kind: "menu" });
@@ -198,7 +195,6 @@ export function useWizardEngine(props: ConfigWizardProps): WizardEngine {
     const outcome = await attempt(() => api.config.get.query());
     if (!outcome.ok) return;
     setConfig(outcome.result.config);
-    setPresets(outcome.result.presets);
   };
 
   const addEndpoint: WizardWriters["addEndpoint"] = async (endpoint, message) => {
@@ -504,13 +500,12 @@ export function useWizardEngine(props: ConfigWizardProps): WizardEngine {
     saveOnboardingKey,
   };
 
-  const fields = createFieldBuilders({ config, presets, writers, go });
+  const fields = createFieldBuilders({ config, writers, go });
 
   return {
     ...writers,
     ...fields,
     config,
-    presets,
     agents,
     servers,
     sessionsByAgent: props.sessionsByAgent ?? null,

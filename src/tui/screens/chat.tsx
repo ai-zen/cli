@@ -405,7 +405,6 @@ export function Chat(props: ChatScreenProps) {
   const {
     wizardStep,
     wizardConfig,
-    wizardPresets,
     wizardAgents,
     wizardServers,
     wizardSessionsByAgent,
@@ -1597,13 +1596,12 @@ export function Chat(props: ChatScreenProps) {
 
   // 配置向导：整屏接管（凭据设置 / 配置中心），关闭后回到会话屏
   // 读与写都走同一条连接（`deps.connection.api`），快照是打开那一刻读齐的那三份
-  if (wizardStep && wizardConfig && wizardPresets && wizardAgents && wizardServers) {
+  if (wizardStep && wizardConfig && wizardAgents && wizardServers) {
     return (
       <ConfigWizard
         host={{ api: deps.connection.api }}
         workspaceId={session?.workspaceId ?? props.workspaceId ?? ""}
         config={wizardConfig}
-        presets={wizardPresets}
         agents={wizardAgents.agents}
         servers={wizardServers}
         sessionsByAgent={wizardSessionsByAgent}

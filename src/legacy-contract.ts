@@ -99,7 +99,6 @@ export type ThinkingSource = "following_default" | "manual" | "custom" | "not_ad
 
 /** 思考强度的状态（档位表 + 当前档 + 来源 + 展开后的参数） */
 export interface ThinkingState {
-  preset: string | null;
   levels: string[];
   selected: string | null;
   source: ThinkingSource;

@@ -7,11 +7,11 @@ import {
   uniqueImageModelId,
   uniqueModelId,
 } from "../../config-editor.js";
-import type { TokenThresholds } from "../../config.js";
 import { NEW_MODEL, NEW_IMAGE_MODEL } from "./types.js";
 import { WizardContext } from "./engine.js";
 import { ListStep } from "./list.js";
 import { DetailAction, DetailStep } from "./detail.js";
+import { familyNames, isCatalogEndpoint } from "@ai-zen/agents-sdk";
 import { PromptScreen } from "./prompt.js";
 import { t } from "../../i18n/index.js";
 
@@ -27,12 +27,14 @@ import { t } from "../../i18n/index.js";
  * 与出厂模型的比例同源（交接 40% / 阻断 80%，硬线恒在软线的 2 倍处）。模型真实窗口客户端
  * 不知道（那不是配置里的一格），所以这是一个能就地改的起点，不是对窗口的判断。
  */
-const NEW_MODEL_THRESHOLDS: TokenThresholds = { handoff: 128_000, guard: 256_000 };
-
 /** 来源标签：出厂托管 / 自定义（宿主在写的时候会把编辑过的转成自定义） */
-function kindLabel(custom: boolean | undefined): string {
-  return custom === true ? t("wiz.kind.custom") : t("wiz.kind.factory");
+/** 这一条归谁：端点是不是目录里的（目录里的 = 代码提供，用户不可增删改） */
+function kindLabel(catalog: boolean): string {
+  return catalog ? t("wiz.kind.factory") : t("wiz.kind.custom");
 }
+
+/** 图片模型的端点（第一版只有出厂那三条，都挂在同一个端点上） */
+const IMAGE_MODEL_ENDPOINT = "bigmodelcn";
 
 export function renderModelsStep(ctx: WizardContext): ReactNode {
   const {
@@ -105,14 +107,21 @@ export function renderModelsStep(ctx: WizardContext): ReactNode {
     }
     const name = endpoint.name || endpoint.id;
     const models = config.models.filter((model) => model.endpointId === endpoint.id);
+    // 目录端点上的模型由代码给：这一屏只列、不给「新建」入口（新建一个会被宿主拒，
+    // 而「不可用」的形状不该先让人点进去再报错）
+    const catalog = isCatalogEndpoint(endpoint.id);
     const items: SelectItem<string>[] = [
-      { label: t("wiz.models.newItem"), value: NEW_MODEL, hint: t("wiz.models.newItemHint") },
+      ...(catalog
+        ? []
+        : [
+            { label: t("wiz.models.newItem"), value: NEW_MODEL, hint: t("wiz.models.newItemHint") },
+          ]),
       ...models.map((model) => ({
         label: model.name || model.id,
         value: model.id,
         hint: t("wiz.modelItem.hint", {
           endpoint: name,
-          kind: kindLabel(model.custom),
+          kind: kindLabel(isCatalogEndpoint(model.endpointId)),
           vision: model.vision ? t("wiz.modelKind.visionSuffix") : "",
           state: endpointKeyState(config, model).ready ? "" : ` · ${t("wiz.defaults.missingKey")}`,
         }),
@@ -124,9 +133,11 @@ export function renderModelsStep(ctx: WizardContext): ReactNode {
         rows={rows}
         title={t("wiz.models.ofEndpoint", { endpoint: name })}
         subtitle={
-          models.length === 0
-            ? t("wiz.models.ofEndpointEmpty")
-            : t("wiz.models.ofEndpointSubtitle", { n: models.length })
+          catalog
+            ? t("wiz.models.ofEndpointCatalog", { n: models.length })
+            : models.length === 0
+              ? t("wiz.models.ofEndpointEmpty")
+              : t("wiz.models.ofEndpointSubtitle", { n: models.length })
         }
         items={items}
         onPick={(value) =>
@@ -169,24 +180,31 @@ export function renderModelsStep(ctx: WizardContext): ReactNode {
       ),
       ...(affected.length === 0 ? [t("wiz.models.deleteCostNone")] : []),
     ];
+    const catalogModel = isCatalogEndpoint(model.endpointId);
     const actions: DetailAction[] = [
-      {
-        // 出厂清单在宿主，客户端不抄一份：不是出厂模型时宿主会拒（`not_found` 一句能上屏的话）
-        label: t("wiz.models.restore"),
-        run: async () => resetModel(model.id, t("wiz.models.restored", { name })),
-      },
-      {
-        label: t("wiz.models.delete"),
-        danger: true,
-        cost: deleteCost,
-        // 被 AgentDefinition 引用时宿主照删（它只改指默认项），这里不做额外拦截
-        run: async () => {
-          const failure = await deleteModel(model.id, t("wiz.models.deleted", { name }));
-          // 删完回到它所属那一家（这一屏的原位置），而不是退回第一级
-          if (!failure) go({ kind: "models-of-endpoint", endpointId: model.endpointId });
-          return failure;
-        },
-      },
+      // 目录端点上的模型由代码给：既没有「恢复出厂」（它本来就是那份），也没有「删除」
+      // （删了下次启动会回来，那是骗人）
+      ...(catalogModel
+        ? []
+        : [
+            {
+              // 出厂清单在宿主，客户端不抄一份：不是出厂模型时宿主会拒（`not_found` 一句能上屏的话）
+              label: t("wiz.models.restore"),
+              run: async () => resetModel(model.id, t("wiz.models.restored", { name })),
+            },
+            {
+              label: t("wiz.models.delete"),
+              danger: true,
+              cost: deleteCost,
+              // 被 AgentDefinition 引用时宿主照删（它只改指默认项），这里不做额外拦截
+              run: async () => {
+                const failure = await deleteModel(model.id, t("wiz.models.deleted", { name }));
+                // 删完回到它所属那一家（这一屏的原位置），而不是退回第一级
+                if (!failure) go({ kind: "models-of-endpoint", endpointId: model.endpointId });
+                return failure;
+              },
+            },
+          ]),
     ];
     return (
       <DetailStep
@@ -194,7 +212,10 @@ export function renderModelsStep(ctx: WizardContext): ReactNode {
         rows={rows}
         title={t("wiz.models.detailTitle", { name })}
         details={[
-          t("wiz.models.detailLine", { id: model.id, kind: kindLabel(model.custom) }),
+          t("wiz.models.detailLine", {
+            id: model.id,
+            kind: kindLabel(isCatalogEndpoint(model.endpointId)),
+          }),
           ...(key.ready
             ? []
             : [
@@ -213,18 +234,24 @@ export function renderModelsStep(ctx: WizardContext): ReactNode {
   }
 
   if (activeStep.kind === "image-models") {
+    // 与文本模型同一条规矩：目录端点上的图片模型由代码给，这一屏不给「新建」
+    const catalogImage = isCatalogEndpoint(IMAGE_MODEL_ENDPOINT);
     const items: SelectItem<string>[] = [
-      {
-        label: t("wiz.imageModels.newItem"),
-        value: NEW_IMAGE_MODEL,
-        hint: t("wiz.models.newItemHint"),
-      },
+      ...(catalogImage
+        ? []
+        : [
+            {
+              label: t("wiz.imageModels.newItem"),
+              value: NEW_IMAGE_MODEL,
+              hint: t("wiz.models.newItemHint"),
+            },
+          ]),
       ...imageModels.map((model) => ({
         label: model.name || model.id,
         value: model.id,
         hint: t("wiz.modelItem.hint", {
           endpoint: findEndpoint(config, model.endpointId)?.name ?? model.endpointId,
-          kind: kindLabel(model.custom),
+          kind: kindLabel(isCatalogEndpoint(model.endpointId)),
           vision: "",
           state: "",
         }),
@@ -269,27 +296,34 @@ export function renderModelsStep(ctx: WizardContext): ReactNode {
         rows={rows}
         title={t("wiz.imageModels.detailTitle", { name })}
         details={[
-          t("wiz.models.detailLine", { id: model.id, kind: kindLabel(model.custom) }),
+          t("wiz.models.detailLine", {
+            id: model.id,
+            kind: kindLabel(isCatalogEndpoint(model.endpointId)),
+          }),
           t("wiz.detail.moveHint"),
         ]}
         fields={imageModelFields(model)}
         notice={notice}
-        actions={[
-          {
-            label: t("wiz.imageModels.delete"),
-            danger: true,
-            cost: deleteCost,
-            // 正被「默认图片模型」指着时宿主会改去指向别的（改不了就拒），那句话原样上屏
-            run: async () => {
-              const failure = await deleteImageModel(
-                model.id,
-                t("wiz.imageModels.deleted", { name }),
-              );
-              if (!failure) go({ kind: "image-models" });
-              return failure;
-            },
-          },
-        ]}
+        actions={
+          isCatalogEndpoint(model.endpointId)
+            ? []
+            : [
+                {
+                  label: t("wiz.imageModels.delete"),
+                  danger: true,
+                  cost: deleteCost,
+                  // 正被「默认图片模型」指着时宿主会改去指向别的（改不了就拒），那句话原样上屏
+                  run: async () => {
+                    const failure = await deleteImageModel(
+                      model.id,
+                      t("wiz.imageModels.deleted", { name }),
+                    );
+                    if (!failure) go({ kind: "image-models" });
+                    return failure;
+                  },
+                },
+              ]
+        }
         onBack={() => go({ kind: "image-models" })}
       />
     );
@@ -309,10 +343,6 @@ export function renderModelsStep(ctx: WizardContext): ReactNode {
           endpoint
             ? t("wiz.models.defaultEndpoint", { endpoint: endpoint.name || endpoint.id })
             : t("wiz.models.noEndpoint"),
-          t("wiz.models.defaultThresholds", {
-            handoff: NEW_MODEL_THRESHOLDS.handoff,
-            guard: NEW_MODEL_THRESHOLDS.guard,
-          }),
         ]}
         error={error}
         hints={[
@@ -329,16 +359,49 @@ export function renderModelsStep(ctx: WizardContext): ReactNode {
             setError(t("err.noEndpoint"));
             return;
           }
-          const id = uniqueModelId(config, name);
+          // 下一步问族：族名是必填的，缺了就没有可发出去的形状（不按端点猜一个）
+          go({ kind: "new-model-family", endpointId: endpoint.id, name });
+        }}
+        onCancel={() => go({ kind: "models-of-endpoint", endpointId: activeStep.endpointId })}
+      />
+    );
+  }
+
+  if (activeStep.kind === "new-model-family") {
+    const endpoint = config.endpoints.find((item) => item.id === activeStep.endpointId);
+    return (
+      <PromptScreen
+        key="new:model-family"
+        columns={cols}
+        rows={rows}
+        title={t("wiz.models.familyTitle")}
+        details={[
+          t("wiz.models.familyDesc", { families: familyNames().join(" / ") }),
+          endpoint
+            ? t("wiz.models.defaultEndpoint", { endpoint: endpoint.name || endpoint.id })
+            : t("wiz.models.noEndpoint"),
+        ]}
+        error={error}
+        hints={[
+          ["Enter", t("wiz.createAndEdit")],
+          ["Esc", t("ui.back")],
+        ]}
+        onSubmit={(value) => {
+          const family = value.trim();
+          if (!family) {
+            setError(t("err.nameRequired"));
+            return;
+          }
+          const id = uniqueModelId(config, activeStep.name);
           void (async () => {
             const failure = await createModel(
               {
                 id,
-                name,
-                endpointId: endpoint.id,
-                tokenThresholds: NEW_MODEL_THRESHOLDS,
+                name: activeStep.name,
+                endpointId: activeStep.endpointId,
+                family,
               },
-              t("wiz.models.created", { name, id }),
+              t("wiz.models.created", { name: activeStep.name, id }),
             );
             if (failure) {
               setError(failure);

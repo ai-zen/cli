@@ -76,11 +76,9 @@ export interface FolderFact {
   exists: boolean | null;
 }
 
-/** 思考强度的派生视图（档位表 + 当前档 + 来源，见文件头） */
+/** 思考强度的派生视图（可选档位 + 当前档 + 来源，见文件头） */
 export interface ThinkingState {
-  /** 生效模型引用的策略名（模型上没配就是 `null`） */
-  preset: string | null;
-  /** 可选档位名；空数组 = 这个模型没有档位 */
+  /** 可选档位名（模型上声明的那些）；空数组 = 这个模型没有档位 */
   levels: string[];
   /** 会话行上的 `thinkingLevel`；`null` = 跟随 AgentDefinition */
   selected: string | null;

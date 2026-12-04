@@ -22,7 +22,6 @@ import type {
   EndpointDefinition,
   McpEntry,
   ModelDefinition,
-  ReasoningPresets,
 } from "../config.js";
 import type {
   ChatSessionLike,
@@ -97,7 +96,7 @@ function fakeApi(routes: Routes, calls: CallRecord[]): HostConnection["api"] {
   return make([]) as HostConnection["api"];
 }
 
-/** 一个模型（`tokenThresholds` 是契约必填，用例不关心具体数值） */
+/** 一个模型（用例不关心具体数值） */
 function modelView(
   id: string,
   name: string,
@@ -107,7 +106,7 @@ function modelView(
     id,
     name,
     endpointId: "ep-main",
-    tokenThresholds: { handoff: 1000, guard: 2000 },
+    family: "deepseek-chat",
     defaultParams: {},
     ...overrides,
   };
@@ -132,16 +131,6 @@ function configView(overrides: Partial<AppConfig> = {}): AppConfig {
 }
 
 /** 档位表：`effort` 那一族两档，模型用它来指（`reasoningPreset`） */
-function presetsView(): ReasoningPresets {
-  return {
-    effort: {
-      levels: {
-        low: { reasoning_effort: "low" },
-        high: { reasoning_effort: "high" },
-      },
-    },
-  };
-}
 
 function agentView(overrides: Partial<AgentDefinition> = {}): AgentDefinition {
   return {
@@ -149,6 +138,7 @@ function agentView(overrides: Partial<AgentDefinition> = {}): AgentDefinition {
     name: "默认 Agent",
     messages: [],
     modelId: "m1",
+    tokenThresholds: { handoff: 1000, guard: 2000 },
     modelParams: {},
     custom: false,
     createdAt: "2026-10-01T00:00:00.000Z",
@@ -240,7 +230,6 @@ interface SessionStub {
 
 function sessionStub(overrides: Partial<SessionStub> = {}): SessionStub {
   const thinking: ChatSessionLike["thinking"] = {
-    preset: "effort",
     levels: ["low", "high"],
     selected: null,
     source: "following_default",
@@ -289,7 +278,7 @@ function sessionStub(overrides: Partial<SessionStub> = {}): SessionStub {
  */
 function baseRoutes(): Routes {
   return {
-    "config.get": () => ({ config: configView(), presets: presetsView() }),
+    "config.get": () => ({ config: configView() }),
     "config.defaults.update": () => ({ config: configView() }),
     "config.agents.get": () => ({ definition: agentView() }),
     "config.agents.list": () => [agentView()],
@@ -1207,10 +1196,13 @@ describe("/pin：仅生成 pinned 一个字段，顺序归宿主", () => {
  */
 function effortRoutes(definition: AgentDefinition) {
   const config = configView({
-    models: [modelView("m1", "模型一", { reasoningPreset: "effort" }), modelView("m2", "模型二")],
+    models: [
+      modelView("m1", "模型一", { reasoningLevels: ["low", "high"] }),
+      modelView("m2", "模型二"),
+    ],
   });
   return {
-    "config.get": () => ({ config, presets: presetsView() }),
+    "config.get": () => ({ config }),
     "config.agents.get": () => ({ definition }),
     "config.agents.update": () => ({ definition }),
   };
@@ -1353,7 +1345,6 @@ describe("/model：三档作用级别各写各的那一层", () => {
               modelView("m3", "模型三", { endpointId: "ep-other" }),
             ],
           }),
-          presets: presetsView(),
         }),
       },
     });
@@ -1421,7 +1412,7 @@ describe("/model：供应商没配密钥时先配，配不成就不切", () => {
     });
 
   const routes = () => ({
-    "config.get": () => ({ config: bareConfig(), presets: presetsView() }),
+    "config.get": () => ({ config: bareConfig() }),
   });
 
   it("用户放弃配密钥：一个字节都不写，并说清是没钥匙", async () => {
@@ -1483,11 +1474,10 @@ describe("/think：会话行与助手定义两个作用级别", () => {
     const { host, session } = createHost({
       session: {
         thinking: {
-          preset: "effort",
           levels: ["low", "high"],
           selected: "high",
           source: "manual",
-          params: { reasoning_effort: "high" },
+          params: { reasoningLevel: "high" },
         },
       },
     });
@@ -1509,8 +1499,8 @@ describe("/think：会话行与助手定义两个作用级别", () => {
       method: "config.agents.update",
       params: {
         agentId: "default",
-        // 档位展开成参数写进定义（配置即事实）：`high` → `{ reasoning_effort: "high" }`
-        change: { modelParams: { reasoning_effort: "high" } },
+        // 档位展开成参数写进定义（配置即事实）：`high` → `{ reasoningLevel: "high" }`
+        change: { modelParams: { reasoningLevel: "high" } },
       },
     });
     expect(session.updateThinkingLevel).not.toHaveBeenCalled();
@@ -1537,7 +1527,6 @@ describe("/think：会话行与助手定义两个作用级别", () => {
     const { host, notices } = createHost({
       session: {
         thinking: {
-          preset: null,
           levels: [],
           selected: null,
           source: "not_adjustable",
@@ -1556,11 +1545,10 @@ describe("/think：会话行与助手定义两个作用级别", () => {
     const { host, session, notices } = createHost({
       session: {
         thinking: {
-          preset: "effort",
           levels: ["low", "high"],
           selected: "high",
           source: "manual",
-          params: { reasoning_effort: "high" },
+          params: { reasoningLevel: "high" },
         },
       },
     });
@@ -1587,7 +1575,7 @@ describe("/think：会话行与助手定义两个作用级别", () => {
     await runCommand("think", "/think", host);
 
     const agentHost = createHost({
-      routes: effortRoutes(agentView({ modelId: "m1", modelParams: { reasoning_effort: "high" } })),
+      routes: effortRoutes(agentView({ modelId: "m1", modelParams: { reasoningLevel: "high" } })),
     }).host;
     const agentSeen = capturePick(agentHost, null);
     await runCommand("think", "/think -a", agentHost);
@@ -1602,7 +1590,7 @@ describe("/think：会话行与助手定义两个作用级别", () => {
 
   it("-a 的选择器里有一项「清掉助手定义上的思考参数」", async () => {
     const { host } = createHost({
-      routes: effortRoutes(agentView({ modelId: "m1", modelParams: { reasoning_effort: "high" } })),
+      routes: effortRoutes(agentView({ modelId: "m1", modelParams: { reasoningLevel: "high" } })),
     });
     const seen = capturePick(host, null);
 
@@ -1624,14 +1612,13 @@ describe("/think：会话行与助手定义两个作用级别", () => {
         "config.get": () => ({
           config: configView({
             models: [
-              modelView("m1", "模型一", { reasoningPreset: "effort" }),
+              modelView("m1", "模型一", { reasoningLevels: ["low", "high"] }),
               modelView("m2", "模型二"),
             ],
           }),
-          presets: presetsView(),
         }),
         "config.agents.get": () => ({
-          definition: agentView({ modelId: "m1", modelParams: { reasoning_effort: "high" } }),
+          definition: agentView({ modelId: "m1", modelParams: { reasoningLevel: "high" } }),
         }),
         // 清完之后宿主给的那一份：定义上没有思考参数了，跟着模型默认走
         "config.agents.update": () => ({
@@ -1666,7 +1653,7 @@ describe("/think：会话行与助手定义两个作用级别", () => {
   it("-a 的「清掉」在手写参数上也算真改动（参数还在，只是凑不成一档）", async () => {
     const { host, calls, notices } = createHost({
       routes: effortRoutes(
-        agentView({ modelId: "m1", modelParams: { reasoning_effort: "ultra" } }),
+        agentView({ modelId: "m1", modelParams: { reasoningLevel: "ultra" as never } }),
       ),
     });
     const seen = capturePick(host, null);

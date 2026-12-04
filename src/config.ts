@@ -27,8 +27,6 @@ import type {
   ImageModelDefinition,
   McpServerDefinition,
   ModelDefinition,
-  ReasoningPreset,
-  ReasoningPresets,
   TokenThresholds,
 } from "@ai-zen/agents-sdk";
 
@@ -39,15 +37,12 @@ export type {
   ImageModelDefinition,
   McpServerDefinition,
   ModelDefinition,
-  ReasoningPreset,
-  ReasoningPresets,
   TokenThresholds,
 };
 
-/** `api.config.get.query()` 的全部出参：配置加档位表，一次给全，中间不夹第二次读 */
+/** `api.config.get.query()` 的出参：一份配置 */
 export interface ConfigSnapshot {
   config: AppConfig;
-  presets: ReasoningPresets;
 }
 
 // ==================== MCP 的五层 ====================

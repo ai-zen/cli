@@ -18,7 +18,7 @@ const IDLE: RateSample = { live: null, average: null, running: false };
 function facts(overrides: Partial<StatusBlockFacts> = {}): StatusBlockFacts {
   return {
     model: { modelId: "m1", name: "模型一", vision: false, source: "agent" },
-    thinking: { preset: null, levels: [], selected: null, source: "not_adjustable", params: {} },
+    thinking: { levels: [], selected: null, source: "not_adjustable", params: {} },
     lastTokens: 1284,
     totalTokens: 20345,
     rate: IDLE,

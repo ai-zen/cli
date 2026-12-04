@@ -24,7 +24,7 @@ import type { LogSink } from "@ai-zen/agents-logger";
 import { connectHost, readConnectPlan } from "../connection.js";
 import type { CliEnv } from "../env.js";
 import { agentListOf, toDefinition, topLevelAgents } from "../agents-store.js";
-import type { AgentDefinition, AppConfig, McpEntry, ReasoningPresets } from "../config.js";
+import type { AgentDefinition, AppConfig, McpEntry } from "../config.js";
 import { resolveCredential } from "../config-editor.js";
 import type { ChatSessionLike, HostConnection, WorkspaceSnapshot } from "../session/types.js";
 import type { ConnectionSettings } from "../server-client/index.js";
@@ -180,14 +180,12 @@ function CredentialGate({
   host,
   workspaceId,
   config,
-  presets,
   agents,
   servers,
 }: {
   host: HostConnection;
   workspaceId: string;
   config: AppConfig;
-  presets: ReasoningPresets;
   agents: AgentDefinition[];
   servers: McpEntry[];
 }) {
@@ -197,7 +195,6 @@ function CredentialGate({
       host={{ api: host.api }}
       workspaceId={workspaceId}
       config={config}
-      presets={presets}
       agents={agents.map(toDefinition)}
       servers={servers}
       onboarding
@@ -229,7 +226,7 @@ async function ensureCredential(
   session: ChatSessionLike,
 ): Promise<boolean> {
   // 凭据要从实际会用它的那一份配置里取：在宿主，不是本机磁盘
-  const { config, presets } = await connection.api.config.get.query();
+  const { config } = await connection.api.config.get.query();
   const credential = resolveCredential(config, session.modelId ?? undefined);
   if (!credential || credential.configured) return true;
 
@@ -243,7 +240,6 @@ async function ensureCredential(
       host={connection}
       workspaceId={workspaceId}
       config={config}
-      presets={presets}
       agents={agents.map(toDefinition)}
       servers={servers}
     />,
