@@ -22,6 +22,12 @@
 
 ### 🐛 Fixed
 
+- **Catalog models are read-only all the way down.** Their detail screen used to keep ordinary
+  editable fields: you could step in, type, press Enter, and get "this model comes from the built-in
+  catalog" back — a write that was never going to happen, one keystroke late. Those fields are now
+  read-only rows (Enter does nothing, the key hints do not say "edit") with one line saying why,
+  and the reply message and the stale "editing turns it into a custom one" note are gone. Models on
+  your own endpoints are still editable.
 - **An aborted turn can no longer leave the phase line stuck.** It used to say `等待工具返回…`
   forever when the interrupt landed while a tool was running and messages were queued behind it:
   the host kept reporting `working` (nothing said otherwise) while nothing was running. With the

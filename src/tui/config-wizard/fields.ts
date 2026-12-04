@@ -182,9 +182,20 @@ export function createFieldBuilders(deps: FieldBuilderDeps): FieldBuilders {
     commit: (raw) => (raw === currentEndpointId ? null : save(raw, t("field.endpoint"))),
   });
 
-  /** 出厂托管 InboxEntry 的提示后缀：宿主会在写的时候把它转成自定义，这里只是告知 */
-  /** 目录端点上的模型在提示里带一句「会被发版覆盖」 */
-  const factoryNote = (catalog: boolean) => (catalog ? t("wiz.factoryEditNote") : "");
+  /**
+   * 只读化：把写的那几个口子（`commit` / `toggle` / `open`）全摘掉，值照旧显示。
+   *
+   * `detail.tsx` 见 `readOnly` 就不让进编辑（`Enter` 不做事、键位提示也不说「编辑」），所以
+   * 「进去改一圈、提交时再被告知改不了」那条路不再存在 —— 既然写不进去，能进编辑就只是诱驱。
+   */
+  const readOnlyFields = (fields: DetailField[]): DetailField[] =>
+    fields.map((field) => ({
+      key: field.key,
+      label: field.label,
+      kind: field.kind,
+      value: field.value,
+      readOnly: true,
+    }));
 
   /**
    * 端点详情字段（名称 / Base URL / API Key / 描述）。
@@ -231,20 +242,14 @@ export function createFieldBuilders(deps: FieldBuilderDeps): FieldBuilders {
   /**
    * 模型详情字段。
    *
-   * 目录端点上的模型只读：它们的事实由代码给，改它等于改一份会随发版覆盖掉的副本（宿主也会拒）。
-   * 这里的 `commit` 直接回一句话，比让用户填完再收一个错误好。自建端点上的模型照常可写。
+   * 目录端点上的模型整屏只读：它们的事实由代码给，写进去只会被宿主拒（`invalid_params`）。
+   * 既然写不进去，就不该让人进编辑 —— 所以那几个字段连输入都不进（`readOnlyFields`）。
+   * 自建端点上的模型照常可写：那种端点的模型名、窗口、档位代码写不出来。
    */
   const modelFields = (model: ModelDefinition): DetailField[] => {
     const name = model.name || model.id;
-    const catalog = isCatalogEndpoint(model.endpointId);
     const save = (change: ModelChange, label: string) =>
-      catalog
-        ? Promise.resolve(t("wiz.modelReadOnly"))
-        : writers.updateModel(
-            model.id,
-            change,
-            t("wiz.modelUpdated", { name, label, suffix: factoryNote(false) }),
-          );
+      writers.updateModel(model.id, change, t("wiz.modelUpdated", { name, label }));
     // 可选档位 = 模型自己声明的那几档（客户端不抄，只显示）
     const levels = levelsOf(model);
     const presetValue = levels.length
@@ -253,7 +258,7 @@ export function createFieldBuilders(deps: FieldBuilderDeps): FieldBuilders {
           levels: levels.join(" / "),
         })
       : t("common.notAdjustable");
-    return [
+    const fields: DetailField[] = [
       nameField(model.id, model.name, (next, label) => save({ name: next }, label)),
       endpointIdField(model.endpointId, (next, label) => save({ endpointId: next }, label)),
       {
@@ -290,22 +295,15 @@ export function createFieldBuilders(deps: FieldBuilderDeps): FieldBuilders {
         commit: (raw) => save({ description: raw }, t("field.description")),
       },
     ];
+    return isCatalogEndpoint(model.endpointId) ? readOnlyFields(fields) : fields;
   };
 
   /** 图片模型详情字段；每次提交都是那一项改动（`config.imageModels.update` 是合并语义） */
   const imageModelFields = (model: ImageModelDefinition): DetailField[] => {
     const name = model.name || model.id;
     const save = (change: ImageModelChange, label: string) =>
-      writers.updateImageModel(
-        model.id,
-        change,
-        t("wiz.imageModelUpdated", {
-          name,
-          label,
-          suffix: factoryNote(isCatalogEndpoint(model.endpointId)),
-        }),
-      );
-    return [
+      writers.updateImageModel(model.id, change, t("wiz.imageModelUpdated", { name, label }));
+    const fields: DetailField[] = [
       nameField(model.id, model.name, (next, label) => save({ name: next }, label)),
       endpointIdField(model.endpointId, (next, label) => save({ endpointId: next }, label)),
       {
@@ -344,6 +342,7 @@ export function createFieldBuilders(deps: FieldBuilderDeps): FieldBuilders {
         commit: (raw) => save({ description: raw }, t("field.description")),
       },
     ];
+    return isCatalogEndpoint(model.endpointId) ? readOnlyFields(fields) : fields;
   };
 
   /**

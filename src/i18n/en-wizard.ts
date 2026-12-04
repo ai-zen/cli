@@ -62,10 +62,8 @@ export const en: Record<string, string> = {
 
   // Persist feedback: full sentences, parameterised rather than concatenated
   "wiz.endpointUpdated": "Endpoint {name}: {label} updated",
-  "wiz.modelReadOnly":
-    "This model comes from the built-in catalog: it cannot be edited here (a release changes it)",
-  "wiz.modelUpdated": "Model {name}: {label} updated{suffix}",
-  "wiz.imageModelUpdated": "Image model {name}: {label} updated{suffix}",
+  "wiz.modelUpdated": "Model {name}: {label} updated",
+  "wiz.imageModelUpdated": "Image model {name}: {label} updated",
   "wiz.mcpFieldUpdated": "MCP server {id}: {label} updated ({scope})",
   "wiz.mcpRenamed": "MCP server {id} renamed to {name} ({scope})",
   "wiz.agentFieldUpdated": "{kind} {id}: {label} updated{suffix}",
@@ -157,6 +155,8 @@ export const en: Record<string, string> = {
   "wiz.models.ofEndpointEmpty": "Nothing here yet · pick “New model” to add one for this provider",
   "wiz.models.detailTitle": "◆ Model · {name}",
   "wiz.models.detailLine": "{id} · {kind}",
+  "wiz.models.detailCatalogNote":
+    "This one comes from the built-in catalog: shown here, not editable (a release changes it)",
   "wiz.models.delete": "Delete model",
   "wiz.models.restore": "Restore factory defaults",
   "wiz.models.restored": "Restored model {name} to its factory definition",
@@ -316,7 +316,6 @@ export const en: Record<string, string> = {
   "scope.user": "user",
   "scope.workspace": "workspace",
   "field.thinking": "Reasoning effort",
-  "wiz.factoryEditNote": "(factory entry: editing turns it into a custom one)",
   "wiz.menu.modelsSummary": "{n} · {noKey} with an endpoint missing an API key",
   "wiz.agents.defaultSuffix": " · default",
   "wiz.agents.noModelSuffix": " · model gone",

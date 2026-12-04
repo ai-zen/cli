@@ -669,6 +669,28 @@ describe("模型", () => {
     unmount();
   });
 
+  /**
+   * 目录端点上的文本模型整屏只读：写进去只会被宿主拒（`invalid_params`），所以字段连编辑都
+   * 进不去 —— 进去填一圈再被告知改不了，比不让进更糟。屏上那行说明是唯一的出口。
+   */
+  it("目录端点上的模型只读：Enter 不进编辑，一次写请求都没有", async () => {
+    const { stdin, calls, lastFrame, unmount } = mount({
+      initialStep: { kind: "model", modelId: "deepseek-v4-flash" },
+      handlers: { "config.models.update": () => ({ config: makeConfig() }) },
+    });
+    await tick();
+    expect(lastFrame() ?? "").toContain(t("wiz.models.detailCatalogNote"));
+
+    // 每一行都敲回车：名称 / 端点 / 模型名 / 档位 / 视觉 / 描述 都不该进入编辑
+    for (let i = 0; i < 6; i += 1) {
+      stdin.write(ENTER);
+      await tick();
+      stdin.write(DOWN);
+      await tick();
+    }
+    expect(calls).toEqual([]);
+    unmount();
+  });
   it("自建端点上有「新建模型」，建在这家下面", async () => {
     const config = makeConfig();
     const { stdin, calls, lastFrame, unmount } = mount({
@@ -927,10 +949,18 @@ describe("模型", () => {
 
 describe("图片模型", () => {
   it("改尺寸：config.imageModels.update 只发这一项", async () => {
+    // 目录端点上的图片模型由代码给（整屏只读）：这条流程要用自建端点上的那一条
+    const config: AppConfig = {
+      ...makeConfig(),
+      imageModels: [
+        { id: "img-mine", name: "我的图片模型", endpointId: "gw-mine", modelName: "img-mine" },
+      ],
+    };
     const { stdin, calls, unmount } = mount({
-      initialStep: { kind: "image-model", modelId: "cogview-4" },
+      config,
+      initialStep: { kind: "image-model", modelId: "img-mine" },
       handlers: {
-        "config.imageModels.update": () => ({ config: makeConfig() }),
+        "config.imageModels.update": () => ({ config }),
       },
     });
     await tick();
@@ -946,8 +976,31 @@ describe("图片模型", () => {
     await until(() => calls.length > 0, "图片模型的那次写入落地");
     expect(calls[0]).toEqual({
       method: "config.imageModels.update",
-      params: { id: "cogview-4", change: { defaultSize: "1024x1024" } },
+      params: { id: "img-mine", change: { defaultSize: "1024x1024" } },
     });
+    unmount();
+  });
+
+  /**
+   * 目录端点上的图片模型整屏只读：字段连编辑都进不去（写不进去，能进去就只是诱驱）。
+   * 屏上那行说明是它唯一的出口 —— 「为什么改不了」得看得见。
+   */
+  it("目录端点上的图片模型只读：Enter 不进编辑，一次写请求都没有", async () => {
+    const { stdin, calls, lastFrame, unmount } = mount({
+      initialStep: { kind: "image-model", modelId: "cogview-4" },
+      handlers: { "config.imageModels.update": () => ({ config: makeConfig() }) },
+    });
+    await tick();
+    expect(lastFrame() ?? "").toContain(t("wiz.models.detailCatalogNote"));
+
+    // 每一行都敲一遍回车：名称 / 端点 / 模型名 / 尺寸 / 质量 / 描述 都该拒绝进入编辑
+    for (let i = 0; i < 6; i += 1) {
+      stdin.write(ENTER);
+      await tick();
+      stdin.write(DOWN);
+      await tick();
+    }
+    expect(calls).toEqual([]);
     unmount();
   });
 

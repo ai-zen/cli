@@ -216,6 +216,7 @@ export function renderModelsStep(ctx: WizardContext): ReactNode {
             id: model.id,
             kind: kindLabel(isCatalogEndpoint(model.endpointId)),
           }),
+          ...(catalogModel ? [t("wiz.models.detailCatalogNote")] : []),
           ...(key.ready
             ? []
             : [
@@ -300,6 +301,7 @@ export function renderModelsStep(ctx: WizardContext): ReactNode {
             id: model.id,
             kind: kindLabel(isCatalogEndpoint(model.endpointId)),
           }),
+          ...(isCatalogEndpoint(model.endpointId) ? [t("wiz.models.detailCatalogNote")] : []),
           t("wiz.detail.moveHint"),
         ]}
         fields={imageModelFields(model)}
