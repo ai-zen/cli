@@ -410,11 +410,19 @@ export function useWizardEngine(props: ConfigWizardProps): WizardEngine {
       return null;
     }
     const modelName = primary.name || primary.id;
-    const defaultsFailure = await setDefaults(
-      { defaultModel: primary.id },
-      t("wiz.onboard.primarySet", { model: modelName }),
-    );
-    if (defaultsFailure) return defaultsFailure;
+    if (apiKey === undefined) {
+      // 这一支是「这家已经有密钥，用户只是在首启里选了它（等于说『用这一家』）」：没有密钥写入，
+      // 所以宿主那条「配密钥时顺带定默认模型」不会触发，得在这里显式写一次
+      const defaultsFailure = await setDefaults(
+        { defaultModel: primary.id },
+        t("wiz.onboard.primarySet", { model: modelName }),
+      );
+      if (defaultsFailure) return defaultsFailure;
+    } else {
+      // 刚配的密钥：宿主在写密钥那一手就把这家端点的首要模型设成全局默认模型（判据见
+      // `EndpointService.firstKeyDefaultModel`），客户端不写第二遍 —— 一处拥有这件事
+      record(t("wiz.onboard.primarySet", { model: modelName }));
+    }
     acc.current.onboardedModelId = primary.id;
     return null;
   };

@@ -27,14 +27,10 @@ import { t } from "../../i18n/index.js";
  * 与出厂模型的比例同源（交接 40% / 阻断 80%，硬线恒在软线的 2 倍处）。模型真实窗口客户端
  * 不知道（那不是配置里的一格），所以这是一个能就地改的起点，不是对窗口的判断。
  */
-/** 来源标签：出厂托管 / 自定义（宿主在写的时候会把编辑过的转成自定义） */
-/** 这一条归谁：端点是不是目录里的（目录里的 = 代码提供，用户不可增删改） */
+/** 这一条挂在哪个端点：目录里的（代码里出厂的那个端点）还是用户自己加的 */
 function kindLabel(catalog: boolean): string {
   return catalog ? t("wiz.kind.factory") : t("wiz.kind.custom");
 }
-
-/** 图片模型的端点（第一版只有出厂那三条，都挂在同一个端点上） */
-const IMAGE_MODEL_ENDPOINT = "bigmodelcn";
 
 export function renderModelsStep(ctx: WizardContext): ReactNode {
   const {
@@ -235,18 +231,14 @@ export function renderModelsStep(ctx: WizardContext): ReactNode {
   }
 
   if (activeStep.kind === "image-models") {
-    // 与文本模型同一条规矩：目录端点上的图片模型由代码给，这一屏不给「新建」
-    const catalogImage = isCatalogEndpoint(IMAGE_MODEL_ENDPOINT);
+    // 图片模型归用户：出厂那几条只在首次启动播种一次，之后与自建的一样可增可删可改 ——
+    // 它们身上没有「代码才知道的事实」（族、窗口、档位都在文本模型那一侧）
     const items: SelectItem<string>[] = [
-      ...(catalogImage
-        ? []
-        : [
-            {
-              label: t("wiz.imageModels.newItem"),
-              value: NEW_IMAGE_MODEL,
-              hint: t("wiz.models.newItemHint"),
-            },
-          ]),
+      {
+        label: t("wiz.imageModels.newItem"),
+        value: NEW_IMAGE_MODEL,
+        hint: t("wiz.models.newItemHint"),
+      },
       ...imageModels.map((model) => ({
         label: model.name || model.id,
         value: model.id,
@@ -301,31 +293,26 @@ export function renderModelsStep(ctx: WizardContext): ReactNode {
             id: model.id,
             kind: kindLabel(isCatalogEndpoint(model.endpointId)),
           }),
-          ...(isCatalogEndpoint(model.endpointId) ? [t("wiz.models.detailCatalogNote")] : []),
           t("wiz.detail.moveHint"),
         ]}
         fields={imageModelFields(model)}
         notice={notice}
-        actions={
-          isCatalogEndpoint(model.endpointId)
-            ? []
-            : [
-                {
-                  label: t("wiz.imageModels.delete"),
-                  danger: true,
-                  cost: deleteCost,
-                  // 正被「默认图片模型」指着时宿主会改去指向别的（改不了就拒），那句话原样上屏
-                  run: async () => {
-                    const failure = await deleteImageModel(
-                      model.id,
-                      t("wiz.imageModels.deleted", { name }),
-                    );
-                    if (!failure) go({ kind: "image-models" });
-                    return failure;
-                  },
-                },
-              ]
-        }
+        actions={[
+          {
+            label: t("wiz.imageModels.delete"),
+            danger: true,
+            cost: deleteCost,
+            // 正被「默认图片模型」指着时宿主会改去指向别的（改不了就拒），那句话原样上屏
+            run: async () => {
+              const failure = await deleteImageModel(
+                model.id,
+                t("wiz.imageModels.deleted", { name }),
+              );
+              if (!failure) go({ kind: "image-models" });
+              return failure;
+            },
+          },
+        ]}
         onBack={() => go({ kind: "image-models" })}
       />
     );

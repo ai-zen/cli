@@ -160,16 +160,20 @@ describe("StatusBar", () => {
     const idle = plainRows({ blocks: blocksOf() }, 400).join("\n");
     expect(idle).toContain(t("status.idle"));
     expect(idle).toContain(
-      normalize(t("status.gate", {
-        name: t("status.gateInput"),
-        state: t("status.gateOpen"),
-      })),
+      normalize(
+        t("status.gate", {
+          name: t("status.gateInput"),
+          state: t("status.gateOpen"),
+        }),
+      ),
     );
     expect(idle).toContain(
-      normalize(t("status.gate", {
-        name: t("status.gateOutput"),
-        state: t("status.gateOpen"),
-      })),
+      normalize(
+        t("status.gate", {
+          name: t("status.gateOutput"),
+          state: t("status.gateOpen"),
+        }),
+      ),
     );
     expect(idle).not.toContain(t("status.dead"));
 
@@ -180,17 +184,21 @@ describe("StatusBar", () => {
     ).join("\n");
     expect(paused).toContain(t("status.busy"));
     expect(paused).toContain(
-      normalize(t("status.gate", {
-        name: t("status.gateOutput"),
-        state: t("status.gateClosed"),
-      })),
+      normalize(
+        t("status.gate", {
+          name: t("status.gateOutput"),
+          state: t("status.gateClosed"),
+        }),
+      ),
     );
     // 「空闲」与「受理停」分得开：忙的那一帧不该出现「空闲」
     expect(paused).not.toContain(t("status.idle"));
 
     // 有活压着但没在跑：第三格单独一个词，不并进「处理中」
-    const queued = plainRows({ blocks: blocksOf({ status: "queued", outputPaused: true }) }, 400)
-      .join("\n");
+    const queued = plainRows(
+      { blocks: blocksOf({ status: "queued", outputPaused: true }) },
+      400,
+    ).join("\n");
     expect(queued).toContain(t("status.queued"));
     expect(queued).not.toContain(t("status.busy"));
     expect(queued).not.toContain(t("status.idle"));

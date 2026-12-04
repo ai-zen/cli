@@ -948,22 +948,21 @@ describe("模型", () => {
 });
 
 describe("图片模型", () => {
+  /**
+   * 图片模型归用户：出厂那几条只是首次播种，所以它们与自建的一样可改可删 ——
+   * 编辑它们不会在下次启动被代码抢回去。
+   */
   it("改尺寸：config.imageModels.update 只发这一项", async () => {
-    // 目录端点上的图片模型由代码给（整屏只读）：这条流程要用自建端点上的那一条
-    const config: AppConfig = {
-      ...makeConfig(),
-      imageModels: [
-        { id: "img-mine", name: "我的图片模型", endpointId: "gw-mine", modelName: "img-mine" },
-      ],
-    };
-    const { stdin, calls, unmount } = mount({
-      config,
-      initialStep: { kind: "image-model", modelId: "img-mine" },
+    const { stdin, calls, lastFrame, unmount } = mount({
+      initialStep: { kind: "image-model", modelId: "cogview-4" },
       handlers: {
-        "config.imageModels.update": () => ({ config }),
+        "config.imageModels.update": () => ({ config: makeConfig() }),
       },
     });
     await tick();
+    // 出厂那一条也有「删除」：归用户，不是代码给的事实
+    expect(lastFrame() ?? "").toContain(t("wiz.imageModels.delete"));
+
     for (let i = 0; i < 3; i += 1) {
       stdin.write(DOWN); // 名称/端点/模型名 → 尺寸
       await tick();
@@ -976,31 +975,15 @@ describe("图片模型", () => {
     await until(() => calls.length > 0, "图片模型的那次写入落地");
     expect(calls[0]).toEqual({
       method: "config.imageModels.update",
-      params: { id: "img-mine", change: { defaultSize: "1024x1024" } },
+      params: { id: "cogview-4", change: { defaultSize: "1024x1024" } },
     });
     unmount();
   });
 
-  /**
-   * 目录端点上的图片模型整屏只读：字段连编辑都进不去（写不进去，能进去就只是诱驱）。
-   * 屏上那行说明是它唯一的出口 —— 「为什么改不了」得看得见。
-   */
-  it("目录端点上的图片模型只读：Enter 不进编辑，一次写请求都没有", async () => {
-    const { stdin, calls, lastFrame, unmount } = mount({
-      initialStep: { kind: "image-model", modelId: "cogview-4" },
-      handlers: { "config.imageModels.update": () => ({ config: makeConfig() }) },
-    });
+  it("图片模型列表永远给「新建」：出厂端点上的也一样（端点由用户填）", async () => {
+    const { lastFrame, unmount } = mount({ initialStep: { kind: "image-models" } });
     await tick();
-    expect(lastFrame() ?? "").toContain(t("wiz.models.detailCatalogNote"));
-
-    // 每一行都敲一遍回车：名称 / 端点 / 模型名 / 尺寸 / 质量 / 描述 都该拒绝进入编辑
-    for (let i = 0; i < 6; i += 1) {
-      stdin.write(ENTER);
-      await tick();
-      stdin.write(DOWN);
-      await tick();
-    }
-    expect(calls).toEqual([]);
+    expect(lastFrame() ?? "").toContain(t("wiz.imageModels.newItem"));
     unmount();
   });
 
@@ -1945,14 +1928,13 @@ describe("首启引导：选服务商 → 填密钥 → 定首要模型", () => 
     unmount();
   });
 
-  it("选一家缺钥匙的：先进密钥屏，保存后写密钥 + 默认项，并把首要模型带回", async () => {
+  it("选一家缺钥匙的：先进密钥屏，保存后只写密钥（默认项由宿主定），并把首要模型带回", async () => {
     const { stdin, lastFrame, calls, onClose, unmount } = mount({
       config: bootConfig(),
       initialStep: { kind: "onboarding" },
       closeOnSave: true,
       handlers: {
         "config.endpoints.update": () => ({ config: bootConfig() }),
-        "config.defaults.update": () => ({ config: bootConfig() }),
       },
     });
     await tick();
@@ -1969,13 +1951,13 @@ describe("首启引导：选服务商 → 填密钥 → 定首要模型", () => 
     stdin.write(ENTER);
     await until(() => onClose.mock.calls.length > 0, "填完密钥自动关闭");
 
+    // 只有写密钥那一次：默认模型由宿主在写密钥那一手定（`EndpointService.firstKeyDefaultModel`），
+    // 客户端不写第二遍 —— 否则同一件事有两个主人
     expect(calls).toEqual([
       {
         method: "config.endpoints.update",
         params: { id: "openai", change: { apiKey: "sk-openai" } },
       },
-      // 首要模型：登记在模型上的那一位，不再问用户一遍
-      { method: "config.defaults.update", params: { defaultModel: "gpt-primary" } },
     ]);
     const closed = onClose.mock.calls[0]![0];
     expect(closed.dirty).toBe(true);

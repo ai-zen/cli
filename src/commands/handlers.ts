@@ -2269,7 +2269,11 @@ export async function runCommand(name: string, raw: string, host: ChatCommandHos
    *
    * `status === null`（读数还没回来）按不忙处理：不拿「还没读到」当「在忙」拦人。
    */
-  if (commandNeedsIdle(canonical) && host.session.status !== "idle" && host.session.status !== null) {
+  if (
+    commandNeedsIdle(canonical) &&
+    host.session.status !== "idle" &&
+    host.session.status !== null
+  ) {
     host.notice(t("cmd.needsIdle", { name: `/${canonical}` }), "error");
     return;
   }

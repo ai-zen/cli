@@ -22,6 +22,11 @@
 
 ### 🐛 Fixed
 
+- **Image models are editable again.** The previous release made every model on a catalog endpoint
+  read-only, image models included — but image models carry no code-only facts (no family, no
+  window, no levels), so the factory rows are now just a first-run seed and belong to the user:
+  the list always offers "new image model", the detail screen is editable and always offers
+  "delete". Text models on catalog endpoints stay read-only.
 - **Catalog models are read-only all the way down.** Their detail screen used to keep ordinary
   editable fields: you could step in, type, press Enter, and get "this model comes from the built-in
   catalog" back — a write that was never going to happen, one keystroke late. Those fields are now

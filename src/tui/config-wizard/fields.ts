@@ -342,7 +342,7 @@ export function createFieldBuilders(deps: FieldBuilderDeps): FieldBuilders {
         commit: (raw) => save({ description: raw }, t("field.description")),
       },
     ];
-    return isCatalogEndpoint(model.endpointId) ? readOnlyFields(fields) : fields;
+    return fields;
   };
 
   /**
