@@ -577,6 +577,58 @@ describe("truncate（单行化 + 截断）", () => {
   });
 });
 
+describe("标题 + 说明：两列对齐", () => {
+  /** 某一行的说明从第几列（显示宽度）开始 */
+  const hintColumn = (row: string, hint: string): number => {
+    const at = row.indexOf(hint);
+    expect(at).toBeGreaterThan(-1);
+    return displayWidth(row.slice(0, at));
+  };
+
+  it("选择列表：标题长短不一，说明仍从同一列开始（列宽取最长的那个标题）", () => {
+    const { lastFrame, unmount } = render(
+      <SelectList
+        items={[
+          { label: "短", value: "a", hint: "甲说明" },
+          { label: "很长的标题", value: "b", hint: "乙说明" },
+          { label: "中等标题", value: "c", hint: "丙说明" },
+        ]}
+        columns={60}
+        isActive={false}
+        onSelect={() => undefined}
+      />,
+    );
+    const rows = (lastFrame() ?? "").split("\n");
+    const first = hintColumn(rows[0]!, "甲说明");
+    expect(hintColumn(rows[1]!, "乙说明")).toBe(first);
+    expect(hintColumn(rows[2]!, "丙说明")).toBe(first);
+    // 列宽按最长的那个标题算（含左边两格光标位）：`很长的标题` 是五个字 = 10 列
+    expect(first).toBe(2 + displayWidth("很长的标题") + 2);
+    unmount();
+  });
+
+  it("底部菜单：命令名长短不一，说明仍从同一列开始", () => {
+    const { lastFrame, unmount } = render(
+      <BottomMenu
+        items={[
+          { key: "a", label: "/a", hint: "甲说明" },
+          { key: "b", label: "/verylong", hint: "乙说明" },
+        ]}
+        selected={0}
+        maxRows={2}
+        columns={60}
+      />,
+    );
+    const rows = (lastFrame() ?? "").split("\n").filter((row) => row.trim().length > 0);
+    // 视觉反转：下标大的在上面，所以 `/verylong` 是第 0 行
+    const first = hintColumn(rows[0]!, "乙说明");
+    expect(hintColumn(rows[1]!, "甲说明")).toBe(first);
+    // 4 格缩进（左留白 2 + 光标 2）+ 最长的命令名 + 2 格间隔
+    expect(first).toBe(4 + displayWidth("/verylong") + 2);
+    unmount();
+  });
+});
+
 describe("SelectList", () => {
   it("方向键移动、回车确认", async () => {
     const onSelect = vi.fn();

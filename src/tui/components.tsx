@@ -104,14 +104,49 @@ export interface SelectListProps<T> {
   maxRows?: number;
 }
 
-/** 把列表项裁到单行（给提示文字留出空间）；未提供列数则原样返回 */
-function fitItem<T>(item: SelectItem<T>, columns?: number): SelectItem<T> {
-  if (!columns) return item;
-  const available = Math.max(8, columns - 4); // 左留白 2 + 光标 2
-  if (!item.hint) return { ...item, label: clipWidth(item.label, available) };
-  const labelMax = Math.max(6, Math.floor(available * 0.55));
-  const hintMax = Math.max(4, available - labelMax - 2);
-  return { ...item, label: clipWidth(item.label, labelMax), hint: clipWidth(item.hint, hintMax) };
+/** 补齐到给定显示宽度（宽字符按两列算，`padEnd` 会错位） */
+function padToWidth(text: string, width: number): string {
+  const missing = width - displayWidth(text);
+  return missing > 0 ? `${text}${" ".repeat(missing)}` : text;
+}
+
+/** 两列对齐之后的一行：标题已补到列宽，说明（可能裁过、也可能整条不给）从同一列开始 */
+interface ColumnedRow {
+  readonly label: string;
+  readonly hint?: string;
+}
+
+/**
+ * 两列对齐：一屏里标题占一列、说明占一列。
+ *
+ * 列宽取**这一屏可见行**里最长的那个标题（不是整份清单里的）—— 滚出去的长标题不该继续决定
+ * 眼前这一屏的列宽；标题自己超宽时才裁它，说明只用剩下的宽度。
+ *
+ * 说明放不下（只是差一两个字）时整屏都不放：一屏里有的行有说明、有的行没有，比都不给更难看。
+ * 宽度一律按显示宽度算（`displayWidth` / `clipWidth`）：中文与 emoji 一个字符占两列。
+ *
+ * `SelectList` 与底部菜单共用这一处 —— 两处各算一遍列宽，迟早会漂成两种对齐。
+ */
+function alignColumns(
+  rows: readonly { readonly label: string; readonly hint?: string; readonly icon?: string }[],
+  available: number,
+  gap: number,
+  minHint: number,
+): ColumnedRow[] {
+  const texts = rows.map((row) => (row.icon ? `${row.icon} ${row.label}` : row.label));
+  const longest = texts.reduce((max, text) => Math.max(max, displayWidth(text)), 0);
+
+  // 标题优先占满自己的宽度：命令名被削成 `/hand…` 比错位更糟（那个名字是用户要按的东西，
+  // 说明只是拿来比较的）。说明只能用剩下的，一行放不下四列就整屏都不放 —— 一屏里有的行有
+  // 说明、有的没有，比都不给更难看。
+  const width = Math.max(1, Math.min(longest, available));
+  const hintWidth = available - width - gap;
+
+  return rows.map((row, index) => {
+    const label = padToWidth(clipWidth(texts[index]!, width), width);
+    if (row.hint === undefined || hintWidth < minHint) return { label };
+    return { label, hint: clipWidth(row.hint, hintWidth) };
+  });
 }
 
 /**
@@ -156,11 +191,13 @@ export function SelectList<T>({
   );
 
   const { from, to } = listViewport(items.length, safeIndex, maxRows ?? items.length);
+  // 列宽按**这一屏可见行**算（左留白 2 + 光标 2 之外的都是内容区）
+  const rows = alignColumns(items.slice(from, to), Math.max(8, (columns ?? 0) - 4), 2, 4);
   return (
     <Box flexDirection="column">
       {items.slice(from, to).map((raw, offset) => {
         const i = from + offset;
-        const item = fitItem(raw, columns);
+        const item = rows[offset]!;
         const selected = i === safeIndex;
         /**
          * 首/末行左侧那两格：选中标记优先（`❯ `）；否则若这一行之外还有候选，用 `↑ ` / `↓ `
@@ -184,7 +221,6 @@ export function SelectList<T>({
               color={selected ? theme.highlight : theme.assistant}
               wrap="truncate"
             >
-              {item.icon ? `${item.icon} ` : ""}
               {item.label}
             </Text>
             {item.hint ? (
@@ -432,7 +468,7 @@ export interface BottomMenuProps {
    * 差一行输入框就整体位移一行，硬件光标（IME 候选框）跟着偏。
    */
   maxRows: number;
-  /** 终端列数：命令标签优先占满，说明按剩余宽度裁切 */
+  /** 终端列数：标题列宽 = 可见行里最长的标题，说明从同一列开始 */
   columns: number;
   /** 菜单顶端附加的一行（`@` 索引未就绪时的「扫描中…」），与候选共用这份高度预算 */
   topLine?: string;
@@ -446,26 +482,6 @@ const MENU_GAP = 2;
 const MENU_HINT_MIN = 4;
 
 /**
- * 把一项拆成「标签 + 可选的说明」，按列宽预算：
- *
- *   · 标签优先占满自己的宽度 —— 说明是次要信息，命令名不因说明长而被挤成一截；
- *   · 说明用剩下的宽度（不够就裁，裁到连三个字都放不下就不显示）；
- *   · 标签自己就超宽时才裁标签。
- *
- * 不把「标签与说明」做成两个并列 flex 子节点交给 Ink 分配：它会按内容比例分宽度，
- * 说明一长就把命令名挤成 `/confi`（真机反馈）。
- */
-function menuRow(item: MenuItem, columns: number): { label: string; hint?: string } {
-  const available = Math.max(1, columns - MENU_INDENT);
-  const labelWidth = displayWidth(item.label);
-  if (labelWidth > available) return { label: clipWidth(item.label, available) };
-  if (!item.hint) return { label: item.label };
-  const hintMax = available - labelWidth - MENU_GAP;
-  if (hintMax < MENU_HINT_MIN) return { label: item.label };
-  return { label: item.label, hint: clipWidth(item.hint, hintMax) };
-}
-
-/**
  * 底部锚定菜单 —— 斜杠命令与 `@` 文件补全共用同一套视窗（各写一份只会漂成两种手感）。
  *
  * 布局契约：整块高度 = `min(候选数 + (topLine ? 1 : 0), maxRows)`，与
@@ -475,6 +491,13 @@ export function BottomMenu({ items, selected, maxRows, columns, topLine }: Botto
   const innerRows = Math.max(0, maxRows - (topLine ? 1 : 0));
   const { from, to } = menuViewport(items.length, selected, innerRows);
   const active = Math.max(0, Math.min(selected, items.length - 1));
+  // 列宽按这一屏可见行算，与 `SelectList` 同一套（`MENU_INDENT` = 左留白 + 光标那四格）
+  const rows = alignColumns(
+    items.slice(from, to),
+    Math.max(1, columns - MENU_INDENT),
+    MENU_GAP,
+    MENU_HINT_MIN,
+  );
   return (
     <Box flexDirection="column" paddingLeft={2}>
       {/* 高度预算为 0 时连「扫描中…」也不画：多一行就把输入框顶出屏幕 */}
@@ -490,7 +513,7 @@ export function BottomMenu({ items, selected, maxRows, columns, topLine }: Botto
         .map((item, i) => {
           // 反转后的第 i 行对应数据下标 `to - 1 - i`
           const isActive = to - 1 - i === active;
-          const row = menuRow(item, columns);
+          const row = rows[to - 1 - i - from]!;
           return (
             <Box key={item.key}>
               {/* 整行是一个 Text 节点：并列的 Text 会被 flex 按内容比例分宽度，
