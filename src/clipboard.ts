@@ -35,13 +35,12 @@ export type ClipboardImageResult =
 /**
  * 单张粘贴图片上限的兜底值。
  *
- * 宿主这一版不再报附件上限（`session.open` 里没有 `limits` 那一格），于是
- * `ChatSessionLike.attachmentLimits` 恒为 `null`，粘贴时的预检落在这一格上。代价是这一份可能与宿主
- * 真实的上限不一致：宿主改了自己的上限，客户端仍按 20MB 提示与预检，症状是提示放得下而实际被拒，
- * 或者反过来白白拒掉一张能发的图。不改成「不检查」，是因为不检查的话大图会一路传到宿主才失败，用户
- * 等的是几十秒的上传换一句「太大了」。宿主把上限重新报出来那天，这里改回读宿主给的那份。
+ * 上限与宿主同一个数：一张 4MB（`prd/09-attachments.md`）。宿主那一侧在 `asset.upload` 判它
+ * （`MAX_ASSET_BYTES`），客户端在这里先判一次 —— 判在这里不是替宿主定上限，是为了不让一张
+ * 明显超标的图先传完几十秒才换来一句「太大了」。两处必须同数：宿主改上限时这一格一起改，
+ * `clipsize` 之外没有第三处知道这个数。
  */
-export const MAX_CLIPBOARD_IMAGE_BYTES = 20 * 1024 * 1024;
+export const MAX_CLIPBOARD_IMAGE_BYTES = 4 * 1024 * 1024;
 
 /**
  * 单次粘贴文本上限 256KB。
@@ -206,7 +205,7 @@ export async function readClipboardImage(
     if (!stdout || stdout.length === 0) continue;
     const bytes = candidate.parse(stdout);
     if (!bytes || bytes.length === 0) continue;
-    // 上限由调用方给：这一版是本地兜底常量，宿主不再报它（见 `MAX_CLIPBOARD_IMAGE_BYTES`）
+    // 上限由调用方给：与宿主同一个数（见 `MAX_CLIPBOARD_IMAGE_BYTES`）
     if (bytes.length > maxBytes) return { kind: "too-large", bytes: bytes.length };
     return { kind: "image", image: { base64: bytes.toString("base64"), mime: candidate.mime } };
   }
