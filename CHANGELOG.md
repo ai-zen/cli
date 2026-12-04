@@ -1,5 +1,7 @@
 ## [Unreleased]
 
+## [1.1.0-alpha.8] - 2026-12-04
+
 ### Changed
 
 - **Every model picker now works the same way: provider first, then its models.** `/model` and the
