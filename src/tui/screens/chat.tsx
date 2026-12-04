@@ -1408,6 +1408,25 @@ export function Chat(props: ChatScreenProps) {
       if (handleClearAllNoticesKey(char, key, clearAllNoticesKeys)) return;
       // 图片在终端里只能是个占位：这个键把选中的那一张交给本机默认程序
       if (handleOpenImageKey(char, key, openImageKeys)) return;
+      // 继续：把输出闸开回来（等价于界面上那个「继续 ⇄ 中断」的另一半）。
+      //
+      // 独立一个键，不与 `Esc` 互切：`Esc` 在每一档状态下都是「停」，同一个键在忙与闲两种
+      // 状态下做相反的事，人就记不住它到底会干什么。失败如实报 —— 交接期间宿主会拒它
+      // （`handoff_in_progress`），静默失败等于让用户以为闸开了。
+      if (char === "r" && key.ctrl) {
+        const current = sessionRef.current;
+        if (current?.outputPaused === true) {
+          void current.resumeInboxOutput().catch((error: unknown) => {
+            noticeChannel.push(
+              t("notice.resumeFailed", {
+                error: error instanceof Error ? error.message : String(error),
+              }),
+              "error",
+            );
+          });
+        }
+        return;
+      }
       if (char === "l" && key.ctrl) {
         clearTranscript();
         return;
@@ -1568,23 +1587,9 @@ export function Chat(props: ChatScreenProps) {
           sessionRef.current?.abort();
           return;
         }
-        // 开关关着、手上没活 → Esc 就是「继续」（「继续 ⇄ 中断」互切：忙时这一个键
-        // 是中断，闲而开关关时它是继续）。
-        //
-        // 失败如实报：交接期间宿主会拒它（`handoff_in_progress`），而这一次按键是用户按下
-        // 去的，静默失败等于让他以为开关开了。不吞、也不重试 —— 用户再按一下就是重试。
-        const current = sessionRef.current;
-        if (current?.outputPaused === true) {
-          void current.resumeInboxOutput().catch((error: unknown) => {
-            noticeChannel.push(
-              t("notice.resumeFailed", {
-                error: error instanceof Error ? error.message : String(error),
-              }),
-              "error",
-            );
-          });
-          return;
-        }
+        // 「继续」不在这里：`Esc` 只做同一件事 —— 让它停（关菜单 / 中断在途）。把它同时
+        // 当成「继续」，就是同一个键在忙与闲两种状态下做相反的两件事，用户按下去之前不知道
+        // 会发生哪一件。「继续」是显式键 `Ctrl+R`，见下面那一支。
         // 有附件时先清附件（草稿保留）——误粘一张图后总得有个退路，
         // 而又不能为了这个把 ESC 变成「清空一切」的随机键。撤回带回来的那几张也算附件。
         if (pastedImages.length > 0 || restoredAssetIds.length > 0) {
@@ -1799,11 +1804,14 @@ export function Chat(props: ChatScreenProps) {
     // 交接期间不算：那时 Esc 只有一个含义（放弃交接），提示不能与按键打架。
     hint: !ready
       ? t("input.hint.initializing")
-      : session?.outputPaused === true && !working && !handingOff
-        ? t("input.hint.paused")
-        : viewTop != null
-          ? t("input.hint.scrolling")
-          : t("input.hint.ready"),
+      : working
+        ? // 忙碌那一档只说键，说能打字是废话：输入框就在那儿，看得见就打得进去
+          t("input.hint.working")
+        : session?.outputPaused === true && !handingOff
+          ? t("input.hint.paused")
+          : viewTop != null
+            ? t("input.hint.scrolling")
+            : t("input.hint.ready"),
     columns: cols,
   };
   const statusRows = statusBarRows(statusProps, cols);

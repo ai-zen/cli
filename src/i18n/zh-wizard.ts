@@ -289,7 +289,6 @@ export const zh: Record<string, string> = {
 
   "wiz.agentDeleted": "已删除{kind} {id}",
   "wiz.kvAddRow": "＋ 新增",
-  "wiz.plaintextRevealed": "⚠ 当前为明文显示（Tab 切回掩码）",
 
   "common.noEndpoints": "无端点",
   "common.kvSummary": "{n} 项（{keys}）",

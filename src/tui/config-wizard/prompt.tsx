@@ -84,11 +84,10 @@ export function PromptScreen(props: PromptScreenProps) {
   const { setCursorPosition } = useCursor();
   const [value, setValue] = useState(props.initialValue ?? "");
   const [cursor, setCursor] = useState(graphemes(props.initialValue ?? "").length);
-  const [revealed, setRevealed] = useState(!props.mask);
 
   const chars = graphemes(value);
   const caret = Math.max(0, Math.min(cursor, chars.length));
-  const display = revealed ? value : "•".repeat(chars.length);
+  const display = props.mask ? "•".repeat(chars.length) : value;
   const layout = layoutInput(display, caret, Math.max(4, props.columns - 4));
 
   const header: Row[] = [
@@ -96,8 +95,7 @@ export function PromptScreen(props: PromptScreenProps) {
     ...(props.details ?? []).flatMap((detail) => textRows(detail, props.columns, theme.dim)),
   ];
   // 输入区之后的附加行：空值提示 / 校验错误 / 明文提示
-  const extraLines =
-    (chars.length === 0 ? 1 : 0) + (props.error ? 1 : 0) + (props.mask && revealed ? 1 : 0);
+  const extraLines = (chars.length === 0 ? 1 : 0) + (props.error ? 1 : 0);
   const position = promptLayout({
     terminalRows: props.rows,
     headerLines: header.length,
@@ -139,10 +137,6 @@ export function PromptScreen(props: PromptScreenProps) {
     }
     if (key.return) {
       props.onSubmit(value);
-      return;
-    }
-    if (key.tab && props.mask) {
-      setRevealed((v) => !v);
       return;
     }
     if (char === "u" && key.ctrl) {
@@ -225,14 +219,6 @@ export function PromptScreen(props: PromptScreenProps) {
         <Box paddingX={1}>
           <Text color={theme.error} wrap="truncate">
             ✖ {props.error}
-          </Text>
-        </Box>
-      ) : null}
-
-      {props.mask && revealed ? (
-        <Box paddingX={1}>
-          <Text color={theme.warn} wrap="truncate">
-            {t("wiz.plaintextRevealed")}
           </Text>
         </Box>
       ) : null}

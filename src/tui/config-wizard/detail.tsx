@@ -99,7 +99,6 @@ export function DetailStep({
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState("");
   const [cursor, setCursor] = useState(0);
-  const [revealed, setRevealed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [choosing, setChoosing] = useState(false);
   /** 待确认的动作在 `actions` 里的下标；`null` 表示没在确认 */
@@ -120,14 +119,13 @@ export function DetailStep({
 
   const chars = graphemes(value);
   const caret = Math.max(0, Math.min(cursor, chars.length));
-  const masked = field?.kind === "secret" && !revealed;
+  const masked = field?.kind === "secret";
 
   const beginEdit = () => {
     if (!field || field.readOnly) return;
     const current = field.initial ?? field.value;
     setValue(current);
     setCursor(graphemes(current).length);
-    setRevealed(false);
     setError(null);
     setEditing(true);
   };
@@ -196,10 +194,6 @@ export function DetailStep({
         }
         if (key.return) {
           void submit();
-          return;
-        }
-        if (key.tab && field?.kind === "secret") {
-          setRevealed((r) => !r);
           return;
         }
         if (char === "u" && key.ctrl) {
@@ -412,7 +406,7 @@ export function DetailStep({
         {fields.map((f, i) => {
           const selected = i === index;
           const active = editing && selected;
-          const rowMasked = f.kind === "secret" && !revealed;
+          const rowMasked = f.kind === "secret";
           let before = f.value;
           let at = "";
           let after = "";

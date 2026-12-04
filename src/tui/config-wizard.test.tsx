@@ -276,7 +276,7 @@ describe("PromptScreen（凭据输入屏）", () => {
     unmount();
   });
 
-  it("Tab 切换明文/掩码，Esc 取消", async () => {
+  it("掩码就是掩码：Tab 不揭示，Esc 取消", async () => {
     const onCancel = vi.fn();
     const { stdin, lastFrame, unmount } = render(
       <PromptScreen
@@ -293,7 +293,9 @@ describe("PromptScreen（凭据输入屏）", () => {
     await tick();
     stdin.write(TAB);
     await tick();
-    expect(lastFrame()).toContain("abc");
+    // 密钥一律掩码：屏幕上只有点，`Tab` 不再是「揭示」那个键
+    expect(lastFrame()).not.toContain("abc");
+    expect(lastFrame()).toContain("•••");
     stdin.write(ESC);
     // lone ESC 要等 ink 自己的序列判定（~20ms）才认成 Esc —— 等「取消真的发生了」
     await until(() => onCancel.mock.calls.length > 0, "Esc 取消真的发生了");

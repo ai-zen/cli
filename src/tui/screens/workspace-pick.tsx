@@ -106,10 +106,13 @@ export function WorkspacePickScreen(props: WorkspacePickScreenProps) {
     }
   };
 
-  // `Esc` / `Ctrl+C` 在任何阶段都是退出（与连接屏同一条口径）
+  // 与连接屏同一条口径：`Ctrl+C` 一律退出程序，`Esc` 退一层。
+  //
+  // 「新建目录」那一屏的 `onCancel` 自己退回列表（下面 path 那一支），所以这里只接手
+  // 「上面没有层」的几档：列表、加载失败。
   useInput((input, key) => {
-    if (key.escape || (key.ctrl && input === "c"))
-      finish({ kind: "exit" } satisfies WorkspacePickResult);
+    if (key.ctrl && input === "c") finish({ kind: "exit" } satisfies WorkspacePickResult);
+    else if (key.escape && phase !== "path") finish({ kind: "exit" } satisfies WorkspacePickResult);
   });
 
   if (phase === "loading") {
@@ -143,10 +146,11 @@ export function WorkspacePickScreen(props: WorkspacePickScreenProps) {
         error={pathError}
         hints={[
           ["Enter", t("ws.pathSubmit")],
-          ["Esc", t("ws.exit")],
+          ["Esc", t("ws.back")],
         ]}
         onSubmit={(raw) => void submitPath(raw)}
-        onCancel={() => finish({ kind: "exit" } satisfies WorkspacePickResult)}
+        // 退一层：回到项目列表（这一屏是从列表里进来的）
+        onCancel={() => setPhase("list")}
       />
     );
   }

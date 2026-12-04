@@ -17,7 +17,8 @@
 export const zh: Record<string, string> = {
   "input.placeholder": "输入消息，/ 命令，@ 文件…",
   "input.hint.ready": "Enter 发送 · Ctrl+J 换行 · / 命令 · PgUp 看历史",
-  "input.hint.paused": "Esc 恢复受理 · Enter 发送 · Ctrl+J 换行 · PgUp 看历史",
+  "input.hint.paused": "Ctrl+R 继续受理 · Enter 发送 · PgUp 看历史",
+  "input.hint.working": "Esc 中断 · PgUp 看历史",
   "input.hint.scrolling": "↕ 正在查看历史 · PgUp/PgDn 翻页 · 发送后返回底部",
   "input.hint.initializing": "初始化中…",
   "mention.scanning": "正在读取工作区文件…",
@@ -429,7 +430,7 @@ export const zh: Record<string, string> = {
     "示例：/srv/repos/api，或以 ~ 开头（宿主上的家目录）。该路径位于宿主机器，不是本机",
   "ws.pathEmpty": "请填写宿主上的路径",
   "ws.pathSubmit": "使用这个目录",
-  "ws.exit": "退出",
+  "ws.back": "返回列表",
   "ws.keys": "↑↓ 选择 · Enter 确认 · Esc 退出",
 
   // 下载屏（本机拉起宿主）：进度是不确定的，只报走到哪一步，不报百分比（不解析 npm 的输出）

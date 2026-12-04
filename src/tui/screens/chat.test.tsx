@@ -1478,7 +1478,7 @@ describe("Esc 的优先级：忙 > 闸关 > 清草稿", () => {
     created.detached.length = 0;
   });
 
-  it("闸关着、手上没活：Esc 是「继续」（resume），草稿一句不丢", async () => {
+  it("闸关着、手上没活：`Ctrl+R` 是「继续」（resume），草稿一句不丢", async () => {
     const { stdin, lastFrame, unmount } = mount();
     await flush();
     // 宿主报「输出开关关着」（中断之后就是这一格）
@@ -1488,14 +1488,31 @@ describe("Esc 的优先级：忙 > 闸关 > 清草稿", () => {
 
     stdin.write("还没发出去的话");
     await flush();
-    stdin.write("\u001b"); // lone ESC 需 ~20ms（ink 的序列判定）
+    stdin.write("\u0012"); // Ctrl+R
     await flush(40);
 
     expect(created.session.resumeInboxOutput).toHaveBeenCalledTimes(1);
     // 这是「继续」，不是「停」—— 不能在这一步中断一次
     expect(created.session.abort).not.toHaveBeenCalled();
-    // 草稿留着：Esc 在这一档是开开关，不是清空键
+    // 草稿留着：这一档要它接着发出去
     expect(inputLineOf(lastFrame() ?? "")).toContain("还没发出去的话");
+    unmount();
+  });
+
+  it("闸关着时 `Esc` 只做「停」那一类事：既不中断、也不开闸", async () => {
+    const { stdin, unmount } = mount();
+    await flush();
+    created.session.outputPaused = true;
+    created.notifier.onChange(true);
+    await flush();
+
+    stdin.write("\u001b");
+    await flush(40);
+
+    // 「继续」有自己的键（`Ctrl+R`）：同一个键在忙与闲两种状态下做相反的事，人就记不住它
+    expect(created.session.resumeInboxOutput).not.toHaveBeenCalled();
+    // 手上有活才中断；这一档手上没活，所以也什么都不做
+    expect(created.session.abort).not.toHaveBeenCalled();
     unmount();
   });
 
@@ -1561,7 +1578,7 @@ describe("Esc 的优先级：忙 > 闸关 > 清草稿", () => {
     created.notifier.onChange(true);
     await flush();
 
-    stdin.write("\u001b");
+    stdin.write("\u0012"); // Ctrl+R
     await waitFor(() => (lastFrame() ?? "").includes("恢复失败"));
 
     expect(lastFrame() ?? "").toContain("正在交接");

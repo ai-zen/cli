@@ -299,7 +299,6 @@ export const en: Record<string, string> = {
 
   "wiz.agentDeleted": "Deleted {kind} {id}",
   "wiz.kvAddRow": "+ Add",
-  "wiz.plaintextRevealed": "⚠ Showing plaintext (Tab goes back to masked)",
 
   "common.noEndpoints": "no endpoints",
   "common.kvSummary": "{n} entries ({keys})",

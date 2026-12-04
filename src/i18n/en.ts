@@ -9,7 +9,8 @@
 export const en: Record<string, string> = {
   "input.placeholder": "Type a message, / commands, @ files…",
   "input.hint.ready": "Enter send · Ctrl+J newline · / commands · PgUp history",
-  "input.hint.paused": "Esc resumes taking · Enter send · Ctrl+J newline · PgUp history",
+  "input.hint.paused": "Ctrl+R resumes taking input · Enter sends · PgUp for history",
+  "input.hint.working": "Esc interrupts · PgUp for history",
   "input.hint.scrolling": "↕ browsing history · PgUp/PgDn pages · sending jumps back to the bottom",
   "input.hint.initializing": "Initializing…",
   "mention.scanning": "Reading workspace files…",
@@ -446,7 +447,7 @@ export const en: Record<string, string> = {
     "e.g. /srv/repos/api, or a path starting with ~ (the host's home directory) — this path is on the host machine, not on this one",
   "ws.pathEmpty": "Enter a path on the host",
   "ws.pathSubmit": "Use this directory",
-  "ws.exit": "Quit",
+  "ws.back": "Back to the list",
   "ws.keys": "↑↓ select · Enter confirm · Esc quit",
 
   // Download screen (starting the local host). Indeterminate on purpose: it reports the step, never a

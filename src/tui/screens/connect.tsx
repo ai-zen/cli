@@ -118,10 +118,15 @@ export function ConnectScreen(props: ConnectScreenProps) {
     setPhase("choice");
   };
 
-  // `Esc` / `Ctrl+C` 在任何阶段都是退出（包括输入到一半）：连接屏是启动路径上的最后一道
-  // 门，这里没有「先保存再说」的东西要抢救。结局由宿主（`mount` 的返回值）接住。
+  // 两个键分工：`Ctrl+C` 一律退出程序；`Esc` 退一层。
+  //
+  // `address` / `token` 那两个输入框自己的 `onCancel` 已经回到 `choice`（PromptScreen 的
+  // `onCancel`），所以这里只接手「上面已经没有层」的那两档：`choice` 与 `pending`。
+  // 同一个 Esc 事件两个处理器都会收到，此刻 `phase` 还是旧值 —— 于是输入框那一档这里不会退，
+  // 正好让给内层去退一层。
   useInput((input, key) => {
-    if (key.escape || (key.ctrl && input === "c"))
+    if (key.ctrl && input === "c") exit({ kind: "exit" } satisfies ConnectScreenResult);
+    else if (key.escape && (phase === "choice" || phase === "pending"))
       exit({ kind: "exit" } satisfies ConnectScreenResult);
   });
 
@@ -129,7 +134,7 @@ export function ConnectScreen(props: ConnectScreenProps) {
     return (
       <PromptScreen
         // `key` 不能省：两个阶段渲染的是同一个组件类型，React 会复用它的内部 state
-        // （`value` / `revealed`），于是令牌框里会带着上一屏敲的地址、并且以明文显示。
+        // （`value` / `mask`），于是令牌框里会带着上一屏敲的地址。
         // 配置向导那边用的是 `key={`apiKey:${endpoint.id}`}`，同一个理由。
         key="connect-address"
         columns={columns}
@@ -177,7 +182,6 @@ export function ConnectScreen(props: ConnectScreenProps) {
         mask
         hints={[
           ["Enter", t("connect.connect")],
-          ["Tab", t("ui.plainOrMasked")],
           ["Esc", t("connect.back")],
         ]}
         onSubmit={(raw) => {
