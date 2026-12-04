@@ -322,7 +322,7 @@ export const zh: Record<string, string> = {
   "wiz.agentThinkingUpdated": "助手定义 {id} 的思考强度 → {level}",
   "wiz.imageModels.modelNameHint": "模型名默认与名称一致，创建后可立即修改",
   "wiz.endpoint.noKey": "（未配置密钥）",
-  "wiz.defaults.fallbackModel": "兜底模型",
+  "wiz.defaults.fallbackModel": "默认模型",
   "wiz.defaults.namingModel": "取名模型",
   "wiz.defaults.agentHint": "{id}",
   "wiz.mcp.enabled": "已启用",

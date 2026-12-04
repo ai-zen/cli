@@ -333,7 +333,7 @@ export const en: Record<string, string> = {
   "wiz.agentThinkingUpdated": "Agent {id}: reasoning effort → {level}",
   "wiz.imageModels.modelNameHint": "The model name starts as the same name; editable afterwards",
   "wiz.endpoint.noKey": "(no API key)",
-  "wiz.defaults.fallbackModel": "Fallback model",
+  "wiz.defaults.fallbackModel": "Default model",
   "wiz.defaults.namingModel": "Naming model",
   "wiz.defaults.agentHint": "{id}",
   "wiz.mcp.enabled": "enabled",

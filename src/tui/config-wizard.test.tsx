@@ -851,7 +851,7 @@ describe("模型", () => {
       await tick();
     }
     stdin.write(ENTER); // 二次确认
-    await until(() => (lastFrame() ?? "").includes("兜底模型将被改为指向"), "代价里点出默认项");
+    await until(() => (lastFrame() ?? "").includes("默认模型将被改为指向"), "代价里点出默认项");
     const frame = lastFrame() ?? "";
     expect(frame).toContain("「网关模型 B」");
     // 三格默认项都指着它，三句都要摆出来
@@ -875,14 +875,14 @@ describe("模型", () => {
     }
     stdin.write(ENTER);
     await until(
-      () => (lastFrame() ?? "").includes("兜底模型将被清空"),
+      () => (lastFrame() ?? "").includes("默认模型将被清空"),
       "代价里点出「改指不成会被清空」",
     );
     await tick();
     stdin.write(DOWN); // 移到「取消」
     await tick();
     stdin.write(ENTER);
-    await until(() => !(lastFrame() ?? "").includes("兜底模型将被清空"), "回到详情屏");
+    await until(() => !(lastFrame() ?? "").includes("默认模型将被清空"), "回到详情屏");
     expect(calls).toEqual([]);
     expect(lastFrame() ?? "").toContain("◆ 模型 · 我的模型");
     unmount();
@@ -1024,7 +1024,7 @@ describe("默认项", () => {
     await tick();
     const frame = lastFrame() ?? "";
     expect(frame).toContain("默认助手定义");
-    expect(frame).toContain("兜底模型");
+    expect(frame).toContain("默认模型");
     expect(frame).toContain("默认迁移模型");
     expect(frame).toContain("默认图片模型");
     expect(frame).toContain("取名模型");
@@ -1034,7 +1034,7 @@ describe("默认项", () => {
     unmount();
   });
 
-  it("选兜底模型：一次改动只发一次 config.defaults.update", async () => {
+  it("选默认模型：一次改动只发一次 config.defaults.update", async () => {
     const { stdin, calls, unmount } = mount({
       initialStep: { kind: "pick-default", target: "defaultModel" },
       handlers: {
