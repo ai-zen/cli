@@ -1,5 +1,5 @@
 // 会话屏幕 —— 以 `session.messages` 为唯一数据源渲染（无自定义中间模型）
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { Box, Text, useApp, useCursor, useInput, useWindowSize } from "ink";
 import type { LogSink } from "@ai-zen/agents-logger";
 import type { LogNotices } from "../../log-notices.js";
@@ -8,6 +8,7 @@ import { phaseLine, type PhaseFacts } from "../../session-phase.js";
 import { AgentNS } from "@ai-zen/agents-core";
 import { theme } from "../theme.js";
 import {
+  AnimationClock,
   PhaseLine,
   StatusBar,
   statusBarRows,
@@ -233,7 +234,35 @@ export function workingSpinnerLabel(facts: PhaseFacts | null, command: string | 
   return command ? t("cmd.running", { name: command }) : t("phase.working");
 }
 
+/** 动画那一拍的间隔（与转圈一帧同长） */
+const ANIMATION_TICK_MS = 80;
+
+/**
+ * 屏幕层的节拍：整棵树共用一个计数器，凡有动画在跑时按 {@link ANIMATION_TICK_MS} 推。
+ *
+ * 只留这一处节拍，任何组件都不再自己起定时器 —— 理由见 `components.tsx` 的
+ * `AnimationClock`：光标位置是「这一帧有没有人重新声明过」的副作用，自己起定时器的组件
+ * 产出的帧不带光标，流式期间光标就在帧底与输入框之间来回跳。
+ */
+function useAnimationClock(active: RefObject<boolean>): number {
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => {
+      // 没有动画就不推：一拍都不推，「闲着的时候不写帧」这条才成立
+      if (active.current) setTick((n) => n + 1);
+    }, ANIMATION_TICK_MS);
+    return () => clearInterval(timer);
+  }, [active]);
+  return tick;
+}
+
 export function Chat(props: ChatScreenProps) {
+  // 节拍放在最上面：hook 的顺序不能因为后面加了什么而移位（`useInput` 的订阅落在 passive
+  // effect 里，顺序一变，「帧已画出、键还没人接」的那个窗口就会重新出现 —— `chat.test.tsx`
+  // 里那条向导用例正是钉这个的）
+  const animatingRef = useRef(false);
+  const tick = useAnimationClock(animatingRef);
+
   /**
    * 依赖：`connection` 与 `sessions` 由组装根注入（没有兜底），剪贴板两项缺省走真实实现。
    *
@@ -577,7 +606,6 @@ export function Chat(props: ChatScreenProps) {
   ]);
 
   // 速率刷新：状态栏那一块只在重渲染时重新读采样器，所以在动的时候每 250ms 催一帧。
-  // 手上没活时也读一次 —— 那一次拿到的是最近一段采样的平均值。
   useEffect(() => {
     bumpRate((n) => n + 1);
     if (activity !== "working") return;
@@ -1899,102 +1927,109 @@ export function Chat(props: ChatScreenProps) {
     setCursorPosition(undefined);
   }
 
-  return (
-    <Box flexDirection="column" width={cols}>
-      {layout.lines.map((line) => (
-        <LineView key={line.key} line={line} />
-      ))}
+  // 有动画在跑才推节拍：转圈（阶段行）与 subagent 圆点闪烁都要它；闲着的时候一帧都不写，
+  // 光标也就没有需要重新声明的地方
+  animatingRef.current =
+    activity === "working" || agentTabs.some((tab) => tab.status === "working");
 
-      {pickerState ? (
-        <PickerOverlay
-          title={pickerState.title}
-          items={pickerState.items}
-          columns={cols}
-          maxRows={pickerRows}
-          onPick={resolvePicker}
-        />
-      ) : formState ? (
-        <FormOverlay
-          title={formState.title}
-          schema={formState.schema}
-          maxRows={formRowsMax}
-          buttons={formState.buttons}
-          onAnswer={resolveForm}
-        />
-      ) : (
-        <Box flexDirection="column">
-          {agentTabs.length > 0 ? <AgentTabs tabs={agentTabs} activeId={activeTabId} /> : null}
-          <NoticeBar lines={noticeBar.lines} hint={noticeBar.hint} />
-          {/* 附件提示行：在 NoticeBar 之后、菜单之前（与 computeInputCursorPosition 的顺序一致） */}
-          {attachmentLines > 0 ? <PastedImagesBar count={attachmentCount} /> : null}
-          {/* 斜杠命令 / `@` 文件补全共用一套底部锚定菜单：行数取布局放行的 `layout.hintRows`，
+  return (
+    <AnimationClock.Provider value={tick}>
+      <Box flexDirection="column" width={cols}>
+        {layout.lines.map((line) => (
+          <LineView key={line.key} line={line} />
+        ))}
+
+        {pickerState ? (
+          <PickerOverlay
+            title={pickerState.title}
+            items={pickerState.items}
+            columns={cols}
+            maxRows={pickerRows}
+            onPick={resolvePicker}
+          />
+        ) : formState ? (
+          <FormOverlay
+            title={formState.title}
+            schema={formState.schema}
+            maxRows={formRowsMax}
+            buttons={formState.buttons}
+            onAnswer={resolveForm}
+          />
+        ) : (
+          <Box flexDirection="column">
+            {agentTabs.length > 0 ? <AgentTabs tabs={agentTabs} activeId={activeTabId} /> : null}
+            <NoticeBar lines={noticeBar.lines} hint={noticeBar.hint} />
+            {/* 附件提示行：在 NoticeBar 之后、菜单之前（与 computeInputCursorPosition 的顺序一致） */}
+            {attachmentLines > 0 ? <PastedImagesBar count={attachmentCount} /> : null}
+            {/* 斜杠命令 / `@` 文件补全共用一套底部锚定菜单：行数取布局放行的 `layout.hintRows`，
               与上面 `computeChatLayout` 的 `hintCount`、下面 IME 光标的 `hintCount` 同源 */}
-          {menuWant > 0 ? (
-            <BottomMenu
-              items={menuItems}
-              selected={menuIndex}
-              maxRows={layout.hintRows}
-              columns={cols}
-              topLine={scanningFiles ? t("mention.scanning") : undefined}
-            />
-          ) : null}
-          {/* 阶段行：紧贴分割线之上，只占自己那一行（不在输入框里）——
+            {menuWant > 0 ? (
+              <BottomMenu
+                items={menuItems}
+                selected={menuIndex}
+                maxRows={layout.hintRows}
+                columns={cols}
+                topLine={scanningFiles ? t("mention.scanning") : undefined}
+              />
+            ) : null}
+            {/* 阶段行：紧贴分割线之上，只占自己那一行（不在输入框里）——
               `computeChatLayout` 的 `phaseLines` 与 IME 光标的 `phaseCount` 都按它算 */}
-          {phaseText ? <PhaseLine label={phaseText} /> : null}
-          {/* 排队区：紧贴在分割线之上（阶段行之后）—— 0 条时整块不渲染、不占行。
+            {phaseText ? <PhaseLine label={phaseText} /> : null}
+            {/* 排队区：紧贴在分割线之上（阶段行之后）—— 0 条时整块不渲染、不占行。
               `computeChatLayout` 的 `inboxLines` 与 IME 光标的 `inboxCount` 都按它算 */}
-          <InboxArea items={inboxItems} />
-          <Box paddingX={1}>
-            <Text color={theme.border} wrap="truncate">
-              {"─".repeat(Math.max(1, cols - 2))}
-            </Text>
-          </Box>
-          <Box flexDirection="column" paddingX={1}>
-            {shownLines.map((line, i) => {
-              const prompt =
-                i === 0 && inputWin.from === 0 ? (
-                  <Text color={theme.brand[0]} bold>
-                    {"❯ "}
-                  </Text>
-                ) : (
-                  <Text>{"  "}</Text>
-                );
-              if (isPlaceholder) {
-                // 占位态不画「假光标」（那个行尾的 ▏）：硬件光标这时就停在提示语开头
-                // （x = 前缀宽），终端自己会把它显示出来；再画一个方块等于屏幕上两个光标，
-                // 而且位置还在提示语末尾，反而误导。
+            <InboxArea items={inboxItems} />
+            <Box paddingX={1}>
+              <Text color={theme.border} wrap="truncate">
+                {"─".repeat(Math.max(1, cols - 2))}
+              </Text>
+            </Box>
+            <Box flexDirection="column" paddingX={1}>
+              {shownLines.map((line, i) => {
+                const prompt =
+                  i === 0 && inputWin.from === 0 ? (
+                    <Text color={theme.brand[0]} bold>
+                      {"❯ "}
+                    </Text>
+                  ) : (
+                    <Text>{"  "}</Text>
+                  );
+                if (isPlaceholder) {
+                  // 占位态不画「假光标」（那个行尾的 ▏）：硬件光标这时就停在提示语开头
+                  // （x = 前缀宽），终端自己会把它显示出来；再画一个方块等于屏幕上两个光标，
+                  // 而且位置还在提示语末尾，反而误导。
+                  return (
+                    <Text key={i} wrap="truncate">
+                      {prompt}
+                      <Text color={theme.faint}>{line}</Text>
+                    </Text>
+                  );
+                }
+                // 光标行：把光标字符包成独立节点，渲染后由渲染器给出真实坐标（IME 定位）
+                if (i === cursorRowIndex) {
+                  return (
+                    <CursorInputRow
+                      key={i}
+                      firstLine={i === 0}
+                      before={cursorBefore}
+                      at={cursorAt}
+                      after={cursorAfter}
+                      onMeasure={onCursorMeasure}
+                    />
+                  );
+                }
                 return (
                   <Text key={i} wrap="truncate">
                     {prompt}
-                    <Text color={theme.faint}>{line}</Text>
+                    <Text>{line}</Text>
                   </Text>
                 );
-              }
-              // 光标行：把光标字符包成独立节点，渲染后由渲染器给出真实坐标（IME 定位）
-              if (i === cursorRowIndex) {
-                return (
-                  <CursorInputRow
-                    key={i}
-                    firstLine={i === 0}
-                    before={cursorBefore}
-                    at={cursorAt}
-                    after={cursorAfter}
-                    onMeasure={onCursorMeasure}
-                  />
-                );
-              }
-              return (
-                <Text key={i} wrap="truncate">
-                  {prompt}
-                  <Text>{line}</Text>
-                </Text>
-              );
-            })}
+              })}
+            </Box>
           </Box>
-        </Box>
-      )}
+        )}
 
-      <StatusBar {...statusProps} />
-    </Box>
+        <StatusBar {...statusProps} />
+      </Box>
+    </AnimationClock.Provider>
   );
 }

@@ -10,8 +10,8 @@
 //
 // 执行状态内联在标签前（一个圆点 + 颜色），不另推通知：通知栏凭空多一行会让整帧
 // 高度跳一下。运行中的圆点会闪烁（亮蓝 ↔ 暗），完成后恒为绿色，失败恒为红色。
-import { useEffect, useState } from "react";
 import { Box, Text } from "ink";
+import { useAnimationTick } from "../components.js";
 import { theme } from "../theme.js";
 import type { SubAgentStatus } from "../../subagent-status.js";
 
@@ -62,23 +62,20 @@ export function agentStatusColor(status: AgentTabStatus, blinkOn = true): string
 /** 闪烁周期（毫秒）：一亮一暗为一个完整周期 */
 const AGENT_BLINK_MS = 500;
 
+/** 屏幕层那一拍的长度（`components.tsx` 的时钟按它推） */
+const TICK_MS = 80;
+
 /**
- * 运行中时返回随时间翻转的开关（其余时候恒为 true，且不启定时器）。
+ * 运行中时返回随时间翻转的开关（其余时候恒为 true）。
  *
- * 定时器只在本组件内驱动自己的重渲染，不牵动上层：`AgentTabs` 的 state 变化只影响
- * 它自己这一行。
+ * 相位由屏幕层那一拍折算，不再自己起定时器：自己起定时器产出的帧不带光标位置（见
+ * `components.tsx` 的 `AnimationClock`），流式期间就成了「转圈帧与内容帧交替、光标来回跳」。
  */
 function useBlink(active: boolean, intervalMs = AGENT_BLINK_MS): boolean {
-  const [on, setOn] = useState(true);
-  useEffect(() => {
-    if (!active) {
-      setOn(true);
-      return;
-    }
-    const timer = setInterval(() => setOn((value) => !value), intervalMs);
-    return () => clearInterval(timer);
-  }, [active, intervalMs]);
-  return on;
+  const tick = useAnimationTick();
+  if (!active) return true;
+  // 一拍 80ms：500ms 的周期折算成 6 拍亮、6 拍暗
+  return Math.floor(tick / Math.max(1, Math.round(intervalMs / TICK_MS))) % 2 === 0;
 }
 
 /**

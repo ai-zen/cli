@@ -2,7 +2,7 @@
  * Ink 通用组件 —— Spinner / 选择列表 / 状态栏 / 斜杠命令菜单 / `@` 文件菜单 / 键位提示
  */
 
-import { useEffect, useState } from "react";
+import { createContext, useContext, useState } from "react";
 import { Box, Text } from "ink";
 import { useInput } from "ink";
 import { theme } from "./theme.js";
@@ -25,12 +25,24 @@ export type { StatusBlock };
 
 const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
+/**
+ * 屏幕层的那一拍：整棵树共用的一个计数器，由会话屏幕按 80ms 推。
+ *
+ * 为什么动画不能各自起定时器：Ink 的光标位置是「这一帧有没有人重新声明过」的副作用
+ * （`log-update` 的 `cursorDirty` 读完即清）。谁自己起定时器、只重渲染自己，它产出的那一帧
+ * 就不带光标后缀 —— 终端光标停在帧底，下一帧再搬回去，肉眼就是抖。所以节拍只留这一处：
+ * 一推，整棵树重渲染，输入区顺手重新声明位置，凡有动画的帧都带光标。
+ */
+export const AnimationClock = createContext(0);
+
+/** 当前节拍（没在动画时恒为 0） */
+export function useAnimationTick(): number {
+  return useContext(AnimationClock);
+}
+
 export function Spinner({ label }: { label?: string }) {
-  const [frame, setFrame] = useState(0);
-  useEffect(() => {
-    const timer = setInterval(() => setFrame((f) => (f + 1) % SPINNER_FRAMES.length), 80);
-    return () => clearInterval(timer);
-  }, []);
+  // 相位由共用的节拍折算：10 帧 × 80ms = 800ms 一圈，与从前每个组件自己转的节奏一致
+  const frame = useAnimationTick() % SPINNER_FRAMES.length;
   return (
     // `truncate`：转圈标签（如「等待首 token…」）一旦折行，
     // 那一行就会变成两行、把输入框顶出屏幕（`phaseLines` 恒为 1）。
