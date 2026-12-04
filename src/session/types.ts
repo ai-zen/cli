@@ -136,9 +136,8 @@ export interface FileEntry {
 /**
  * `@` 补全要的两样：清单 + 「它有定论了没有」。
  *
- * 宿主这一版是 `workspace.files` 一次列完（没有「第一次还在扫」那一段），所以实现只回 `ready` /
- * `unavailable`。`scanning` 这一档留在类型里、屏幕照旧按它分支：哪天宿主又改成先回「扫着」
- * 再回清单，屏幕这边不必再改一次。
+ * 宿主第一次问回 `scanning`（一次全树遍历要走几秒，`@` 菜单等不起），走完落进它的缓存，之后
+ * 都是 `ready`；`unavailable` 是问不到（没有项目上下文、连接断了、目录不在了）。
  */
 export interface WorkspaceFiles {
   state: "ready" | "scanning" | "unavailable";

@@ -713,11 +713,9 @@ export function Chat(props: ChatScreenProps) {
    *
    * 为什么要轮询（那一档 `scanning`）
    *
-   * 宿主这一版是 `workspace.files` 一次列完，回的清单已经是有定论的那一份，这一圈通常一问就落
-   * 到 `ready` / `unavailable` 上。循环留着是因为 `WorkspaceFiles.state` 里还有 `scanning` 那一
-   * 档（旧契约「先回扫着、回头再问」）：真回到那一档时保持 `fileIndex === null`（屏幕继续挂
-   * 「扫描中…」），过一会儿重问。上限是 20 次 × 500ms ≈ 10s；真超了就当空清单，输入框因此
-   * 不会停在「扫描中」。
+   * 宿主的第一次问回 `scanning`（一棵树要走几秒）：那时保持 `fileIndex === null`，屏幕继续挂
+   * 「扫描中…」，过 500ms 再问；走完之后它一直在缓存里（十几秒），后续几问都是 `ready`。
+   * 上限是 20 次 × 500ms ≈ 10s；真超了就当空清单，输入框因此不会停在「扫描中」。
    */
   useEffect(() => {
     if (mention == null) return;

@@ -588,8 +588,8 @@ export class RemoteChatSession implements ChatSessionLike {
    * 「下一段落在哪」：`@` 列的是这一段读得到的文件。
    *
    * `query` 交给宿主先筛（大小写不敏感的子串），省掉整份清单过 wire；屏幕拿回来仍按 `rankPaths`
-   * 本地排序 —— 先筛与怎么排是两件事。宿主一次列完（没有旧契约那套「第一次还在扫、过一会儿再
-   * 问」），所以这里只回 `ready` / `unavailable` 两态。
+   * 本地排序 —— 先筛与怎么排是两件事。宿主的第一次问会回 `scanning`（走一棵树要几秒），
+   * 原样交给屏幕去轮询；走完落进宿主的缓存，之后都是 `ready`。
    *
    * 问不到时不抛：`@` 是输入框里的一个菜单，抛出去就成了「打不出字」。于是推一条通知（失败时用
    * 宿主的原话，这一族别的调用也是这么报的），再如实交回一份空清单 —— 屏幕照旧按 `state` 分支，
@@ -603,11 +603,13 @@ export class RemoteChatSession implements ChatSessionLike {
       return { state: "unavailable", entries: [] };
     }
     try {
-      const { files } = await this.connection.api.workspace.files.query({
+      const listed = await this.connection.api.workspace.files.query({
         workspaceId,
         ...(query === "" ? {} : { query }),
       });
-      return { state: "ready", entries: files.map(toFileEntry) };
+      // 宿主第一次问只回「还在走」：屏幕据此挂「扫描中…」，过 500ms 再问（见 `chat.tsx`）
+      if (listed.state === "scanning") return { state: "scanning", entries: [] };
+      return { state: "ready", entries: listed.files.map(toFileEntry) };
     } catch (error) {
       this.notifier.onNotice(messageOf(error), "error");
       return { state: "unavailable", entries: [] };
