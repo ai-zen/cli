@@ -1,15 +1,3 @@
-/**
- * 版本信息：CLI / SDK / Core，外加本机拉起宿主时交给 npx 的版本范围。
- *
- * 四个值都在构建时由 `rolldown.config.mjs` 注入成字面量（`transform.define`）。不照旧在运行期读
- * `package.json`，是因为打包之后本模块被 hoist 进 `dist/chunks/`，`createRequire(import.meta.url)`
- * 之后 `../package.json` 不再指向包根；而 `@ai-zen/agents-sdk` / `-core` 是被内联进来的，消费者机器
- * 上压根没有它们的 `package.json` 可读。构建时定死既准确，又省掉一次磁盘访问。
- *
- * `typeof` 判断留了一条回退：直接跑 TS（`vitest`、调试）时没有构建期注入，四个标识符是未声明的全局
- * —— `typeof` 对未声明标识符安全返回 `"undefined"`，不会抛 `ReferenceError`。
- */
-
 import { createRequire } from "module";
 
 declare const __CLI_VERSION__: string | undefined;
@@ -28,15 +16,6 @@ function readPkgVersion(spec: string): string {
   }
 }
 
-/**
- * 直接跑 TS 时的回退：读本包 `package.json` 的 devDependencies，并把路径式的依赖归一成「那个包自己的
- * 版本」加上限（与 `rolldown.config.mjs` 的 `hostRangeOf` 同一口径）。
- *
- * 归一的原因：开发时那一条是 `link:../agents/packages/host`（类型与实现取自本地宿主仓），而 `npx` 只
- * 认 semver range。照哪一份源码编译与线上该拉哪一版是两件事，前者是依赖声明，后者是发布事实。
- *
- * 读不到就是空串：拉起时会明确报「不知道该拉哪一版」，而不是静默去拉一个通配范围。
- */
 function readDevDependency(name: string): string {
   let spec = "";
   try {
@@ -63,12 +42,6 @@ export const CORE_VERSION =
     ? __CORE_VERSION__
     : readPkgVersion("@ai-zen/agents-core/package.json");
 
-/**
- * `@ai-zen/agents-host` 的版本范围，本机拉起宿主时交给 `npx` 的那一段。
- *
- * 它只住在 `devDependencies`（运行期不装宿主），所以不是 `version` 而是范围：npx 按它拉「满足范围的
- * 最新版」，宿主发了新版、CLI 不用重装就能用上。
- */
 export const AGENTS_HOST_RANGE =
   typeof __AGENTS_HOST_RANGE__ === "string"
     ? __AGENTS_HOST_RANGE__

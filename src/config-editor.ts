@@ -1,33 +1,9 @@
-/**
- * 配置中心与凭据屏要的纯函数：挑字段、派生 id、把用户的输入文本变成契约里的值。
- *
- * 这里不写配置。写入全部走 procedure，一次改动一次调用：默认项走 `config.defaults.update`，上限与中断
- * 策略走 `config.update`，端点 / 模型 / 图片模型各走 `config.endpoints.*` / `config.models.*` /
- * `config.imageModels.*`，AgentDefinition 走 `agentDefinition.*`，MCP 走 `mcp.save` / `mcp.remove`。
- * 每个写口都回整份 `AppConfig`，所以这一层连「改完拼一份新的」都不需要：宿主已经是那个落点。
- *
- * 于是剩下来的都是不碰真相的事：在宿主给的形状上挑字段（`AppConfig` / `AgentDefinition` 里找一条）；
- * 由名称派生 id（`config.models.create` / `config.endpoints.create` 的 id 由客户端定，宿主只负责落
- * 盘）；把用户敲进去的文本解析成契约里的值（argv、`KEY=VALUE`、权限策略、函数参数 schema）；把「改了
- * 这一处」拼成一次 procedure 的入参（如提示词 → `agentDefinition.update` 的 `messages`）。
- *
- * 一条底线：不在这里推导业务判断。MCP 层谁盖住谁、现在第几档思考 —— 宿主已经算好放在形状里（或由档位
- * 表现查，见 `reasoning-effort.ts`），这里只显示。
- */
-
 import { AgentNS, Message } from "@ai-zen/agents-core";
 import type { AgentDefinition, AppConfig, EndpointDefinition, ModelDefinition } from "./config.js";
 import { t } from "./i18n/index.js";
 
-/**
- * 工具输出上限的缺省值（SDK `AppConfig.maxToolOutput` 的缺省：32768 字符）。
- *
- * 配置里没写这一格时，屏上要有个能读能改的起点：「没写」不等于 0，而这一格只有客户端看得见（宿主读它
- * 的时候自己也有同样的缺省）。要改成别的数就在这里改一处。
- */
 export const DEFAULT_MAX_TOOL_OUTPUT = 32768;
 
-/** 按 id 查找模型（只要给得出模型表就够 —— 档位派生那一层手上没有整份配置） */
 export function findModel(
   config: Pick<AppConfig, "models">,
   modelId: string | undefined,
@@ -36,7 +12,6 @@ export function findModel(
   return config.models.find((model) => model.id === modelId);
 }
 
-/** 按 id 查找端点 */
 export function findEndpoint(
   config: AppConfig,
   endpointId: string | undefined,
@@ -45,75 +20,34 @@ export function findEndpoint(
   return config.endpoints.find((endpoint) => endpoint.id === endpointId);
 }
 
-/** 引用某端点的模型清单（用于提示改动波及范围） */
 export function modelsUsingEndpoint(config: AppConfig, endpointId: string): ModelDefinition[] {
   return config.models.filter((model) => model.endpointId === endpointId);
 }
 
-/**
- * 某个端点的首要模型（`ModelDefinition.primary`），没有就是 `undefined`。
- *
- * 它是「首启只选服务商时，该把这个端点的哪个模型设成默认」这个问题的答案：标记由 SDK 带着走（出厂清单
- * 每个端点一条），客户端只读、不猜。同端点多条 `primary` 的收敛在 SDK 的 `normalizePrimaryModels` 里，
- * 所以这里按清单顺序取第一条就与那一处一致。
- *
- * 没有首要模型是合法状态（用户自建端点常常如此）：那时调用方应当退化为让用户自己选（CLI 是
- * `/model`），而不是替他从清单里挑一条。
- */
 export function primaryModelOf(config: AppConfig, endpointId: string): ModelDefinition | undefined {
   return config.models.find((model) => model.endpointId === endpointId && model.primary === true);
 }
 
-/**
- * 这个端点现在能不能真的发请求 —— 唯一的判据是「密钥这一格非空」。
- *
- * 为什么单独成一个函数：这条判据在不止一处被问（首启预检、`/model` 切换前的拦一道），
- * 而两处各自写一遍 `endpoint.apiKey !== ""` 就是两个会漂的判据。
- */
 export function endpointHasKey(config: AppConfig, endpointId: string): boolean {
   return (findEndpoint(config, endpointId)?.apiKey ?? "") !== "";
 }
 
-/**
- * 一串密钥的掩码：只留头三尾四，中间一个省略号（`sk-…9f3a`）。
- *
- * `config.get` 回的是明文 `apiKey`（宿主不再掩码），于是「显示时掩码」落在客户端：明文可以显示在屏上，
- * 但它不该整串留在一个人正对着的终端里，也不该出现在任何一条日志里。少了中间那几个字符，用户仍然认得
- * 出「是不是我上个月那把」；要核对就整串重填一次。
- *
- * 太短的串（≤ 8 位）连头尾都不留：3 + 4 就等于把它印出来了。
- */
 export function maskSecret(secret: string): string {
   if (!secret) return "";
   if (secret.length <= 8) return "…";
   return `${secret.slice(0, 3)}…${secret.slice(-4)}`;
 }
 
-/**
- * 一次「凭据检查」的结果：某模型绑定的端点及其密钥状态。
- *
- * 密钥在配置里是明文（宿主这一版不再掩码）：`configured` 表示「这一格非空」，`apiKeyMasked` 是
- * {@link maskSecret} 现算的显示值。掩码只用于显示 —— 回写掩码会把掩码当成密钥存下来，所以换密钥只能
- * 在用户真的改了输入框时发出（`update` 省略 `apiKey` 等于保留原值）。
- */
 export interface CredentialInfo {
   modelId: string;
   modelName: string;
   endpointId: string;
   endpointName: string;
   baseUrl: string;
-  /** 掩码，如 `sk-…9f3a` */
   apiKeyMasked: string;
-  /** 密钥是否已配置（宿主算的） */
   configured: boolean;
 }
 
-/**
- * 解析某模型对应的端点凭据。
- *
- * 模型缺失或端点缺失时返回 `undefined`（此时无法给出「输入 Key」的引导，
- * 属于配置本身残缺，交由调用方报错）。
- */
 export function resolveCredential(
   config: AppConfig,
   modelId: string | undefined,
@@ -133,7 +67,6 @@ export function resolveCredential(
   };
 }
 
-/** 端点清单的一行摘要，如 `OpenAI ✗ · DeepSeek ✓`（✓/✗ 这一格非空：`update` 省略 = 不动它） */
 export function summarizeEndpoints(config: AppConfig): string {
   if (config.endpoints.length === 0) return t("common.noEndpoints");
   return config.endpoints
@@ -141,17 +74,8 @@ export function summarizeEndpoints(config: AppConfig): string {
     .join(" · ");
 }
 
-/**
- * 某模型的端点密钥状态（给「这个模型现在能不能真的跑」那一格提示用）。
- *
- * 它是配置里两格的事实（模型的 `endpointId` 与那端点的 `apiKey` 空不空），不是宿主的「可用性」判断：
- * 旧契约曾把 `available` / `unavailableReason` 算好放在模型与 AgentDefinition 上，这一版没有了。所以
- * 这里只说得出「端点还在不在、密钥填没填」—— 而这也正是用户当下能改的那两件事。
- */
 export interface EndpointKeyState {
-  /** 端点显示名；端点不在配置里时是 `null`（模型指着一个不存在的端点） */
   endpointName: string | null;
-  /** 密钥填没填（端点不存在时为 `false`：那条路一定跑不起来） */
   ready: boolean;
 }
 
@@ -161,10 +85,8 @@ export function endpointKeyState(config: AppConfig, model: ModelDefinition): End
   return { endpointName: endpoint.name || endpoint.id, ready: endpoint.apiKey !== "" };
 }
 
-/** 凭据申请指引：按 baseUrl 识别厂商 */
 export interface ApiKeyGuide {
   vendor: string;
-  /** 申请页面（未识别厂商时为 undefined，只给通用提示） */
   url?: string;
 }
 
@@ -196,7 +118,6 @@ export function apiKeyGuide(baseUrl: string | undefined): ApiKeyGuide {
   return { vendor: t("vendor.openaiCompatible") };
 }
 
-/** 由名称派生唯一 id：小写、非字母数字折叠为 `-`，冲突时追加序号 */
 function deriveUniqueId(taken: Set<string>, name: string, fallback: string): string {
   const base =
     name
@@ -211,17 +132,14 @@ function deriveUniqueId(taken: Set<string>, name: string, fallback: string): str
   }
 }
 
-/** 由端点名派生唯一的端点 id */
 export function uniqueEndpointId(config: AppConfig, name: string): string {
   return deriveUniqueId(new Set(config.endpoints.map((endpoint) => endpoint.id)), name, "endpoint");
 }
 
-/** 由模型名派生唯一的模型 id */
 export function uniqueModelId(config: AppConfig, name: string): string {
   return deriveUniqueId(new Set(config.models.map((model) => model.id)), name, "model");
 }
 
-/** 由图片模型名派生唯一的图片模型 id */
 export function uniqueImageModelId(config: AppConfig, name: string): string {
   return deriveUniqueId(
     new Set((config.imageModels ?? []).map((model) => model.id)),
@@ -230,15 +148,10 @@ export function uniqueImageModelId(config: AppConfig, name: string): string {
   );
 }
 
-/** 由 AgentDefinition 名派生唯一 id（在既有 id 集合内避让） */
 export function uniqueAgentId(taken: Iterable<string>, name: string, fallback = "agent"): string {
   return deriveUniqueId(new Set(taken), name, fallback);
 }
 
-/**
- * 解析参数串为 argv：支持单 / 双引号包裹，以及反斜杠转义空白。
- * 例如 `-y chrome-devtools-mcp@latest` → `["-y", "chrome-devtools-mcp@latest"]`。
- */
 export function parseArgs(raw: string): string[] {
   const out: string[] = [];
   let cur = "";
@@ -281,7 +194,6 @@ export function parseArgs(raw: string): string[] {
   return out;
 }
 
-/** argv → 单行文本（含空白 / 引号 / 反斜杠的参数用双引号包裹并转义） */
 export function formatArgs(args: string[] | undefined): string {
   if (!args || args.length === 0) return "";
   return args

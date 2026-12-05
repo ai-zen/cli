@@ -1,25 +1,3 @@
-/**
- * 「这次连哪台、连不连得上、要不要记住」：CLI 侧把连接配置接起来的那一层。
- *
- * 三层事实各有各的主人：`--server` / `AI_ZEN_SERVER_URL` / `AI_ZEN_SERVER_TOKEN` 来自这一次的命令行与
- * 环境，不记；`<aiZenDir>/cli/connection.json`（`HostTarget` 形状）是用户在连接屏上选过的那一份，记，也
- * 是唯一会写盘的地方；发现文件 `run/host.json` 加 `run/token` 由那台机器上正在跑的宿主给出，不归本层
- * （`ensureHost` 自己读）。
- *
- * 「没配过」是 `null`，不是一个默认值：{@link readConnectPlan} 在既没有显式地址、也没有落盘配置时给出
- * `null`，三种消费者有三种反应，没有一种是默认连本地 —— TUI 进连接屏（首启形态）；`ai "…"`（stdio）
- * 直接失败并指路（一次性调用没有人可以问）；`--server-status` 不进本层（它自己带地址，见
- * {@link readHostStatus}）。
- *
- * 优先级只在这里判一次：显式地址压过落盘配置，显式凭证（`AI_ZEN_SERVER_TOKEN`）压过盘上那一份。
- * 「只写了凭证」不算配过：凭证答的是拿什么进门，不是连哪台。
- *
- * 拉起与发现两件事一件都不在这里：「本地起得来、远程只连不拉」是 `ensureHost` 的判据
- * （`settings.mode === "remote"` 就只连），本文件只把 CLI 的三样事实（数据根、日志落点、语言）绑上去，
- * 判据一条都不重复实现。令牌的三处来源（显式参数 / 落盘设置 / `<数据根>/run/token`）判据也在连接层
- * （`settingsToTarget` 与 `ensureHost` 里的 `explicitToken`），本文件只负责把 CLI 这一侧的那两份递下去。
- */
-
 import { join } from "node:path";
 
 import { getLocale } from "./i18n/index.js";
@@ -53,60 +31,31 @@ import type { CliEnv } from "./env.js";
 import type { HostConnection } from "./session/types.js";
 import { AGENTS_HOST_RANGE } from "./version.js";
 
-/** `<aiZenDir>/cli/connection.json` —— 与桌面端各存各的 */
 export function connectionFile(env: CliEnv): string {
   return settingsPath(env.aiZenDir, "cli");
 }
 
-/**
- * `<aiZenDir>/logs/cli/launch.log`：本进程拉起宿主那一回的子进程输出。
- *
- * 落在 CLI 那一格（`logs/cli/`，与 `cli.log` 同一层）：拉起是 CLI 发起的，这个文件写的是那一次拉起的
- * 结果（每次拉起清空，失败时最后一行就是上屏的原因）。
- */
 export function launchLogFile(env: CliEnv): string {
   return join(env.aiZenDir, "logs", "cli", "launch.log");
 }
 
-/**
- * 解出这次要连的那一份；`null` = 没配过（首启）。
- *
- * 读路径不炸：文件不在、坏 JSON、字段不合法一律是 `null`（那是 `readSettings` 的契约）。
- */
 export async function readConnectPlan(env: CliEnv): Promise<ConnectionSettings | null> {
   if (env.serverUrl !== undefined) {
-    // 显式地址：命令行的表态不落盘
     return withExplicitToken({ mode: "remote", url: env.serverUrl }, env);
   }
   const stored = await readSettings(connectionFile(env));
   return stored ? withExplicitToken(stored, env) : null;
 }
 
-/**
- * 显式凭证压过盘上那份（这次就用它，压过上次填的）。
- *
- * 只对 `mode === "remote"` 生效：本机（走发现文件）那条路的凭证是 `<数据根>/run/token`。
- */
 export function withExplicitToken(settings: ConnectionSettings, env: CliEnv): ConnectionSettings {
   if (settings.mode !== "remote" || !env.serverToken) return settings;
   return { ...settings, token: env.serverToken };
 }
 
-/** 记住这一次的选择：只有这一处写盘（`0600` 与原子写由库里的 `writeSettings` 实现） */
 export async function saveConnectPlan(env: CliEnv, settings: ConnectionSettings): Promise<void> {
   await writeSettings(connectionFile(env), settings);
 }
 
-/**
- * 把一条连接层拿到的 `HostClient` 包成 CLI 的 {@link HostConnection}。
- *
- * 多出来的两件事全是 CLI 自己的账：`language`（本地文案用哪种语言，连接层只管宿主按哪种语言渲染）、
- * `open` / `resync` / `closeMirror`（一段会话的镜像 —— 新契约
- * 没有增量事件，流式期间推的是整条消息，所以「攒」不需要规则，只需要把宿主那一条流分发给打开着的镜像）。
- *
- * 事件只订一次：底层的 `subscribe` 在第一个订阅者出现时建立，最后一个走了才拆。会话与镜像都在这一条分
- * 发上，宿主那边因此只有一条流。
- */
 export function bindConnection(client: HostClient, language: string | undefined): HostConnection {
   const mirrors = new Map<string, SessionMirror>();
   const handlers = new Set<{
@@ -116,7 +65,6 @@ export function bindConnection(client: HostClient, language: string | undefined)
   let stop: Unsubscribe | null = null;
 
   const dispatch = (event: HostEvent): void => {
-    // 先过镜像（与旧库同一个次序：订阅者拿到事件那一刻，镜像里已经包含它）
     const sessionId = sessionIdOf(event);
     if (sessionId !== null) mirrors.get(sessionId)?.apply(event);
     for (const handler of [...handlers]) handler.onEvent(event);
@@ -136,7 +84,6 @@ export function bindConnection(client: HostClient, language: string | undefined)
       existing.applyOpen(opened);
       return existing;
     }
-    // 先按宿主那一行立起来，再铺四格：`applyOpen` 会把「先到的那些事件」按序重放
     const mirror = new SessionMirror(opened.session);
     mirrors.set(sessionId, mirror);
     mirror.applyOpen(opened);
@@ -173,7 +120,6 @@ export function bindConnection(client: HostClient, language: string | undefined)
   };
 }
 
-/** {@link connectHost} 与 {@link probeConnection} 共用的入参 */
 export interface ConnectHostOptions {
   env: CliEnv;
   settings: ConnectionSettings;
@@ -184,18 +130,12 @@ export interface ConnectHostOptions {
 
 export type ConnectedHost = Omit<EnsureHostResult, "client"> & { client: HostConnection };
 
-/**
- * 建一条到宿主的连接。返回时已经调通过一次调用（`connect` 的握手就是这样），所以「连上了」与「进得
- * 去」是同一件事。要不要拉起宿主不在这里判，见文件头。
- */
 export async function connectHost(options: ConnectHostOptions): Promise<ConnectedHost> {
   const ensure = options.ensure ?? ensureHost;
   const result = await ensure({
     dataRoot: options.env.aiZenDir,
-    // 拉起日志落在 CLI 那一格：库不管「日志放哪」，落点由调用方定
     launchLog: launchLogFile(options.env),
     settings: withExplicitToken(options.settings, options.env),
-    // 宿主按这条连接的语言渲染它的句子：CLI 的界面语言就是它
     language: getLocale(),
     versionRange: AGENTS_HOST_RANGE,
     ...(options.onStage === undefined ? {} : { onStage: options.onStage }),
@@ -204,14 +144,8 @@ export async function connectHost(options: ConnectHostOptions): Promise<Connecte
   return { ...result, client: bindConnection(result.client, getLocale()) };
 }
 
-/** 成功只说「能用了」，失败带一句能照做的话 */
 export type ProbeResult = { ok: true } | { ok: false; message: string };
 
-/**
- * 探一次活：这份设置能不能真的连上。
- *
- * 连接拿到就关：「测试连接」只回答一个问题，回答完就不该在宿主那边留下一条常驻连接。
- */
 export async function probeConnection(options: ConnectHostOptions): Promise<ProbeResult> {
   let connected: ConnectedHost | null = null;
   try {
@@ -225,12 +159,6 @@ export async function probeConnection(options: ConnectHostOptions): Promise<Prob
   }
 }
 
-/**
- * `--server-status` 的答案：此刻这个地址上有没有活着的宿主。
- *
- * 判据是握手通过，不是发现文件在。字段收窄成新版 `host.version` 的那一格（`{ version }`）：旧版的
- * `protocolVersion` / `startedAt` / `pid` 宿主这一版都不报了，宿主不报的就不显示，不编。
- */
 export type HostStatus =
   | {
       running: true;
@@ -243,12 +171,6 @@ export interface HostStatusOptions {
   connect?: (options: ClientOptions) => Promise<HostClient>;
 }
 
-/**
- * 此刻这个地址上的宿主在不在跑、是哪一版。
- *
- * 绝不拉起：这个命令是用来诊断的。所以它不走 `ensureHost`，而是读一次发现文件、用一次显式地址，然后连
- * 一次。
- */
 export async function readHostStatus(
   env: CliEnv,
   options: HostStatusOptions = {},
@@ -278,14 +200,12 @@ export async function readHostStatus(
     return ask(target, await tokenFor(target, token, env));
   }
 
-  // 本机（或一份没有地址的坏配置）：只看发现文件 —— 这一次诊断不许拉起任何东西
   const facts = await readHostFile(env.aiZenDir);
   if (!facts) return { running: false, reason: `没有发现文件：${hostFilePath(env.aiZenDir)}` };
   const target: HostTarget = { host: facts.host, port: facts.port };
   return ask(target, (await readLocalToken(env.aiZenDir)) ?? "");
 }
 
-/** 显式地址那条路用哪串凭证：设置里给了就用它；没给且目标是本机回环，就用本机 `run/token` */
 async function tokenFor(
   target: HostTarget,
   fromSettings: string | undefined,
