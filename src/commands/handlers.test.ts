@@ -1991,7 +1991,7 @@ describe("/handoff 与 /migrate：同一个方法，两种后续，执行者都�
 
     expect(host.clearTranscript).not.toHaveBeenCalled();
     expect(notices.at(-1)).toEqual({
-      text: t("cmd.migrate.failed", { error: "boom" }),
+      text: t("cmd.failed", { name: "migrate", error: "boom" }),
       tone: "error",
     });
   });
@@ -2129,12 +2129,12 @@ describe("/reload：让宿主重新发现能力，再把回执说给人听", () 
 
     await runCommand("reload", "/reload", host);
 
-    expect(texts(notices)).toBe(t("cmd.reload.failed", { error: "connection lost" }));
+    expect(texts(notices)).toBe(t("cmd.failed", { name: "reload", error: "connection lost" }));
   });
 });
 
 /**
- * `/load` `/new` `/back` 这几条没有自己的 `catch`，而它们的 await 全是网络往返；
+ * 命令处理器不自己 `catch`，而它们的 await 大半是网络往返；
  * 宿主那边 `runCommand(...)` 外面也没有 `catch`（`chat.tsx` 的 `runSubmit` 只有 `finally`），
  * 漏出去就是 `unhandledRejection` —— 而 `tui/index.tsx` 把它接成 `process.exit(1)`。
  * 所以这里钉的是：宿主拒绝 = 一条通知，不是一条未处理的 rejection。
@@ -2326,7 +2326,7 @@ describe("/ws：列 / 选 / 新建", () => {
     await expect(runCommand("ws", "/ws new relative/dir", host)).resolves.toBeUndefined();
 
     expect(notices.at(-1)).toEqual({
-      text: t("cmd.ws.createFailed", { error: "cwd 不是绝对路径" }),
+      text: t("cmd.failed", { name: "ws", error: "cwd 不是绝对路径" }),
       tone: "error",
     });
   });
@@ -2518,7 +2518,7 @@ describe("/ws delete：先摆代价、再一次确认、连带删会话", () => 
     expect(host.dropSession).not.toHaveBeenCalled();
     expect(host.exit).not.toHaveBeenCalled();
     expect(notices.at(-1)).toEqual({
-      text: t("cmd.ws.deleteFailed", { error: "找不到这个项目" }),
+      text: t("cmd.failed", { name: "ws", error: "找不到这个项目" }),
       tone: "error",
     });
   });
@@ -2828,7 +2828,7 @@ describe("/kill：先摆代价、再杀 Agent、不换屏", () => {
     await runCommand("kill", "/kill", host);
 
     expect(methods(calls)).toEqual(["runtime.agent.kill"]);
-    expect(texts(notices)).toBe(t("cmd.kill.failed", { error: "这一段正忙着，杀不了" }));
+    expect(texts(notices)).toBe(t("cmd.failed", { name: "kill", error: "这一段正忙着，杀不了" }));
   });
 });
 
@@ -3056,7 +3056,7 @@ describe("/delete：先摆代价、再硬删、然后换一段", () => {
 
     expect(host.exit).not.toHaveBeenCalled();
     expect(notices.at(-1)).toEqual({
-      text: t("cmd.delete.failed", { error: "找不到 id 为 sess-1 的会话" }),
+      text: t("cmd.failed", { name: "delete", error: "找不到 id 为 sess-1 的会话" }),
       tone: "error",
     });
   });
@@ -3269,7 +3269,7 @@ describe("/title：让模型给这一段重新起个名字", () => {
 
     await runCommand("title", "/title", host);
 
-    const failed = t("cmd.title.failed", { error: "没有可用的起名模型" });
+    const failed = t("cmd.failed", { name: "title", error: "没有可用的起名模型" });
     expect(texts(notices)).toContain(failed);
     expect(notices.find((item) => item.text === failed)?.tone).toBe("error");
   });

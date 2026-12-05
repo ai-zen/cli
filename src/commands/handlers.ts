@@ -54,7 +54,6 @@ import type {
   ChatSessionLike,
   FormAnswerView,
   FormSchemaView,
-  HandoffMode,
   HostConnection,
   MessageInput,
   NoticeTone,
@@ -244,19 +243,6 @@ export interface CommandExitValue {
   backToConnect?: string;
 }
 
-/**
- * 执行者参数（`/migrate self`）的解析结果。
- *
- * 分成「合法值」与「非法原值」两个字段，而不是一个 boolean + 一个 `string | undefined`：
- * 调用方一看到 `invalid` 有值就能直接回显，不需要靠类型收窄去猜。
- */
-export interface HandoffSelection {
-  /** 显式指定且合法的执行者（`self` / `summary`）；未指定为 `undefined` */
-  mode: HandoffMode | undefined;
-  /** 显式指定但不合法的原值（报错回显用） */
-  invalid: string | undefined;
-}
-
 /** 单个命令的执行上下文：宿主能力 + 已解析的参数 */
 export interface CommandContext extends ChatCommandHost {
   /** 命中命令的主名（别名已归一：`/effort` → `think`、`/quit` → `exit`） */
@@ -275,28 +261,6 @@ type CommandHandler = (ctx: CommandContext) => Promise<void>;
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
-
-/**
- * 解析 `/handoff` `/migrate` 的执行者参数（`self` / `summary`，大小写不敏感）。
- *
- * 单独成函数而不是挂在 `CommandContext` 上：20 条命令里只有这两条用得到。
- */
-function parseHandoffSelection(args: readonly string[]): HandoffSelection {
-  const raw = args[0]?.toLowerCase();
-  const mode: HandoffMode | undefined = raw === "self" || raw === "summary" ? raw : undefined;
-  return { mode, invalid: raw !== undefined && mode === undefined ? raw : undefined };
-}
-
-/**
- * 交接执行者三选一的那三个零件（`HANDOFF_SKIP` / `handoffModeItems` / `toHandoffMode`）曾经住在这里。
- *
- * 现在一张表单都不在命令层：`/handoff` `/migrate` 只说哪一档，没指定执行者时由宿主出表单
- * （`HandoffService.startAsked`）—— 与阈值自动触发那一张是同一份（同一份文案、同一个渲染）。两个
- * 入口各写一套表单，用户看到的就是两种措辞：一个写着「由本会话的 Agent 生成交接文档」，一个写着
- * 「自交接：在这段会话里接着写交接文档」。
- *
- * 选项、措辞、取舍说明全不归这一层：`pick()` 只收标签与值，表单长什么样由产生它的那一侧说。
- */
 
 /**
  * 一段消息内容里的文字（撤回列表的标签、回填输入框都用它）。
@@ -770,13 +734,7 @@ async function cmdWsDelete(
   // 收尾，见 `expectOwnRemoval`）
   const doneOwnRemoval = expectOwnRemoval();
   try {
-    let removed: { sessions: string[] };
-    try {
-      removed = await api.workspace.delete.mutate({ workspaceId: target.id });
-    } catch (error: unknown) {
-      notice(t("cmd.ws.deleteFailed", { error: messageOf(error) }), "error");
-      return;
-    }
+    const removed = await api.workspace.delete.mutate({ workspaceId: target.id });
 
     // ⑤ 先摘登记（连带解订阅），再换屏：那些会话已经不在了，本进程不能再挂着它们
     for (const sessionId of removed.sessions) dropSession(sessionId);
@@ -860,16 +818,12 @@ const cmdWs: CommandHandler = async ({
       push(t("cmd.ws.newNeedsPath"), "error");
       return;
     }
-    try {
-      // 本机不带路径 = 当前目录这条糖；有就复用（cwd 唯一，宿主不让登记两次）
-      const workspace = await useOrRegisterWorkspace(
-        connection,
-        typed === "" ? process.cwd() : typed,
-      );
-      await enterWorkspaceBy({ session, workspaceHost, push, logger }, workspace);
-    } catch (error: unknown) {
-      push(t("cmd.ws.createFailed", { error: messageOf(error) }), "error");
-    }
+    // 本机不带路径 = 当前目录这条糖；有就复用（cwd 唯一，宿主不让登记两次）
+    const workspace = await useOrRegisterWorkspace(
+      connection,
+      typed === "" ? process.cwd() : typed,
+    );
+    await enterWorkspaceBy({ session, workspaceHost, push, logger }, workspace);
     return;
   }
 
@@ -1009,14 +963,10 @@ const cmdRename: CommandHandler = async ({ session, args, push }) => {
  * 调用失败（没有起名模型之类）说宿主原话。
  */
 const cmdTitle: CommandHandler = async ({ session, api, push }) => {
-  try {
-    const { session: row, named } = await api.session.autoTitle.mutate({
-      sessionId: session.sessionId,
-    });
-    push(named ? t("cmd.title.done", { name: row.name }) : t("cmd.title.unchanged"));
-  } catch (error: unknown) {
-    push(t("cmd.title.failed", { error: messageOf(error) }), "error");
-  }
+  const { session: row, named } = await api.session.autoTitle.mutate({
+    sessionId: session.sessionId,
+  });
+  push(named ? t("cmd.title.done", { name: row.name }) : t("cmd.title.unchanged"));
 };
 
 /**
@@ -1091,21 +1041,16 @@ const cmdForm: CommandHandler = async ({ askForm, push }) => {
 };
 
 /** `/editor` —— 用本机编辑器写长消息（本机能力，换台设备本就该不同） */
-const cmdEditor: CommandHandler = async ({ push, suspendTerminal, setInputText }) => {
+const cmdEditor: CommandHandler = async ({ suspendTerminal, setInputText }) => {
   const file = join(tmpdir(), `aizen-input-${Date.now()}.md`);
   try {
     await writeFile(file, "", "utf-8");
     await suspendTerminal(() => openInSystemEditor(systemEditorCommand(), file));
     const text = (await readFile(file, "utf-8")).trim();
     if (text) setInputText(text);
-  } catch (error: unknown) {
-    push(t("cmd.editor.failed", { error: messageOf(error) }), "error");
   } finally {
-    try {
-      await unlink(file);
-    } catch {
-      /* 忽略 */
-    }
+    // 临时文件删不掉不影响已经交回输入框的正文
+    await unlink(file).catch(() => {});
   }
 };
 
@@ -1322,40 +1267,36 @@ const cmdModel: CommandHandler = async ({ session, api, push, args, pick, ensure
       return;
     }
   }
-  try {
-    // 三条写路径各写各的那一档，参数与校验都在宿主：
-    //   session → 会话行（只影响这一段，顺带把思考档清回「跟随 AgentDefinition 默认」）
-    //   agent   → AgentDefinition（影响所有用它的会话，顺带清掉定义上的思考参数）
-    //   global  → `config.defaultModel`（只在 AgentDefinition 没绑模型时生效）
-    if (selection.scope === "session") {
-      await session.updateModel(chosen);
-      push(t("cmd.model.done", { scope: scopeName, name: target.name, id: chosen }));
-      return;
-    }
-    if (selection.scope === "agent") {
-      await api.config.agents.update.mutate({
-        agentId: session.agentId,
-        change: { modelId: chosen },
-      });
-      // 定义变了要按新定义把这段会话重建一次：写定义只动文件，不动活着的会话，
-      // 而状态栏上的模型 / 思考参数都还是旧的那份
-      await session.reload();
-      push(
-        t("modelSwitch.summary", {
-          name: target.name,
-          id: chosen,
-          agent: session.agentId,
-          hint: t("modelSwitch.resetHint"),
-        }),
-      );
-      return;
-    }
-    await api.config.defaults.update.mutate({ defaultModel: chosen });
-    await session.reload();
+  // 三条写路径各写各的那一档，参数与校验都在宿主：
+  //   session → 会话行（只影响这一段，顺带把思考档清回「跟随 AgentDefinition 默认」）
+  //   agent   → AgentDefinition（影响所有用它的会话，顺带清掉定义上的思考参数）
+  //   global  → `config.defaultModel`（只在 AgentDefinition 没绑模型时生效）
+  if (selection.scope === "session") {
+    await session.updateModel(chosen);
     push(t("cmd.model.done", { scope: scopeName, name: target.name, id: chosen }));
-  } catch (error: unknown) {
-    push(t("cmd.model.failed", { error: messageOf(error) }), "error");
+    return;
   }
+  if (selection.scope === "agent") {
+    await api.config.agents.update.mutate({
+      agentId: session.agentId,
+      change: { modelId: chosen },
+    });
+    // 定义变了要按新定义把这段会话重建一次：写定义只动文件，不动活着的会话，
+    // 而状态栏上的模型 / 思考参数都还是旧的那份
+    await session.reload();
+    push(
+      t("modelSwitch.summary", {
+        name: target.name,
+        id: chosen,
+        agent: session.agentId,
+        hint: t("modelSwitch.resetHint"),
+      }),
+    );
+    return;
+  }
+  await api.config.defaults.update.mutate({ defaultModel: chosen });
+  await session.reload();
+  push(t("cmd.model.done", { scope: scopeName, name: target.name, id: chosen }));
 };
 
 /**
@@ -1487,33 +1428,29 @@ const cmdThink: CommandHandler = async ({ session, api, push, args, pick, setEff
     return;
   }
 
-  try {
-    if (scope === "session") {
-      await session.updateThinkingLevel(next);
-      // 状态栏先跟上：`session.thinking` 现读的那份就是新的现状
-      setEffortView(thinkingView(session.thinking));
-      push(t("effort.summarySession", { label: effortLabelText(next), model: modelLabel }));
-      return;
-    }
-    // AgentDefinition 级：写定义 —— 档位展开成参数写进 `AgentDefinition.modelParams`，`null` 是把
-    // 思考那几个键剔掉（与思考无关的参数比如 temperature 原样留着，见 `modelParamsWithLevel`）。
-    // 写完这段会话要按新定义重建一次，状态栏与下一次请求的参数才是新的。
-    const updated = (
-      await api.config.agents.update.mutate({
-        agentId: session.agentId,
-        change: {
-          modelParams: modelParamsWithLevel(definition?.modelParams, next),
-        },
-      })
-    ).definition;
-    setEffortView(thinkingView(agentThinkingOf(toDefinition(updated), snapshot!.config)));
-    await session.reload();
-    push(
-      t("effort.summary", { label: effortLabelText(next), id: session.agentId, model: modelLabel }),
-    );
-  } catch (error: unknown) {
-    push(t("cmd.think.failed", { error: messageOf(error) }), "error");
+  if (scope === "session") {
+    await session.updateThinkingLevel(next);
+    // 状态栏先跟上：`session.thinking` 现读的那份就是新的现状
+    setEffortView(thinkingView(session.thinking));
+    push(t("effort.summarySession", { label: effortLabelText(next), model: modelLabel }));
+    return;
   }
+  // AgentDefinition 级：写定义 —— 档位展开成参数写进 `AgentDefinition.modelParams`，`null` 是把
+  // 思考那几个键剔掉（与思考无关的参数比如 temperature 原样留着，见 `modelParamsWithLevel`）。
+  // 写完这段会话要按新定义重建一次，状态栏与下一次请求的参数才是新的。
+  const updated = (
+    await api.config.agents.update.mutate({
+      agentId: session.agentId,
+      change: {
+        modelParams: modelParamsWithLevel(definition?.modelParams, next),
+      },
+    })
+  ).definition;
+  setEffortView(thinkingView(agentThinkingOf(toDefinition(updated), snapshot!.config)));
+  await session.reload();
+  push(
+    t("effort.summary", { label: effortLabelText(next), id: session.agentId, model: modelLabel }),
+  );
 };
 
 /**
@@ -1575,17 +1512,13 @@ const cmdAgent: CommandHandler = async ({ session, api, push, args, pick }) => {
     return;
   }
 
-  try {
-    // 「默认 AgentDefinition」是配置里的一个字段，走 `config.defaults.update` 那条窄方法
-    await api.config.defaults.update.mutate({ defaultAgent: chosen });
-    if (chosen === session.agentId) {
-      push(t("cmd.agent.alreadyOn", { summary: check.summary }));
-      return;
-    }
-    push(check.summary);
-  } catch (error: unknown) {
-    push(t("cmd.agent.failed", { error: messageOf(error) }), "error");
-  }
+  // 「默认 AgentDefinition」是配置里的一个字段，走 `config.defaults.update` 那条窄方法
+  await api.config.defaults.update.mutate({ defaultAgent: chosen });
+  push(
+    chosen === session.agentId
+      ? t("cmd.agent.alreadyOn", { summary: check.summary })
+      : check.summary,
+  );
 };
 
 /**
@@ -1596,12 +1529,7 @@ const cmdAgent: CommandHandler = async ({ session, api, push, args, pick }) => {
  * 它们。
  */
 const cmdReload: CommandHandler = async ({ session, push }) => {
-  try {
-    const report = await session.reload();
-    push(reloadReceipt(report));
-  } catch (error: unknown) {
-    push(t("cmd.reload.failed", { error: messageOf(error) }), "error");
-  }
+  push(reloadReceipt(await session.reload()));
 };
 
 /**
@@ -1789,89 +1717,44 @@ const cmdKey: CommandHandler = async ({ openKeyEditor }) => {
 };
 
 /**
- * `/handoff` —— 只写一份交接文档：不换记忆、不建存档会话、不换 Agent。
+ * `/handoff`（只写一份交接文档）与 `/migrate`（写完就换手）：同一条 `handoff.start`，靠入参 `kind`
+ * 分档 —— 命令名字是两个动作、两个后果，混成一档它们就是同一条命令的两个名字。
  *
- * `/migrate` —— 写文档并立刻换手：记忆换成新的一份，旧记忆成为一段已存档会话。
+ * 谁去写不问：没指定执行者时由宿主出那张三选一表单（`HandoffService.startAsked`，与阈值自动触发
+ * 共用一份，命令层只说「哪一档」）。表单一出来就是回执，所以「开始了」这句只在显式指定执行者时才有。
  *
- * 两条命令走的是同一条 `handoff.start`，靠入参 `kind` 分档（`document` / `swap`）：命令名字是两个
- * 动作、两个后果，混成一档它们就是同一条命令的两个名字。
- *
- * 谁去写：两条命令都不问，由宿主出表单。旧版（`cli@1.0.2` 的 `auto-migrate-confirm.ts`）两条命令
- * 都先问「自交接 / 独立摘要 / 跳过本次」。那一屏先被搬到命令层（只有 `/handoff` 问，`/migrate`
- * 不问），又被整个搬回宿主：手动输入命令与阈值自动触发是两件事，但「用哪种方式交接」只有一个答案 ——
- * 两处各写一份表单，用户看到的就是两副面孔。于是现在表单只有一份（`HandoffService.startAsked` 与
- * `automaticMode` 共用），命令层只说「哪一档」；显式写了 `/handoff self` `/migrate summary` 就不
- * 问 —— 三选一表单只是「没指定时」的那一问。
- *
- * 回执只有「开始了」：交接是要跑一阵的事，而 `handoff.start` 是一个 RPC，它只回「开始了」。文档
- * 路径不在回执里 —— 它要等写完才有；写到哪、成没成，走宿主的通知，界面不必自己猜。
- *
- * 没指定执行者时连这句「开始了」也不说：表单一出来就是回执，用户答完才真正开跑，这时候报一句
- * 「开始了」等于在他还没选之前就宣告了结果。
- *
- * 两条都不换屏、不换会话：换手是原地换记忆，id 不变、侧栏位置不变，旧记忆变成另一段
- * ` 已存档_<原名>` 会话出现在列表里；只写文档那一档连记忆都不动。所以这里既不迁移屏、也不改显示
- * 起点。
+ * 两条都不换屏、不换会话：换手是原地换记忆，id 与侧栏位置不变。
  */
-const cmdHandoff: CommandHandler = async ({ session, push, args }) => {
-  const handoff = parseHandoffSelection(args);
-  if (handoff.invalid !== undefined) {
-    push(t("cmd.handoff.unknownMode", { who: handoff.invalid }), "error");
-    return;
-  }
-  if (!session.messages.some((message) => message.role === AgentNS.Role.User)) {
-    push(t("cmd.handoff.empty"), "error");
-    return;
-  }
-  try {
-    // 只写文档那一档：`kind` 说清这一档不换手；没指定执行者时，宿主会先出那张三选一表单
-    await session.handoff(
-      handoff.mode === undefined ? { kind: "document" } : { kind: "document", mode: handoff.mode },
-    );
-    // 显式挑了执行者才有「开始了」这一句：没指定时表单就是回执（见上面那段注释）
-    if (handoff.mode !== undefined) push(t("cmd.handoff.started"));
-  } catch (error: unknown) {
-    push(t("cmd.handoff.failed", { error: messageOf(error) }), "error");
-  }
-};
+function handoffCommand(
+  kind: "document" | "swap",
+  texts: { empty: string; started: string },
+): CommandHandler {
+  return async ({ session, push, args }) => {
+    const raw = args[0]?.toLowerCase();
+    const mode = raw === "self" || raw === "summary" ? raw : undefined;
+    if (raw !== undefined && mode === undefined) {
+      push(t("cmd.handoff.unknownMode", { who: raw }), "error");
+      return;
+    }
+    if (!session.messages.some((message) => message.role === AgentNS.Role.User)) {
+      push(t(texts.empty), "error");
+      return;
+    }
+    await session.handoff(mode === undefined ? { kind } : { kind, mode });
+    if (mode !== undefined) push(t(texts.started));
+  };
+}
 
-const cmdMigrate: CommandHandler = async ({ session, push, args }) => {
-  const handoff = parseHandoffSelection(args);
-  if (handoff.invalid !== undefined) {
-    push(t("cmd.handoff.unknownMode", { who: handoff.invalid }), "error");
-    return;
-  }
-  if (!session.messages.some((message) => message.role === AgentNS.Role.User)) {
-    push(t("cmd.migrate.empty"), "error");
-    return;
-  }
-  /*
-   * 与 `/handoff` 同一条 procedure，但走的是换手那一档，执行者同样不问：没指定就交给宿主出那道
-   * 三选一表单（与阈值自动触发是同一份）。显式写了 `/migrate self|summary` 就照它发。
-   */
-  try {
-    // 换手那一档：写完文档，这段会话的记忆换成新的一份、旧记忆成为一段已存档会话
-    await session.handoff(
-      handoff.mode === undefined ? { kind: "swap" } : { kind: "swap", mode: handoff.mode },
-    );
-    // 原地换手：会话 id 不变、屏幕不换。旧记忆变成的那一段在列表里按最后活动时刻排着
-    // （没指定执行者时表单就是回执，不多说这一句）
-    if (handoff.mode !== undefined) push(t("cmd.migrate.started"));
-  } catch (error: unknown) {
-    push(t("cmd.migrate.failed", { error: messageOf(error) }), "error");
-  }
-};
+const cmdHandoff = handoffCommand("document", {
+  empty: "cmd.handoff.empty",
+  started: "cmd.handoff.started",
+});
 
-/**
- * `/help` —— 命令清单，说明就是命令表里的 `cmd.*.desc`。
- *
- * 句子在客户端的原因：命令是客户端概念，宿主只有方法名，它不知道 `/back` `/pin` 是什么（更没有
- * 「侧栏」这种客户端才有的位置），所以这句说明由客户端说。硬让宿主去说，斜杠菜单与 `/help` 就会
- * 各有一套措辞，改一个字还要等宿主发版。一句话只有一个出处：命令表。
- *
- * 顺带的好处：`/help` 不需要网络往返，宿主连不上也能看（它正是「不知道该怎么办」时最该能用的那条
- * 命令）。
- */
+const cmdMigrate = handoffCommand("swap", {
+  empty: "cmd.migrate.empty",
+  started: "cmd.migrate.started",
+});
+
 /**
  * `/version`：客户端内联的三层版本 + 此刻连着的宿主版本。
  *
@@ -1904,6 +1787,16 @@ const cmdVersion: CommandHandler = async ({ push, api }) => {
   );
 };
 
+/**
+ * `/help` —— 命令清单，说明就是命令表里的 `cmd.*.desc`。
+ *
+ * 句子在客户端的原因：命令是客户端概念，宿主只有方法名，它不知道 `/back` `/pin` 是什么（更没有
+ * 「侧栏」这种客户端才有的位置），所以这句说明由客户端说。硬让宿主去说，斜杠菜单与 `/help` 就会
+ * 各有一套措辞，改一个字还要等宿主发版。一句话只有一个出处：命令表。
+ *
+ * 顺带的好处：`/help` 不需要网络往返，宿主连不上也能看（它正是「不知道该怎么办」时最该能用的那条
+ * 命令）。
+ */
 const cmdHelp: CommandHandler = async ({ push }) => {
   const lines = [t("cmd.help.title")];
   for (const hint of getCommandHints()) {
@@ -1978,13 +1871,7 @@ const cmdDelete: CommandHandler = async ({
   // 先登记自己的删除，整段收尾做完之后再结账：这一场里回来的 `session.removed` 全由本命令自己收尾
   const doneOwnRemoval = expectOwnRemoval();
   try {
-    let removed: { messages: number; assets: number };
-    try {
-      removed = await api.session.delete.mutate({ sessionId: session.sessionId });
-    } catch (error: unknown) {
-      push(t("cmd.delete.failed", { error: messageOf(error) }), "error");
-      return;
-    }
+    const removed = await api.session.delete.mutate({ sessionId: session.sessionId });
     const done = t("cmd.delete.done", { messages: removed.messages, assets: removed.assets });
 
     // ④ 先摘登记（连带解订阅），再换屏：这一段已经不在了，本进程不能再挂着它
@@ -2068,12 +1955,7 @@ const cmdKill: CommandHandler = async ({ session, api, liveSessions, push, args,
   }
 
   // ④ 真杀：只有 `agent.kill` 这一条。不换屏、不摘登记、不清历史 —— 杀的不是这一段会话
-  try {
-    await api.runtime.agent.kill.mutate({ sessionId: target.id });
-  } catch (error: unknown) {
-    push(t("cmd.kill.failed", { error: messageOf(error) }), "error");
-    return;
-  }
+  await api.runtime.agent.kill.mutate({ sessionId: target.id });
   push(t("cmd.kill.done", { name: target.name }));
 };
 
@@ -2232,15 +2114,12 @@ const HANDLERS: Record<CommandName, CommandHandler> = {
  * 执行上下文就是宿主 + 解析出来的名字/参数/通知出口：`pick` 是宿主自己实现的异步口 —— 命令层不
  * 持有渲染状态，进出都由宿主自己实现。
  *
- * 失败只有一个出口（这里的 `catch`）。大部分处理器自己 `catch`：它们要说的是对症的一句话
- * （`/model` 的写入失败、`/migrate` 的用户取消）。但「自己记得 catch」不能当判据 —— 宿主那边
- * `await runCommand(...)` 周围没有 `catch`（`chat.tsx` 的 `runSubmit` 只有 `finally`），漏出去的
- * rejection 会落到 `tui/index.tsx` 的 `unhandledRejection` 上，那里是 `process.exit(1)`：一次宿主
- * 拒绝就等于用户按了退出，而 `/load` `/new` `/back` 全是网络往返。
+ * 失败只有一个出口（这里的 `catch`），处理器不自己 `catch`：宿主那边 `await runCommand(...)`
+ * 周围也没有 `catch`（`chat.tsx` 的 `runSubmit` 只有 `finally`），漏出去的 rejection 会落到
+ * `tui/index.tsx` 的 `unhandledRejection` 上，那里是 `process.exit(1)`：一次宿主拒绝就等于用户按
+ * 了退出，而命令的 await 大半是网络往返。
  *
- * 所以兜底收在这一处，而不是逐条命令记：处理器写过自己的话就走它自己的，没写过的在这里得到一句
- * 「哪条命令 + 宿主原文」。它不重试、不降级、不改状态 —— 命令失败时状态本来就没动，界面下一次
- * 重画就是真值。
+ * 它不重试、不降级、不改状态 —— 命令失败时状态本来就没动，界面下一次重画就是真值。
  *
  * @param name 命令名（含别名，大小写不敏感；由 `parseCommandInput()` 从输入里取出）
  * @param raw  原始输入（含 `/`），用于参数解析与错误回显

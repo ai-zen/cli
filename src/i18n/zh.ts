@@ -149,7 +149,6 @@ export const zh: Record<string, string> = {
   "cmd.rename.done": "已重命名为「{name}」",
   "cmd.title.done": "名字已换成「{name}」",
   "cmd.title.unchanged": "模型没给出可用的名字，名字保持不变",
-  "cmd.title.failed": "起名失败：{error}",
   "cmd.editor.desc": "使用外部编辑器撰写长消息",
   // `/clear` 只清屏、`/free` 只清排队区，一条命令一件事；原先连带清队列那一半的说明与提示文案
   // 在 `cmd.free.*`
@@ -267,7 +266,6 @@ export const zh: Record<string, string> = {
   "cmd.ws.newHintRemote":
     "用 /ws new <宿主上的路径> 新建（可用 ~ 表示宿主的家目录；那个目录在宿主那台机器上）",
   "cmd.ws.newNeedsPath": "连接远端宿主时需提供路径：/ws new <路径>（可用 ~；该目录位于宿主机器上）",
-  "cmd.ws.createFailed": "工作区创建失败：{error}",
   "cmd.ws.unknownArg":
     "未知参数：{arg}（用法：/ws，或 /ws new [路径]，或 /ws delete <项目名或 ID>）",
   // 删工作区：连带它名下的会话，目录不动。两件事都说清，否则用户会以为删工作区等于删那个目录
@@ -281,7 +279,6 @@ export const zh: Record<string, string> = {
   /** 上屏的数字来自宿主回执：这是它删除之前数的那一份 */
   "cmd.ws.deleteDone":
     "已删除工作区「{name}」，其下 {sessions} 段会话一并删除；{path} 目录内容未做任何修改",
-  "cmd.ws.deleteFailed": "工作区删除失败：{error}",
   "cmd.ws.deleteNoSessionLeft": "已没有其他会话",
   "cmd.handoff.empty": "当前会话暂无可交接内容",
   "cmd.migrate.empty": "当前会话暂无可迁移内容",
@@ -304,7 +301,6 @@ export const zh: Record<string, string> = {
   "cmd.kill.cancelled": "未终止：会话与其 Agent 均保留",
   /** 杀完不换屏、不清历史：只说现在没有 Agent 这一件事 */
   "cmd.kill.done": "已终止「{name}」",
-  "cmd.kill.failed": "终止失败：{error}",
   /** 已经死了的那一段：宿主那边 kill 是空操作，所以不说「N 条会作废」，并指到真正能清排队区的命令 */
   "cmd.kill.alreadyDead": "「{name}」没有在运行",
   "cmd.kill.unknown":
@@ -318,7 +314,6 @@ export const zh: Record<string, string> = {
   "cmd.delete.cancelled": "未删除：会话仍保留",
   /** 上屏的两个数来自宿主回执：这是它删除之前数的那一份 */
   "cmd.delete.done": "已删除该会话：{messages} 条消息、{assets} 份素材一并删除",
-  "cmd.delete.failed": "会话删除失败：{error}",
   /** 删完就换到同一个工作区里最近的那一段（旧屏的通知栏跟着卸载，所以跟上一句一起带过去） */
   "cmd.delete.switched": "已切换到「{name}」",
   "cmd.delete.noOtherSession": "当前工作区已无其他会话",
@@ -326,30 +321,23 @@ export const zh: Record<string, string> = {
   "cmd.model.unknown": "未知模型：{id}（可选：{options}）",
   "cmd.model.already": "当前「{scope}」模型已是：{id}",
   "cmd.model.done": "已切换「{scope}」模型：{name}（{id}）",
-  "cmd.model.failed": "模型切换失败：{error}",
   "cmd.model.keyMissing": "{endpoint} 尚未配置 API Key，请先配置再切换",
   "cmd.model.keyCancelled": "未切换到「{model}」：{endpoint} 缺少 API Key",
   "cmd.agent.unknown": "未知助手定义：{id}（可选：{options}）",
   "cmd.agent.unavailableReason": "助手定义「{name}」不可用：{reason}",
   "cmd.agent.alreadyOn": "{summary}（当前会话已使用该助手）",
-  "cmd.agent.failed": "主助手切换失败：{error}",
   // 解析器认 user / workspace、缩写 u / w，以及旧版的 global / project（`mcp-command.ts`）
   "cmd.mcp.unknownScope":
     "未知范围：{scope}（可选 user / workspace，旧写法 global / project 也认；或不带参数）",
   "cmd.lang.unknown": "未知语言：{lang}（可选 zh / en，或不带参数）",
-  "cmd.reload.failed": "重新加载失败：{error}",
   "cmd.think.notAdjustable": "模型 {id} 无可用思考档位，无法调整",
   "cmd.think.unknown": "未知强度：{level}（可选 {options} / default）",
   // 两档各一个标题：`/think` 与 `/think -a` 的选择器外观相同，标题是唯一说清改哪一层的地方
   "cmd.think.titleSession": "思考强度 · 本会话（当前：{level}）",
   "cmd.think.titleAgent": "思考强度 · 该助手定义（影响之后新建的会话；当前：{level}）",
-  "cmd.think.failed": "思考强度切换失败：{error}",
   "cmd.handoff.unknownMode": "未知的交接方式：{who}（可选 self / summary）",
   "cmd.handoff.started": "已开始生成文档 · 完成后会给出文档位置 · 这一段不受影响",
-  "cmd.handoff.failed": "交接文档生成失败：{error}",
   "cmd.migrate.started": "已开始交接 · 完成后这一段会换成新上下文 · 原来那段存成一段新会话",
-  "cmd.migrate.failed": "没能换成新上下文：{error}",
-  "cmd.editor.failed": "编辑器打开失败：{error}",
   "cmd.unknown": "未知命令：{cmd}（输入 /help 查看可用命令）",
 
   // 交接那三个选项的文案不在这里：表单由宿主出（`HandoffService.startAsked`），措辞在

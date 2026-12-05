@@ -144,7 +144,6 @@ export const en: Record<string, string> = {
   "cmd.rename.done": 'Renamed to "{name}"',
   "cmd.title.done": 'The model named it "{name}"',
   "cmd.title.unchanged": "The model offered no usable name; the name is unchanged",
-  "cmd.title.failed": "Naming failed: {error}",
   "cmd.editor.desc": "Compose a long message in your editor",
   // `/clear` clears the screen only, `/free` drops the queue only (one command, one job); the half that
   // used to clear the queue as a side effect moved to `cmd.free.*`
@@ -270,7 +269,6 @@ export const en: Record<string, string> = {
     "Use /ws new <path on the host> to create one (~ stands for the host's home directory; that directory is on the host machine)",
   "cmd.ws.newNeedsPath":
     "A remote host needs a path: /ws new <path> (a leading ~ means the host's home directory; the directory is on the host machine, so it cannot be guessed here)",
-  "cmd.ws.createFailed": "Could not create the workspace: {error}",
   "cmd.ws.unknownArg":
     "Unknown argument: {arg} (usage: /ws, or /ws new [path], or /ws delete <name or id>)",
   // Deleting a workspace takes its sessions with it and leaves the directory untouched. Both facts have
@@ -286,7 +284,6 @@ export const en: Record<string, string> = {
   /** The number shown comes from the host's receipt (counted before it deleted) */
   "cmd.ws.deleteDone":
     'Deleted workspace "{name}": its {sessions} sessions are gone, and not one byte of {path} was touched',
-  "cmd.ws.deleteFailed": "Could not delete the workspace: {error}",
   "cmd.ws.deleteNoSessionLeft": "No other sessions left",
   "cmd.handoff.empty": "This session has nothing to hand off",
   "cmd.migrate.empty": "This session has nothing to migrate",
@@ -312,7 +309,6 @@ export const en: Record<string, string> = {
   "cmd.kill.cancelled": "Not killed: this session and its agent are both still here",
   /** Nothing changes on screen and no history is cleared: only "there is no agent now" gets said */
   "cmd.kill.done": 'Stopped "{name}"',
-  "cmd.kill.failed": "Could not kill it: {error}",
   /** Already dead: the host's kill is a no-op, so no "{n} voided" claim — point at the command that does clear the inbox */
   "cmd.kill.alreadyDead": '"{name}" is not running',
   "cmd.kill.unknown":
@@ -327,7 +323,6 @@ export const en: Record<string, string> = {
   "cmd.delete.cancelled": "Nothing deleted: this session is still here",
   /** The two numbers come from the host's receipt (counted before it deleted) */
   "cmd.delete.done": "Deleted this session: {messages} messages and {assets} assets are gone",
-  "cmd.delete.failed": "Could not delete the session: {error}",
   /** After the delete this screen moves to the newest session left in the same workspace (the old screen's notice bar unmounts, so both lines travel together) */
   "cmd.delete.switched": 'Switched to "{name}"',
   "cmd.delete.noOtherSession": "No other session in this workspace",
@@ -336,18 +331,15 @@ export const en: Record<string, string> = {
   "cmd.model.unknown": "Unknown model: {id} (available: {options})",
   "cmd.model.already": 'Already on the "{scope}" model: {id}',
   "cmd.model.done": 'Switched the "{scope}" model to {name} ({id})',
-  "cmd.model.failed": "Model switch failed: {error}",
   "cmd.model.keyMissing": "{endpoint} has no API key yet — set it before switching",
   "cmd.model.keyCancelled": "Did not switch to {model}: {endpoint} has no API key",
   "cmd.agent.unknown": "Unknown agent: {id} (available: {options})",
   "cmd.agent.unavailableReason": 'Agent "{name}" is unavailable: {reason}',
   "cmd.agent.alreadyOn": "{summary} (this session already uses that agent)",
-  "cmd.agent.failed": "Agent switch failed: {error}",
   // The parser accepts user / workspace, the u / w shorthands, and the old global / project (`mcp-command.ts`)
   "cmd.mcp.unknownScope":
     "Unknown scope: {scope} (use user / workspace; the old global / project still work; or no argument)",
   "cmd.lang.unknown": "Unknown language: {lang} (use zh / en, or no argument)",
-  "cmd.reload.failed": "Reload failed: {error}",
   "cmd.think.notAdjustable": "Model {id} has no usable reasoning levels, so it cannot be adjusted",
   "cmd.think.unknown": "Unknown effort: {level} (available: {options} / default)",
   // One title per level: `/think` and `/think -a` look identical otherwise, and the title is the only place
@@ -355,15 +347,11 @@ export const en: Record<string, string> = {
   "cmd.think.titleSession": "Reasoning effort · this session (current: {level})",
   "cmd.think.titleAgent":
     "Reasoning effort · this agent, affects sessions started later (current: {level})",
-  "cmd.think.failed": "Reasoning effort change failed: {error}",
   "cmd.handoff.unknownMode": "Unknown handoff mode: {who} (use self / summary)",
   "cmd.handoff.started":
     "Writing the document · the path is reported when done · this session is untouched",
-  "cmd.handoff.failed": "Could not write the handoff document: {error}",
   "cmd.migrate.started":
     "Handing off · this session switches to a new context when done · the current one is kept as a separate session",
-  "cmd.migrate.failed": "Could not switch to the new context: {error}",
-  "cmd.editor.failed": "Could not open the editor: {error}",
   "cmd.unknown": "Unknown command: {cmd} (type /help to see them all)",
 
   // The three handoff options are not here any more: the host asks (`HandoffService.startAsked`) and owns
