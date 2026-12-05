@@ -1,5 +1,39 @@
 ## [Unreleased]
 
+### Fixed
+
+- **A second dialog no longer swallows the first one's answer.** Overlays used to be two slots — one
+  for a picker, one for a form — so a second one overwrote the first, the first dialog's promise
+  never settled, and a form the host had pushed stayed unanswered on the host side. They are one
+  stack now: pushing puts a layer on top, answering pops the top layer only, and the layer below
+  comes back as it was. Everything else in the session screen still keys off "which kind is on top",
+  so input gating, cursor placement and overlay height are unchanged.
+- **An answer field with no default no longer starts on its first option.** An enum field without
+  `default` used to open with its first choice highlighted, so Enter accepted it and "not answered"
+  looked exactly like "answered the first option" — on the handoff form that meant the first option
+  (hand off to self) was effectively preselected. Such a field now opens with nothing selected and
+  is reported by the required and enum rules on submit.
+- **The startup path no longer picks the first agent definition for you.** With no default agent it
+  took whichever definition came first in the list; being listed first is not the same as having
+  been chosen. It now stops and says to pick one with `/agent`.
+
+### Changed
+
+- **The config centre's agent-definitions row reports counts only, and the interrupt-strategy screen
+  no longer explains the mechanism.** The row read `助手定义 1 · 子助手 0 · 默认 默认助手`: a number
+  with no unit, and the default's name here and again on the defaults row — which is where it is
+  now stated. The strategy screen said the choice is submitted to the host and the host decides what
+  to reconnect; it now says the choice takes effect from the next message.
+
+### Removed
+
+- **The legacy method-name path is gone.** A table translated retired method names into `api.*`
+  procedures, hung off a `call()` entry point that was passed down to the command layer. No call
+  site ever used it: the only two methods that could be translated already spoke procedures.
+  Removing it also drops `boundCall`, the unsupported-method wording and the retired-name type.
+- **Two closed records in `dev-docs/TODO.md`**, per that file's own rule that a finished item leaves
+  the list.
+
 ## [1.1.0-alpha.10] - 2026-12-04
 
 ### Fixed
