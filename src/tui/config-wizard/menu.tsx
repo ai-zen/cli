@@ -108,7 +108,6 @@ export function MenuStep({
 
   const headerRows: Row[] = [
     ...textRows(t("wiz.menu.title"), columns, theme.highlight, true),
-    ...textRows(t("wiz.menu.hint"), columns, theme.dim),
     ...(notice ? textRows(`✔ ${notice}`, columns, theme.ok) : []),
   ];
   const contentLines = headerRows.length + 1 + items.length + 1;

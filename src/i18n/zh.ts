@@ -73,7 +73,7 @@ export const zh: Record<string, string> = {
   // 只显示前两行时，最后一行说还剩多少条（填进去的是没显示出来的条数）
   "inbox.more": "另有 {n} 条",
 
-  "notice.reloaded": "已按新配置重建会话（消息与上下文均保留）",
+  "notice.reloaded": "已应用新配置（消息都还在）",
   "notice.draftSaved": "已暂存输入（Ctrl+S 恢复）",
   "notice.draftRestored": "已恢复暂存的输入",
   "notice.imagePasted": "已粘贴 {n} 张图片（Enter 发送）",
@@ -116,7 +116,7 @@ export const zh: Record<string, string> = {
   "notice.imagePickItem": "第 {message} 条消息 · 第 {image} 张",
   "notice.imagePickEmpty": "本会话没有可打开的图片（仅带素材的图片可取回）",
   "notice.imageOpened": "已交由本机默认程序打开：{path}",
-  "notice.imageGone": "该图片在宿主上已不存在：{error}",
+  "notice.imageGone": "这张图已经不在了：{error}",
   "notice.imageTempFailed": "图片已取回，但写入临时文件失败：{error}",
   "notice.imageNoOpener":
     "图片已取回，但本机没有可用的打开命令（已尝试 {command}）：文件位于 {path}",
@@ -153,9 +153,9 @@ export const zh: Record<string, string> = {
   "cmd.editor.desc": "使用外部编辑器撰写长消息",
   // `/clear` 只清屏、`/free` 只清排队区，一条命令一件事；原先连带清队列那一半的说明与提示文案
   // 在 `cmd.free.*`
-  "cmd.clear.desc": "清屏（排队区请用 /free）",
-  "cmd.free.desc": "清空排队区（尚未发送的消息）",
-  "cmd.free.inboxCleared": "已清空排队区 {n} 条待发送消息",
+  "cmd.clear.desc": "清屏（没发出去的话请用 /free）",
+  "cmd.free.desc": "清空还没发出去的话",
+  "cmd.free.inboxCleared": "已清空 {n} 条还没发出去的话",
   "cmd.config.desc": "打开配置中心：端点、模型、助手定义",
   "cmd.menuNeedsIdle": "处理中不可用",
   "cmd.needsIdle":
@@ -171,7 +171,7 @@ export const zh: Record<string, string> = {
   "cmd.key.desc": "设置端点的 API Key",
   "cmd.handoff.desc": "仅生成交接文档（不切换记忆）",
   "cmd.migrate.desc": "生成交接文档并切换记忆（旧记忆归档）",
-  "cmd.version.desc": "显示宿主侧的 SDK / Core 与宿主版本",
+  "cmd.version.desc": "显示版本信息",
   "cmd.help.desc": "显示帮助",
   // `/kill` 收掉 Agent，会话行与历史不动；`/delete` 是硬删，不可撤销
   "cmd.kill.desc": "终止当前会话的 Agent（保留历史）",
@@ -187,8 +187,8 @@ export const zh: Record<string, string> = {
   "common.listSeparator": "、",
   "cmd.model.noModels": "配置中暂无模型，请用 /config 添加端点与模型",
   // 三档共用同一个选择器：标题说这次改哪一档，以及当前生效的是哪一档
-  "cmd.model.title": "切换模型 · {scope} · {endpoint}（当前生效：{level}）",
-  "cmd.model.endpointTitle": "选择供应商 · {scope}（当前生效：{level}）",
+  "cmd.model.title": "切换模型（{scope} · {endpoint}）· 当前：{level}",
+  "cmd.model.endpointTitle": "选择供应商（{scope}）· 当前：{level}",
   "cmd.model.endpointHint": "{count} 个模型",
   "cmd.model.scope.session": "本次会话",
   "cmd.model.scope.agent": "助手定义",
@@ -258,11 +258,11 @@ export const zh: Record<string, string> = {
   "cmd.sessions.archived": "{name}（存档）",
   "cmd.sessions.workspace": "项目 {name}",
   "cmd.sessions.none": "当前工作区暂无会话，请用 /new 新建",
-  "cmd.sessions.noneAll": "宿主上暂无任何会话，请用 /new 新建",
+  "cmd.sessions.noneAll": "还没有会话 · 用 /new 新建",
   "cmd.ws.title": "切换工作区（之后新开的会话放在这里）",
   "cmd.ws.cancelled": "已取消工作区切换",
   "cmd.ws.switched": "已切换到工作区「{name}」（{path}）· 当前会话不变，新建会话将放在这里",
-  "cmd.ws.none": "宿主上暂无任何工作区",
+  "cmd.ws.none": "还没有工作区",
   "cmd.ws.newHintLocal": "用 /ws new 把当前目录登记成工作区",
   "cmd.ws.newHintRemote":
     "用 /ws new <宿主上的路径> 新建（可用 ~ 表示宿主的家目录；那个目录在宿主那台机器上）",
@@ -282,7 +282,7 @@ export const zh: Record<string, string> = {
   "cmd.ws.deleteDone":
     "已删除工作区「{name}」，其下 {sessions} 段会话一并删除；{path} 目录内容未做任何修改",
   "cmd.ws.deleteFailed": "工作区删除失败：{error}",
-  "cmd.ws.deleteNoSessionLeft": "宿主上已无其他会话，请用 /new 新建",
+  "cmd.ws.deleteNoSessionLeft": "已没有其他会话 · 用 /new 新建",
   "cmd.handoff.empty": "当前会话暂无可交接内容",
   "cmd.migrate.empty": "当前会话暂无可迁移内容",
   "cmd.back.empty": "暂无可撤回的消息",
@@ -299,16 +299,15 @@ export const zh: Record<string, string> = {
   "cmd.shutdown.cancelled": "已取消关闭宿主",
   // 杀 Agent：先摆代价（排队区那几条会作废）再问一次；历史与这段会话都保留（中断不是杀死）
   "cmd.kill.title":
-    "终止「{name}」？排队区中 {pending} 条待处理消息将被作废，进行中的请求将被中断；会话与历史均保留，仅 Agent 被终止，下次发送消息时会自动重新启动。",
+    "终止「{name}」？{pending} 条还没发出去的话会作废，进行中的请求会被中断；会话与历史保留，下次发消息时会重新启动。",
   "cmd.kill.confirm": "终止该会话的 Agent",
   "cmd.kill.cancel": "取消",
   "cmd.kill.cancelled": "未终止：会话与其 Agent 均保留",
   /** 杀完不换屏、不清历史：只说现在没有 Agent 这一件事 */
-  "cmd.kill.done":
-    "已终止「{name}」：Agent 已停止，排队区已清空；会话与历史仍保留，下次发送消息时会自动重新启动",
+  "cmd.kill.done": "已终止「{name}」；会话与历史保留，下次发消息时会重新启动",
   "cmd.kill.failed": "终止失败：{error}",
   /** 已经死了的那一段：宿主那边 kill 是空操作，所以不说「N 条会作废」，并指到真正能清排队区的命令 */
-  "cmd.kill.alreadyDead": "「{name}」当前没有运行中的 Agent，无需终止；排队区请用 /free 清空",
+  "cmd.kill.alreadyDead": "「{name}」没有在运行，无需终止；没发出去的话用 /free 清空",
   "cmd.kill.unknown":
     "未找到名为「{arg}」的会话：/sessions 列出当前工作区的会话，名称或 ID 前缀均可",
   "cmd.kill.ambiguous": "「{arg}」匹配 {n} 段会话，请提供更长的 ID 前缀：{ids}",
@@ -363,7 +362,7 @@ export const zh: Record<string, string> = {
   "chat.configUpdated": "配置已更新：{line}",
   // 一次改了多项时合成一条多行通知（逐条 push 会互相覆盖 / 占满通知栏）
   "chat.configUpdatedMulti": "配置已更新：\n{lines}",
-  "chat.sessionReloadFailed": "会话重建失败：{error}",
+  "chat.sessionReloadFailed": "没能应用新配置：{error}",
   "chat.subAgentMessagesFailed": "读取子 Agent 消息失败：{error}",
   "chat.bootFailed": "✖ 无法启动会话：{error}",
   // 别处（另一台终端 / 桌面端）把这一屏正看着的那一段删了：说一句，然后换到同工作区里最近的一段

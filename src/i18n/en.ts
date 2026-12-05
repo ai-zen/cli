@@ -67,7 +67,7 @@ export const en: Record<string, string> = {
   // When only the first two lines fit, the last line says how many are left (the hidden count)
   "inbox.more": "{n} more waiting",
 
-  "notice.reloaded": "Session rebuilt with the new config (messages and context kept)",
+  "notice.reloaded": "New settings applied (all messages kept)",
   "notice.draftSaved": "Draft saved (Ctrl+S to restore)",
   "notice.draftRestored": "Draft restored",
   "notice.imagePasted": "Image pasted ({n} attached). Enter to send",
@@ -110,7 +110,7 @@ export const en: Record<string, string> = {
   "notice.imagePickItem": "Message {message} · image {image}",
   "notice.imagePickEmpty": "No openable image here (only assets can be fetched back)",
   "notice.imageOpened": "Handed to your default program: {path}",
-  "notice.imageGone": "That image is gone from the host: {error}",
+  "notice.imageGone": "That image is gone: {error}",
   "notice.imageTempFailed": "The image came back, but writing the temporary file failed: {error}",
   "notice.imageNoOpener":
     "The image came back, but this machine has no usable open command (tried {command}): the file is at {path}",
@@ -148,9 +148,9 @@ export const en: Record<string, string> = {
   "cmd.editor.desc": "Compose a long message in your editor",
   // `/clear` clears the screen only, `/free` drops the queue only (one command, one job); the half that
   // used to clear the queue as a side effect moved to `cmd.free.*`
-  "cmd.clear.desc": "Clear the screen (queue: /free)",
-  "cmd.free.desc": "Drop queued messages not sent yet",
-  "cmd.free.inboxCleared": "Dropped {n} queued message(s)",
+  "cmd.clear.desc": "Clear the screen (use /free for unsent messages)",
+  "cmd.free.desc": "Drop the messages that have not been sent yet",
+  "cmd.free.inboxCleared": "Dropped {n} unsent message(s)",
   "cmd.config.desc": "Open the configuration center: endpoints, models",
   "cmd.menuNeedsIdle": "unavailable while busy",
   "cmd.needsIdle":
@@ -166,7 +166,7 @@ export const en: Record<string, string> = {
   "cmd.key.desc": "Set the endpoint's API key",
   "cmd.handoff.desc": "Write the handoff document only (no memory swap)",
   "cmd.migrate.desc": "Write the document and swap now (old one archived)",
-  "cmd.version.desc": "Show host-side SDK / Core and host version",
+  "cmd.version.desc": "Show version information",
   "cmd.help.desc": "Show this help",
   // `/kill` removes the agent and keeps the session row and its history; `/delete` is a hard delete
   "cmd.kill.desc": "Kill this session's agent (history stays)",
@@ -182,8 +182,8 @@ export const en: Record<string, string> = {
   "common.listSeparator": ", ",
   "cmd.model.noModels": "No models configured yet — use /config to add endpoints and models",
   // One picker for all three levels: the title says which level is edited and which one is in effect
-  "cmd.model.title": "Switch model · {scope} · {endpoint} (in effect: {level})",
-  "cmd.model.endpointTitle": "Choose a provider · {scope} (in effect: {level})",
+  "cmd.model.title": "Switch model ({scope} · {endpoint}) · now: {level}",
+  "cmd.model.endpointTitle": "Choose a provider ({scope}) · now: {level}",
   "cmd.model.endpointHint": "{count} models",
   "cmd.model.scope.session": "this session",
   "cmd.model.scope.agent": "agent",
@@ -259,12 +259,12 @@ export const en: Record<string, string> = {
   "cmd.sessions.archived": "{name} (archived)",
   "cmd.sessions.workspace": "project {name}",
   "cmd.sessions.none": "No sessions in this workspace yet — start one with /new",
-  "cmd.sessions.noneAll": "This host has no sessions yet — start one with /new",
+  "cmd.sessions.noneAll": "No sessions yet · use /new to create one",
   "cmd.ws.title": "Switch workspace (new sessions open there)",
   "cmd.ws.cancelled": "Workspace switch cancelled",
   "cmd.ws.switched":
     'Switched to workspace "{name}" ({path}) · this session stays put; new sessions open there',
-  "cmd.ws.none": "The host has no workspaces yet",
+  "cmd.ws.none": "No workspaces yet",
   "cmd.ws.newHintLocal": "Use /ws new to register the current directory as a workspace",
   "cmd.ws.newHintRemote":
     "Use /ws new <path on the host> to create one (~ stands for the host's home directory; that directory is on the host machine)",
@@ -287,7 +287,7 @@ export const en: Record<string, string> = {
   "cmd.ws.deleteDone":
     'Deleted workspace "{name}": its {sessions} sessions are gone, and not one byte of {path} was touched',
   "cmd.ws.deleteFailed": "Could not delete the workspace: {error}",
-  "cmd.ws.deleteNoSessionLeft": "No other session on this host — start one with /new",
+  "cmd.ws.deleteNoSessionLeft": "No other sessions left · use /new to create one",
   "cmd.handoff.empty": "This session has nothing to hand off",
   "cmd.migrate.empty": "This session has nothing to migrate",
   "cmd.back.empty": "No messages to retract",
@@ -306,17 +306,17 @@ export const en: Record<string, string> = {
   // Killing the executor: show the cost (queued entries are voided) first; the session and its history
   // stay, because an interrupt is not a kill
   "cmd.kill.title":
-    'Kill "{name}"? {pending} entries still waiting in the inbox get voided and the in-flight request is cut; this session and its history stay — only the agent is gone, and the next message brings it back.',
+    'Stop "{name}"? {pending} unsent message(s) will be dropped and any request in flight will be interrupted. The session and its history stay; it restarts on the next message.',
   "cmd.kill.confirm": "Kill this session's agent",
   "cmd.kill.cancel": "Cancel",
   "cmd.kill.cancelled": "Not killed: this session and its agent are both still here",
   /** Nothing changes on screen and no history is cleared: only "there is no agent now" gets said */
   "cmd.kill.done":
-    'Killed "{name}": the agent is gone and the inbox is cleared; this session and its history stay, and the next message brings it back',
+    'Stopped "{name}"; the session and its history stay, and it restarts on the next message',
   "cmd.kill.failed": "Could not kill it: {error}",
   /** Already dead: the host's kill is a no-op, so no "{n} voided" claim — point at the command that does clear the inbox */
   "cmd.kill.alreadyDead":
-    '"{name}" has no agent right now (already dead): nothing to kill; use /free to clear what is waiting in the inbox',
+    '"{name}" is not running, nothing to stop; use /free to drop unsent messages',
   "cmd.kill.unknown":
     'No session called "{arg}": /sessions lists the ones in this workspace — a name or an ID prefix both work',
   "cmd.kill.ambiguous": '"{arg}" matches {n} sessions — write more of the ID prefix: {ids}',
@@ -375,7 +375,7 @@ export const en: Record<string, string> = {
   "chat.modelNoEndpoint": "Model {id} has no usable endpoint bound — check the config with /config",
   "chat.configUpdated": "Config updated: {line}",
   "chat.configUpdatedMulti": "Config updated:\n{lines}",
-  "chat.sessionReloadFailed": "Could not rebuild the session: {error}",
+  "chat.sessionReloadFailed": "Could not apply the new settings: {error}",
   "chat.subAgentMessagesFailed": "Could not read that sub-agent's messages: {error}",
   "chat.bootFailed": "✖ Cannot start the session: {error}",
   // Somebody else (another terminal / the desktop app) deleted the session this screen is showing: say
