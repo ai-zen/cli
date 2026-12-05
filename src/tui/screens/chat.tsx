@@ -253,6 +253,11 @@ function useAnimationClock(active: RefObject<boolean>): number {
   return tick;
 }
 
+/** 失败原因那一句：宿主给的原话就够上屏了，不是 `Error` 的值兜成字符串 */
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 export function Chat(props: ChatScreenProps) {
   // 节拍放在最上面：hook 的顺序不能因为后面加了什么而移位（`useInput` 的订阅落在 passive
   // effect 里，顺序一变，「帧已画出、键还没人接」的那个窗口就会重新出现 —— `chat.test.tsx`
@@ -460,11 +465,8 @@ export function Chat(props: ChatScreenProps) {
       void sessionRef.current
         ?.reload()
         .then(() => noticeChannel.push(t("notice.reloaded")))
-        .catch((error: any) =>
-          noticeChannel.push(
-            t("chat.sessionReloadFailed", { error: error?.message ?? error }),
-            "error",
-          ),
+        .catch((error: unknown) =>
+          noticeChannel.push(t("chat.sessionReloadFailed", { error: messageOf(error) }), "error"),
         );
     },
   });
@@ -587,7 +589,7 @@ export function Chat(props: ChatScreenProps) {
         }
         setTick((t) => t + 1);
       })
-      .catch((error: any) => setBootError(error?.message ?? String(error)));
+      .catch((error: unknown) => setBootError(messageOf(error)));
     return () => {
       disposed = true;
       frameBufferRef.current?.dispose();
@@ -958,10 +960,6 @@ export function Chat(props: ChatScreenProps) {
           // （那一下会先惊动这一屏，紧接着命令自己的收尾又来一遍）
           expectOwnRemoval: () => deps.sessions.expectOwnRemoval(),
           setInputText,
-          // 状态栏的思考档现在从会话现取（`session.thinking` → `statusBlocksOf` 的身份块）：
-          // `/think` 写完那一刻 `session.setThinking` 回来的那份就是新的现状，会话随即通知重绘。
-          // 命令层这个回调因此不再写进 messages 任何状态（它保留是因为 `ChatCommandHost` 是一份跨前端的接口）。
-          setEffortView: () => {},
           refreshLocale: () => bumpLocale((n) => n + 1),
         });
       } finally {
@@ -1004,12 +1002,7 @@ export function Chat(props: ChatScreenProps) {
         try {
           await session.resumeInboxOutput();
         } catch (error) {
-          noticeChannel.push(
-            t("notice.resumeFailed", {
-              error: error instanceof Error ? error.message : String(error),
-            }),
-            "error",
-          );
+          noticeChannel.push(t("notice.resumeFailed", { error: messageOf(error) }), "error");
           return;
         }
       }
@@ -1027,15 +1020,6 @@ export function Chat(props: ChatScreenProps) {
 
   /** 名册上那些 subagent（`session.state.subAgents` 原样，渲染期现取） */
   const subAgentViews = sessionRef.current?.subAgents ?? [];
-  /**
-   * subagent 那一栏的签名：谁、在哪一格（`working` / `idle` / `ended`）。
-   *
-   * 它同时是「要不要重取这个 subagent 的消息」的判据 —— 名册上的一次变化（它结束了、又开始
-   * 动了）就该重新问一次；只按 id 记住会一直停在一份旧会话上。
-   */
-  const subAgentSignature = subAgentViews
-    .map((item) => `${item.toolCallId}:${item.state}`)
-    .join(",");
   /**
    * 名册每一行此刻的状态（名册那一格 + 它自己消息上的结局）。
    *
@@ -1088,26 +1072,6 @@ export function Chat(props: ChatScreenProps) {
     }
     // 只在「谁、什么状态」变了时重跑（签名就是这件事的唯一说法）
   }, [subAgentStateSignature]);
-  /**
-   * 正在看的那个子 Agent 自己的消息（从会话镜像那一栏现取，发请求）。
-   *
-   * 主视图不看它；切到某个子 Agent 时按需取，`toolCallId` 一起存着 —— 换栏目的一瞬间旧那份
-   * 还留在 state 里，靠这个字段判断「它是不是当前这个的」。
-   */
-  const [subMessages, setSubMessages] = useState<{
-    toolCallId: string;
-    messages: AgentNS.Message[];
-  } | null>(null);
-  useEffect(() => {
-    if (activeAgentId === "main") return;
-    const current = sessionRef.current;
-    if (!current) return;
-    setSubMessages({
-      toolCallId: activeAgentId,
-      messages: current.subAgentMessages(activeAgentId),
-    });
-  }, [activeAgentId, ready, subAgentSignature]);
-
   /**
    * 闲置时把视图收回主 Agent。
    *
@@ -1169,12 +1133,7 @@ export function Chat(props: ChatScreenProps) {
     const sessionId = sessionRef.current?.sessionId;
     if (!sessionId) return;
     void clearSessionNotices(deps.connection, sessionId).catch((error: unknown) => {
-      noticeChannel.push(
-        t("notice.deleteAllFailed", {
-          error: error instanceof Error ? error.message : String(error),
-        }),
-        "error",
-      );
+      noticeChannel.push(t("notice.deleteAllFailed", { error: messageOf(error) }), "error");
     });
   };
   const clearNoticesKeys = { clear: clearNotices };
@@ -1202,12 +1161,7 @@ export function Chat(props: ChatScreenProps) {
     try {
       all = await deps.connection.api.notice.list.query({});
     } catch (error) {
-      noticeChannel.push(
-        t("notice.deleteAllAllListFailed", {
-          error: error instanceof Error ? error.message : String(error),
-        }),
-        "error",
-      );
+      noticeChannel.push(t("notice.deleteAllAllListFailed", { error: messageOf(error) }), "error");
       return;
     }
     const answer = await pushPicker(t("notice.deleteAllAllTitle", { n: all.length }), [
@@ -1223,12 +1177,7 @@ export function Chat(props: ChatScreenProps) {
       // 不带 `sessionId` 的那一次：清的是整个库（含全局与别的会话的）
       await deps.connection.api.notice.deleteAll.mutate({});
     } catch (error) {
-      noticeChannel.push(
-        t("notice.deleteAllAllFailed", {
-          error: error instanceof Error ? error.message : String(error),
-        }),
-        "error",
-      );
+      noticeChannel.push(t("notice.deleteAllAllFailed", { error: messageOf(error) }), "error");
       return;
     }
     noticeChannel.clear();
@@ -1277,12 +1226,7 @@ export function Chat(props: ChatScreenProps) {
     try {
       payload = await deps.connection.api.asset.get.query({ assetId: image.assetId });
     } catch (error) {
-      noticeChannel.push(
-        t("notice.imageGone", {
-          error: error instanceof Error ? error.message : String(error),
-        }),
-        "error",
-      );
+      noticeChannel.push(t("notice.imageGone", { error: messageOf(error) }), "error");
       return;
     }
 
@@ -1290,12 +1234,7 @@ export function Chat(props: ChatScreenProps) {
     try {
       file = await deps.writeTempImage(payload.base64, payload.mime);
     } catch (error) {
-      noticeChannel.push(
-        t("notice.imageTempFailed", {
-          error: error instanceof Error ? error.message : String(error),
-        }),
-        "error",
-      );
+      noticeChannel.push(t("notice.imageTempFailed", { error: messageOf(error) }), "error");
       return;
     }
 
@@ -1384,12 +1323,7 @@ export function Chat(props: ChatScreenProps) {
         const current = sessionRef.current;
         if (current?.outputPaused === true) {
           void current.resumeInboxOutput().catch((error: unknown) => {
-            noticeChannel.push(
-              t("notice.resumeFailed", {
-                error: error instanceof Error ? error.message : String(error),
-              }),
-              "error",
-            );
+            noticeChannel.push(t("notice.resumeFailed", { error: messageOf(error) }), "error");
           });
         }
         return;
@@ -1678,12 +1612,7 @@ export function Chat(props: ChatScreenProps) {
    * 每次都从会话现取：这一次跑着的那个走流式那份（宿主带 `toolCallId` 推过来的增量），
    * 已经结束或上一次的走库里那份缓存。于是渲染不会停在「切过去的第一帧」。
    */
-  const liveSubMessages = activeSub ? (session?.subAgentMessages(activeSub.toolCallId) ?? []) : [];
-  const cachedSubMessages =
-    subMessages && activeSub && subMessages.toolCallId === activeSub.toolCallId
-      ? subMessages.messages
-      : [];
-  const subTranscript = liveSubMessages.length > 0 ? liveSubMessages : cachedSubMessages;
+  const subTranscript = activeSub ? (session?.subAgentMessages(activeSub.toolCallId) ?? []) : [];
   /**
    * 转录的起点（`/clear` 推到末尾的那个下标）。
    *

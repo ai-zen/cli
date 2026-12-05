@@ -346,7 +346,6 @@ function createHost(
     // 「这一次删除是我自己叫的」：`/delete` / `/ws delete` 真删之前报个名（这里只记账，不放行）
     expectOwnRemoval: vi.fn(() => () => {}),
     setInputText: vi.fn(),
-    setEffortView: vi.fn(),
     refreshLocale: vi.fn(),
   };
   return { host, session, calls, notices };
@@ -1479,13 +1478,12 @@ describe("/model：供应商没配密钥时先配，配不成就不切", () => {
 });
 
 describe("/think：会话行与助手定义两个作用级别", () => {
-  it("默认写会话行，并把状态栏刷新成新的那份现状", async () => {
+  it("默认写会话行", async () => {
     const { host, session, notices } = createHost();
 
     await runCommand("think", "/think high", host);
 
     expect(session.updateThinkingLevel).toHaveBeenCalledWith("high");
-    expect(host.setEffortView).toHaveBeenCalled();
     // 会话行上的档位由宿主存，不需要重建 Agent
     expect(session.reload).not.toHaveBeenCalled();
     expect(texts(notices)).toBe(
@@ -1671,7 +1669,6 @@ describe("/think：会话行与助手定义两个作用级别", () => {
     // 写的是 AgentDefinition，不是会话行
     expect(session.updateThinkingLevel).not.toHaveBeenCalled();
     expect(session.reload).toHaveBeenCalledTimes(1);
-    expect(host.setEffortView).toHaveBeenCalledWith({ text: t("effort.default"), dimmed: false });
     expect(texts(notices)).toContain(
       t("effort.summary", { label: t("effort.followDefault"), id: "default", model: "m1" }),
     );
@@ -1706,18 +1703,16 @@ describe("/think：会话行与助手定义两个作用级别", () => {
 
     expect(host.pick).not.toHaveBeenCalled();
     expect(session.updateThinkingLevel).not.toHaveBeenCalled();
-    expect(host.setEffortView).not.toHaveBeenCalled();
     expect(calls).toEqual([]);
     expect(texts(notices)).toBe(t("cmd.needsIdle", { name: "/think" }));
   });
 
-  it("闲下来之后照旧能用：写会话行并刷新状态栏那一格", async () => {
+  it("闲下来之后照旧能用：写会话行", async () => {
     const { host, session } = createHost();
 
     await runCommand("think", "/think high", host);
 
     expect(session.updateThinkingLevel).toHaveBeenCalledWith("high");
-    expect(host.setEffortView).toHaveBeenCalled();
   });
 });
 

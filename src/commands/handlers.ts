@@ -194,8 +194,6 @@ export interface ChatCommandHost {
    */
   liveSessions: readonly LiveSession[];
   setInputText: (text: string) => void;
-  /** 更新状态栏的思考强度展示（`/think` 写入后由上层重取）；文案与置灰一起给，避免漂移 */
-  setEffortView: (view: { text: string; dimmed: boolean } | null) => void;
   /**
    * 触发一次界面重渲染（`/lang` 切换语言后用）。
    *
@@ -1338,7 +1336,7 @@ const THINK_CLEAR = "__clear__";
  * 发现改的是 AgentDefinition（影响以后所有新会话），而不是这一段。`/model` 一直是这么办的，这里
  * 补齐。
  */
-const cmdThink: CommandHandler = async ({ session, api, push, args, pick, setEffortView }) => {
+const cmdThink: CommandHandler = async ({ session, api, push, args, pick }) => {
   const flag = args[0]?.toLowerCase();
   const scope: ThinkScope = flag === "-a" || flag === "--agent" ? "agent" : "session";
   const direct = scope === "agent" ? args[1] : args[0];
@@ -1430,23 +1428,16 @@ const cmdThink: CommandHandler = async ({ session, api, push, args, pick, setEff
 
   if (scope === "session") {
     await session.updateThinkingLevel(next);
-    // 状态栏先跟上：`session.thinking` 现读的那份就是新的现状
-    setEffortView(thinkingView(session.thinking));
     push(t("effort.summarySession", { label: effortLabelText(next), model: modelLabel }));
     return;
   }
   // AgentDefinition 级：写定义 —— 档位展开成参数写进 `AgentDefinition.modelParams`，`null` 是把
   // 思考那几个键剔掉（与思考无关的参数比如 temperature 原样留着，见 `modelParamsWithLevel`）。
   // 写完这段会话要按新定义重建一次，状态栏与下一次请求的参数才是新的。
-  const updated = (
-    await api.config.agents.update.mutate({
-      agentId: session.agentId,
-      change: {
-        modelParams: modelParamsWithLevel(definition?.modelParams, next),
-      },
-    })
-  ).definition;
-  setEffortView(thinkingView(agentThinkingOf(toDefinition(updated), snapshot!.config)));
+  await api.config.agents.update.mutate({
+    agentId: session.agentId,
+    change: { modelParams: modelParamsWithLevel(definition?.modelParams, next) },
+  });
   await session.reload();
   push(
     t("effort.summary", { label: effortLabelText(next), id: session.agentId, model: modelLabel }),

@@ -143,7 +143,6 @@ function createHost(scenario: Scenario = {}) {
     // 同上：`/delete` / `/ws delete` 真删之前报个名（这条命令不碰它们）
     expectOwnRemoval: () => () => {},
     setInputText: vi.fn(),
-    setEffortView: vi.fn(),
     refreshLocale: vi.fn(),
     runNpm: fakeNpm(scenario, npmCalls),
   };
