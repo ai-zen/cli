@@ -1,5 +1,40 @@
 ## [Unreleased]
 
+## [1.1.0-alpha.10] - 2026-12-04
+
+### Fixed
+
+- **The hardware cursor no longer jitters while an answer streams.** Ink's cursor position is a
+  side effect of one commit (`log-update`'s `cursorDirty` is cleared as it is read), so any component
+  that starts its own timer and re-renders only itself writes frames with no cursor suffix — the
+  terminal cursor parks at the bottom of the frame and is moved back on the next one. The spinner
+  (80 ms), the subagent blink (500 ms) and the rate meter (250 ms) all did that. There is now one
+  clock at the screen level: the session screen ticks every 80 ms, the whole tree re-renders, the
+  input row re-states its position on every frame, and those three read their phase from that tick.
+  Measured with the same frame capture before and after: frames without a position went from 110 of
+  267 (41 %) to 2 of 261 (the first and the last), and the cursor's `y` stays at the input row for
+  the whole stream instead of alternating between two values.
+
+### Changed
+
+- **Key semantics were reviewed screen by screen.** `Ctrl+C` now works in the config center too
+  (it was the only screen where it did nothing); `Esc` in the chat screen only ever means "stop"
+  (leave the `@` menu, interrupt what is in flight), and resuming a paused session moved to its own
+  key, `Ctrl+R`; secret fields are always masked (`Tab` no longer reveals a key); on the startup
+  path `Esc` steps back one level (`token` → `address`, new-workspace → the project list) while
+  `Ctrl+C` quits; the status bar's key block says `Esc 中断` while a request is in flight.
+- **Lists align their two columns.** A label and its description used to be drawn back to back, so
+  every row's description started wherever its label ended (and `SelectList` and the bottom menu
+  used two different width algorithms). The label column is now as wide as the longest label among
+  the visible rows, descriptions start at the same column, and the width arithmetic is shared and
+  uses display width (CJK and emoji are two columns; `padEnd` lies about them).
+- **Copy only says what is true right now.** Self-describing system notes are gone: the wizard's
+  five「改动即时生效，无需保存」lines, the duplicate hint row on top of the config menu, and
+  「已按新配置重建会话（消息与上下文均保留）」. Commands no longer cross-explain each other
+  (clearing the screen no longer mentions `/free`, missing sessions no longer tell you to press
+  `/new`), and the inbox is called 收信箱 rather than being described in words. The word 记忆 is
+  gone from user-facing text — it is reserved for the user-level memory feature.
+
 ## [1.1.0-alpha.9] - 2026-12-04
 
 ## [1.1.0-alpha.8] - 2026-12-04
