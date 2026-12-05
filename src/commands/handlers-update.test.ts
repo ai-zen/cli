@@ -9,7 +9,7 @@
 // | 告诉宿主的是确切版本号，且只有这一格 | 「有新版本」那条的入参断言 |
 // | 回执到了才回连接屏，句子用回执里的那一版 | 「有新版本」那条的 `exit` 断言 |
 // | 宿主回 `not_available`（这一版 registry 上没有）时原话上屏、不回连接屏 | 「宿主拒绝」那条 |
-// | 客户端不再预下、不再记版本（pin 归宿主） | 「一次 npx 都不跑」「本机没有 host-version.json」 |
+// | 客户端不再预下、不再记版本（pin 归宿主） | 「一次 npx 都不跑」 |
 // | 逐步骤报进度 | 「逐步骤报进度」那条 |
 // | 调宿主之前问一次，三件事说清（目标版本 / 宿主做哪一半 / 会踢掉谁） | 「调宿主之前先问一句」那三条 |
 // | 选「否」时一次 `host.upgrade` 都没有 | 「选「否」」那条 |
@@ -19,14 +19,12 @@
 // `ChatCommandHost.runNpm` 是注入口（与 `notice` / `api` 同一个路子）：这里的假实现只按 argv
 // 回答，于是「查发布标签」在 CI 里不连 registry。安装那一步已经不在客户端了，所以这里没有
 // npx 的位置 —— 真跑起来的那一半（`npx -y <pkg>@<pin> serve`）是启动方式的事。
-import { existsSync } from "node:fs";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { runCommand, type ChatCommandHost } from "./handlers.js";
 import type { ChatSessionLike } from "../session/types.js";
 import type { NpmCli, RunNpm } from "../npm.js";
 import { setLocale, t } from "../i18n/index.js";
 import { STAGE_TEXT } from "../host-stage.js";
-import { hostVersionFile } from "../host-version.js";
 import { useTempAiZenDir } from "../test-support/temp-dir.js";
 import { QUIET_LOG } from "../test-support/log.js";
 
@@ -171,8 +169,6 @@ describe("/upgrade：已经是最新的就不告诉宿主", () => {
     expect(calls.map((call) => call.method)).toEqual(["host.version"]);
     expect(host.exit).not.toHaveBeenCalled();
     expect(errors()).toEqual([]);
-    // 客户端不再记版本：pin 归宿主（`<数据根>/run/next-version.json`），本机这一格没人写
-    expect(existsSync(hostVersionFile(zen.dir))).toBe(false);
     expect(notices.at(-1)).toEqual({
       text: t("cmd.upgrade.newest", { version: CURRENT }),
       tone: "info",
@@ -208,9 +204,8 @@ describe("/upgrade：有新版本 → 告诉宿主 → 回连接屏", () => {
       backToConnect: t("cmd.upgrade.backToConnect", { version: NEWER }),
     });
     expect(errors()).toEqual([]);
-    // 一次 npx 都不跑（预下那一步已经不在客户端了），本机也不记版本
+    // 一次 npx 都不跑（预下那一步已经不在客户端了）
     expect(npmCalls.filter((call) => call.cli === "npx")).toEqual([]);
-    expect(existsSync(hostVersionFile(zen.dir))).toBe(false);
   });
 
   it("上屏那句话用回执里的版本（宿主写下 pin 的那一版），不是自己打算递的那个字符串", async () => {

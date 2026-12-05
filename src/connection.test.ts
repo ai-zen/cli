@@ -28,7 +28,6 @@ import {
   saveConnectPlan,
 } from "./connection.js";
 import { getLocale } from "./i18n/index.js";
-import { hostVersionFile, rememberHostVersion } from "./host-version.js";
 import {
   type ClientOptions,
   type ConnectionSettings,
@@ -255,45 +254,6 @@ describe("connectHost：把 CLI 的事实绑到 ensureHost 上", () => {
     expect(AGENTS_HOST_RANGE).toMatch(/^[\^~]?\d+\.\d+\.\d+/);
     expect(stages).toEqual(["resolving"]);
     expect(seen[0].signal).toBe(controller.signal);
-  });
-
-  it("磁盘上没记录（没升级过）→ 拉宿主的版本范围就是构建时那一段", async () => {
-    const seen: EnsureHostOptions[] = [];
-    await connectHost({
-      env,
-      settings: { mode: "local" },
-      ensure: async (options) => {
-        seen.push(options);
-        return ensureResult({ host: "127.0.0.1", port: 8790 }, fakeClient().client);
-      },
-    });
-    expect(seen[0].versionRange).toBe(AGENTS_HOST_RANGE);
-  });
-
-  it("`/upgrade` 记过版本 → 递给 npx 的就是那一版确切版本（不再用范围）", async () => {
-    await rememberHostVersion(dir, "1.2.3");
-    const seen: EnsureHostOptions[] = [];
-    await connectHost({
-      env,
-      settings: { mode: "local" },
-      ensure: async (options) => {
-        seen.push(options);
-        return ensureResult({ host: "127.0.0.1", port: 8790 }, fakeClient().client);
-      },
-    });
-    expect(seen[0].versionRange).toBe("1.2.3");
-  });
-
-  it("记录文件内容不合法 → 报错并指出是哪个文件（不当作「没升级过」）", async () => {
-    mkdirSync(dirname(hostVersionFile(dir)), { recursive: true });
-    writeFileSync(hostVersionFile(dir), '{"version": 3}', "utf-8");
-    await expect(
-      connectHost({
-        env,
-        settings: { mode: "local" },
-        ensure: async () => ensureResult({ host: "127.0.0.1", port: 8790 }, fakeClient().client),
-      }),
-    ).rejects.toThrow(hostVersionFile(dir));
   });
 });
 

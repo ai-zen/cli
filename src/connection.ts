@@ -50,7 +50,6 @@ import {
   type Unsubscribe,
 } from "./server-client/index.js";
 import type { CliEnv } from "./env.js";
-import { readHostVersion } from "./host-version.js";
 import type { HostConnection } from "./session/types.js";
 import { AGENTS_HOST_RANGE } from "./version.js";
 
@@ -191,8 +190,6 @@ export type ConnectedHost = Omit<EnsureHostResult, "client"> & { client: HostCon
  */
 export async function connectHost(options: ConnectHostOptions): Promise<ConnectedHost> {
   const ensure = options.ensure ?? ensureHost;
-  // 拉哪一版宿主：`/upgrade` 记下的确切版本 > 构建时的范围
-  const versionRange = (await readHostVersion(options.env.aiZenDir)) ?? AGENTS_HOST_RANGE;
   const result = await ensure({
     dataRoot: options.env.aiZenDir,
     // 拉起日志落在 CLI 那一格：库不管「日志放哪」，落点由调用方定
@@ -200,7 +197,7 @@ export async function connectHost(options: ConnectHostOptions): Promise<Connecte
     settings: withExplicitToken(options.settings, options.env),
     // 宿主按这条连接的语言渲染它的句子：CLI 的界面语言就是它
     language: getLocale(),
-    versionRange,
+    versionRange: AGENTS_HOST_RANGE,
     ...(options.onStage === undefined ? {} : { onStage: options.onStage }),
     ...(options.signal === undefined ? {} : { signal: options.signal }),
   });
