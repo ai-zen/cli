@@ -149,23 +149,6 @@ function alignColumns(
   });
 }
 
-/**
- * 选择列表的视窗：自顶部锚定的连续滚动（与底部锚定的 `menuViewport` 相反，这里是自上往下读）。
- *
- * 高亮越过窗口底部就整窗下移，保证选中项留在窗内；`from` 的第二个钳制保证末页贴底时
- * 窗口里仍是连续的一段（不会只露出最后一条）。
- */
-function listViewport(
-  total: number,
-  selected: number,
-  maxRows: number,
-): { from: number; to: number } {
-  const size = Math.min(total, Math.max(1, maxRows));
-  const active = Math.max(0, Math.min(selected, total - 1));
-  const from = Math.max(0, Math.min(active - size + 1, total - size));
-  return { from, to: from + size };
-}
-
 export function SelectList<T>({
   items,
   onSelect,
@@ -190,7 +173,7 @@ export function SelectList<T>({
     { isActive },
   );
 
-  const { from, to } = listViewport(items.length, safeIndex, maxRows ?? items.length);
+  const { from, to } = viewport(items.length, safeIndex, Math.max(1, maxRows ?? items.length));
   // 列宽按**这一屏可见行**算（左留白 2 + 光标 2 之外的都是内容区）
   const rows = alignColumns(items.slice(from, to), Math.max(8, (columns ?? 0) - 4), 2, 4);
   return (
@@ -437,20 +420,13 @@ export interface MenuItem {
 }
 
 /**
- * 菜单视窗：自底部锚定的连续滚动。
+ * 视窗：数据下标里连续的一段，保证 `selected` 在窗内。
  *
- * 菜单长在输入框上方，`items[0]` 紧贴输入框、往后各项依次向上。于是「数据顺序」与
- * 「视觉顺序」相反 —— 换算只发生在渲染层（`slice(from, to).reverse()`），`selected`
- * 始终是数据下标：按键、回车、滚动、测试都按数据顺序读，不反转数据。
- *
- * 高亮一旦越过窗口顶部就整窗上移（`from = selected − size + 1`），保证选中项可见；
- * 装不下的从顶部丢弃（即索引大的候选先消失，因为它们离输入框最远）。
+ * 两种用法共用它，差别在调用方：选择列表自上往下读（高亮越过窗口底部就整窗下移），菜单自底部
+ * 往上长（高亮越过窗口顶部就整窗上移）—— 两者的 `from` 公式恰好是同一个。行数预算为 0 时窗口
+ * 为空（菜单把高度算到 0 就是「这一块不画」）。
  */
-function menuViewport(
-  total: number,
-  selected: number,
-  maxRows: number,
-): { from: number; to: number } {
+function viewport(total: number, selected: number, maxRows: number): { from: number; to: number } {
   const size = Math.min(total, Math.max(0, maxRows));
   if (size <= 0) return { from: 0, to: 0 };
   const active = Math.max(0, Math.min(selected, total - 1));
@@ -489,7 +465,7 @@ const MENU_HINT_MIN = 4;
  */
 export function BottomMenu({ items, selected, maxRows, columns, topLine }: BottomMenuProps) {
   const innerRows = Math.max(0, maxRows - (topLine ? 1 : 0));
-  const { from, to } = menuViewport(items.length, selected, innerRows);
+  const { from, to } = viewport(items.length, selected, innerRows);
   const active = Math.max(0, Math.min(selected, items.length - 1));
   // 列宽按这一屏可见行算，与 `SelectList` 同一套（`MENU_INDENT` = 左留白 + 光标那四格）
   const rows = alignColumns(

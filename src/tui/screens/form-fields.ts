@@ -278,10 +278,11 @@ export function applyFormKey(
       if (singleEnumOf(schema) !== undefined) return { kind: "accept" };
       return { kind: "state", editing: { ...cleared, mode: "browsing" } };
     case "next":
-      // 编辑枚举时上下箭头动的是候选（用户在这里按 ↓ 想知道的是「下一项是什么」）
-      return { kind: "state", editing: advance(cleared, name, field, 1) };
+    // 编辑层里 ↑ / ↓ 动的是候选（用户在这里按 ↓ 想知道的是「下一项是什么」）；文本 / 数字 /
+    // 布尔没有候选可换，那三种上什么都不做 —— 把「↓」解释成「离开这一格」会让正在打字的人
+    // 莫名其妙地跳出输入
     case "prev":
-      return { kind: "state", editing: advance(cleared, name, field, -1) };
+      return { kind: "state", editing: step(cleared, name, field, key.kind === "next" ? 1 : -1) };
     case "step":
       return { kind: "state", editing: step(cleared, name, field, key.delta) };
     case "space":
@@ -291,22 +292,6 @@ export function applyFormKey(
     case "text":
       return { kind: "state", editing: type(cleared, name, field, key.input) };
   }
-}
-
-/**
- * 编辑层里的 ↑ / ↓：枚举上就是「上一个 / 下一个候选」。
- *
- * 单选换的是值；多选换的是项光标（要不要勾由空格说）。文本/数字/布尔没有候选可换 ——
- * 那三种在编辑层里上下箭头什么都不做：把「↓」解释成「离开这一格」会让正在打字的人莫名其妙
- * 地跳出输入。
- */
-function advance(
-  editing: FormEditing,
-  name: string,
-  field: FormFieldView,
-  delta: -1 | 1,
-): FormEditing {
-  return enumValues(field) === undefined ? editing : step(editing, name, field, delta);
 }
 
 /** ← →：单选枚举换一项，多选移动项光标 */
@@ -623,7 +608,7 @@ export function formLines(
     if (options === undefined || !inEditing) {
       // 活着的文本格（在焦点上、而且能打字）不写「（空）」：那儿只有一个光标，
       // 把「没有值」写成空是把「空」当成一个值
-      const live = isFocus && isTextual(field);
+      const live = isFocus && typing(field);
       const shown = live
         ? String(editing.values[name] ?? "")
         : browsingValue(field, editing.values[name], texts.empty);
@@ -696,11 +681,6 @@ function typing(field: FormFieldView | undefined): boolean {
   if (field === undefined) return false;
   if (field.type === "number" || field.type === "integer") return true;
   return field.type === "string" && field.enum === undefined;
-}
-
-/** 文本/数字那种「正在输入」的游标只画在活着的那一格上 */
-function isTextual(field: FormFieldView): boolean {
-  return typing(field);
 }
 
 /** 浏览层里一格的值怎么写：枚举写显示名，其余按原样 */
