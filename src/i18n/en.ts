@@ -1,11 +1,3 @@
-/**
- * English entries: the fallback language.
- *
- * Keys, placeholders and copy rules match `zh.ts`: one word per concept (host / workspace / session /
- * agent / model / endpoint / tool / skill / MCP server / reasoning effort), parentheses carry facts
- * only, command descriptions start with a verb and stay short, status symbols are `✖` / `⚠` only, no
- * markdown, and no plural variants (quantities are written with `(s)`).
- */
 export const en: Record<string, string> = {
   "input.placeholder": "Type a message, / commands, @ files…",
   "input.hint.ready": "Enter send · Ctrl+J newline · / commands · PgUp history",
@@ -16,10 +8,6 @@ export const en: Record<string, string> = {
   "mention.scanning": "Reading workspace files…",
   "input.pastedImages": "{n} attached · Ctrl+V add more · Esc to clear",
 
-  // Status bar: four blocks (identity / usage / rate / keys). The identity separators and labels live
-  // in these entries, so each language defines them once. The two usage numbers are summed by the
-  // client from each message's `usage` (the host neither counts nor stores nor reports them); NBSP keeps
-  // the number and its unit on one line when the bar wraps.
   "status.busy": "working",
   "status.queued": "queued",
   "status.idle": "idle",
@@ -47,9 +35,6 @@ export const en: Record<string, string> = {
   "effort.custom": "custom",
   "effort.unsupported": "—",
 
-  // Generation phases (message-area spinner; the six phases live in `src/session-phase.ts`): "waiting in
-  // queue" means the words are still in the inbox, "awaiting first token" means the request is out and
-  // not a single character has come back yet.
   "phase.working": "Working…",
   "phase.connecting": "Connecting…",
   "phase.waitingFirstToken": "Awaiting first token…",
@@ -61,10 +46,7 @@ export const en: Record<string, string> = {
   "phase.streaming": "Streaming…",
   "phase.handoff": "Handing off…",
 
-  // Inbox band: the pending lines above the input (`InboxArea`). The prefix is for lines the user
-  // posted; other sources (`session` …) show their name as-is
   "inbox.pending": "pending",
-  // When only the first two lines fit, the last line says how many are left (the hidden count)
   "inbox.more": "{n} more waiting",
 
   "notice.reloaded": "New settings applied (all messages kept)",
@@ -81,8 +63,6 @@ export const en: Record<string, string> = {
   "notice.handoffBlocksInput":
     "Handing off, so this message was not sent. Esc aborts the handoff and rolls back to the state before it",
   "notice.handoffAborted": "Handoff interrupted; the session is back to where it was",
-  // A sub-agent finished / failed / was stopped. {error} is the host's own wording, passed through
-  // verbatim; when the host gives no reason the variant without one is used
   "notice.subAgentDone": "Sub-agent {name} finished",
   "notice.subAgentFailed": "Sub-agent {name} failed",
   "notice.subAgentFailedWhy": "Sub-agent {name} failed: {error}",
@@ -145,8 +125,6 @@ export const en: Record<string, string> = {
   "cmd.title.done": 'The model named it "{name}"',
   "cmd.title.unchanged": "The model offered no usable name; the name is unchanged",
   "cmd.editor.desc": "Compose a long message in your editor",
-  // `/clear` clears the screen only, `/free` drops the queue only (one command, one job); the half that
-  // used to clear the queue as a side effect moved to `cmd.free.*`
   "cmd.clear.desc": "Clear the screen",
   "cmd.free.desc": "Clear the inbox",
   "cmd.free.inboxCleared": "Cleared {n} message(s)",
@@ -157,7 +135,6 @@ export const en: Record<string, string> = {
   "cmd.model.desc": "Switch model: this session / agent / global",
   "cmd.agent.desc": "Set the default agent (new sessions only)",
   "cmd.reload.desc": "Rediscover tools, skills and MCP servers",
-  // `/upgrade`: key names match the command name (`registry.ts`'s `descriptionKey` points at these)
   "cmd.upgrade.desc": "Move the host to the highest release tag",
   "cmd.mcp.desc": "Manage MCP servers: add, remove, edit, toggle",
   "cmd.lang.desc": "Switch interface language",
@@ -167,20 +144,16 @@ export const en: Record<string, string> = {
   "cmd.migrate.desc": "Write the document and switch to a new context",
   "cmd.version.desc": "Show version information",
   "cmd.help.desc": "Show this help",
-  // `/kill` removes the agent and keeps the session row and its history; `/delete` is a hard delete
   "cmd.kill.desc": "Kill this session's agent (history stays)",
   "cmd.delete.desc": "Delete this session: messages and assets go too",
   "cmd.shutdown.desc": "Shut the host down, back to the connect screen",
   "cmd.exit.desc": "Quit the CLI (the host keeps running)",
   "cmd.running": "Running /{name}…",
-  /** Commands that do not catch their own failures report server failures here, through `runCommand` */
   "cmd.failed": "Command /{name} failed: {error}",
 
   "common.current": " (current)",
-  /** Separator when listing several names (e.g. "Waiting for edit, exec…") */
   "common.listSeparator": ", ",
   "cmd.model.noModels": "No models yet",
-  // One picker for all three levels: the title says which level is edited and which one is in effect
   "cmd.model.title": "Switch model ({scope} · {endpoint}) · now: {level}",
   "cmd.model.endpointTitle": "Choose a provider ({scope}) · now: {level}",
   "cmd.model.endpointHint": "{count} models",
@@ -200,16 +173,10 @@ export const en: Record<string, string> = {
   "cmd.upgrade.newest":
     "Already on the newest v{version} — no higher release tag, nothing to move to",
   "cmd.upgrade.found": "New version found: v{current} → v{target}",
-  /**
-   * The one question before calling the host: three facts in one sentence (which version / what the
-   * host does / who gets kicked). `{installing}` and `{starting}` are the stage lines from
-   * `host-stage.ts` (the same words the local-host download screen uses).
-   */
   "cmd.upgrade.confirmTitle":
     "Upgrade the host: v{current} → v{target}. The host first verifies this version is available and records which one to launch next, then exits for the upgrade; the launcher then takes over: {installing}{starting}. Other clients connected to this machine (desktop included) get disconnected too.",
   "cmd.upgrade.confirm": "Upgrade the host",
   "cmd.upgrade.cancel": "Cancel",
-  /** Cancelled: nothing was called, the host stays on the same version */
   "cmd.upgrade.cancelled": "No upgrade: the host is still v{current}",
   "cmd.upgrade.tagsFailed":
     "Cannot read {pkg}'s releases (registry unreachable, or no parseable tag) — nothing changed",
@@ -217,26 +184,19 @@ export const en: Record<string, string> = {
     "Told the host to move to v{version}: it verifies the version is available, records which one to launch next, then exits for the upgrade",
   "cmd.upgrade.rejected":
     "The host did not move to v{version}: {error} (it is still running v{current})",
-  /** The host is exiting for the new version: go back to the connect screen carrying this line (same exit as `/shutdown`) */
   "cmd.upgrade.backToConnect":
     "The host is being relaunched as v{version}; reconnect once it is back",
   "cmd.think.followDefault": "Follow the model default",
-  // The params follow the level the model comes from: when the model was switched for this session, the
-  // params are written to this session too
   "cmd.think.clearHintSession": "Remove this session's reasoning params",
-  // The AgentDefinition-level entry clears the params in the definition file, which affects every session
-  // that uses this AgentDefinition
   "cmd.think.clearHintAgent": "Remove the agent's reasoning params",
   "cmd.think.cancelled": "Reasoning effort change cancelled",
   "cmd.think.unchanged": "Reasoning effort unchanged",
   "cmd.help.title": "Available commands:",
-  // The three client versions are inlined into the bundle; the host one comes from its own reply
   "cmd.version.line": "cli {cli} · host {host} · sdk {sdk} (host side) · core {core} (host side)",
   "cmd.version.hostUnknown": "unknown",
   "cmd.new.started": "Started a new session",
   "cmd.load.none": "No saved sessions yet",
   "cmd.load.titleReplacing": "Pick a session to open (this one keeps running in the background)",
-  // `--all`: not limited to the current workspace; each row's hint says which workspace it belongs to
   "cmd.load.titleAll":
     "Pick a session to open · all workspaces (this one keeps running in the background)",
   "cmd.load.hintAll": "workspace {workspace} · {id}",
@@ -271,8 +231,6 @@ export const en: Record<string, string> = {
     "A remote host needs a path: /ws new <path> (a leading ~ means the host's home directory; the directory is on the host machine, so it cannot be guessed here)",
   "cmd.ws.unknownArg":
     "Unknown argument: {arg} (usage: /ws, or /ws new [path], or /ws delete <name or id>)",
-  // Deleting a workspace takes its sessions with it and leaves the directory untouched. Both facts have
-  // to be said, or the user reads "/ws delete" as "delete that directory".
   "cmd.ws.deleteUsage": "Usage: /ws delete <name or id> (/ws lists the ones that exist)",
   "cmd.ws.deleteUnknown":
     'No workspace called "{arg}": /ws lists the ones that exist, and both name and id work',
@@ -281,7 +239,6 @@ export const en: Record<string, string> = {
   "cmd.ws.deleteConfirm": "Delete this workspace",
   "cmd.ws.deleteCancel": "Cancel",
   "cmd.ws.deleteCancelled": "Nothing deleted: this workspace is still here",
-  /** The number shown comes from the host's receipt (counted before it deleted) */
   "cmd.ws.deleteDone":
     'Deleted workspace "{name}": its {sessions} sessions are gone, and not one byte of {path} was touched',
   "cmd.ws.deleteNoSessionLeft": "No other sessions left",
@@ -290,7 +247,6 @@ export const en: Record<string, string> = {
   "cmd.back.empty": "No messages to retract",
   "cmd.back.title": "Pick the message to retract (everything after it is deleted)",
   "cmd.back.cancelled": "Retract cancelled",
-  // The two facts after a retract: how many messages went, and that the text is back in the input
   "cmd.back.done": "Retracted: {n} messages deleted, and your message is back in the input box",
   "cmd.pin.unknown": "Unknown argument: {value} (use on / off, or no argument to toggle)",
   "cmd.pin.done": 'Pinned "{name}"',
@@ -300,30 +256,22 @@ export const en: Record<string, string> = {
   "cmd.shutdown.confirm": "Shut down, disconnecting other clients",
   "cmd.shutdown.cancel": "Cancel",
   "cmd.shutdown.cancelled": "Host shutdown cancelled",
-  // Killing the executor: show the cost (queued entries are voided) first; the session and its history
-  // stay, because an interrupt is not a kill
   "cmd.kill.title":
     'Stop "{name}"? {pending} message(s) in the inbox will be dropped and any request in flight will be interrupted.',
   "cmd.kill.confirm": "Kill this session's agent",
   "cmd.kill.cancel": "Cancel",
   "cmd.kill.cancelled": "Not killed: this session and its agent are both still here",
-  /** Nothing changes on screen and no history is cleared: only "there is no agent now" gets said */
   "cmd.kill.done": 'Stopped "{name}"',
-  /** Already dead: the host's kill is a no-op, so no "{n} voided" claim — point at the command that does clear the inbox */
   "cmd.kill.alreadyDead": '"{name}" is not running',
   "cmd.kill.unknown":
     'No session called "{arg}": /sessions lists the ones in this workspace — a name or an ID prefix both work',
   "cmd.kill.ambiguous": '"{arg}" matches {n} sessions — write more of the ID prefix: {ids}',
-  // Deleting a session: show what it costs (two numbers) first. It is a hard delete, and its notices go
-  // too (the host does that with a foreign key)
   "cmd.delete.title":
     'Delete "{name}"? This session has {messages} messages and references {assets} assets — none of it comes back, and its notices go too.',
   "cmd.delete.confirm": "Delete this session",
   "cmd.delete.cancel": "Cancel",
   "cmd.delete.cancelled": "Nothing deleted: this session is still here",
-  /** The two numbers come from the host's receipt (counted before it deleted) */
   "cmd.delete.done": "Deleted this session: {messages} messages and {assets} assets are gone",
-  /** After the delete this screen moves to the newest session left in the same workspace (the old screen's notice bar unmounts, so both lines travel together) */
   "cmd.delete.switched": 'Switched to "{name}"',
   "cmd.delete.noOtherSession": "No other session in this workspace",
   "cmd.shutdown.done":
@@ -336,14 +284,11 @@ export const en: Record<string, string> = {
   "cmd.agent.unknown": "Unknown agent: {id} (available: {options})",
   "cmd.agent.unavailableReason": 'Agent "{name}" is unavailable: {reason}',
   "cmd.agent.alreadyOn": "{summary} (this session already uses that agent)",
-  // The parser accepts user / workspace, the u / w shorthands, and the old global / project (`mcp-command.ts`)
   "cmd.mcp.unknownScope":
     "Unknown scope: {scope} (use user / workspace; the old global / project still work; or no argument)",
   "cmd.lang.unknown": "Unknown language: {lang} (use zh / en, or no argument)",
   "cmd.think.notAdjustable": "Model {id} has no usable reasoning levels, so it cannot be adjusted",
   "cmd.think.unknown": "Unknown effort: {level} (available: {options} / default)",
-  // One title per level: `/think` and `/think -a` look identical otherwise, and the title is the only place
-  // that says which level is being edited
   "cmd.think.titleSession": "Reasoning effort · this session (current: {level})",
   "cmd.think.titleAgent":
     "Reasoning effort · this agent, affects sessions started later (current: {level})",
@@ -354,8 +299,6 @@ export const en: Record<string, string> = {
     "Handing off · this session switches to a new context when done · the current one is kept as a separate session",
   "cmd.unknown": "Unknown command: {cmd} (type /help to see them all)",
 
-  // The three handoff options are not here any more: the host asks (`HandoffService.startAsked`) and owns
-  // the wording, so the threshold path and the manual path show the same question.
   "agentTabs.main": "MAIN",
   "chat.configReadFailed": "Could not read the config: {error}",
   "chat.modelNoEndpoint": "Model {id} has no usable endpoint",
@@ -363,8 +306,6 @@ export const en: Record<string, string> = {
   "chat.configUpdatedMulti": "Config updated:\n{lines}",
   "chat.sessionReloadFailed": "Could not apply the new settings: {error}",
   "chat.bootFailed": "✖ Cannot start the session: {error}",
-  // Somebody else (another terminal / the desktop app) deleted the session this screen is showing: say
-  // so, then move to the newest session left in the same workspace
   "chat.sessionRemoved": "This session was deleted elsewhere",
   "chat.bootHint":
     "Press k to open the configuration center (set the API key and endpoint URL) · Enter to go back",
@@ -385,8 +326,6 @@ export const en: Record<string, string> = {
   "effort.followDefault": "follow the model default",
   "effort.quoted": '"{label}"',
   "effort.summary": 'Reasoning effort set to {label} · written to agent "{id}" (model {model})',
-  // The session-level path writes the session archive (it never touches an AgentDefinition), so the copy
-  // does not mention AgentDefinition
   "effort.summarySession":
     "Reasoning effort set to {label} · written to this session (model {model})",
   "modelSwitch.resetHint": " · reasoning effort reset to the model default",
@@ -421,7 +360,6 @@ export const en: Record<string, string> = {
   "connect.back": "Back",
   "connect.connect": "Connect",
 
-  // Workspace screen: a remote host with no remembered workspace
   "ws.folderMissing": " (folder is gone)",
   "ws.title": "Pick a workspace",
   "ws.hint":
@@ -436,8 +374,6 @@ export const en: Record<string, string> = {
   "ws.back": "Back to the list",
   "ws.keys": "↑↓ select · Enter confirm · Esc quit",
 
-  // Download screen (starting the local host). Indeterminate on purpose: it reports the step, never a
-  // percentage (npm's output is not parsed)
   "download.title": "Preparing the local host",
   "download.stage.resolving": "Looking up the version to download…",
   "download.stage.installing": "Downloading and installing the host (slow the first time)…",
@@ -446,7 +382,6 @@ export const en: Record<string, string> = {
   "download.keysRunning": "Esc / Ctrl+C to cancel and connect to a remote host instead",
   "download.keysFailed": "R to retry · Esc to go back and use a remote host",
 
-  // `ai --help` prints outside the TUI, hence the locale init in the help branch
   "cli.help.title": "ai — AI-Zen CLI v{version}",
   "cli.help.usage":
     '\nUsage:\n  ai                              Start the interactive UI (TUI; stdin/stdout must be a TTY)\n  ai <prompt>                     Ask in pure stdio mode; the result goes to stdout\n  cat file | ai "summarize it"   Pipe content in; the argument is the instruction\n  ai hook install                 Install the shell fallback hook (route unknown commands to the AI)\n  ai hook uninstall               Uninstall the shell fallback hook',
@@ -455,7 +390,6 @@ export const en: Record<string, string> = {
   "cli.help.notes":
     "\nNotes:\n  stdio mode is non-interactive: the result goes to stdout, logs to stderr, exit code 0 on success.\n  A remote token goes in AI_ZEN_SERVER_TOKEN, never on the command line (argv shows up in ps and shell history).",
 
-  // `ai hook install / uninstall` prints outside the TUI, and initialises the locale in that branch too
   "cli.hookUsage": "Usage: ai hook install|uninstall",
   "cli.hookUnknownAction": "Unknown subcommand: {action}",
   "hook.unsupportedShell": "✖ Unsupported shell (bash / zsh only)",

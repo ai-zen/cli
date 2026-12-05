@@ -1,10 +1,3 @@
-/**
- * English entries for the configuration center (`/config` wizard).
- *
- * Kept separate from `en.ts` because the wizard is the densest text area in the CLI; `index.ts`
- * merges both tables, so `t()` sees one map. The copy rules are the ones listed in the `zh.ts`
- * header: one word per concept, parentheses carry facts only, no field names, no markdown.
- */
 export const en: Record<string, string> = {
   "field.name": "Name",
   "perm.tools": "Tools",
@@ -20,7 +13,6 @@ export const en: Record<string, string> = {
   "field.vision": "Vision",
   "field.size": "Size",
   "field.quality": "Quality",
-  // The agent's three multi-line texts (all go to the $EDITOR screen; the detail row prints one summary line)
   "field.prompt": "System prompt",
   "field.functionDescription": "Function description",
   "field.paramsSchema": "Params schema",
@@ -31,7 +23,6 @@ export const en: Record<string, string> = {
   "common.defaultInParens": "(default)",
   "common.sameAsId": "(same as the ID)",
   "common.notAdjustable": "(fixed)",
-  // Summary of a multi-line value on the detail row: what it is now, then how to change it
   "common.emptyWithEditor": "(empty) · Enter to edit",
   "common.linesWithEditor": "{n} lines · Enter to edit",
   "common.bodyWithEditor": "{text} · Enter to edit",
@@ -60,7 +51,6 @@ export const en: Record<string, string> = {
   "common.transportMode": "Transport type",
   "common.enabledState": "Enabled state",
 
-  // Persist feedback: full sentences, parameterised rather than concatenated
   "wiz.endpointUpdated": "Endpoint {name}: {label} updated",
   "wiz.modelUpdated": "Model {name}: {label} updated",
   "wiz.imageModelUpdated": "Image model {name}: {label} updated",
@@ -344,8 +334,6 @@ export const en: Record<string, string> = {
   "wiz.mcp.oauthSecretUnset": "Client secret: not set",
   "wiz.mcp.newItemHint": "stdio by default; fill in command, args and env afterwards",
 
-  // The cost shown before a destructive action: every line states a fact countable from the config
-  // already in hand, and gives no number when it cannot be counted
   "wiz.endpoints.deleteCostModels":
     "{n} model(s) still hang on it: {names} — the host refuses this delete until they are moved or removed",
   "wiz.endpoints.deleteCostImageModels":

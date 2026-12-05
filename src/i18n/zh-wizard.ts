@@ -1,13 +1,3 @@
-/**
- * 中文词条中的配置中心（`/config` 向导）专区。
- *
- * 单独成文件：配置中心是 CLI 里文案最密集的一块（字段标签 / 校验消息 / 步骤标题），塞进 `zh.ts`
- * 会让主词典难以扫读。`index.ts` 把它们合并进同一张表，对 `t()` 没有区别。
- *
- * 命名：`field.*` 字段标签、`wiz.*` 向导结构、`err.*` 校验消息、`common.*` 通用小词。文案口径同
- * `zh.ts` 文件头：一个概念一个词、括号只放事实、不写内部字段名、不写 markdown。本区特有的是字段
- * 标签都很短（详情屏一行一个），所以解释性的话放在对应的 `*Hint` 里。
- */
 export const zh: Record<string, string> = {
   "field.name": "名称",
   "perm.tools": "工具",
@@ -23,7 +13,6 @@ export const zh: Record<string, string> = {
   "field.vision": "视觉",
   "field.size": "尺寸",
   "field.quality": "质量",
-  // AgentDefinition 的三段多行文本（都进 $EDITOR 屏，详情屏只印一行摘要）
   "field.prompt": "系统提示词",
   "field.functionDescription": "函数说明",
   "field.paramsSchema": "参数 schema",
@@ -34,7 +23,6 @@ export const zh: Record<string, string> = {
   "common.defaultInParens": "（默认）",
   "common.sameAsId": "（与 ID 相同）",
   "common.notAdjustable": "（不可调）",
-  // 多行内容在详情屏那一行的摘要：前半句说「现在是什么」，后半句说「怎么改」
   "common.emptyWithEditor": "（空）· Enter 打开编辑器",
   "common.linesWithEditor": "{n} 行 · Enter 打开编辑器",
   "common.bodyWithEditor": "{text} · Enter 打开编辑器",
@@ -303,8 +291,6 @@ export const zh: Record<string, string> = {
   "vendor.dashscope": "阿里云百炼（DashScope）",
   "vendor.openaiCompatible": "OpenAI 兼容端点",
 
-  // 只在向导被挂载但没注入 AgentDefinition 仓储时出现。它不是给用户看的日常提示，而是把「少注入了
-  // 仓储」说清楚：少注入会写到客户端本机的 ~/.ai-zen/agents/，而真值在宿主。
   "scope.user": "用户",
   "scope.workspace": "工作区",
   "field.thinking": "思考强度",
@@ -335,7 +321,6 @@ export const zh: Record<string, string> = {
   "wiz.mcp.oauthSecretUnset": "客户端密钥：未配置",
   "wiz.mcp.newItemHint": "默认 stdio；创建后填写命令、参数、环境变量",
 
-  // 二次确认里的代价：每一句只写从手里已有的那份配置数得出来的事实，数不出来就不给数字
   "wiz.endpoints.deleteCostModels":
     "仍有 {n} 个模型挂在该端点上：{names}。未先迁移或删除这些模型时，宿主会拒绝本次删除",
   "wiz.endpoints.deleteCostImageModels":
