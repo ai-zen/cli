@@ -1194,7 +1194,7 @@ describe("RemoteChatSession：subagent 那一栏", () => {
     const { session } = await open(host);
     const before = host.connection.calls.length;
 
-    await expect(session.listSubAgentMessages("tool-x")).resolves.toEqual([]);
+    expect(session.subAgentMessages("tool-x")).toEqual([]);
     expect(host.connection.calls).toHaveLength(before);
   });
 });

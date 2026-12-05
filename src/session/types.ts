@@ -379,9 +379,7 @@ export interface ChatSessionLike {
   listWorkspaceFiles(query?: string): Promise<WorkspaceFiles>;
   /** 清空这段会话的排队区（`agent.clearInbox`），回清掉的条数 */
   clearInbox(): Promise<number>;
-  /** 某个 subagent 自己的消息（镜像那一栏；镜像里没有时回空数组） */
-  listSubAgentMessages(toolCallId: string): Promise<AgentNS.Message[]>;
-  /** 渲染期现取 subagent 的消息（不发请求） */
+  /** 某个 subagent 自己的消息（镜像那一栏，现取；镜像里没有时回空数组） */
   subAgentMessages(toolCallId: string): AgentNS.Message[];
   /** 释放资源（卸订阅 / 不再往界面上推） */
   dispose(): void;

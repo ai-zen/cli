@@ -349,7 +349,6 @@ export const zh: Record<string, string> = {
   // 一次改了多项时合成一条多行通知（逐条 push 会互相覆盖 / 占满通知栏）
   "chat.configUpdatedMulti": "配置已更新：\n{lines}",
   "chat.sessionReloadFailed": "没能应用新配置：{error}",
-  "chat.subAgentMessagesFailed": "读取子 Agent 消息失败：{error}",
   "chat.bootFailed": "✖ 无法启动会话：{error}",
   // 别处（另一台终端 / 桌面端）把这一屏正看着的那一段删了：说一句，然后换到同工作区里最近的一段
   "chat.sessionRemoved": "本会话已被删除",

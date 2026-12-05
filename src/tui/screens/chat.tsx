@@ -1089,7 +1089,7 @@ export function Chat(props: ChatScreenProps) {
     // 只在「谁、什么状态」变了时重跑（签名就是这件事的唯一说法）
   }, [subAgentStateSignature]);
   /**
-   * 正在看的那个子 Agent 自己的消息（`message.list` 带 `toolCallId` 取回）。
+   * 正在看的那个子 Agent 自己的消息（从会话镜像那一栏现取，发请求）。
    *
    * 主视图不看它；切到某个子 Agent 时按需取，`toolCallId` 一起存着 —— 换栏目的一瞬间旧那份
    * 还留在 state 里，靠这个字段判断「它是不是当前这个的」。
@@ -1102,29 +1102,10 @@ export function Chat(props: ChatScreenProps) {
     if (activeAgentId === "main") return;
     const current = sessionRef.current;
     if (!current) return;
-    let alive = true;
-    const toolCallId = activeAgentId;
-    void current
-      .listSubAgentMessages(toolCallId)
-      .then((messages) => {
-        if (alive) setSubMessages({ toolCallId, messages });
-      })
-      .catch((error: unknown) => {
-        // 谁会走到：`message.list`（带 `toolCallId`）被宿主拒 —— 那段会话已删、或那个工具调用的
-        // 子消息已经被清理。那一条不该把整屏报错，但「子 Agent 什么都没说」与「读不出来」是
-        // 两件事：先说一句，再按空会话渲染。
-        if (!alive) return;
-        noticeChannel.push(
-          t("chat.subAgentMessagesFailed", {
-            error: error instanceof Error ? error.message : String(error),
-          }),
-          "error",
-        );
-        setSubMessages({ toolCallId, messages: [] });
-      });
-    return () => {
-      alive = false;
-    };
+    setSubMessages({
+      toolCallId: activeAgentId,
+      messages: current.subAgentMessages(activeAgentId),
+    });
   }, [activeAgentId, ready, subAgentSignature]);
 
   /**

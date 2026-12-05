@@ -362,7 +362,6 @@ export const en: Record<string, string> = {
   "chat.configUpdated": "Config updated: {line}",
   "chat.configUpdatedMulti": "Config updated:\n{lines}",
   "chat.sessionReloadFailed": "Could not apply the new settings: {error}",
-  "chat.subAgentMessagesFailed": "Could not read that sub-agent's messages: {error}",
   "chat.bootFailed": "✖ Cannot start the session: {error}",
   // Somebody else (another terminal / the desktop app) deleted the session this screen is showing: say
   // so, then move to the newest session left in the same workspace

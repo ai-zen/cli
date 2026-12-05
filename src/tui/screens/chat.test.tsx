@@ -168,10 +168,8 @@ const { created, createFakeSession } = vi.hoisted(() => {
       // 清单与「建好了没有」一起回（`WorkspaceFiles`）：屏幕上分得出「扫完了、是空的」
       // 与「还在扫」—— 后者要继续挂着「扫描中…」并重问
       listWorkspaceFiles: vi.fn(async () => ({ state: "ready" as const, entries: fakeIndex })),
-      // 子 Agent 自己的消息：按 `toolCallId` 取
-      listSubAgentMessages: vi.fn(async (toolCallId: string) => subMessages.get(toolCallId) ?? []),
-      // 渲染期现取：这一份在假会话里没有「流式」可走（真会话里是本次实时那份）
-      subAgentMessages: (toolCallId: string) => subMessages.get(toolCallId) ?? [],
+      // 子 Agent 自己的消息：按 `toolCallId` 从镜像那一栏取（真会话里也是一次 Map 读）
+      subAgentMessages: vi.fn((toolCallId: string) => subMessages.get(toolCallId) ?? []),
       /** 用例专用：登记某个工具调用下面的子 Agent 消息 */
       __subMessages: subMessages,
     };
@@ -1158,8 +1156,8 @@ describe("Chat 集成（拆分前的护栏）", () => {
   /**
    * 造一个 subagent（`session.state.subAgents` 的元素：`toolCallId` / `name` / `state`）。
    *
-   * 它自己的消息不在这份名册里 —— 名册只说「挂在哪、叫什么、散没散场」，取内容要再走
-   * `message.list` 带 `toolCallId`。假会话的 `listSubAgentMessages` 因此按 id 查同一张表。
+   * 它自己的消息不在这份名册里 —— 名册只说「挂在哪、叫什么、散没散场」，取内容要问会话那一栏
+   * （`subAgentMessages`）。假会话因此按 id 查同一张表。
    */
   const addSubAgent = (
     content: string,
@@ -1364,28 +1362,7 @@ describe("Chat 集成（拆分前的护栏）", () => {
     expect(frame).toContain("子 Agent 自己的话");
     expect(frame).not.toContain("主 Agent 的话");
     // 内容不是从快照里拿的：宿主只给「几句话」，取内容要再问一次
-    expect(created.session.listSubAgentMessages).toHaveBeenCalledWith("call-1");
-    unmount();
-  });
-
-  /**
-   * 「这一栏是空的」与「读不出来」是两件事：宿主拒了 `message.list` 时屏幕上原来什么都没有，
-   * 用户看到的是「子 Agent 一句话都没说」—— 那是在替它说话。现在补一句，栏位照样是空的。
-   */
-  it("子 Agent 的消息读不出来：说一句（空栏与读不出来是两件事）", async () => {
-    const { stdin, lastFrame, unmount } = mount();
-    await flush();
-    addSubAgent("子 Agent 自己的话");
-    created.session.listSubAgentMessages = vi.fn(async () => {
-      throw new Error("宿主拒了 message.list");
-    });
-    created.session.status = "working";
-    await repaint();
-
-    stdin.write("\u001b[C");
-    await waitFor(() => (lastFrame() ?? "").includes("读取子 Agent 消息失败"));
-    const frame = lastFrame() ?? "";
-    expect(frame).toContain("宿主拒了 message.list");
+    expect(created.session.subAgentMessages).toHaveBeenCalledWith("call-1");
     unmount();
   });
 

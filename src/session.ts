@@ -206,7 +206,7 @@ export class RemoteChatSession implements ChatSessionLike {
     return this.mirror.session.name;
   }
   get folder(): FolderFact {
-    const workspace = this.workspaceCwd;
+    const workspace = this.workspaceCwdValue;
     // 目录是否存在宿主这一版不报（`workspace.list` 只给 cwd）：返回 `null`，不假定它还在
     return { cwd: workspace ?? "", exists: null };
   }
@@ -638,11 +638,6 @@ export class RemoteChatSession implements ChatSessionLike {
    * subagent 的消息不入库（宿主那边只有事件），所以镜像那一栏就是唯一的来源；镜像里没有（本
    * 客户端打开时它已经结束）就回空数组 —— 不去问一条不存在的 `message.list`。
    */
-  async listSubAgentMessages(toolCallId: string): Promise<AgentNS.Message[]> {
-    return [...this.mirror.subAgent(toolCallId)];
-  }
-
-  /** 屏幕渲染期现取 subagent 的消息（不发请求） */
   subAgentMessages(toolCallId: string): AgentNS.Message[] {
     return [...this.mirror.subAgent(toolCallId)];
   }
@@ -654,7 +649,7 @@ export class RemoteChatSession implements ChatSessionLike {
     for (const off of this.offs.splice(0)) off();
     // 镜像留着就是一份没人读的订阅，不再跟着这段会话
     this.connection.closeMirror(this.sessionIdValue);
-    this.release();
+    this.signal();
   }
 
   /**
@@ -674,7 +669,7 @@ export class RemoteChatSession implements ChatSessionLike {
     if (this.disposed) return;
     if (event.type === "notice") {
       if (event.notice.sessionId !== null && event.notice.sessionId !== this.sessionIdValue) return;
-      this.forwardNotice(event.notice);
+      this.showNotice(event.notice);
       return;
     }
     if (event.type === "notice.cleared") {
@@ -744,11 +739,6 @@ export class RemoteChatSession implements ChatSessionLike {
     void error;
   }
 
-  /** 一条通知 → 通知栏（句子与四档语气都是宿主给的，这里只把语气收成三档颜色） */
-  private forwardNotice(notice: NoticeView): void {
-    this.showNotice(notice);
-  }
-
   /**
    * 表单交给界面作答（`form.answer`），答完那张表单就没了。
    *
@@ -784,11 +774,6 @@ export class RemoteChatSession implements ChatSessionLike {
     }
   }
 
-  /** 这段会话所在工作区的 cwd（读配置之前可以先没有） */
-  private get workspaceCwd(): string | null {
-    return this.workspaceCwdValue;
-  }
-
   /** 忙闲落回 `idle`（或重连补拉完成）：补拉一次、定格速率，然后唤醒等结果的调用方 */
   private scheduleCatchUp(): void {
     if (this.catchingUp) return;
@@ -802,7 +787,7 @@ export class RemoteChatSession implements ChatSessionLike {
     await this.resync();
     this.finishRate();
     this.sentBaseline = null;
-    this.release();
+    this.signal();
     this.notifyChange(true);
   }
 
@@ -835,11 +820,6 @@ export class RemoteChatSession implements ChatSessionLike {
       };
       this.waiters.push(finish);
     });
-  }
-
-  /** 唤醒所有在等结果的调用方（重复调用无害） */
-  private release(): void {
-    for (const finish of this.waiters.splice(0)) finish();
   }
 
   /** 唤醒在等结局的调用方（每条事件之后都调用一次：判据是现读的，多唤醒一次没有坏处） */
@@ -938,15 +918,7 @@ export class RemoteChatSession implements ChatSessionLike {
     } catch {
       // 读不到就是「不知道模型表」：`model` / `thinking` 会回落成 id 与空档位表，不编
     }
-    try {
-      const { definition } = await this.connection.api.config.agents.get.query({
-        agentId: this.mirror.session.agentId,
-      });
-      this.definitionModelId = definition.modelId ?? null;
-    } catch {
-      // 定义没了（AgentDefinition 被删）：模型那一格回空，`source` 那一格跟着落到 `session`
-      this.definitionModelId = null;
-    }
+    this.definitionModelId = await definitionModelOf(this.connection, this.mirror.session.agentId);
   }
 
   /** 补一次挂着的表单（表单不落库，只在宿主的进程里，所以打开时要问一次） */
@@ -1027,27 +999,14 @@ function noticeOrigin(notice: NoticeView): "log" | "app" {
 
 /**
  * 注册表（`sessions-registry.ts`）的缺省构造入口：用那一条连接开一段会话。
- *
- * 有明确的 `sessionId` 时不递 agentId：那段会话是谁跑的由宿主记着。
  */
 export async function createRemoteChatSession(
   options: ChatSessionOptions,
   notifier: ChatSessionNotifier,
   logger: LogSink,
 ): Promise<ChatSessionLike> {
-  return await RemoteChatSession.open(
-    options.connection,
-    {
-      agentId: options.sessionId ? undefined : options.agentId,
-      ...(options.sessionId !== undefined ? { sessionId: options.sessionId } : {}),
-      ...(options.workspaceId !== undefined ? { workspaceId: options.workspaceId } : {}),
-      ...(options.resume !== undefined ? { resume: options.resume } : {}),
-      ...(options.remember !== undefined ? { remember: options.remember } : {}),
-      ...(options.onForm !== undefined ? { onForm: options.onForm } : {}),
-    },
-    notifier,
-    logger,
-  );
+  const { connection, ...input } = options;
+  return await RemoteChatSession.open(connection, input, notifier, logger);
 }
 
 /** 打开一段会话之后手上有的那几样 */
@@ -1106,17 +1065,26 @@ async function openSession(
 async function loadSession(connection: HostConnection, sessionId: string): Promise<OpenedSession> {
   const mirror = await connection.open(sessionId);
   const config = await readConfig(connection);
-  let definitionModelId: string | null = null;
-  try {
-    const { definition } = await connection.api.config.agents.get.query({
-      agentId: mirror.session.agentId,
-    });
-    definitionModelId = definition.modelId ?? null;
-  } catch {
-    // 定义没了（AgentDefinition 被删）：模型那一格回空，下游按「这一段的模型来自会话」处理
-  }
+  const definitionModelId = await definitionModelOf(connection, mirror.session.agentId);
   const workspaceCwd = await readWorkspaceCwd(connection, mirror.session.workspaceId);
   return { mirror, config, definitionModelId, workspaceCwd };
+}
+
+/**
+ * AgentDefinition 上绑的模型 id；定义没了（`AgentDefinition` 被删）就是 `null`。
+ *
+ * 那一格回空时模型来自会话行自身，`source` 那半跟着落到 `session`。
+ */
+async function definitionModelOf(
+  connection: HostConnection,
+  agentId: string,
+): Promise<string | null> {
+  try {
+    const { definition } = await connection.api.config.agents.get.query({ agentId });
+    return definition.modelId ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /** 这段会话所在工作区的 cwd（`workspace.list` + find：宿主这一版没有 `workspace.get`） */
