@@ -1108,7 +1108,7 @@ describe("Chat 集成（拆分前的护栏）", () => {
     stdin.write("/"); // 全部 19 条候选
     await flush();
     const hints = getCommandHints();
-    const name = (i: number) => `/${hints[i]!.names[0]}`;
+    const name = (i: number) => `/${hints[i]!.name}`;
     expect(hints.length).toBeGreaterThan(2);
 
     // 初始：高亮最底那条（`hints[0]`）
@@ -1627,7 +1627,7 @@ describe("表单（到交接线时宿主出表单）", () => {
     createdAt: Date.parse("2026-01-01T00:00:00.000Z"),
   });
 
-  it("一格枚举：打开就是展开的候选，回车直接交卷，一个按钮都不画", async () => {
+  it("一格枚举：打开就是展开的候选、一个都不预选，选一项回车就交卷", async () => {
     const { stdin, lastFrame, unmount } = mount();
     await flush();
 
@@ -1635,11 +1635,15 @@ describe("表单（到交接线时宿主出表单）", () => {
     await waitFor(() => (lastFrame() ?? "").includes("上下文已用 92%，要交接吗？"));
     await flush(40);
     // 整张表就这一个问题：打开即展开候选，且没有任何按钮行（提示行里会出现「同意」二字）
-    await waitFor(() => (lastFrame() ?? "").includes("(o) 原 agent 自交接"));
+    // 候选一个都不预选：谁排第一不代表用户选了它
+    await waitFor(() => (lastFrame() ?? "").includes("( ) 原 agent 自交接"));
+    expect(lastFrame() ?? "").not.toContain("(o)");
     expect(hasButtonRow(lastFrame() ?? "", "同意")).toBe(false);
     expect(hasButtonRow(lastFrame() ?? "", "拒绝")).toBe(false);
 
-    // ↓ 换候选，回车直接交卷（不必再收起一次）
+    // ↓ 选第一项、再 ↓ 选第二项，回车直接交卷（不必再收起一次）
+    stdin.write("\u001b[B");
+    await flush(30);
     stdin.write("\u001b[B");
     await flush(40);
     await waitFor(() => (lastFrame() ?? "").includes("(o) 独立摘要"));
@@ -1653,7 +1657,7 @@ describe("表单（到交接线时宿主出表单）", () => {
     await flush();
 
     const answering = created.options.onForm(handoffForm());
-    await waitFor(() => (lastFrame() ?? "").includes("(o) 原 agent 自交接"));
+    await waitFor(() => (lastFrame() ?? "").includes("( ) 原 agent 自交接"));
     await flush(40);
     stdin.write("\u001b");
     await flush(60);
@@ -1666,9 +1670,11 @@ describe("表单（到交接线时宿主出表单）", () => {
     await flush();
 
     const answering = created.options.onForm(handoffForm());
-    await waitFor(() => (lastFrame() ?? "").includes("(o) 原 agent 自交接"));
+    await waitFor(() => (lastFrame() ?? "").includes("( ) 原 agent 自交接"));
     await flush(40);
-    // ↓↓ 到「不交接」，回车交卷
+    // 没预选：↓↓↓ 到「不交接」，回车交卷
+    stdin.write("\u001b[B");
+    await flush(30);
     stdin.write("\u001b[B");
     await flush(30);
     stdin.write("\u001b[B");

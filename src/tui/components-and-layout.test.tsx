@@ -537,14 +537,14 @@ describe("BottomMenu（底部锚定菜单：`/` 与 `@` 共用）", () => {
 describe("resolveSubmitText（回车执行高亮命令）", () => {
   it("仅输入 `/` 时回车执行高亮命令，而不是提交半截输入", () => {
     const hints = matchCommandHints("");
-    expect(resolveSubmitText("/", hints, 0)).toBe(`/${hints[0]!.names[0]}`);
-    expect(resolveSubmitText("/", hints, 2)).toBe(`/${hints[2]!.names[0]}`);
-    expect(hints[hints.length - 1]!.names[0]).toBe("exit");
+    expect(resolveSubmitText("/", hints, 0)).toBe(`/${hints[0]!.name}`);
+    expect(resolveSubmitText("/", hints, 2)).toBe(`/${hints[2]!.name}`);
+    expect(hints[hints.length - 1]!.name).toBe("exit");
   });
 
   it("前缀匹配时执行高亮的那一条", () => {
     const hints = matchCommandHints("c");
-    expect(hints.map((hint) => hint.names[0])).toEqual(["clear", "config"]);
+    expect(hints.map((hint) => hint.name)).toEqual(["clear", "config"]);
     expect(resolveSubmitText("/c", hints, 0)).toBe("/clear");
     expect(resolveSubmitText("/c", hints, 1)).toBe("/config");
   });

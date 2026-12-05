@@ -213,7 +213,7 @@ export function resolveSubmitText(input: string, hints: CommandHint[], menuIndex
   const slash = input.startsWith("/") && !input.includes("\n") && !input.includes(" ");
   if (!slash || hints.length === 0) return input;
   const index = Math.max(0, Math.min(menuIndex, hints.length - 1));
-  const picked = hints[index]?.names[0];
+  const picked = hints[index]?.name;
   return picked ? `/${picked}` : input;
 }
 
@@ -714,7 +714,7 @@ export function Chat(props: ChatScreenProps) {
    */
   const menuItems: MenuItem[] = slash
     ? hints.map((hint) => ({
-        key: hint.names[0]!,
+        key: hint.name,
         label: hint.label,
         // 忙闲那一格在 `activity` 上（`working` 那个合成值在此处还没定义：它要算上阻塞命令）
         hint:
@@ -1500,7 +1500,9 @@ export function Chat(props: ChatScreenProps) {
           completeMentionSelection();
           return;
         }
-        setInputText(`/${hints[menuIndex]?.names[0] ?? ""} `);
+        // Tab 补全主命令名（别名也能打，但补全只补主名：别名是拼写习惯，主名才是它叫什么）
+        const name = hints[menuIndex]?.name;
+        if (name !== undefined) setInputText(`/${name} `);
         return;
       }
       if (key.upArrow || key.downArrow) {

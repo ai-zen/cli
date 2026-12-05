@@ -104,15 +104,15 @@ export function labelOf(name: string, field: FormFieldView): string {
 /**
  * 初始编辑状态：取表里的 `default`，没有就按类型给一个空草稿。
  *
- * 单选枚举给的是第一项：面板上它一开始就是高亮的（与选择器一致），用户按回车就是它 —— 这是
- * 一个界面缺省，不是替用户做决定：改起来只要按一下 ← →。
+ * 枚举不动第一项：没标 `default` 就是「还没选」，面板上不高亮任何一项，交卷时按必填与枚举两条
+ * 规则报出来 —— 替用户先选中第一项，会让「没回答」看起来像「答了第一项」。
  */
 export function initialEditing(schema: FormSchemaView): FormEditing {
   const values: Record<string, string | boolean | readonly string[]> = {};
   for (const [name, field] of Object.entries(schema.properties)) {
     switch (field.type) {
       case "string":
-        values[name] = field.default ?? field.enum?.[0] ?? "";
+        values[name] = field.default ?? "";
         break;
       case "number":
       case "integer":
@@ -328,8 +328,12 @@ function step(
   }
 
   const current = String(editing.values[name] ?? "");
-  const at = Math.max(0, options.indexOf(current));
-  const next = options[(at + delta + options.length) % options.length]!;
+  const at = options.indexOf(current);
+  // 还没选（空串）：第一下 ↕ / ↔ 落到最靠边那一项，而不是「第 0 项的下一项」
+  const next =
+    at === -1
+      ? options[delta === 1 ? 0 : options.length - 1]!
+      : options[(at + delta + options.length) % options.length]!;
   return { ...editing, values: { ...editing.values, [name]: next } };
 }
 
@@ -436,6 +440,9 @@ export function answerOf(schema: FormSchemaView, values: FormValues): SubmitResu
     } else if (field.type === "boolean") {
       content[name] = value === true;
     } else {
+      // 枚举没选（空串）：非必填时这一格不交上去 —— 交一个不在候选里的 "" 只会被宿主拒
+      if (field.type === "string" && field.enum !== undefined && String(value ?? "") === "")
+        continue;
       content[name] = String(value ?? "");
     }
   }

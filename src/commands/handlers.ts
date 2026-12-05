@@ -653,7 +653,7 @@ function activityHint(live: LiveSession): string[] {
  *
  * 三种来源说的是三件事：`default` 是建行时那个占位名（ISO 时刻串）—— 直接上屏等于给用户看一串
  * 机器时间，所以换成「新会话 · 时刻」；`handoff` 的名字沿用原会话，在列表里会与它并排出现，这里
- * 标一句「存档」；剩下的（`auto` / `user` / `legacy`）原样用那一格的名字 —— 它是人起的名字，不由
+ * 标一句「存档」；剩下的（`auto` / `user`）原样用那一格的名字 —— 它是人起的名字，不由
  * 客户端改写。
  */
 function sessionLabel(session: Pick<SessionSnapshot, "name" | "nameSource" | "createdAt">): string {

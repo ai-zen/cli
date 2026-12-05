@@ -710,7 +710,9 @@ describe("/sessions：列会话与切换", () => {
 
     await runCommand("ps", "/ps", host);
 
-    const hints = getCommandHints().filter((hint) => hint.names.includes("sessions"));
+    const hints = getCommandHints().filter((hint) =>
+      [hint.name, ...hint.aliases].includes("sessions"),
+    );
     expect(hints).toHaveLength(1);
     expect(hints[0]!.label).toBe("/sessions /ps");
   });

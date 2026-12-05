@@ -96,11 +96,12 @@ const editing = (name: string, schema: FormSchemaView = SCHEMA, base?: FormEditi
   press(focusOn(name, base ?? initialEditing(schema), schema), [enter], schema);
 
 describe("表单：浏览层", () => {
-  it("初值取表里的 default，落在第一格、而且还在浏览层", () => {
+  it("初值取表里的 default；枚举没标 default 就是没选", () => {
     const editing = initialEditing(SCHEMA);
 
     expect(editing.values.title).toBe("初稿");
-    expect(editing.values.mode).toBe("self");
+    // 枚举不拿第一项当缺省：没选就是空串，屏上不高亮任何一项
+    expect(editing.values.mode).toBe("");
     expect(editing.values.flag).toBe(false);
     expect(editing.values.tags).toEqual([]);
     expect(editing.focus).toBe(0);
@@ -150,17 +151,17 @@ describe("表单：浏览层", () => {
 
     // 枚举没有「打字」这回事
     const atMode = press(focusOn("mode"), [{ kind: "text", input: "z" }]);
-    expect(atMode.values.mode).toBe("self");
+    expect(atMode.values.mode).toBe("");
   });
 
   it("Esc：收起时关掉整张表；枚举展开时只收起（值留着）", () => {
     expect(stepOf(initialEditing(SCHEMA), escape)).toEqual({ kind: "cancel" });
 
     const expanded = press(focusOn("mode"), [enter, next]);
-    expect(expanded.values.mode).toBe("no");
+    expect(expanded.values.mode).toBe("self");
     const collapsed = press(expanded, [escape]);
     expect(collapsed.mode).toBe("browsing");
-    expect(collapsed.values.mode).toBe("no");
+    expect(collapsed.values.mode).toBe("self");
   });
 });
 
@@ -194,14 +195,18 @@ describe("表单：编辑层", () => {
     expect(typed.values.count).toBe("1.5");
   });
 
-  it("单选枚举：回车进来之后 ↑ ↓（或 ← →）换候选", () => {
+  it("单选枚举：回车进来之后 ↑ ↓（或 ← →）换候选，第一下落在靠边那一项", () => {
     const atMode = editing("mode");
 
-    expect(press(atMode, [next]).values.mode).toBe("no");
-    // 环绕
+    // 还没选：↓ 落到第一项、↑ 落到最后一项（不跳过任何一项）
+    expect(press(atMode, [next]).values.mode).toBe("self");
     expect(press(atMode, [prev]).values.mode).toBe("no");
     // 左右箭头是同一个动作
-    expect(press(atMode, [{ kind: "step", delta: 1 }]).values.mode).toBe("no");
+    expect(press(atMode, [{ kind: "step", delta: 1 }]).values.mode).toBe("self");
+    // 选过之后正常环绕
+    const picked = press(atMode, [next]);
+    expect(press(picked, [next]).values.mode).toBe("no");
+    expect(press(picked, [prev]).values.mode).toBe("no");
   });
 
   it("多选：↑ ↓ 移项光标、空格勾上或取消（项光标按字段各自记）", () => {
@@ -257,7 +262,7 @@ describe("表单：编辑层", () => {
   it("枚举展开后回车收起（不提交）：值留着", () => {
     const done = press(editing("mode"), [next, enter]);
     expect(done.mode).toBe("browsing");
-    expect(done.values.mode).toBe("no");
+    expect(done.values.mode).toBe("self");
     expect(fieldNames(SCHEMA)[done.focus]).toBe("mode");
   });
 
@@ -271,7 +276,14 @@ describe("表单：提交", () => {
   it("按表的声明收成内容：数字转成数字、空数字不交、布尔与多选原样", () => {
     const editing: FormEditing = {
       ...initialEditing(SCHEMA),
-      values: { ...initialEditing(SCHEMA).values, count: "3", whole: "", flag: true, tags: ["a"] },
+      values: {
+        ...initialEditing(SCHEMA).values,
+        mode: "self",
+        count: "3",
+        whole: "",
+        flag: true,
+        tags: ["a"],
+      },
     };
 
     const result = answerOf(SCHEMA, editing.values);
@@ -289,7 +301,7 @@ describe("表单：提交", () => {
 
   it("必填没填、数字不像数字、整数带小数、超范围、太长、多选超项数：各回一格并指出是哪一格", () => {
     const submit = (values: Record<string, string | boolean | readonly string[]>) =>
-      answerOf(SCHEMA, { ...initialEditing(SCHEMA).values, ...values });
+      answerOf(SCHEMA, { ...initialEditing(SCHEMA).values, mode: "self", ...values });
 
     expect(submit({ mode: "" })).toMatchObject({
       ok: false,
@@ -335,7 +347,7 @@ describe("表单：摊成一行行", () => {
 
     expect(lines).toEqual([
       // 行首那一格说的是「能不能展开」：`+` 能、`-` 不能（焦点靠颜色，不占字符）
-      "+ 单选：甲",
+      "+ 单选：（空）",
       "+ 多选：（空）",
       "- 备注：（空）",
       // 按钮之前那一行是空的：它们是对整张表做的事，与上面那几格不是同一类
@@ -374,7 +386,8 @@ describe("表单：摊成一行行", () => {
   });
 
   it("进编辑之后枚举才展开：单选 `(o)`、多选 `[x]`，同一个形状只差一对括号", () => {
-    const atMode = editing("mode", PICKS);
+    // 枚举不拿第一项当缺省：进编辑之后先选一项，才有 `(o)`
+    const atMode = press(editing("mode", PICKS), [next], PICKS);
     const lines = formLines(PICKS, atMode, TEXTS).map(lineText);
 
     expect(lines[0]).toBe("+ 单选");
@@ -460,19 +473,20 @@ describe("表单：只有一格的枚举（打开即展开、回车交卷）", (
     const start = initialEditing(ONE_CHOICE);
     expect(start.mode).toBe("editing");
 
-    // 宿主给 `buttons: []`（交接那张表单就是这么出的）：只剩候选
+    // 宿主给 `buttons: []`（交接那张表单就是这么出的）：只剩候选，一个都不预选
     const lines = formLines(ONE_CHOICE, start, TEXTS, undefined, []).map(lineText);
-    expect(lines).toEqual(["+ 方式 *", "     (o) 自己", "     ( ) 独立", "     ( ) 不"]);
+    expect(lines).toEqual(["+ 方式 *", "     ( ) 自己", "     ( ) 独立", "     ( ) 不"]);
     expect(schemaRows(ONE_CHOICE, [])).toBe(lines.length);
   });
 
   it("回车直接交卷：候选已经在眼前，不必再收起一次", () => {
     const start = initialEditing(ONE_CHOICE);
+    // 还没选也能按回车：交上去之后由校验说「必填」，不替用户预选第一项
     expect(stepOf(start, enter, ONE_CHOICE)).toEqual({ kind: "accept" });
 
-    // ↓ 换候选之后的回车，交的仍是这一档
+    // ↓ 换候选之后的回车，交的是选中的那一档
     const second = press(start, [next], ONE_CHOICE);
-    expect(second.values.mode).toBe("summary");
+    expect(second.values.mode).toBe("self");
     expect(stepOf(second, enter, ONE_CHOICE)).toEqual({ kind: "accept" });
   });
 
@@ -484,7 +498,7 @@ describe("表单：只有一格的枚举（打开即展开、回车交卷）", (
     const start = initialEditing(ONE_CHOICE);
     const second = press(start, [next], ONE_CHOICE);
     expect(second.focus).toBe(0);
-    expect(second.values.mode).toBe("summary");
+    expect(second.values.mode).toBe("self");
     expect(press(start, [prev], ONE_CHOICE).values.mode).toBe("no");
   });
 

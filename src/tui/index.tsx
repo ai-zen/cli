@@ -294,8 +294,13 @@ async function resolveTarget(connection: HostConnection, workspaceId: string): P
     connection.api.config.agents.list.query(),
   ]);
   const list = agentListOf(definitions, config);
-  const agentId = list.defaultAgentId ?? topLevelAgents(list)[0]?.id;
-  if (!agentId) throw new Error(t("app.noAgents"));
+  const agentId = list.defaultAgentId;
+  // 没选默认助手就不挑一个：谁排第一是清单顺序的事，不代表用户选了它
+  if (agentId === null) {
+    throw new Error(
+      topLevelAgents(list).length === 0 ? t("app.noAgents") : t("app.noDefaultAgent"),
+    );
+  }
   return { agentId, workspaceId };
 }
 

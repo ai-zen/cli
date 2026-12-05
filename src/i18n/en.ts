@@ -409,6 +409,7 @@ export const en: Record<string, string> = {
 
   "app.goodbye": "\nSession closed.\n",
   "app.noAgents": "No usable agent — create one in the configuration center first",
+  "app.noDefaultAgent": "No default agent is selected — pick one with /agent first",
   "app.bootFailed": "✖ Cannot start the session: {error}",
   "app.unexpected": "✖ Unexpected error: {error}",
   "app.modelSwitchFailed": "✖ This session could not switch to the chosen model: {error}",

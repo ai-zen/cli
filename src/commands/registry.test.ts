@@ -19,9 +19,10 @@ beforeEach(() => setLocale("zh"));
 describe("会话命令元数据", () => {
   it("展示条目折叠别名（exit/quit 折叠为一条），且 exit 置于末尾", () => {
     const hints = getCommandHints();
-    expect(hints[0]!.names).toEqual(["new"]); // exit 不再打头，避免误回车直接退出
+    expect([hints[0]!.name, ...hints[0]!.aliases]).toEqual(["new"]); // exit 不再打头，避免误回车直接退出
     expect(hints[hints.length - 1]).toEqual({
-      names: ["exit", "quit"],
+      name: "exit",
+      aliases: ["quit"],
       label: "/exit /quit",
       // 说明只说它真的做的事：`cmdExit` 直接退出，没有任何「要不要保存」的确认
       description: "退出程序（不关闭宿主）",
@@ -52,12 +53,13 @@ describe("会话命令元数据", () => {
   });
 
   it("菜单提示带着「处理中不可用」这一位（与入口那道门同一个判据）", () => {
-    const byName = new Map(getCommandHints().map((hint) => [hint.names[0]!, hint]));
+    const byName = new Map(getCommandHints().map((hint) => [hint.name, hint]));
     expect(byName.get("back")?.needsIdle).toBe(true);
     expect(byName.get("new")?.needsIdle).toBeUndefined();
     // 其余条目一个字段都不多（与 `toEqual` 的老断言兼容）
     expect(byName.get("exit")).toEqual({
-      names: ["exit", "quit"],
+      name: "exit",
+      aliases: ["quit"],
       label: "/exit /quit",
       description: "退出程序（不关闭宿主）",
     });
@@ -150,8 +152,8 @@ describe("会话命令元数据", () => {
       // `needsIdle` 是可选的一位：有它的条目才多这一格，其余仍是老三样
       expect(Object.keys(hint).sort()).toEqual(
         hint.needsIdle === true
-          ? ["description", "label", "names", "needsIdle"]
-          : ["description", "label", "names"],
+          ? ["aliases", "description", "label", "name", "needsIdle"]
+          : ["aliases", "description", "label", "name"],
       );
     }
   });
@@ -193,7 +195,12 @@ describe("会话命令元数据", () => {
     expect(canonicalCommandName("DELETE")).toBe("delete");
     expect(findCommand("delete")?.descriptionKey).toBe("cmd.delete.desc");
     expect(matchCommandHints("del")).toEqual([
-      { names: ["delete"], label: "/delete", description: "删除当前会话（消息与素材一并删除）" },
+      {
+        name: "delete",
+        aliases: [],
+        label: "/delete",
+        description: "删除当前会话（消息与素材一并删除）",
+      },
     ]);
     // 删会话只有一种写法：没有别名，也没有 `--force` 那种「省一次确认」的口子
     expect(findCommand("delete")?.aliases).toBeUndefined();
@@ -209,7 +216,8 @@ describe("命令前缀匹配", () => {
   it("按前缀过滤并保留说明", () => {
     expect(matchCommandHints("bac")).toEqual([
       {
-        names: ["back", "revert"],
+        name: "back",
+        aliases: ["revert"],
         label: "/back /revert",
         description: "撤回上次发言以便修改重发",
         // `/back` 处理中不可用（`needsIdle`）：菜单据此标一句
@@ -232,7 +240,8 @@ describe("命令前缀匹配", () => {
   it("/agent 已注册：能在菜单里前缀匹配到，且说明不是空的", () => {
     expect(matchCommandHints("age")).toEqual([
       {
-        names: ["agent"],
+        name: "agent",
+        aliases: [],
         label: "/agent",
         description: "设置默认助手定义（仅影响新会话）",
       },
@@ -246,7 +255,8 @@ describe("命令前缀匹配", () => {
   it("/pin 能被前缀命中，并带出说明", () => {
     expect(matchCommandHints("pi")).toEqual([
       {
-        names: ["pin"],
+        name: "pin",
+        aliases: [],
         label: "/pin",
         description: "置顶或取消置顶当前会话",
       },
@@ -257,7 +267,7 @@ describe("命令前缀匹配", () => {
   /** `/free` 与 `/clear` 各有各的说明：清队列那条不再搭在清屏那条上 */
   it("/clear 与 /free 各带各的说明（清屏 / 清收信箱）", () => {
     expect(matchCommandHints("fre")).toEqual([
-      { names: ["free"], label: "/free", description: "清空收信箱" },
+      { name: "free", aliases: [], label: "/free", description: "清空收信箱" },
     ]);
     const clear = matchCommandHints("clear")[0]!;
     expect(clear.label).toBe("/clear");

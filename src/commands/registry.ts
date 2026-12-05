@@ -278,8 +278,10 @@ export function parseCommandInput(text: string): { name: string; args: string[] 
 
 /** 命令在提示菜单里的一行：等价写法（如 `/exit` `/quit`）折叠为一条 */
 export interface CommandHint {
-  /** 全部等价写法（不含 `/` 前缀），首个为主命令名 */
-  names: string[];
+  /** 主命令名（不含 `/` 前缀） */
+  name: string;
+  /** 等价别名（不含 `/` 前缀） */
+  aliases: readonly string[];
   /** 忙时不可用（`needsIdle`）：菜单据此标一句「忙时不可用」，按下去也会被入口那道门拦住 */
   needsIdle?: boolean;
   /** 展示用命令串，如 `/exit /quit` */
@@ -291,11 +293,12 @@ export interface CommandHint {
 /** 展开全部命令为提示菜单的条目（别名折叠） */
 export function getCommandHints(): CommandHint[] {
   return COMMAND_REGISTRY.map((command) => {
-    const names = [command.name, ...(command.aliases ?? [])];
+    const aliases = command.aliases ?? [];
     return {
-      names,
+      name: command.name,
+      aliases,
       ...(command.needsIdle === true ? { needsIdle: true } : {}),
-      label: names.map((name) => `/${name}`).join(" "),
+      label: [command.name, ...aliases].map((name) => `/${name}`).join(" "),
       description: t(command.descriptionKey),
     };
   });
@@ -309,5 +312,7 @@ export function matchCommandHints(keyword: string): CommandHint[] {
   const normalized = keyword.trim().toLowerCase();
   if (!normalized) return getCommandHints();
 
-  return getCommandHints().filter((hint) => hint.names.some((name) => name.startsWith(normalized)));
+  return getCommandHints().filter((hint) =>
+    [hint.name, ...hint.aliases].some((name) => name.startsWith(normalized)),
+  );
 }

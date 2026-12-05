@@ -393,6 +393,7 @@ export const zh: Record<string, string> = {
 
   "app.goodbye": "\n 已退出。\n",
   "app.noAgents": "无可用助手定义，请先在配置中心新建",
+  "app.noDefaultAgent": "还没有选默认助手，请先用 /agent 选一个",
   "app.bootFailed": "✖ 无法启动会话：{error}",
   "app.unexpected": "✖ 意外错误：{error}",
   "app.modelSwitchFailed": "✖ 本会话未能切换到所选模型：{error}",
