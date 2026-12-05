@@ -255,9 +255,9 @@ describe("命令前缀匹配", () => {
   });
 
   /** `/free` 与 `/clear` 各有各的说明：清队列那条不再搭在清屏那条上 */
-  it("/clear 与 /free 各带各的说明（清屏 / 清还没发出去的话）", () => {
+  it("/clear 与 /free 各带各的说明（清屏 / 清收信箱）", () => {
     expect(matchCommandHints("fre")).toEqual([
-      { names: ["free"], label: "/free", description: "清空还没发出去的话" },
+      { names: ["free"], label: "/free", description: "清空收信箱" },
     ]);
     const clear = matchCommandHints("clear")[0]!;
     expect(clear.label).toBe("/clear");

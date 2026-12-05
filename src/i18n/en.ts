@@ -148,9 +148,9 @@ export const en: Record<string, string> = {
   "cmd.editor.desc": "Compose a long message in your editor",
   // `/clear` clears the screen only, `/free` drops the queue only (one command, one job); the half that
   // used to clear the queue as a side effect moved to `cmd.free.*`
-  "cmd.clear.desc": "Clear the screen (use /free for unsent messages)",
-  "cmd.free.desc": "Drop the messages that have not been sent yet",
-  "cmd.free.inboxCleared": "Dropped {n} unsent message(s)",
+  "cmd.clear.desc": "Clear the screen",
+  "cmd.free.desc": "Clear the inbox",
+  "cmd.free.inboxCleared": "Cleared {n} message(s)",
   "cmd.config.desc": "Open the configuration center: endpoints, models",
   "cmd.menuNeedsIdle": "unavailable while busy",
   "cmd.needsIdle":
@@ -180,7 +180,7 @@ export const en: Record<string, string> = {
   "common.current": " (current)",
   /** Separator when listing several names (e.g. "Waiting for edit, exec…") */
   "common.listSeparator": ", ",
-  "cmd.model.noModels": "No models configured yet — use /config to add endpoints and models",
+  "cmd.model.noModels": "No models yet",
   // One picker for all three levels: the title says which level is edited and which one is in effect
   "cmd.model.title": "Switch model ({scope} · {endpoint}) · now: {level}",
   "cmd.model.endpointTitle": "Choose a provider ({scope}) · now: {level}",
@@ -189,7 +189,7 @@ export const en: Record<string, string> = {
   "cmd.model.scope.agent": "agent",
   "cmd.model.scope.global": "global",
   "cmd.model.cancelled": "Model switch cancelled",
-  "cmd.agent.noAgents": "No agents yet — use /config to create one",
+  "cmd.agent.noAgents": "No agent definitions yet",
   "cmd.agent.unavailable": " · unavailable",
   "cmd.agent.title": "Pick the primary agent; it also becomes the default",
   "cmd.agent.cancelled": "Agent switch cancelled",
@@ -258,8 +258,8 @@ export const en: Record<string, string> = {
   "cmd.sessions.untitled": "New session {time}",
   "cmd.sessions.archived": "{name} (archived)",
   "cmd.sessions.workspace": "project {name}",
-  "cmd.sessions.none": "No sessions in this workspace yet — start one with /new",
-  "cmd.sessions.noneAll": "No sessions yet · use /new to create one",
+  "cmd.sessions.none": "This workspace has no sessions yet",
+  "cmd.sessions.noneAll": "No sessions yet",
   "cmd.ws.title": "Switch workspace (new sessions open there)",
   "cmd.ws.cancelled": "Workspace switch cancelled",
   "cmd.ws.switched":
@@ -287,7 +287,7 @@ export const en: Record<string, string> = {
   "cmd.ws.deleteDone":
     'Deleted workspace "{name}": its {sessions} sessions are gone, and not one byte of {path} was touched',
   "cmd.ws.deleteFailed": "Could not delete the workspace: {error}",
-  "cmd.ws.deleteNoSessionLeft": "No other sessions left · use /new to create one",
+  "cmd.ws.deleteNoSessionLeft": "No other sessions left",
   "cmd.handoff.empty": "This session has nothing to hand off",
   "cmd.migrate.empty": "This session has nothing to migrate",
   "cmd.back.empty": "No messages to retract",
@@ -306,17 +306,15 @@ export const en: Record<string, string> = {
   // Killing the executor: show the cost (queued entries are voided) first; the session and its history
   // stay, because an interrupt is not a kill
   "cmd.kill.title":
-    'Stop "{name}"? {pending} unsent message(s) will be dropped and any request in flight will be interrupted. The session and its history stay; it restarts on the next message.',
+    'Stop "{name}"? {pending} message(s) in the inbox will be dropped and any request in flight will be interrupted.',
   "cmd.kill.confirm": "Kill this session's agent",
   "cmd.kill.cancel": "Cancel",
   "cmd.kill.cancelled": "Not killed: this session and its agent are both still here",
   /** Nothing changes on screen and no history is cleared: only "there is no agent now" gets said */
-  "cmd.kill.done":
-    'Stopped "{name}"; the session and its history stay, and it restarts on the next message',
+  "cmd.kill.done": 'Stopped "{name}"',
   "cmd.kill.failed": "Could not kill it: {error}",
   /** Already dead: the host's kill is a no-op, so no "{n} voided" claim — point at the command that does clear the inbox */
-  "cmd.kill.alreadyDead":
-    '"{name}" is not running, nothing to stop; use /free to drop unsent messages',
+  "cmd.kill.alreadyDead": '"{name}" is not running',
   "cmd.kill.unknown":
     'No session called "{arg}": /sessions lists the ones in this workspace — a name or an ID prefix both work',
   "cmd.kill.ambiguous": '"{arg}" matches {n} sessions — write more of the ID prefix: {ids}',
@@ -332,7 +330,7 @@ export const en: Record<string, string> = {
   "cmd.delete.failed": "Could not delete the session: {error}",
   /** After the delete this screen moves to the newest session left in the same workspace (the old screen's notice bar unmounts, so both lines travel together) */
   "cmd.delete.switched": 'Switched to "{name}"',
-  "cmd.delete.noOtherSession": "No other session in this workspace — start one with /new",
+  "cmd.delete.noOtherSession": "No other session in this workspace",
   "cmd.shutdown.done":
     "The host is shut down and every connection on this machine dropped · back to the connect screen: start one again or connect elsewhere",
   "cmd.model.unknown": "Unknown model: {id} (available: {options})",
@@ -372,7 +370,7 @@ export const en: Record<string, string> = {
   // the wording, so the threshold path and the manual path show the same question.
   "agentTabs.main": "MAIN",
   "chat.configReadFailed": "Could not read the config: {error}",
-  "chat.modelNoEndpoint": "Model {id} has no usable endpoint bound — check the config with /config",
+  "chat.modelNoEndpoint": "Model {id} has no usable endpoint",
   "chat.configUpdated": "Config updated: {line}",
   "chat.configUpdatedMulti": "Config updated:\n{lines}",
   "chat.sessionReloadFailed": "Could not apply the new settings: {error}",

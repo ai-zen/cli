@@ -268,7 +268,7 @@ describe("useWizardHost", () => {
     await until(() => calls.notify.length > 0, "「没绑端点」的提示发出去了");
     expect(p.frame()).toBe(p.idle);
     expect(calls.notify[0]?.[1]).toBe("error");
-    expect(calls.notify[0]?.[0]).toContain("未绑定可用端点");
+    expect(calls.notify[0]?.[0]).toContain("没有可用端点");
     p.unmount();
   });
 
