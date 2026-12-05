@@ -85,7 +85,7 @@ export const zh: Record<string, string> = {
     "未找到剪贴板工具：macOS 使用 pbpaste，Linux 使用 wl-paste 或 xclip",
   "notice.inputCleared": "已清空输入 · 再次按 Ctrl+C 退出",
   "notice.handoffBlocksInput": "正在交接，该消息未发送。Esc 放弃交接并恢复到交接前状态",
-  "notice.handoffAborted": "交接已中断，记忆已恢复到交接前状态",
+  "notice.handoffAborted": "交接已中断，已退回交接前的状态",
   // subagent 结束时说一句：完成了 / 失败了 / 被叫停。失败那句里的 {error} 是宿主给的原话，
   // 照传；宿主没给原因时用不带原因的那一条，不自己编
   "notice.subAgentDone": "子 Agent {name} 已完成",
@@ -169,8 +169,8 @@ export const zh: Record<string, string> = {
   "cmd.lang.desc": "切换界面语言",
   "cmd.think.desc": "切换思考强度",
   "cmd.key.desc": "设置端点的 API Key",
-  "cmd.handoff.desc": "仅生成交接文档（不切换记忆）",
-  "cmd.migrate.desc": "生成交接文档并切换记忆（旧记忆归档）",
+  "cmd.handoff.desc": "仅生成交接文档（不换上下文）",
+  "cmd.migrate.desc": "生成交接文档并换成新上下文",
   "cmd.version.desc": "显示版本信息",
   "cmd.help.desc": "显示帮助",
   // `/kill` 收掉 Agent，会话行与历史不动；`/delete` 是硬删，不可撤销
@@ -345,11 +345,10 @@ export const zh: Record<string, string> = {
   "cmd.think.titleAgent": "思考强度 · 该助手定义（影响之后新建的会话；当前：{level}）",
   "cmd.think.failed": "思考强度切换失败：{error}",
   "cmd.handoff.unknownMode": "未知的交接方式：{who}（可选 self / summary）",
-  "cmd.handoff.started": "已开始生成文档：完成后宿主会给出文档位置；本会话的记忆与 Agent 不受影响",
+  "cmd.handoff.started": "已开始生成文档 · 完成后会给出文档位置 · 这一段不受影响",
   "cmd.handoff.failed": "交接文档生成失败：{error}",
-  "cmd.migrate.started":
-    "已开始交接：完成后本会话记忆将替换为新版本，旧记忆归档为一段存档会话（会话 ID 不变，界面不切换）",
-  "cmd.migrate.failed": "记忆切换失败：{error}",
+  "cmd.migrate.started": "已开始交接 · 完成后这一段会换成新上下文 · 原来那段存成一段新会话",
+  "cmd.migrate.failed": "没能换成新上下文：{error}",
   "cmd.editor.failed": "编辑器打开失败：{error}",
   "cmd.unknown": "未知命令：{cmd}（输入 /help 查看可用命令）",
 

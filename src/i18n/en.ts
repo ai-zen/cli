@@ -80,7 +80,7 @@ export const en: Record<string, string> = {
   "notice.inputCleared": "Input cleared · press Ctrl+C again to exit",
   "notice.handoffBlocksInput":
     "Handing off, so this message was not sent. Esc aborts the handoff and rolls back to the state before it",
-  "notice.handoffAborted": "Handoff aborted, memory rolled back",
+  "notice.handoffAborted": "Handoff interrupted; the session is back to where it was",
   // A sub-agent finished / failed / was stopped. {error} is the host's own wording, passed through
   // verbatim; when the host gives no reason the variant without one is used
   "notice.subAgentDone": "Sub-agent {name} finished",
@@ -164,8 +164,8 @@ export const en: Record<string, string> = {
   "cmd.lang.desc": "Switch interface language",
   "cmd.think.desc": "Switch reasoning effort",
   "cmd.key.desc": "Set the endpoint's API key",
-  "cmd.handoff.desc": "Write the handoff document only (no memory swap)",
-  "cmd.migrate.desc": "Write the document and swap now (old one archived)",
+  "cmd.handoff.desc": "Write the handoff document only (no context swap)",
+  "cmd.migrate.desc": "Write the document and switch to a new context",
   "cmd.version.desc": "Show version information",
   "cmd.help.desc": "Show this help",
   // `/kill` removes the agent and keeps the session row and its history; `/delete` is a hard delete
@@ -358,11 +358,11 @@ export const en: Record<string, string> = {
   "cmd.think.failed": "Reasoning effort change failed: {error}",
   "cmd.handoff.unknownMode": "Unknown handoff mode: {who} (use self / summary)",
   "cmd.handoff.started":
-    "Writing the document: the host will tell you where it landed; this session's memory and agent stay as they are",
+    "Writing the document · the path is reported when done · this session is untouched",
   "cmd.handoff.failed": "Could not write the handoff document: {error}",
   "cmd.migrate.started":
-    "Handoff started: when the document is written this session's memory is swapped and the old memory becomes an archived session (same id, same screen)",
-  "cmd.migrate.failed": "Migration failed: {error}",
+    "Handing off · this session switches to a new context when done · the current one is kept as a separate session",
+  "cmd.migrate.failed": "Could not switch to the new context: {error}",
   "cmd.editor.failed": "Could not open the editor: {error}",
   "cmd.unknown": "Unknown command: {cmd} (type /help to see them all)",
 

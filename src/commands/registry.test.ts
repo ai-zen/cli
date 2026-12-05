@@ -97,10 +97,10 @@ describe("会话命令元数据", () => {
    * `/handoff` 与 `/migrate` 是两件事：前者仅生成一份文档，后者写完还换手（记忆换掉、旧记忆成为一段
    * 存档会话）。两句说明要一眼分得开 —— 两边都是「写交接文档」的话，菜单上这两条就只能靠背。
    */
-  it("`/handoff` 与 `/migrate` 的说明各说各的：一个仅生成，一个切换记忆", () => {
+  it("`/handoff` 与 `/migrate` 的说明各说各的：一个仅生成文档，一个换成新上下文", () => {
     for (const [locale, only, swap] of [
-      ["zh", "仅生成", "切换记忆"],
-      ["en", "only", "swap"],
+      ["zh", "仅生成", "新上下文"],
+      ["en", "only", "new context"],
     ] as const) {
       setLocale(locale);
       const handoff = findCommand("handoff")!;
