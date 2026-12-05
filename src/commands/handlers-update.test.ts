@@ -22,7 +22,7 @@
 import { existsSync } from "node:fs";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { runCommand, type ChatCommandHost } from "./handlers.js";
-import type { ChatSessionLike, HostConnection } from "../session/types.js";
+import type { ChatSessionLike } from "../session/types.js";
 import type { NpmCli, RunNpm } from "../npm.js";
 import { setLocale, t } from "../i18n/index.js";
 import { STAGE_TEXT } from "../host-stage.js";
@@ -118,10 +118,6 @@ function createHost(scenario: Scenario = {}) {
       messages: [],
     } as unknown as ChatSessionLike,
     api,
-    // 这一条命令不该再走旧路：真被调到就当场红
-    call: (() => {
-      throw new Error("/upgrade 不该再走 call");
-    }) as unknown as HostConnection["call"],
     // 这条命令不碰工作区，但接口上它是必填的（「这台宿主是不是本机」是连接的事实）
     workspaceHost: { local: true, key: "local" },
     // 这条命令不写本机记忆，但接口上它是必填的（日志出口从参数上递）

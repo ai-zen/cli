@@ -55,7 +55,7 @@ export interface FakeConnectionOptions {
   reply?: (method: string, params: unknown) => unknown;
   /** `session.open` / `resync` 回什么；回一个 `Error` 就等于宿主拒了那一次（例如会话没了） */
   open?: (sessionId: string) => FakeOpen | Error;
-  /** 旧路的语言（`unsupported` 那句话的语种） */
+  /** 这条连接声明的语言（`HostConnection.language`） */
   language?: string;
 }
 

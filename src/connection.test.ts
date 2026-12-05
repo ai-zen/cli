@@ -200,7 +200,7 @@ describe("connectHost：把 CLI 的事实绑到 ensureHost 上", () => {
       // 宿主按这条连接的语言渲染句子：CLI 的界面语言就是它
       language: getLocale(),
     });
-    // `client` 被包成 CLI 的 `HostConnection`：`api` 与语言是同一份，另加镜像与旧路那几格
+    // `client` 被包成 CLI 的 `HostConnection`：`api` 与语言是同一份，另加镜像那几格
     expect(result.client.api).toBe(client.api);
     expect(result.client.language).toBe(getLocale());
   });
