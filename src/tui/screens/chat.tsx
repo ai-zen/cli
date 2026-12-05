@@ -24,7 +24,6 @@ import {
   type ChatSessionLike,
   type ChatSessionNotifier,
   type FileEntry,
-  type FormAnswerView,
   type HostConnection,
   type NoticeView,
   type RemovedSession,
@@ -48,7 +47,6 @@ import { messageToLines, transcriptLines } from "./messages-view.js";
 import { welcomeLines } from "./welcome.js";
 import { PickerOverlay, FormOverlay } from "./overlays.js";
 import { CursorInputRow, type CursorPosition } from "./input-row.js";
-import { askForm } from "./form-request.js";
 import { schemaRows } from "./form-fields.js";
 import { runCommand, moveAfterGone } from "../../commands/index.js";
 import { t } from "../../i18n/index.js";
@@ -281,8 +279,11 @@ export function Chat(props: ChatScreenProps) {
   const { columns, rows } = useWindowSize();
 
   /** 覆盖层（选择器 / 表单）：弹窗与 resolve 生命周期见 use-overlays.ts */
-  const { pickerState, setPickerState, resolvePicker, formState, setFormState, resolveForm } =
-    useChatOverlays();
+  const { top: overlayTop, pushPicker, pushForm, answerPicker, answerForm } = useChatOverlays();
+  // 栈顶是哪一种：下面每一处判断都读这两格。一次只有一层在屏上（栈里其余的压在它下面，
+  // 等它弹出去才浮上来），所以「有没有覆盖层」就是 `overlayTop !== null`。
+  const pickerState = overlayTop?.kind === "picker" ? overlayTop : null;
+  const formState = overlayTop?.kind === "form" ? overlayTop : null;
   const sessionRef = useRef<ChatSessionLike | null>(null);
   /**
    * 会话实例（渲染期现取）。首帧为 `null`；创建那个 effect 把 `ready` 翻成 `true` 之后
@@ -559,7 +560,7 @@ export function Chat(props: ChatScreenProps) {
           // 交接答完之后的后续动作全在宿主那一侧（`form.answer` 的副作用会说
           // 「当场开始了没有 / 为什么没有」），这一屏不必再记一条记号去猜「搬没搬」——
           // 新契约的交接是原地换记忆，会话 id 不变，屏幕上什么都不会跳。
-          onForm: async (request) => await askForm(setFormState, request),
+          onForm: async (request) => await pushForm(request),
         },
         notifier,
       )
@@ -947,11 +948,9 @@ export function Chat(props: ChatScreenProps) {
           },
           doExit,
           // 覆盖层入口：命令层拿到的是 Promise，不是 React setter（见 `ChatCommandHost`）
-          pick: (title, items) =>
-            new Promise<string | null>((resolve) => setPickerState({ title, items, resolve })),
+          pick: (title, items) => pushPicker(title, items),
           // 表单那个口（`/form` 用它）：与宿主发来的那张表走同一个面板、同一套三态
-          askForm: (title, schema) =>
-            new Promise<FormAnswerView>((resolve) => setFormState({ title, schema, resolve })),
+          askForm: (title, schema) => pushForm({ message: title, requestedSchema: schema }),
           // `/new` 与 `/sessions` 都要「换会话」这件事，而会话归进程所有：
           // 屏幕只把注册表的两个口子转下去，自己不决定开与关
           newSession: () => deps.sessions.newSegment(),
@@ -1234,16 +1233,10 @@ export function Chat(props: ChatScreenProps) {
       );
       return;
     }
-    const answer = await new Promise<string | null>((resolve) =>
-      setPickerState({
-        title: t("notice.deleteAllAllTitle", { n: all.length }),
-        items: [
-          { label: t("notice.deleteAllAllConfirm"), value: "yes" },
-          { label: t("notice.deleteAllAllCancel"), value: "no" },
-        ],
-        resolve,
-      }),
-    );
+    const answer = await pushPicker(t("notice.deleteAllAllTitle", { n: all.length }), [
+      { label: t("notice.deleteAllAllConfirm"), value: "yes" },
+      { label: t("notice.deleteAllAllCancel"), value: "no" },
+    ]);
     // 选了「否」（Esc / 覆盖层被关掉也是这一支）：一个方法都不调
     if (answer !== "yes") {
       noticeChannel.push(t("notice.deleteAllAllCancelled"));
@@ -1291,16 +1284,13 @@ export function Chat(props: ChatScreenProps) {
       noticeChannel.push(t("notice.imagePickEmpty"));
       return;
     }
-    const picked = await new Promise<string | null>((resolve) =>
-      setPickerState({
-        title: t("notice.imagePickTitle"),
-        items: images.map((image, index) => ({
-          label: openableImageLabel(image),
-          hint: openableImageHint(image),
-          value: String(index),
-        })),
-        resolve,
-      }),
+    const picked = await pushPicker(
+      t("notice.imagePickTitle"),
+      images.map((image, index) => ({
+        label: openableImageLabel(image),
+        hint: openableImageHint(image),
+        value: String(index),
+      })),
     );
     if (picked === null) return;
     const image = images[Number(picked)];
@@ -1953,7 +1943,7 @@ export function Chat(props: ChatScreenProps) {
             items={pickerState.items}
             columns={cols}
             maxRows={pickerRows}
-            onPick={resolvePicker}
+            onPick={answerPicker}
           />
         ) : formState ? (
           <FormOverlay
@@ -1961,7 +1951,7 @@ export function Chat(props: ChatScreenProps) {
             schema={formState.schema}
             maxRows={formRowsMax}
             buttons={formState.buttons}
-            onAnswer={resolveForm}
+            onAnswer={answerForm}
           />
         ) : (
           <Box flexDirection="column">
