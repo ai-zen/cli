@@ -1,31 +1,11 @@
 /**
- * 斜杠命令执行器 —— 表驱动。
+ * 斜杠命令执行器 —— 表驱动：元数据在 `commands/registry.ts`，处理器在本文件末尾的 `HANDLERS` 表，
+ * 两者以 `Record<CommandName, CommandHandler>` 绑定，于是「新增命令忘了写处理器」是编译错误。
  *
- * 命令的元数据（名字 / 别名 / 说明 / 接的方法 / 是否阻塞输入）在 `commands/registry.ts`；处理器在
- * 本文件末尾的 `HANDLERS` 表里。两者以 `Record<CommandName, CommandHandler>` 绑定，于是「新增
- * 命令忘了写处理器」是编译错误（`switch` 那套形状下，漏一个分支只会在运行时落到「未知命令」）。
+ * 命令层只做三件事：解析输入、调一个方法、把结果说成一句给用户的话。规则不在这里算 —— 模型能不能用、
+ * 会话怎么排、撤回删掉什么，全部问契约；命令层不读盘，也不持有第二份配置。
  *
- * 命令层只做三件事：解析用户输入、调一个方法、把结果说成一句给用户的话。规则一条都不在这里算：
- *
- * | 看起来像规则的 | 谁给 |
- * |---|---|
- * | 模型/AgentDefinition 能不能用、不能用为什么 | `ModelView.available` / `AgentView.available` + `unavailableReason` |
- * | 生效模型、思考档位现状与可选档 | `ModelState` / `ThinkingState`（AgentDefinition 视图里是同一个形状） |
- * | 会话列表怎么排 | `session.list`（置顶 + 最后活动时刻倒序由宿主排好） |
- * | 撤回会删掉什么 | `session.revert` 的入参是消息 id，不由客户端数下标 |
- * | 交接降级没降级 | `handoff.start` 的 `degraded` / `usedMode` / `problem` |
- *
- * 口子只有两个：会话契约与一条连接。会话域（发消息、撤回、换模型、交接、重载）走
- * `ChatSessionLike` —— 它负责把本机那份现场跟宿主对齐；配置 / AgentDefinition / 宿主域只读或只写
- * 一次，走 `ChatCommandHost.call` 直接说契约方法（`config.*` / `agent.*` / `model.*` / `host.*`）。
- * 命令层不读盘、不持有第二份配置：界面说「改好了」与宿主真正用的那份是同一份。
- *
- * 「换会话」（`/new` 开新的、`/sessions` 选中别的）不在这一对里：会话归进程所有，命令层只表达
- * 「换成哪一段」，会话的存活由注册表管着。
- *
- * 它放在 `src/commands/` 而不是 `tui/screens/`，因为命令层不是渲染：它不读键盘、不画帧，只「根据
- * 命令名做一件事」。判据是产物图而不是路径 grep：
- * `node scripts/check-imports.mjs dist/commands/index.js --forbid ink --forbid react --forbid ./tui/`。
+ * 它不碰渲染：这条边界由 `scripts/check-imports.mjs` 对着产物验。
  */
 import { AgentNS } from "@ai-zen/agents-core";
 import type { LogSink } from "@ai-zen/agents-logger";
@@ -83,44 +63,21 @@ import { type SelectItem, type WizardEntryStep } from "./types.js";
 /**
  * 宿主（屏幕）提供给命令层的能力 —— 只留命令层真正用得上的那些。
  *
- * 类型面里没有 `react`：那不只是少一个 import，而是这条边界唯一的硬判据 —— 一旦命令层能伸手拿到
- * setter，它就能把「弹个选择器」写成「改一块渲染状态」，而那条代码在无头宿主（测试 / 将来的脚本
- * 模式）里根本跑不起来。
+ * 类型面里没有 `react`：一旦命令层能拿到 setter，它就能把「弹个选择器」写成「改一块渲染状态」，
+ * 而那条代码在无头宿主（测试、将来的脚本模式）里跑不起来。
  */
 export interface ChatCommandHost {
   session: ChatSessionLike;
-  /**
-   * 这次连的是哪台宿主（是不是本机 + 记忆键）。
-   *
-   * `/ws` 靠它回答两件事：新建时能不能默认当前目录（只有本机），以及「上次进入的是哪个」该
-   * 记在哪一格（两台宿主的记忆不混在一起）。判据来自连接层，命令层不自己推。
-   */
+  /** 这次连的是哪台宿主（是不是本机 + 记忆键）：`/ws` 靠它决定能不能默认当前目录、记忆记在哪一格 */
   workspaceHost: WorkspaceHost;
-  /**
-   * 日志出口（根造、组装根递进来）。
-   *
-   * 命令层只有两处会用到它：`/ws` 把「上次进入的那个」记进本机记忆、`/lang` 写入偏好 —— 两者
-   * 都是缓存，写不进去不该拦住命令，但也不静默丢弃。
-   */
+  /** 日志出口：只有 `/ws` 的「上次进入的那个」与 `/lang` 的偏好写它 —— 写不进去不该拦住命令，也不静默丢弃 */
   logger: LogSink;
-  /**
-   * 会话域与工作区域直连的那一面：
-   *
-   * `workspace.list|create`、`config.get`（`/model` 要模型表、`/new` 要默认 AgentDefinition）
-   * 都从这里直接问 procedure。
-   */
+  /** 会话域与工作区直连的那一面：`workspace.*` 与 `config.get` 都从这里问 procedure */
   api: HostConnection["api"];
   /** 通知通道：命令反馈（切换结果 / 交接路径 …）走独立栏位，不进 `messages` */
   notice: (text: string, tone?: NoticeTone) => void;
   /** 清屏（保留上下文）：把转录显示起点推到最新 */
   clearTranscript: () => void;
-  /**
-   * 没有「选择器能放几条」这一格了：候选再多也是列表自己滚动（`SelectList` 的视窗）。
-   *
-   * 曾经这里有一个 `rows`（终端行数换算出来的候选条数），代价是每条命令各自 `slice(0, rows)` ——
-   * 超出屏幕的那部分直接消失（`/model` 那种不进这个截断的，会把整帧顶高、状态栏挤出屏幕）。滚动
-   * 归渲染层之后，命令层只管「有哪些候选、按什么顺序」，每个候选都完整交出。
-   */
 
   /** 结束这一屏并把去向交给上层（`restart` 重挂载 / `load` 换一段会话） */
   exit: (value?: CommandExitValue) => void;
@@ -128,88 +85,35 @@ export interface ChatCommandHost {
   openWizard: (step: WizardEntryStep) => Promise<void>;
   /** `/key`：当前模型所用端点的密钥屏（与首启 / `/model` 共用的那一个入口） */
   openKeyEditor: () => Promise<unknown>;
-  /**
-   * 让某个端点的密钥就位：开密钥屏、等它关闭、再读一次配置看那一格到底填没填。
-   *
-   * 返回 `true` = 现在有密钥了，调用方可以继续它原本要做的事（`/model` 就靠这一个答案决定「切 /
-   * 不切」）；`false` = 用户放弃或没填成 —— 那时不该继续：切过去也发不出请求。
-   *
-   * 首启与 `/model` 都用它，是因为判据（`resolveCredential`）与屏幕（`edit` 那一步）各只有一处，
-   * 这里只是把那两步串起来。
-   */
+  /** 让某个端点的密钥就位：开密钥屏、等它关闭、再读一次配置。`false` = 用户放弃，调用方不该继续（切过去也发不出请求） */
   ensureKey: (endpointId: string) => Promise<boolean>;
   doExit: () => void;
   /** 弹选择器并等用户作答（取消 / Esc 为 `null`）；覆盖层怎么画由宿主决定 */
   pick: (title: string, items: SelectItem<string>[]) => Promise<string | null>;
-  /**
-   * 弹一张表单并等用户填完（与宿主发来的那张表同一个面板）。
-   *
-   * 现在只有调试命令 `/form` 用它：拿它把每一种字段摆上屏看一遍。将来命令层要问「一句话带几个
-   * 字段」的东西（例如批量重命名），也走这一个口，不再另做一种面板。
-   */
+  /** 弹一张表单并等用户填完（与宿主发来的那张表同一个面板） */
   askForm: (title: string, schema: FormSchemaView) => Promise<FormAnswerView | null>;
-  /**
-   * 跑一次 npm（`/upgrade` 查发布标签走它：`npm view <pkg> dist-tags`）。
-   *
-   * 生产里 TUI 不写这一格（`tui/screens/chat.tsx` 那个 `ChatCommandHost` 字面量没有它）——
-   * `cmdUpgrade` 于是用 `npm.ts` 的缺省实现真跑；用例换成假的
-   * （`commands/handlers-update.test.ts`），于是「查版本」在 CI 里不连 registry。
-   */
+  /** 跑一次 npm（`/upgrade` 查 dist-tags）；不写就用缺省实现，用例换成假的，于是 CI 里不连 registry */
   runNpm?: RunNpm;
-  /**
-   * `/new`：同一个 AgentDefinition、当前选中的工作区另开一段会话，返回新会话的 id。
-   *
-   * 为什么不是 `session.reset()`：那样会把这一段的会话对象挪到新会话上去，旧那一段的订阅当场就
-   * 没了 —— 而它可能还在跑（切会话不打断）。开新会话因此归注册表。
-   */
+  /** `/new`：同一个 AgentDefinition、当前工作区另开一段，返回新会话 id。归注册表：`session.reset()` 会让旧那一段的订阅当场消失 */
   newSession: () => Promise<string>;
   /**
-   * 把一段会话从本进程的登记里摘掉（连同它的订阅）。`/delete` 删完之后的那一步。
-   *
-   * 为什么归注册表而不归命令层：一段会话开出来就归它管，`dispose` 也只在它那儿发生。命令层只说
-   * 「这一段已经不在了」，怎么摘（先摘登记、再解订阅）是登记表的事 —— 绕过它去动内部字段，下一次
-   * 就会有人从另一个入口重复一份同样的清理。
-   *
-   * 传进来的 id 不在登记里（别的客户端删的）：空操作，不报错。
+   * 把一段会话从本进程的登记里摘掉（连同订阅）。怎么摘是登记表的事：绕过它去动内部字段，下一次就会有
+   * 人从另一个入口重复一份同样的清理。id 不在登记里时是空操作。
    */
   dropSession: (sessionId: string) => void;
   /**
-   * 「这一次删除是本进程自己叫宿主删的」—— `/delete` 与 `/ws delete` 在真删之前先登记一次，回一个
-   * 「收尾完了」。
-   *
-   * 为什么要登记：宿主在 mutation 里就把 `session.removed` 推到那条流上，它到得比回执早，注册表
-   * 若照样演一遍「屏幕正看着的那一段被删了」，这一屏会先被惊动一次（说一句话、换一次屏），紧接着
-   * 命令自己的收尾又来一遍 —— 同一件事说两遍，两句话还不一样。
-   *
-   * 所以：这期间回来的那条事件只摘登记，不惊动屏幕；收尾（说什么话、换到哪一段、回不回连接屏）由
-   * 发起删除的那条命令自己做。失败也要把「收尾完了」调掉，否则这一段以后被别处删掉时就不出声了。
+   * 「这次删除是本进程自己叫的」：宿主的 `session.removed` 到得比回执早，不登记的话屏幕会先被惊动一次、
+   * 紧接着命令自己的收尾又来一次。期间回来的事件只摘登记，收尾由发起删除的那条命令做。
    */
   expectOwnRemoval: () => () => void;
-  /**
-   * 本进程挂着的会话（`/sessions` 的两处数据之一）。
-   *
-   * 给的是一份快照而不是一个查询函数：命令层只在按下回车那一瞬要它（宿主那一半另有一次往返，
-   * 本来就不是同一时刻），而刷新节奏由下一回 `/sessions` 自己定 —— 存一份「会自己变」的引用反而
-   * 要管它何时过期。
-   */
+  /** 本进程挂着的会话：一份快照而不是查询函数 —— 存一份会自己变的引用反而要管它何时过期 */
   liveSessions: readonly LiveSession[];
   setInputText: (text: string) => void;
-  /**
-   * 触发一次界面重渲染（`/lang` 切换语言后用）。
-   *
-   * `t()` 是模块级函数，语言一变，已渲染的文案不会自己更新 —— 取到新语言要 React
-   * 重新执行一遍渲染函数。这里只递增一个计数，不携带任何状态。
-   */
+  /** 触发一次界面重渲染（`/lang` 之后）：`t()` 是模块级函数，语言变了已渲染的文案不会自己更新 */
   refreshLocale: () => void;
 }
 
-/**
- * 「结束这一屏」的去向（渲染层的重挂载循环读它）。
- *
- * 形状就是 `tui/index.tsx` 里那个重挂载分支认的几样：`restart` 同参数重挂载、`load` 换一段会话。
- * 写在这里是因为产出它的是命令层（`/back`、`/load`），而 `any` 会让「少传一个 sessionId」变成
- * 运行时才发现的接错会话。
- */
+/** 「结束这一屏」的去向（`tui/index.tsx` 的重挂载分支读它）；写在这里是为了「少传一个 sessionId」是编译错误 */
 export interface CommandExitValue {
   /** 重挂载这一屏（`/back` 之后消息变短，显示起点随之归零） */
   restart?: boolean;
@@ -219,25 +123,11 @@ export interface CommandExitValue {
   sessionId?: string;
   /** 重挂载后预填到输入框的文字（`/back` 把被撤回的那条消息放回来） */
   initialInput?: string;
-  /**
-   * 重挂载后挂回输入的 Asset id（`/back` 撤回的那条消息里带的图，按原顺序）。
-   *
-   * 与 `initialInput` 是同一次回填的两半：文字进草稿、Asset 挂回输入，用户提交前看得见自己撤回
-   * 来了哪几张（带图的那一条连图一起恢复）。
-   */
+  /** 与 `initialInput` 是同一次回填的两半：文字进草稿、Asset 挂回输入 */
   initialAssetIds?: string[];
-  /**
-   * 重挂载之后在新屏上说一次的系统提示（`/new` 的「已开始新会话」）。
-   *
-   * 旧实例已经卸载，通知栏跟着没了：不这样带一句话过去，`/new` 之后屏幕上没有任何提示。
-   */
+  /** 重挂载后在新屏上说一次（旧实例的通知栏跟着卸载了，不带过去就什么都不说） */
   notice?: string;
-  /**
-   * 回连接屏，并在那块屏上显示这句话（`/shutdown` 关掉宿主之后走这一条）。
-   *
-   * 与 `restart` / `load` 是并列的三种去向：那两条还在这一屏的重挂载循环里，这一条走得更远 ——
-   * 连宿主都没了，得回到「连哪台」那一步。
-   */
+  /** 回连接屏并显示这句话（`/shutdown` 之后：连宿主都没了，得回到「连哪台」那一步） */
   backToConnect?: string;
 }
 
@@ -390,21 +280,9 @@ export interface AfterGone {
 }
 
 /**
- * 一段（或一批）会话没了之后怎么收尾 —— `/delete`、`/ws delete`、以及「别处删掉了这一屏那一段」
- * 那条事件共用这一套（删之前给代价，删之后能还原：一条事件流加一次能读回快照的调用就够）。
- *
- * 三件事按这个顺序：
- *
- *   1. 找下一段：同一项目里最近的那一段（`session.list` —— 顺序是宿主排好的：置顶优先 + 最后活动
- *      时刻倒序，这里只取第一条）；`/ws delete` 那一路整个项目都没了，所以在别的项目里找
- *      （`listSessionsEverywhere`，那是客户端编排的一趟，宿主没有「全库列会话」这条口）；
- *   2. 有就去那儿：`exit({ load })`，两句一起带到新屏（旧屏的通知栏跟着卸载，这两句没有别的去处）；
- *   3. 没有就说明白：`connect` 回连接屏、`stay` 留在这一屏，两档都点到 `/new`。
- *
- * 不替用户开新会话：开一段是 `/new` 那一条命令的事，不是删东西的副作用。
- *
- * 摘登记不在这里：那一段已经不在了，`/delete` / `/ws delete` 各自在调它之前先 `dropSession`
- * （先摘、再换屏），别处删掉的那一条由注册表自己摘（`onRemoved`）。
+ * 一段（或一批）会话没了之后怎么收尾：`/delete`、`/ws delete`、以及「别处删掉了这一屏那一段」共用。
+ * 找下一段 → 切过去 → 都没有就说明白，两档都点到 `/new`。不替用户开新会话：开一段是 `/new` 的事。
+ * 摘登记不在这里：调用方先 `dropSession`，别处删掉的那一条由注册表自己摘。
  */
 export async function moveAfterGone(host: GoneHost, after: AfterGone): Promise<void> {
   const rows =
@@ -431,22 +309,10 @@ export async function moveAfterGone(host: GoneHost, after: AfterGone): Promise<v
 }
 
 /**
- * `/load [-a|--all]` —— 换一段已有的会话（列表来自 `session.list`）。
+ * `/load [-a|--all]` —— 换一段已有会话。
  *
- * 当前项目那一路的顺序、置顶、过滤全由宿主排好（会话行就是侧栏那一行）；命令层只把它摊成选择器，
- * 选中之后交给上层重挂载 —— 换会话等于换一整套状态（消息、模型、思考档、工作目录），不是「改一个
- * 字段」。`--all` 那一路跨项目合并时要在客户端重排一次（见下）。
- *
- * 换过去不打断正在跑的那一段：会话归进程所有，旧那一段留在注册表里继续跑，只是没人看它而已
- * （切回去它还在那里，状态是新的）。
- *
- * `--all` 不只列当前这个工作区：宿主这一版的 `session.list` 只按工作区列（入参 `workspaceId`
- * 必填），所以跨项目那一趟是客户端编排的（`listSessionsEverywhere`）—— 不必先 `/ws` 换过去再
- * `/load`，旧版那种「一次列全」在这一条上补回来。
- *
- * 跨工作区之后每一条得说清自己属于哪个项目，否则同名会话分不开：会话行上有 `workspaceId`，直接
- * 印在 hint 上（显示名字要另一次 `workspace.list`，换来的只是一个更好看的标签；id 也是用户自己
- * 在 `/ws` 里见过的东西）。
+ * 换会话等于换一整套状态（消息、模型、思考档、工作目录），所以交给上层重挂载；旧那一段留在注册表里
+ * 继续跑，切回去它还在。`--all` 的跨项目合并由客户端编排：宿主的 `session.list` 只按工作区列。
  */
 const cmdLoad: CommandHandler = async ({ session, api, push, args, exit, pick }) => {
   // 只认这两个写法：其余参数一直是被忽略的（`/load` 从来没有按名字过滤）
@@ -492,22 +358,9 @@ interface SessionListRow {
 /**
  * `/sessions`（别名 `/ps`）—— 列会话，选中即切。
  *
- * 行从 `session.list` 来：带 `workspaceId` 列当前项目的会话（宿主按项目排好：置顶优先 + 最后活动
- * 时刻倒序）。`--all` / `-a` 时把每个项目都取一遍再合并 —— 宿主没有「全库列会话」这条口（不为
- * 取数的便利加接口），所以跨项目那一趟由客户端编排（`sessionsWithWorkspace`），合并之后自己按
- * 宿主那条规矩重排一次。
- *
- * 不筛「活着的」那几段：没有 Agent 的那一段也是用户自己的会话，它也在这张表里、也能切过去（切
- * 过去只是看，要发消息才会重新唤醒）。从前这条命令只列活着的，因为它读的是旧方法的 `alive` 字段。
- *
- * 每一行印的全是给得出来的事实：置顶标记、忙闲 / 存活（只有本进程订阅着的那几段，见下）、id
- * （短）、模型 id、更新时刻、属于哪个项目（跨项目时）。
- *
- * 状态那一格只说本进程说得出的：本进程挂着的那几段有忙闲、在忙什么与排队条数（`liveSessions`，
- * 那份带订阅）；别的会话在这一边没有订阅 —— 那一格就什么都不说，不把「不知道」写成「处理中」。
- *
- * 选中只表达「换成哪一段」（`exit({ load })`）：这一层不改任何会话的存活状态，也不往正在跑的那段
- * 里投消息 —— 切过去只影响「接下来这屏看什么」。
+ * `--all` 的跨项目合并由客户端编排，合并后按宿主那条规矩重排（置顶优先 + 最后活动时刻倒序）。
+ * 不筛「活着的」：没有 Agent 的会话也能切过去看，要发消息才唤醒。忙闲那一格只说本进程订阅着的那几段
+ * （`liveSessions`），其余不把「不知道」写成「处理中」。
  */
 const cmdSessions: CommandHandler = async ({
   session,
@@ -664,23 +517,10 @@ async function enterWorkspaceBy(
 }
 
 /**
- * `/ws delete <项目名或 ID>` —— 删掉一个项目，连带它名下的会话（删前说清代价；目录本身不碰），
- * 一次确认。
+ * `/ws delete <项目名或 ID>` —— 删掉一个项目，连带它名下的会话（盘上的目录与文件不碰）。
  *
- * 参数认 ID，也认名字。两个都对不上就指路（`/ws` 里列着现有的那些），不猜「最近的那个」：这是
- * 一个不可撤销的动作，猜错一次就是把别人的会话删了。名字撞车时不做第二道判断 —— 确认那一句里
- * 带着 `cwd`，那才是「要删的到底是哪个目录」的一手事实，用户在那里看得见。
- *
- * 代价是名下有几段会话（`session.list` 数出来，不是自己记的），而且它连同那些会话一起没；另说
- * 一件事：`cwd` 那个目录一个字都不动。删掉的是库里的项目行与它名下的会话行，盘上的目录与文件
- * 不归宿主管 —— 这两件事混着说，用户会以为删项目等于删文件。
- *
- * 上屏的数字用回执里的 `sessions.length`（宿主删之前数的那一份）：自己数的那一份可能已经过期
- * （另一台终端刚建了一段）。
- *
- * 当前这一段属于那个项目时，它已经跟着没了：按「会话没了」那一套收尾（`moveAfterGone`，与
- * `/delete`、以及别处删掉时那条事件共用）。那个项目没了，所以在别的项目里找最近的一段；哪儿都
- * 没有就回连接屏，并说清可以用 `/new` 开一段。
+ * 参数两个都对不上就指路，不猜「最近的那个」：不可撤销的动作，猜错一次就是删了别人的会话。
+ * 代价用回执里的条数（宿主删之前数的），自己数的那一份可能已经过期 —— 另一台终端刚建过会话。
  */
 async function cmdWsDelete(
   ctx: Pick<
@@ -968,25 +808,10 @@ const cmdTitle: CommandHandler = async ({ session, api, push }) => {
 };
 
 /**
- * `/form` —— 把每一种表单项都摆上屏看一遍（调试用，不是一个产品功能）。
+ * `/form` —— 把每一种表单项都摆上屏看一遍（调试用，不是产品功能）。
  *
- * 为什么要有它：面板的形状是照 MCP elicitation 的 `requestedSchema` 抄的，而那种协议只有在真碰上
- * 一台会 elicitation 的服务器时才看得见。改一改间距、改一改输入框，总不能每次去接一台服务器。
- * 这条命令拿的是同一个面板、同一套按键，只是表是这里固定的。
- *
- * 表里刻意把这七种情况都放进去：
- *
- * | 字段 | 看什么 |
- * |---|---|
- * | 单行文本（必填，有长度上限） | 空值提交会被拦下来、焦点跳回来 |
- * | 带 `format: email` 的文本 | 格式校验 |
- * | 单选枚举 | `◀ … ▶`，← → 换 |
- * | 数字（有上下限） | 只收数字、超范围报错 |
- * | 整数 | 小数会被拦 |
- * | 布尔 | 空格切 `[ ]` / `[x]` |
- * | 多选枚举（上限 2 项） | 逐项 `[ ]/[x]`，空格勾选；超上限报错 |
- *
- * 提交之后把内容念一遍 —— 看得见「面板交出去的到底是什么」，才算真的验过。
+ * 表单形状照 MCP elicitation 的 `requestedSchema` 抄，而那种协议要真碰上一台会 elicitation 的服务器
+ * 才看得见；这里用同一个面板、同一套按键，只是表固定。
  */
 const cmdForm: CommandHandler = async ({ askForm, push }) => {
   const schema: FormSchemaView = {
@@ -1052,12 +877,7 @@ const cmdEditor: CommandHandler = async ({ suspendTerminal, setInputText }) => {
   }
 };
 
-/**
- * `/clear` —— 只清屏：把转录的显示起点推到最新，上下文一个字不动。
- *
- * 排队区不归它管。从前这一条同时做两件（清屏 + 清 inbox），于是两件事在屏幕上分不开，也没法只
- * 要其中一件；现在队列那半归 `/free`（`agent.clearInbox`），一条命令一件事。
- */
+/** `/clear` —— 只清屏：转录的显示起点推到最新，上下文一个字不动。排队区归 `/free`。 */
 const cmdClear: CommandHandler = async ({ clearTranscript }) => {
   clearTranscript();
 };
@@ -1101,19 +921,17 @@ const MODEL_SCOPE_FLAGS: Record<string, ModelScope> = {
 };
 
 /**
- * 解析 `/model` 的参数。
+ * 解析 `/model` 的参数：
  *
  * ```text
  * /model                 → 会话级选择器
- * /model <id>            → 会话级直切（这一段用它）
- * /model -a|--agent <id> → AgentDefinition（`agentDefinition.update`，影响以后的会话）
- * /model -g|--global <id>→ 全局兜底（`config.defaults.defaultModel`）
+ * /model <id>            → 会话级直切
+ * /model -a|--agent <id> → AgentDefinition（影响以后的会话）
+ * /model -g|--global <id>→ 全局默认模型
  * /model -a|-g           → 对应档位的选择器（三档共用同一个选择器）
  * ```
  *
- * 为什么缺省落到会话级：`/model` 最常表达的是「这次换个模型」。写进 AgentDefinition 会连带改掉
- * 所有用这个 AgentDefinition 的会话（另一个终端里正聊着的会话会莫名换模型），代价远大于收益 ——
- * 要改定义就显式说 `-a`。
+ * 缺省落到会话级：`/model` 最常表达「这次换个模型」，写进 AgentDefinition 会连带改掉所有用它的会话。
  */
 function parseModelSelection(args: readonly string[]): ModelSelection {
   const flag = args[0]?.toLowerCase();
@@ -1316,25 +1134,12 @@ const THINK_CLEAR = "__clear__";
 /**
  * `/think [level]` / `/think -a|--agent [level]` —— 改思考强度。
  *
- * 两档的「现状」来源不同：
- *   · 会话级 = 会话层的派生视图 `session.thinking`（会话行上的档位名 + 生效模型的档位表）；
- *   · AgentDefinition 级 = 定义上的 `modelParams` 拿档位表反查
- *     （`reasoningEffort.agentThinkingOf`）—— 定义里存的是展开后的参数，不是档位名。
- * 两档都是同一个形状（`ThinkingState`），这一层只认 `levels` / `selected` / `source` 三个字段。
+ * 两档的现状来源不同：会话级读 `session.thinking`；AgentDefinition 级要从定义上的 `modelParams` 按
+ * 档位表反查（定义里存的是展开后的参数，不是档位名）。
  *
- * 两档各有一个「这一层不再写档位」：意思一样（这一层没有覆盖了），写法与后果不同，所以是两个
- * 动作、两句文案：
- *   · 会话级 = `session.updateThinkingLevel(null)`：会话行上那个档位名清空，这一段回到跟随
- *     AgentDefinition 上那份参数；
- *   · AgentDefinition 级 = `agentDefinition.update({ change: { modelParams } })`：把定义上属于思考
- *     策略的那些参数剔掉（`modelParamsWithLevel` 给的是剔干净的那一份），以后的会话、这一段重建
- *     之后的 Agent 都回到模型的默认参数。
- * AgentDefinition 级没有「再上一层」可跟，所以它不叫「跟随」而直说「清掉」。
- *
- * 两档用同一个选择器，条目也几乎一样（都是一串档位 + 一条「不再写这一层」）—— 标题于是成了唯一
- * 说得出「改的是哪一层」的地方。不说的后果：`/think` 与 `/think -a` 弹出来一模一样，用户选完才
- * 发现改的是 AgentDefinition（影响以后所有新会话），而不是这一段。`/model` 一直是这么办的，这里
- * 补齐。
+ * 两档各有「不再写这一层」，后果不同，所以是两个动作两句文案：会话级清空会话行上的档位名、回到跟随
+ * 定义；定义级把那些参数剔掉，以后的会话都回到模型默认参数。标题是唯一说得出「改的是哪一层」的地方
+ * —— 不说的话两个选择器长得一样，用户选完才发现改的是定义。
  */
 const cmdThink: CommandHandler = async ({ session, api, push, args, pick }) => {
   const flag = args[0]?.toLowerCase();
@@ -1594,54 +1399,17 @@ const cmdLang: CommandHandler = async ({ push, args, refreshLocale, api, logger 
 const HOST_PACKAGE = "@ai-zen/agents-host";
 
 /**
- * `/upgrade` —— 客户端那一半：挑好版本，告诉宿主，然后等它回来。
+ * `/upgrade` —— 客户端只做第 ① 段：从 registry 各 dist-tag 里挑 semver 最高的那一版（只认 `latest`
+ * 会漏掉「alpha 比正式版新」），不比正在跑的更新就停，确认之后交给 `host.upgrade`。
  *
- * 三段分工如下，客户端只管第 ① 段：
+ * 确认只问此刻真知道的事：目标是哪一版、宿主会先验这一版拿得到再退出、这台机器上其他客户端也会断开
+ * （一台机器一个宿主）。装包与拉起归启动方式，客户端看不见那一刻，所以不在那里等。
  *
- * | 段 | 谁 | 干什么 |
- * |---|---|---|
- * | ① 挑版本 | 客户端 | 各 dist-tag 里取 semver 最高 |
- * | ② 验 + 记 + 请重拉 | 宿主 | 两条判据验「这一版拿得到」→ 写 pin → 以升级为理由退出 |
- * | ③ 拉起 | 启动方式 | 读 pin，`npx -y <pkg>@<pin> serve` |
+ * 回执是 `{ version, restarting: true }`，之后宿主自己以升级为理由退出 —— 这条连接一定会断，留在
+ * 这一屏只会看到一串重连失败，于是回连接屏并说清「宿主正按新版本重拉」。
  *
- * 所以这条命令只剩五步：
- *
- * | 步 | 干什么 | 去哪要事实 |
- * |---|---|---|
- * | ① 查 | `npm view <pkg> dist-tags --json --prefer-online` | registry |
- * | ② 挑 | 全部 tag 里 semver 最高的（`pickNewest`）—— 只认 `latest` 会漏掉「alpha 比正式版新」 | registry |
- * | ③ 判 | 不比正在跑的那一版新就停：不告诉、不重启 | `host.version` |
- * | ④ 确认 | 两档确认（是 / 否），把目标版本、宿主做哪一半、会踢掉谁一次说清 | 这一步之前问到的事实 |
- * | ⑤ 交 | `host.upgrade.mutate({ version })` → 回来 `restarting` 之后回连接屏 | 宿主 |
- *
- * 确认落在交之前：上一版（客户端自己预下 `npx -y <pkg>@<版本> version`）看得见「装完」那一刻，
- * 确认就摆在那之后。现在装包与拉起都归启动方式（上表第 ③ 段，客户端看不见那一刻），所以确认
- * 落在调 `host.upgrade` 之前，而且只问此刻真知道的事 —— 那一句要说清三件：
- *
- *   ① 目标是哪一版（与正在跑的哪一版对比）；
- *   ② 宿主会先验这一版拿得到再退出，装包与拉起由启动方式做；
- *   ③ 这一台机器上连着的其他客户端也会断开 —— 一台机器一个宿主，它退出等于把它们全踢了（与
- *      `/shutdown` 同一个事实，同一个确认形状）。
- *
- * 进度那几句不另造一套词：第 ① 步复用 `host-stage.ts` 的 `STAGE_TEXT`（与拉起宿主那块下载屏
- * 同一批文案）。选了「否」就一个方法都不调、什么都不写，只说一句「没有升级」。
- *
- * 客户端不再预下、也不再记版本：从前那套（`npx -y <pkg>@<版本> version` 预下 → 记
- * `<数据根>/cli/host-version.json` → `host.shutdown`）是客户端在替宿主做第 ② 段：它验的是
- * 「本机 npx 缓存里有没有这一版」，而 pin 与退出信号分在两处（`host-version.json` 与一次普通
- * 关闭），正常关闭之后启动方式会照着老 pin 把服务又拉起来。现在 pin 归宿主
- * （`<数据根>/run/next-version.json`），读 pin 是启动方式的事（连接层下一波补）；客户端连试运行
- * 都不做了 —— 「这一版拿得到吗」由宿主那两条判据当场答（`not_available` 就是拿不到），客户端自己
- * 预下一遍只是把同一个问题问两次。
- *
- * 宿主不在了，所以不等重连：回执是 `{ version, restarting: true }`，那之后宿主自己收尾、以升级
- * 专用的退出码退出，由启动方式按 pin 重新拉起。这条连接一定会断，留在这一屏只会看到一串重连失败
- * —— 于是回连接屏，并说清「宿主正在按新版本重拉」（与 `/shutdown` 同一个出口）。
- *
- * 拿不到就报错，不兜底：查不到 registry、宿主回 `not_available`（这一版 registry 上没有），都是
- * 「把原文说上去，然后停」—— 不重试，也不退回构建时的范围假装成功，那会让用户以为升了，实际跑的
- * 还是旧代码。宿主拒绝时它还在跑（它把「这一版不存在」挡在了终止服务之前），所以这一屏照旧连着，
- * 不回连接屏。
+ * 拿不到就报错，不重试也不退回构建时的范围：那会让用户以为升了，实际跑的仍是旧代码。宿主拒绝时它还在
+ * 跑（「这一版不存在」挡在终止服务之前），所以这一屏照旧连着。
  */
 const cmdUpgrade: CommandHandler = async ({ api, push, exit, runNpm, pick }) => {
   const npm = runNpm ?? defaultRunNpm;
@@ -1801,34 +1569,17 @@ const cmdExit: CommandHandler = async ({ doExit }) => {
 };
 
 /**
- * `/delete` —— 删掉当前这一段会话（`session.delete`，硬删）。
+ * `/delete` —— 删掉当前这一段会话（硬删，消息与 `Asset` 一起没）。
  *
- * 删之前先摆代价，因为删了就是硬删：消息与 `Asset` 一起没，那个消息数本来就是这一段会话积累的
- * 全部消息。所以先问一次（两档，与 `/shutdown` 同一个交互形状），问的那一句里两个数一个不少：
+ * 先摆代价再问一次：条数取 `session.open` 快照里 `messages` 的长度，`Asset` 份数按内容段上的
+ * `__asset_id` 去重计数 —— 都从宿主那一份快照数，不从本地镜像猜。删完的数字用回执里的（宿主删之前
+ * 数的），两个数可能不一样：`Asset` 按引用归零才算删掉。
  *
- *   · 消息条数 = `session.open` 那份快照里 `messages` 的长度；
- *   · `Asset` 份数 = 那些消息的内容段上带 `__asset_id` 的标记去重计数（`referencedAssetCount`）。
+ * 删成功先 `dropSession` 再换屏：反过来，换屏那一刻旧那一段还在被投事件。换到哪一段由
+ * `moveAfterGone` 决定。这次删除是自己叫的（`expectOwnRemoval`）：宿主的 `session.removed` 到得
+ * 比回执早，不先登记就会把同一件事演两遍。
  *
- * 两个数都从宿主此刻的那一份快照里数，不从本地镜像猜：另一台终端刚发的那张图也算在代价里。不为
- * 它新增任何 procedure：`session.open` 与 `session.delete` 都是现成的。
- *
- * 删完不能停在一段已经不存在的会话上：上屏的数字用回执里的（宿主删之前数的那一份：`messages` 与
- * 跟着删掉的 `assets`），不是自己算的那一份 —— 两个数可能不一样（`Asset` 是按引用归零才算删掉的）。
- *
- * 删成功之后先做一件事：把这一段从本进程的会话登记里摘掉（`dropSession`，连带它那份订阅解掉）。
- * 不摘的话，后续「切回去」会指向一段已经不存在的东西，而它的订阅也还在那里继续接收事件。先摘登记、
- * 再换屏：反过来的话，换屏那一刻旧那一段还在被投事件。
- *
- * 然后要换到另一段去，否则这一屏就停在一段已经不存在的会话上（下一次发消息必然失败）。换到哪
- * 一段、没地方可换时说什么，全在 `moveAfterGone` 里（与 `/ws delete`、以及「别处删掉了这一屏那
- * 一段」那条事件共用一套）：这里只说「删掉的是什么」。
- *
- * 这一次删除是自己叫的（`expectOwnRemoval`）：宿主在 mutation 里就会推 `session.removed`，那一次
- * 到得比回执早。不先登记的话，注册表会把同一件事再演一遍 —— 屏幕先被惊动一次，紧接着这里的收尾
- * 又来一次，两句话不一样、两次都换屏。
- *
- * 宿主说找不到（`not_found`）时原文上屏、屏幕不换：那一段已经不在了，但这一屏还连得上宿主，该
- * 怎么走由用户决定。
+ * 宿主说 `not_found` 时原文上屏、屏幕不换：这一屏还连得上宿主，怎么走由用户决定。
  */
 const cmdDelete: CommandHandler = async ({
   session,
@@ -1889,27 +1640,12 @@ const cmdDelete: CommandHandler = async ({
 /**
  * `/kill [id|名字]` —— 杀死一段会话的 `Agent`（`agent.kill`）。
  *
- * 死的路只有三条：「用户按杀死、用户删掉这段会话、进程退出」，其中只有按杀死会让用户没注意到的
- * 东西（没消费的 `InboxEntry`）消失；中断不是杀死 —— 杀死之后没有 Agent 了、在途请求被中断、没
- * 消费的 `InboxEntry` 作废（库里也删）、记忆照旧在。
+ * 杀完不换屏、不摘登记、不删历史：会话还在，只是这一段没有 Agent 了，下一次发消息会重新唤醒。只有按
+ * 杀死会让用户没注意到的东西消失 —— 队列里没被取走的几条作废（库里也删），历史照旧。
  *
- * 所以杀完不换屏、不摘登记、不删历史：那一段会话还在（`session.list` 里还在，打开还能看），只是
- * 这一段现在没有 Agent 了 —— 下一次发消息会重新唤醒（`session.ts` 的 `send`）。
- *
- * 认哪一段：不带参数 = 当前这一段；带参数 = 认 id（前缀也算）或名字。都认不出来就指路
- * （`/sessions` 里列着现有的那些），不猜「最近的那一段」：这是个不可撤销的动作，猜错一次就是终止
- * 了别人的会话。前缀或名字对上好几段时也不做第二道判断 —— 把对得上的那几个 id 列出来，让人写长
- * 一点。
- *
- * 代价先说清：排队区里还有几条没被取走的消息会作废（数量从镜像的排队区来：本进程挂着的那几段
- * 现读 `inboxPending`；没挂着的那一段现问一次 `session.open`，那份快照里也带着排队区）。代价那句
- * 同时说清另外两件事：历史与这段会话本身保留；下一次发消息会重新唤醒。一次确认（两档，与
- * `/delete`、`/shutdown` 同一个交互形状）。
- *
- * 已经没有 Agent 的那一段：宿主那边的 `agent.kill` 对没有 Agent 的一段是空操作（运行时里没有这
- * 一条登记就没有可收的东西），队列里那几条一行也不会被作废（作废是内核 `kill()` 报的那条事实带来
- * 的）。所以那时「N 条会作废」就是一句假话 —— 直接说清现状，并指到真正能清排队区的那条命令
- * （`/free`）。
+ * 认哪一段：不带参数 = 当前这一段；带参数 = id（前缀也算）或名字。都认不出来就指路，不猜；对上好几段
+ * 就把那几个 id 列出来。已经没 Agent 的那一段，`agent.kill` 是空操作、队列一条也不会作废，所以那时
+ * 直接说现状并指到 `/free`，不说「N 条会作废」。
  */
 const cmdKill: CommandHandler = async ({ session, api, liveSessions, push, args, pick }) => {
   // ① 认哪一段：不带参数就是当前这一段；带了就认 id（前缀也算）或名字
@@ -2035,18 +1771,11 @@ async function killFacts(ctx: KillCtx, sessionId: string): Promise<KillFacts> {
 /**
  * `/shutdown` —— 关掉宿主（`host.shutdown`）。
  *
- * 先问一句，是因为一台机器一个宿主，可能多台客户端共用（桌面端从不 kill 宿主）。所以这一下会
- * 踢掉别的连接，而按下去的人可能只想着「我这个窗口不用了」—— 确认框上把这件事说清，免得有人在
- * 另一台终端里聊到一半的会话被断开之后才知道。确认只在客户端做：关哪个宿主由这条连接决定，宿主
- * 不为此再接一个 `confirm` 参数（那只是把同一件事在两处各判一遍）。
+ * 先问一句：一台机器一个宿主，可能多台客户端共用，这一下会踢掉别的连接，而按下去的人可能只想着
+ * 「我这个窗口不用了」。确认只在客户端做 —— 关哪个宿主由这条连接决定。
  *
- * 回执只有一格：`host.shutdown` 没有入参，出参是字面量 `{ accepted: true }` —— 答复先写回，之后
- * 宿主自己收尾退出（连接会被断掉）。所以这里没有「没受理」可判，也没有第三种状态：拿到那一格就是
- * 受理了，后面只剩「这一屏没了」这件事。
- *
- * 关掉之后 CLI 回到连接屏：那条连接一定会断，等重连没有意义（宿主已经不在）。所以这一屏到此为止，
- * 把结论交给上层（`backToConnect`），由它摆回连接屏并说明「宿主已关闭」—— 用户可以重新拉起一台，
- * 也可以改连别处，而不是被直接退出程序。
+ * 出参是字面量 `{ accepted: true }`，没有「没受理」可判。之后那条连接一定会断，所以回连接屏
+ * （`backToConnect`），由它说明「宿主已关闭」，用户可以重新拉起或改连别处，而不是被退出程序。
  */
 const cmdShutdown: CommandHandler = async ({ api, push, pick, exit }) => {
   const choice = await pick(t("cmd.shutdown.title"), [
@@ -2102,17 +1831,13 @@ const HANDLERS: Record<CommandName, CommandHandler> = {
 /**
  * 执行一条斜杠命令。
  *
- * 执行上下文就是宿主 + 解析出来的名字/参数/通知出口：`pick` 是宿主自己实现的异步口 —— 命令层不
- * 持有渲染状态，进出都由宿主自己实现。
+ * 失败只有一个出口（这里的 `catch`）：处理器不自己 `catch`，`chat.tsx` 的 `runSubmit` 也没有 ——
+ * 漏出去的 rejection 落到 `tui/index.tsx` 的 `unhandledRejection`，那里是 `process.exit(1)`，
+ * 一次宿主拒绝就等于用户按了退出。
  *
- * 失败只有一个出口（这里的 `catch`），处理器不自己 `catch`：宿主那边 `await runCommand(...)`
- * 周围也没有 `catch`（`chat.tsx` 的 `runSubmit` 只有 `finally`），漏出去的 rejection 会落到
- * `tui/index.tsx` 的 `unhandledRejection` 上，那里是 `process.exit(1)`：一次宿主拒绝就等于用户按
- * 了退出，而命令的 await 大半是网络往返。
+ * 不重试、不降级、不改状态：命令失败时状态本来就没动。
  *
- * 它不重试、不降级、不改状态 —— 命令失败时状态本来就没动，界面下一次重画就是真值。
- *
- * @param name 命令名（含别名，大小写不敏感；由 `parseCommandInput()` 从输入里取出）
+ * @param name 命令名（含别名，大小写不敏感；由 `parseCommandInput()` 取出）
  * @param raw  原始输入（含 `/`），用于参数解析与错误回显
  */
 export async function runCommand(name: string, raw: string, host: ChatCommandHost): Promise<void> {
