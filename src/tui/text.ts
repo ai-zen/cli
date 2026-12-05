@@ -1,28 +1,9 @@
-/**
- * TUI 文本排版 —— 折行、输入区光标定位、整帧高度。纯函数（无 React / Ink 依赖）。
- *
- * 住在 `screens/` 与 `config-wizard/` 之外，两侧都从这里 import：它们是兄弟目录，
- * 谁 import 谁都会形成循环依赖。
- *
- * 度量原语住在 `src/text.ts`
- *
- * `displayWidth` / `clusterWidth` / `graphemes` / `truncate` / `stripCwdNote` 都住在
- * `src/text.ts`（零 UI 依赖，会话层与命令层都要用）。本文件把它们原样转出，
- * 于是 `tui/` 内的调用点不必改 import 路径，命令层也不必经过这里 —— 这一层剩下的东西
- * （折行、光标、帧高）都只对渲染有意义。
- */
-
 import { clusterWidth, displayWidth, graphemes } from "../text.js";
 import { isMouseSequence } from "./mouse.js";
 
-// 转出：`tui/` 内部的既有调用点写的是 `from "./text.js"`，改 import 没有收益
 export { clusterWidth, displayWidth, graphemes };
 export { stripCwdNote, truncate } from "../text.js";
 
-/**
- * 按显示宽度把文本折成多行（保留显式换行）。
- * 拉丁文优先在空格处断行，CJK / 超长词按字素簇硬断；保证每行显示宽度 ≤ limit。
- */
 export function wrapText(text: string, limit: number): string[] {
   const width = Math.max(1, limit);
   const out: string[] = [];
@@ -55,25 +36,13 @@ export function wrapText(text: string, limit: number): string[] {
   return out.length > 0 ? out : [""];
 }
 
-/** 带光标位置的输入区折行结果 */
 export interface InputLayout {
   lines: string[];
-  /**
-   * 每行首字符的字素簇下标（与 `lines` 同长）。
-   *
-   * 上下移动光标要靠它把「第几行 + 行内第几列」换算回文本下标；不能把 `lines` 长度
-   * 相加得出 —— 软折行不占字符，硬换行（`\n`）才占一个。
-   */
   rowStarts: number[];
   cursorRow: number;
-  /** 光标在该行内的字符偏移（按字素簇计，不是 code point） */
   cursorCol: number;
 }
 
-/**
- * 把输入文本按显示宽度折行，并定位光标（`cursor` 为字素簇索引）。
- * 折行采用逐簇硬断（不做空格优先），以保证光标映射精确、支持跨行编辑。
- */
 export function layoutInput(text: string, cursor: number, width: number): InputLayout {
   const limit = Math.max(1, width);
   const chars = graphemes(text);
@@ -88,7 +57,6 @@ export function layoutInput(text: string, cursor: number, width: number): InputL
   let cursorCol = 0;
   let processed = 0;
   rowStarts.push(0);
-  // 记录「处理完 processed 个簇后」的光标位置；processed === pos 即为光标处
   const mark = () => {
     if (processed === pos) {
       cursorRow = row;
@@ -115,7 +83,7 @@ export function layoutInput(text: string, cursor: number, width: number): InputL
       lineWidth = 0;
       row += 1;
       col = 0;
-      rowStarts.push(processed); // 软折行不消耗字符
+      rowStarts.push(processed);
     }
     line += ch;
     lineWidth += w;
@@ -128,42 +96,17 @@ export function layoutInput(text: string, cursor: number, width: number): InputL
   return { lines, rowStarts, cursorRow, cursorCol };
 }
 
-/** 单行输入左侧留白：Box paddingX(1) + 提示符 `❯ `（宽 2） */
 export const INPUT_PREFIX_WIDTH = 3;
 
-/**
- * 判断一段输入是否为「终端上报序列」而非用户输入。
- *
- * 典型来源：
- *   - Kitty 键盘协议查询的应答：`CSI ? <flags> u`（Ink 开启 `kittyKeyboard` 时会发 `CSI ? u`）；
- *   - 光标位置报告（CPR）：`CSI <row>;<col> R`；
- *   - 设备状态报告：`CSI ? <n> n`；
- *   - 鼠标上报（SGR）：`CSI < b ; x ; y M`——滚轮 / 点击 / 拖拽，见 `mouse.ts`。
- *
- * 这类序列本应由 Ink 的解析器整体消费。但当它被拆包时（前导 ESC 被 Ink 的
- * 「待定转义刷新定时器」当作一次独立的 Escape 键消费），残留在后一个 chunk 里的
- * `[?0u` 会退化成普通文本并被当作输入插入输入框（实测重现）。此处做一层护栏；
- * 根因（不再向终端发查询）已在渲染选项里关闭。
- *
- * 鼠标上报是主动开启的（`src/tui/mouse.ts`），且 Ink 会把整条序列当作 `char`
- * 交给 `useInput`，所以这里兜一道——否则滚一下就往输入框里插一段 `[<64;10;5M`。
- * 注意：需要读滚轮的屏（会话屏）在处理完滚轮之后再调用本函数。
- */
 export function isTerminalReply(sequence: string): boolean {
   return (
-    /^\[\?\d+u$/.test(sequence) || // Kitty 键盘协议应答（CSI ? <flags> u）
-    /^\[\d+;\d+R$/.test(sequence) || // 光标位置报告（CSI <row>;<col> R）
-    /^\[\?\d+n$/.test(sequence) || // 设备状态报告（CSI ? <n> n）
-    isMouseSequence(sequence) // 鼠标上报（CSI < b ; x ; y M|m）
+    /^\[\?\d+u$/.test(sequence) ||
+    /^\[\d+;\d+R$/.test(sequence) ||
+    /^\[\?\d+n$/.test(sequence) ||
+    isMouseSequence(sequence)
   );
 }
 
-/**
- * 按显示宽度裁剪文本：超出上限则截断并补省略号（宽字符计 2 列）。
- *
- * 与 `src/text.ts` 的 `truncate` 是两件事：那个是「单行化 + 按簇截断（不保证宽度）」，
- * 这个是「保证显示宽度 ≤ max」，用于需要精确占列数的排版。
- */
 export function clipWidth(text: string, max: number): string {
   const limit = Math.max(1, max);
   if (displayWidth(text) <= limit) return text;
@@ -171,35 +114,17 @@ export function clipWidth(text: string, max: number): string {
   let width = 0;
   for (const ch of graphemes(text)) {
     const w = clusterWidth(ch);
-    if (width + w > limit - 1) break; // 预留 1 列给省略号
+    if (width + w > limit - 1) break;
     out += ch;
     width += w;
   }
   return `${out}…`;
 }
 
-/**
- * 整帧可用高度 = 终端行数 − 1。
- *
- * Ink 在主输出高度 ≥ 终端行数时判定为「全屏」（`ink/build/ink.js`）：Windows 控制台下
- * 每帧强制 `clearTerminal`，且渲染串末尾不补换行；但硬件光标定位仍假设「光标停在最后
- * 一行之后」，于是整体上移一行（IME 候选框随之偏上）。预留最后一行，让整帧高度严格小于
- * 终端行数，即可避开该分支，硬件光标与自绘光标精确对齐。
- */
 export function usableFrameRows(terminalRows: number): number {
   return Math.max(1, terminalRows - 1);
 }
 
-/**
- * 自底部向上布局时的顶部留白行数。
- *
- * 内容行数不足一帧时，用空白行把内容顶到下方（吸底），而不是让它飘在顶部：
- * 短帧飘在顶部时，从「会话屏整帧」切过来的那一次重绘会因擦除/滚动错位被顶出视口，
- * 在 VS Code 等终端里表现为内容被截掉。顶到下方后，两种屏幕的帧高一致、内容贴底，
- * 既不会被裁剪，也顺带消掉了帧高突变带来的擦除错位。
- *
- * 传入行数超过一帧时返回 0（由调用方负责限制内容行数）。
- */
 export function bottomPadding(terminalRows: number, contentLines: number): number {
   return Math.max(0, usableFrameRows(terminalRows) - Math.max(0, contentLines));
 }
