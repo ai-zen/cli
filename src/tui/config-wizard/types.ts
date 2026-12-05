@@ -6,7 +6,7 @@ import type {
   ImageModelDefinition,
   ModelDefinition,
 } from "../../config.js";
-import type { McpEditableScope, McpEntry, McpServerDefinition } from "../../config.js";
+import type { McpEditableScope, McpEntry } from "../../config.js";
 import type { HostClient } from "../../server-client/index.js";
 import type { OpenEditor } from "./prompt-editor.js";
 
@@ -230,6 +230,3 @@ export interface ConfigWizardProps {
   /** 关闭向导（带回变更事实） */
   onClose: (result: WizardCloseResult) => void;
 }
-
-/** 一条 MCP 服务器在某个作用域下的写入入参（`mcp.save` 的 `server` 就是它） */
-export type McpServerInput = McpServerDefinition;

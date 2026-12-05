@@ -1,5 +1,5 @@
 // 行渲染原语 —— 折行 / 语法高亮 / 裁剪（与「渲染来源」解耦，纯函数）
-import { wrapText, displayWidth, clusterWidth, graphemes } from "../text.js";
+import { displayWidth, clusterWidth, graphemes } from "../text.js";
 import { theme, syntaxStyle } from "../theme.js";
 import { highlightCode, highlightJson, splitFences, type HlToken } from "../highlight.js";
 
@@ -41,10 +41,6 @@ export interface RLine {
 /** 缩进 2 列后的可用文本宽度 */
 export function innerWidth(columns: number): number {
   return Math.max(4, columns - 4);
-}
-
-export function indentLines(kind: LineKind, key: string, text: string, width: number): RLine[] {
-  return wrapText(text, width).map((line, i) => ({ key: `${key}-${i}`, kind, text: `  ${line}` }));
 }
 
 /** scope → 样式覆盖（未知 scope 沿用所在行基础色） */

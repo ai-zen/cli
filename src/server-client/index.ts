@@ -5,8 +5,7 @@
  * 哪些东西」在一屏里读得完，打包时内联进来的也是同一份（共享包 `private: true`、不发版，构建时
  * 整包捆进产物）。
  *
- * `createLegacyCall` 与 `SessionMirror` 住在这里而不在连接层：连接层只管一条能用的 tRPC 连接，
- * 镜像与旧方法名的对照都是 CLI 自己的账。
+ * `SessionMirror` 住在这里而不在连接层：连接层只管一条能用的 tRPC 连接，镜像那本账是 CLI 自己的。
  *
  * 本进程的身份 `CLIENT_INFO` 已经不存在：新宿主的握手帧只带令牌与语言，`ensureHost` 也不收
  * `clientInfo`，「我是谁、哪个版本」没有一条出网的路。
@@ -21,8 +20,6 @@
 
 export * from "@ai-zen/agents-client";
 
-export { LEGACY_METHODS, createLegacyCall, legacyRowOf } from "./methods.js";
-export type { LegacyCall, LegacyMethodRow, LegacyStatus } from "./methods.js";
 export { SessionMirror, sessionIdOf, toCoreMessages } from "./mirror.js";
 export type {
   MirrorSessionRow,

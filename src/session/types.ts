@@ -22,12 +22,7 @@
  */
 
 import type { AgentNS } from "@ai-zen/agents-core";
-import type {
-  HostClient,
-  LegacyCall,
-  MirrorSessionRow,
-  Unsubscribe,
-} from "../server-client/index.js";
+import type { HostClient, MirrorSessionRow, Unsubscribe } from "../server-client/index.js";
 import type { StatusBlock } from "../status-blocks.js";
 import type { ClipboardImage } from "../clipboard.js";
 import type { RateSample } from "../session-rate.js";
@@ -215,7 +210,6 @@ export interface ScopeReloadReport {
  * 四样是连接层的（`HostClient` 原样），另外几格是 CLI 自己的：
  *
  *   · `language`：本地文案用哪种语言（连接层只说「宿主按哪种语言渲染」）；
- *   · `call`：旧路（未搬的域走它，每个方法都抛 `unsupported`，见 `server-client/methods.ts`）；
  *   · `open` / `resync` / `closeMirror`：一段会话的镜像（由 CLI 自己维护：`session.open` 一次
  *     取全，之后按 `HostEvent` 增量）。
  *
@@ -233,8 +227,6 @@ export interface HostConnection {
   close(): Promise<void>;
   /** 这条连接声明的语言（本地文案用它） */
   readonly language: string | undefined;
-  /** 旧路：只有 `session.create` / `session.send` 能真的转成 `api.*`，其余抛 `unsupported` */
-  call: LegacyCall;
   /** 打开一段会话的镜像（`session.open` 一次取全） */
   open(sessionId: string): Promise<SessionMirrorLike>;
   /** 把镜像补回现在（再打一次 `session.open`，把四格整份换掉） */

@@ -105,18 +105,10 @@ export interface ChatCommandHost {
    */
   logger: LogSink;
   /**
-   * 调一个旧方法（`call`：只有 `session.create` / `session.send` 能真的转成 `api.*`，其余抛
-   * `unsupported`）。
-   *
-   * 还没搬的域（配置 / AgentDefinition / 模型 / MCP）仍然按旧名说话，形状直接取旧方法表
-   * （`call<M extends MethodName>`），于是入参出参与那时的宿主逐字一致。
-   */
-  call: HostConnection["call"];
-  /**
    * 会话域与工作区域直连的那一面：
    *
-   * 会话层不走 `call`，命令层要的那几条也一样 —— `workspace.list|create`、`config.get`
-   * （`/model` 要模型表、`/new` 要默认 AgentDefinition）都从这里直接问 procedure。
+   * `workspace.list|create`、`config.get`（`/model` 要模型表、`/new` 要默认 AgentDefinition）
+   * 都从这里直接问 procedure。
    */
   api: HostConnection["api"];
   /** 通知通道：命令反馈（切换结果 / 交接路径 …）走独立栏位，不进 `messages` */

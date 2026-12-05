@@ -11,14 +11,10 @@
  *
  * 只有「宿主怎么回」是假的：`reply(method, params)` 按 procedure 名（`session.rename` /
  * `agent.send` / `config.get` …）回答，路径由一条 `Proxy` 拼出来（`api.session.rename.mutate` →
- * `"session.rename"`）。`call` 那一侧用的是真实现（`createLegacyCall`）：只有
- * `session.create` / `session.send` 通，其余抛 `unsupported` —— 于是「未搬的域会抛」这件事在
- * 用例里也是真的。
+ * `"session.rename"`）。
  */
 
-import { ClientError } from "../server-client/index.js";
 import { SessionMirror } from "../server-client/mirror.js";
-import { createLegacyCall } from "../server-client/methods.js";
 import type { HostConnection, HostEvent, MirrorSessionRow } from "../session/types.js";
 
 /** `session.open` 的假出参（用例用 `open` 那一格给） */
@@ -134,8 +130,6 @@ export function fakeConnection(options: FakeConnectionOptions = {}): FakeConnect
     closed: false,
     language,
     api,
-    // 旧路的实现是真的那一份（见文件头）
-    call: createLegacyCall(api, language),
     methods: () => calls.map((entry) => entry.method),
     subscribe(onEvent, onError) {
       const handler = { onEvent, ...(onError === undefined ? {} : { onError }) };
@@ -168,11 +162,4 @@ export function fakeConnection(options: FakeConnectionOptions = {}): FakeConnect
   };
 
   return connection;
-}
-
-/** 造一条「宿主这一版没接这条」的错（`call` 的未搬域回的就是它） */
-export function unsupportedError(method: string): ClientError {
-  return new ClientError("unsupported", `这一版还没接 \`${method}\` 这条旧路`, {
-    detail: { method },
-  });
 }

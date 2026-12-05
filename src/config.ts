@@ -40,11 +40,6 @@ export type {
   TokenThresholds,
 };
 
-/** `api.config.get.query()` 的出参：一份配置 */
-export interface ConfigSnapshot {
-  config: AppConfig;
-}
-
 // ==================== MCP 的五层 ====================
 
 /**

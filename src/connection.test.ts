@@ -19,7 +19,6 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-  boundCall,
   connectHost,
   connectionFile,
   launchLogFile,
@@ -402,22 +401,5 @@ describe("readHostStatus：此刻在不在跑（绝不拉起）", () => {
     );
 
     expect(status).toEqual({ running: false, reason: "连不上宿主（127.0.0.1:1）" });
-  });
-});
-
-describe("boundCall：把 call 当值递下去", () => {
-  it("返回的就是那一个函数（旧路是闭包，本来就不吃 `this`）", async () => {
-    const seen: string[] = [];
-    const fake = {
-      call: async (method: string) => {
-        seen.push(method);
-        return method;
-      },
-    } as unknown as Parameters<typeof boundCall>[0];
-    const detached = boundCall(fake);
-
-    expect(detached).toBe(fake.call);
-    await expect(detached("host.version" as never, {} as never)).resolves.toBe("host.version");
-    expect(seen).toEqual(["host.version"]);
   });
 });

@@ -19,7 +19,6 @@
  */
 
 import { spawn } from "node:child_process";
-import { truncate } from "./text.js";
 
 /**
  * 一次调用的超时：断网或 registry 无响应时不能无限期挂着。
@@ -120,39 +119,4 @@ export async function readDistTags(
     // 输出不是 JSON（npm 打了一行警告 / 被截断）：当作「查不到」，不猜
     return undefined;
   }
-}
-
-/**
- * 用 npx 把一版宿主拉进缓存，但不真起服务。
- *
- * 跑的是 `npx -y <spec> version`：`version` 是宿主 CLI 自己的子命令，打一行版本与协议版本就退出 0
- * （不碰端口、不写库、不建凭证）。于是这一步做完等于那一版已经在 npx 缓存里，下次
- * `npx -y <spec> serve` 不必再下载。
- *
- * `-y` 必须有：不带它，npx 在首次拉一个没缓存过的包时会停下来问「要装吗」，而这个子进程的 stdin 是
- * 关着的，问也问不到人，只会挂到超时。
- *
- * 成功返回 `undefined`，失败返回一句能上屏的原因：npx 的原话（`ETARGET` 是这一版从 registry 撤了，
- * `EAI_AGAIN` 是网断了）比任何转述都准。
- */
-export async function prefetchHost(npm: RunNpm, spec: string): Promise<string | undefined> {
-  const result = await npm("npx", ["-y", spec, "version"]);
-  if (result.code === 0) return undefined;
-  const outcome = result.error ?? `exit ${result.code ?? "unknown"}`;
-  const reason = failureLine(result.stderr);
-  return reason === undefined ? outcome : `${outcome}：${reason}`;
-}
-
-/**
- * 从 stderr 里挑一句能贴到通知栏的原因：优先 `npm error <话>`，否则第一行非空输出。
- *
- * 整段 stderr 塞进通知栏只会被折行截断（通知栏最多 8 行），读的人拿不到真正那句原因。
- */
-function failureLine(stderr: string): string | undefined {
-  const lines = stderr
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter((line) => line !== "");
-  const line = lines.find((item) => /^npm (error|ERR!)/i.test(item)) ?? lines[0];
-  return line === undefined ? undefined : truncate(line, 160);
 }

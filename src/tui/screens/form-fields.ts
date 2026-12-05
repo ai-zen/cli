@@ -537,16 +537,6 @@ export function lineText(line: FormLine): string {
 }
 
 /**
- * 一个字段占几行（浏览层：一行）。
- *
- * 只有进编辑、而且那一个是枚举时才会展开成「标签 + 每个候选一行」。布局按浏览层预留 ——
- * 展开多出来的那几行由覆盖层自己滚动（见 `formLines` 的 `maxRows`）。
- */
-export function fieldRows(): number {
-  return 1;
-}
-
-/**
  * 整张表占几行。
  *
  * 每个字段一行 + 按钮那几行（画几个由出表单方给，见 `FormRequest.buttons`；不画就连前面那行空行

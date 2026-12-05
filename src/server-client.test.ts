@@ -70,17 +70,8 @@ describe("透传：绑定的就是包里那一份，不是第二份实现", () =
   });
 });
 
-describe("CLI 自己造的那两样（镜像与旧路）跟着绑定层一起出去", () => {
-  it("`SessionMirror` 可用；表里「已接」的只有那两条会话旧路 + 配置域那一批", () => {
+describe("CLI 自己造的镜子跟着绑定层一起出去", () => {
+  it("`SessionMirror` 可用", () => {
     expect(typeof binding.SessionMirror).toBe("function");
-    expect(typeof binding.createLegacyCall).toBe("function");
-    const attached = binding.LEGACY_METHODS.filter((row) => row.status === "已接");
-    // 真能在 `call` 里转成 `api.*` 调用的只有这两条（`createLegacyCall` 的两个分支）；
-    // 其余「已接」记的是「这个旧名字今天走哪条 procedure」—— 调用点已经直接说 procedure 了
-    expect(
-      attached.filter((row) => row.legacy.startsWith("session.")).map((row) => row.legacy),
-    ).toEqual(["session.create", "session.send"]);
-    // 配置域搬完的那 24 条各自写明了今天的落点（表是这份迁移唯一的账）
-    expect(attached.filter((row) => /^(config|agent|model)\./.test(row.legacy))).toHaveLength(24);
   });
 });

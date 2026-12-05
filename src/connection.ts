@@ -26,7 +26,6 @@ import { getLocale } from "./i18n/index.js";
 import {
   addressLabel,
   connect as connectToHost,
-  createLegacyCall,
   ensureHost,
   hostFilePath,
   isLoopbackHost,
@@ -54,16 +53,6 @@ import type { CliEnv } from "./env.js";
 import { readHostVersion } from "./host-version.js";
 import type { HostConnection } from "./session/types.js";
 import { AGENTS_HOST_RANGE } from "./version.js";
-
-/**
- * 把连接的 `call` 当值递出去（命令层与屏幕层都这么用）。
- *
- * 它是一个闭包（`createLegacyCall` 造的），本来就不吃 `this`；留这个名字是因为调用点很多，而它答的问
- * 题仍然是「把旧路摘出来、原样传下去」。
- */
-export function boundCall(connection: HostConnection): HostConnection["call"] {
-  return connection.call;
-}
 
 /** `<aiZenDir>/cli/connection.json` —— 与桌面端各存各的 */
 export function connectionFile(env: CliEnv): string {
@@ -112,9 +101,8 @@ export async function saveConnectPlan(env: CliEnv, settings: ConnectionSettings)
 /**
  * 把一条连接层拿到的 `HostClient` 包成 CLI 的 {@link HostConnection}。
  *
- * 多出来的三件事全是 CLI 自己的账：`language`（本地文案用哪种语言，连接层只管宿主按哪种语言渲染）、
- * `call`（旧路，`server-client/methods.ts` 里只有 `session.create` / `session.send` 能真的转成
- * procedure 调用，其余抛 `unsupported`）、`open` / `resync` / `closeMirror`（一段会话的镜像 —— 新契约
+ * 多出来的两件事全是 CLI 自己的账：`language`（本地文案用哪种语言，连接层只管宿主按哪种语言渲染）、
+ * `open` / `resync` / `closeMirror`（一段会话的镜像 —— 新契约
  * 没有增量事件，流式期间推的是整条消息，所以「攒」不需要规则，只需要把宿主那一条流分发给打开着的镜像）。
  *
  * 事件只订一次：底层的 `subscribe` 在第一个订阅者出现时建立，最后一个走了才拆。会话与镜像都在这一条分
@@ -160,7 +148,6 @@ export function bindConnection(client: HostClient, language: string | undefined)
   return {
     api: client.api,
     language,
-    call: createLegacyCall(client.api, language),
     subscribe(onEvent, onError) {
       const handler = { onEvent, ...(onError === undefined ? {} : { onError }) };
       handlers.add(handler);

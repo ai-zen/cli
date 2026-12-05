@@ -30,7 +30,6 @@ import {
   type SessionActivity,
 } from "../../session/types.js";
 import type { SessionHub } from "../../sessions-registry.js";
-import { boundCall } from "../../connection.js";
 import type { WorkspaceHost } from "../../workspace.js";
 import {
   CommandHint,
@@ -918,9 +917,6 @@ export function Chat(props: ChatScreenProps) {
       try {
         await runCommand(name, trimmed, {
           session: sessionRef.current!,
-          // 命令层的配置 / AgentDefinition / 模型 / 宿主域读写（`/model`、`/agent`、`/think` …）都走契约方法：
-          // 屏幕只负责把这一条连接递下去，不替它判断本地还是远程
-          call: boundCall(deps.connection),
           // 会话域 / 工作区域直连的那一面（口径③）：`/ws`、`/model` 要的就是它
           api: deps.connection.api,
           // 这台宿主是不是本机：`/ws new` 只有本机才能默认当前目录
