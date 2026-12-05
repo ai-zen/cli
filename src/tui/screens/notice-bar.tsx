@@ -1,27 +1,14 @@
-// 通知栏：把算好的行逐行按 tone 着色画出来。
-//
-// 折行、多条让位、条内截断这些排版决策都在 `notice.ts`（纯逻辑）里做完。单独成组件是为了
-// 可测：`Chat` 依赖整条会话链路（读配置、建 Agent、连 MCP），无法单独渲染，通知有没有真的
-// 上屏就无法断言。
 import { Box, Text } from "ink";
 import { theme } from "../theme.js";
 import type { NoticeLine, NoticeTone } from "./notice.js";
 
-/** 语气 → 颜色。warn 单独一档：既不是正常状态，也还不是失败 */
 const TONE_COLOR: Record<NoticeTone, string> = {
   info: theme.dim,
   warn: theme.warn,
   error: theme.error,
 };
 
-export function NoticeBar({
-  lines,
-  hint,
-}: {
-  lines: readonly NoticeLine[];
-  /** 全部清空那一行的提示文字 */
-  hint?: string | null;
-}) {
+export function NoticeBar({ lines, hint }: { lines: readonly NoticeLine[]; hint?: string | null }) {
   if (lines.length === 0) return null;
   return (
     <Box flexDirection="column" paddingX={1}>
