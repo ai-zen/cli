@@ -1,4 +1,3 @@
-// 默认项子菜单 / 选择默认值（一次改动一次调用：`config.defaults.update` | `config.update`）
 import { ReactNode } from "react";
 import { SelectItem } from "../components.js";
 import {
@@ -14,7 +13,6 @@ import { WizardContext } from "./engine.js";
 import { ListStep } from "./list.js";
 import { t } from "../../i18n/index.js";
 
-/** 中断修复策略的展示名（值本身是 core 的口径，文案在词典里） */
 function strategyLabel(value: string): string {
   if (value === "keep") return t("wiz.strategy.keep");
   if (value === "drop") return t("wiz.strategy.drop");
@@ -22,28 +20,18 @@ function strategyLabel(value: string): string {
   return value;
 }
 
-/**
- * 配置里没写这两格时屏上用的值。
- *
- * 就是出厂值：SDK 的 `DEFAULT_APP_CONFIG.abortedMessageStrategy`（`keep`）与
- * `abortedToolRoundStrategy`（`fill`）。缺格或值非法的配置由同包的 `normalizeConfig` 补成这两个，
- * 所以屏上说的与真正生效的是同一个词；写回时也照这两个之一提交，不存在第三态。
- */
 const FALLBACK_MESSAGE_STRATEGY = "keep";
 const FALLBACK_TOOL_ROUND_STRATEGY = "fill";
 
-/** 自动命名开关的两档（屏上的值；写进契约时变成布尔） */
 const AUTO_TITLE_ON = "on";
 const AUTO_TITLE_OFF = "off";
 
-/** 默认项里的模型类那三格：它们都指向一个模型 id，都走两级挑法 */
 function picksModel(target: DefaultTarget): boolean {
   return (
     target === "defaultModel" || target === "defaultMigrationModel" || target === "namingModel"
   );
 }
 
-/** 中断策略两项与自动命名开关都是「固定几档」，没有「不设置」那一档 */
 function isFixed(target: DefaultTarget): boolean {
   return (
     target === "abortedMessageStrategy" ||
@@ -52,21 +40,14 @@ function isFixed(target: DefaultTarget): boolean {
   );
 }
 
-/** 开关的一档 → 屏上那个词 */
 function autoTitleLabel(value: string): string {
   return value === AUTO_TITLE_ON ? t("wiz.defaults.autoTitleOn") : t("wiz.defaults.autoTitleOff");
 }
 
-/**
- * 配置里这一格现在是哪一档。
- *
- * 没写这一格按开着算（宿主的 `AutoNamer` 也是这个口径），所以只有显式的 `false` 是关。
- */
 function autoTitleWord(config: AppConfig): string {
   return autoTitleLabel(config.autoTitle === false ? AUTO_TITLE_OFF : AUTO_TITLE_ON);
 }
 
-/** 目标项的显示名 */
 function labelOf(target: DefaultTarget): string {
   if (target === "defaultAgent") return t("wiz.defaults.agent");
   if (target === "defaultModel") return t("wiz.defaults.fallbackModel");
@@ -78,7 +59,6 @@ function labelOf(target: DefaultTarget): string {
   return t("wiz.defaults.autoTitle");
 }
 
-/** 值 → 屏上那句摘要里用的显示名 */
 function valueLabel(target: DefaultTarget, value: string): string {
   if (!value) return t("common.unsetPlain");
   if (target === "defaultAgent") return value;
@@ -164,13 +144,6 @@ export function renderDefaultsStep(ctx: WizardContext): ReactNode {
     const target = activeStep.target;
     const fixed = isFixed(target);
 
-    /**
-     * 模型类那三格的第一级：先选端点。
-     *
-     * 平铺一张全模型清单的问题与模型管理那边一样：订阅式端点一家带进来十几条，同名的一大堆，
-     * 只靠提示栏里的端点名区分。所以两种挑法只有一种：端点 → 模型（`/model`、模型管理、首启
-     * 引导都是这一种）。
-     */
     if (picksModel(target) && activeStep.endpointId === undefined) {
       const endpointIds = config.endpoints
         .filter((endpoint) => modelsUsingEndpoint(config, endpoint.id).length > 0)
@@ -199,7 +172,6 @@ export function renderDefaultsStep(ctx: WizardContext): ReactNode {
       );
     }
 
-    /** 当前值打上「（当前）」标记；`value` 仍是写入用的那个字符串 */
     const mark = (value: string, current: string, label: string) =>
       `${label}${value === current ? t("common.current") : ""}`;
     const modelItems: SelectItem<string>[] = (
@@ -251,20 +223,16 @@ export function renderDefaultsStep(ctx: WizardContext): ReactNode {
         hint: findEndpoint(config, model.endpointId)?.name ?? model.endpointId,
       }));
     } else if (target === "defaultAgent") {
-      // 默认 AgentDefinition 是入口：子 Agent 不是入口（宿主用 `function` 在不在明说了这件事）
       items = topLevelAgents(agents).map((agent) => ({
         label: agent.name || agent.id,
         value: agent.id,
         hint: t("wiz.defaults.agentHint", { id: agent.id }),
       }));
     } else {
-      // 默认模型 / 迁移模型 / 取名模型：第二级就是这一家底下的那几条
       items = modelItems;
     }
-    // id 型默认值可以「不设置」（`null` = 清掉这一项）
     if (!fixed) items = [...items, { label: t("common.unset"), value: "" }];
 
-    /** 一个目标项的一次写入（id 型走 `setDefaults`，策略走 `setGlobal`） */
     const commit = (value: string): Promise<string | null> => {
       const shown = valueLabel(target, value);
       const message = t("wiz.defaults.updated", { label: labelOf(target), value: shown });
@@ -281,7 +249,6 @@ export function renderDefaultsStep(ctx: WizardContext): ReactNode {
         );
       }
       if (target === "autoTitle") return setGlobal({ autoTitle: value === AUTO_TITLE_ON }, message);
-      // 剩下五个都是 id 型默认项：空串 = 清掉这一项（契约里 `null` 就是清空）
       const chosen = value || null;
       if (target === "defaultAgent") return setDefaults({ defaultAgent: chosen }, message);
       if (target === "defaultModel") return setDefaults({ defaultModel: chosen }, message);
@@ -316,13 +283,11 @@ export function renderDefaultsStep(ctx: WizardContext): ReactNode {
         onPick={(value) => {
           void (async () => {
             const failure = await commit(value);
-            // 写失败留在本屏：宿主的句子摆在这一屏的 warning 行上
             if (failure) setError(failure);
             else go({ kind: "defaults" });
           })();
         }}
         onCancel={() =>
-          // 第二级按 Esc 退回端点那一步，「不选了」才退到默认项菜单
           go(
             picksModel(target) && activeStep.endpointId !== undefined
               ? { kind: "pick-default", target }

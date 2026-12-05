@@ -1,4 +1,3 @@
-// 端点列表 / 端点详情
 import { ReactNode } from "react";
 import { SelectItem } from "../components.js";
 import { maskSecret, modelsUsingEndpoint } from "../../config-editor.js";
@@ -21,7 +20,6 @@ export function renderEndpointsStep(ctx: WizardContext): ReactNode {
       ...config.endpoints.map((endpoint) => ({
         label: endpoint.name || endpoint.id,
         value: endpoint.id,
-        // 密钥是明文存在配置里的，屏上只印掩码（`maskSecret`）
         hint: `${endpoint.apiKey ? maskSecret(endpoint.apiKey) : t("wiz.endpoint.noKey")} · ${endpoint.baseUrl}`,
       })),
     ];
@@ -50,12 +48,6 @@ export function renderEndpointsStep(ctx: WizardContext): ReactNode {
       (model) => model.endpointId === endpoint.id,
     );
     const modelCount = hangingModels.length;
-    /**
-     * 删之前的「代价」：还有谁指它。
-     *
-     * 宿主的拒绝（一句「先把它们换走或删掉」）是事后；这里拿 `config.get` 那一份整份配置
-     * 事先把它摆出来。名字用 id（模型标题可以重名，id 是配置里的键，删的时候就是认它）。
-     */
     const deleteCost = [
       ...(modelCount > 0
         ? [
@@ -96,7 +88,6 @@ export function renderEndpointsStep(ctx: WizardContext): ReactNode {
             label: t("wiz.endpoints.delete"),
             danger: true,
             cost: deleteCost,
-            // 还有模型挂在它上面时宿主拒删，并说清挂着的是哪几条（那句话原样上屏）
             run: async () => {
               const failure = await deleteEndpoint(
                 endpoint.id,

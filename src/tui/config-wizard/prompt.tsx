@@ -1,4 +1,3 @@
-// 单行输入屏 PromptScreen + promptLayout
 import { useState } from "react";
 import { Box, Text, useCursor, useInput } from "ink";
 import { theme } from "../theme.js";
@@ -15,31 +14,22 @@ import { Header, WizardFrame, Row, textRows } from "./frame.js";
 import { t } from "../../i18n/index.js";
 
 export interface PromptLayoutInput {
-  /** 终端行数 */
   terminalRows: number;
-  /** 标题 + 说明已占行数 */
   headerLines: number;
-  /** 输入区折行后的行数 */
   inputLines: number;
-  /** 输入区之后额外占用的行数（空值提示 / 错误行 / 明文提示） */
   extraLines: number;
-  /** 底部键位提示行数（通常 1） */
   hintLines: number;
-  /** 光标在输入区内的行 / 列（列以 code point 计） */
   cursorRow: number;
   cursorCol: number;
-  /** 光标所在行的文本（不含提示符） */
   lineText: string;
 }
 
 export interface PromptLayout {
   contentLines: number;
   topPadding: number;
-  /** 终端硬件光标坐标（相对整帧原点，供 IME 候选框定位） */
   cursor: { x: number; y: number };
 }
 
-/** 计算输入屏的顶部留白与硬件光标坐标（吸底布局 + IME 跟随） */
 export function promptLayout(input: PromptLayoutInput): PromptLayout {
   const contentLines = input.headerLines + input.inputLines + input.extraLines + input.hintLines;
   const topPadding = bottomPadding(input.terminalRows, contentLines);
@@ -56,30 +46,18 @@ export function promptLayout(input: PromptLayoutInput): PromptLayout {
 
 export interface PromptScreenProps {
   columns: number;
-  /** 终端行数（吸底布局用） */
   rows: number;
   title: string;
-  /** 标题下的说明行（自动折行） */
   details?: string[];
-  /** 输入框初始值 */
   initialValue?: string;
-  /** 掩码输入（API Key），Tab 可临时切明文核对 */
   mask?: boolean;
-  /** 上级校验错误 */
   error?: string | null;
   hints: [string, string][];
-  /** 光标位置变化时回调（用于宿主实时预览，可省略） */
   onChange?: (value: string) => void;
   onSubmit: (value: string) => void;
   onCancel: () => void;
 }
 
-/**
- * 全屏单行输入：标题 + 输入行 + 键位提示（吸底布局）。
- *
- * 硬件光标 y 由 `promptLayout()` 按「顶部留白 + 标题行数 + 输入行内偏移」算出，
- * 而整帧高度恒小于终端行数（不命中 Ink 全屏分支），因此 IME 候选框与自绘光标精确对齐。
- */
 export function PromptScreen(props: PromptScreenProps) {
   const { setCursorPosition } = useCursor();
   const [value, setValue] = useState(props.initialValue ?? "");
@@ -94,7 +72,6 @@ export function PromptScreen(props: PromptScreenProps) {
     ...textRows(`? ${props.title}`, props.columns, theme.warn, true),
     ...(props.details ?? []).flatMap((detail) => textRows(detail, props.columns, theme.dim)),
   ];
-  // 输入区之后的附加行：空值提示 / 校验错误 / 明文提示
   const extraLines = (chars.length === 0 ? 1 : 0) + (props.error ? 1 : 0);
   const position = promptLayout({
     terminalRows: props.rows,
@@ -129,7 +106,6 @@ export function PromptScreen(props: PromptScreenProps) {
   };
 
   useInput((char, key) => {
-    // 终端应答序列（如 Kitty 查询应答 `[?0u`）不是用户输入，丢弃
     if (isTerminalReply(char)) return;
     if (key.escape || (char === "c" && key.ctrl)) {
       props.onCancel();

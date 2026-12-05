@@ -1,4 +1,3 @@
-// 新建端点（名称 → Base URL → API Key）
 import { ReactNode } from "react";
 import { apiKeyGuide, uniqueEndpointId } from "../../config-editor.js";
 import { WizardContext } from "./engine.js";
@@ -107,7 +106,6 @@ export function renderNewEndpointStep(ctx: WizardContext): ReactNode {
       ]}
       onSubmit={(value) => {
         const apiKey = value.trim();
-        // id 由名称派生（`config.endpoints.create` 的 id 客户端定，宿主只负责落盘）
         const id = uniqueEndpointId(config, draft.name);
         void runWrite(
           () =>
@@ -116,7 +114,6 @@ export function renderNewEndpointStep(ctx: WizardContext): ReactNode {
                 id,
                 name: draft.name,
                 baseUrl: draft.baseUrl,
-                // `add` 收的是整条 `EndpointDefinition`：密钥这一格照给，留空就是空串（= 还没配）
                 apiKey,
               },
               t("wiz.newEndpoint.created", {

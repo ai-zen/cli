@@ -1,4 +1,3 @@
-// 通用详情屏 DetailStep（就地编辑）
 import { useEffect, useState } from "react";
 import { Box, Text, useCursor, useInput } from "ink";
 import { theme } from "../theme.js";
@@ -8,55 +7,26 @@ import { Header, WizardFrame, Row, textRows, padDisplay } from "./frame.js";
 import { ListStep } from "./list.js";
 import { t } from "../../i18n/index.js";
 
-/** 字段形态；`open` = 按 Enter 进子屏（进的不一定是 key-value 子屏，故不叫 `map`） */
 export type DetailFieldKind = "text" | "secret" | "number" | "enum" | "bool" | "open";
 
-/** 详情屏的一个可编辑字段 */
 export interface DetailField {
   key: string;
   label: string;
   kind: DetailFieldKind;
-  /** 展示值（bool → "是"/"否"；enum → 当前选项 label；secret → 已掩码的串） */
   value: string;
-  /** 进入编辑（text/secret/number）时的初值；缺省用 `value` */
   initial?: string;
   options?: { label: string; value: string }[];
-  /**
-   * 提交文本 / 枚举值：返回错误信息或 `null`（成功）。
-   *
-   * 同步校验直接返回字符串即可：字段构造器里大量「格式不对就报错」的判断本就没有
-   * 异步动作，只为满足签名写成 `Promise.resolve(t(...))` 是纯噪音。
-   */
   commit?: (raw: string) => string | null | Promise<string | null>;
   toggle?: () => string | null | Promise<string | null>;
-  /** `open` 类型：按 Enter 进入子屏（键值编辑 / 权限 / 函数参数） */
   open?: () => void;
-  /**
-   * 只读行：把事实摆出来但不能改（`AgentView` 里没有提示词 / 函数定义的那几项就是这一类）。
-   * Enter 不做事，键位提示也不说「编辑」。
-   */
   readOnly?: boolean;
-  /**
-   * 写之前先出一次确认，即「二次确认要能先给代价、再真做」。
-   *
-   * `title` 是一句问话、`cost` 是要摆出来的那几行事实（影响面）。没有它就直接写 ——
-   * 改一个名字、填一个 Base URL 不必每次问一遍。
-   */
   confirm?: { title: string; cost: readonly string[] };
 }
 
-/** 详情屏底部的整体动作（如「删除」「恢复出厂设置」），危险动作以红色呈现并可二次确认 */
 export interface DetailAction {
   label: string;
   run: () => Promise<string | null>;
-  /** 危险动作（删除）：红色呈现。恢复出厂这类「重置」用它为 `false` */
   danger?: boolean;
-  /**
-   * 删之前的「代价」：删它会连累谁，即「删东西之前要说清还有谁指它」。
-   *
-   * 事实事前摆出来，不等宿主拒一次才知道 —— 宿主拒的那句话仍会照原样上屏，那是事后。
-   * 每一行只写从手里已有的配置里数得出来的东西，数不出来就不给数字。
-   */
   cost?: readonly string[];
 }
 
@@ -64,25 +34,13 @@ export interface DetailStepProps {
   columns: number;
   rows: number;
   title: string;
-  /** 标题下的说明行 */
   details?: string[];
   fields: DetailField[];
   notice?: string | null;
-  /** 底部动作（如「恢复出厂设置」「删除」），按数组顺序排在字段之后 */
   actions?: DetailAction[];
   onBack: () => void;
 }
 
-/**
- * 通用详情屏 —— 一屏列出某实体的全部字段，就地编辑：
- *   - 导航态：`↑ ↓` 在字段（含底部动作）间移动，`Esc` 返回列表；
- *   - 文本类（text/secret/number）：`Enter` 进入编辑，`Enter` 保存、`Esc` 取消，secret 支持 `Tab` 切明文；
- *   - bool：`Enter` 直接切换；enum：`Enter` 弹出选项列表；
- *   - 动作行：`Enter` 弹二次确认，确认后执行（通常用于删除）。
- *
- * 文本编辑时光标「就地」落在所选字段的值上（硬件光标同步，IME 候选框跟随）；
- * 帧高恒为「终端行数 − 1」，与其它屏一致。
- */
 export function DetailStep({
   columns,
   rows,
@@ -101,12 +59,9 @@ export function DetailStep({
   const [cursor, setCursor] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [choosing, setChoosing] = useState(false);
-  /** 待确认的动作在 `actions` 里的下标；`null` 表示没在确认 */
   const [confirming, setConfirming] = useState<number | null>(null);
-  /** 待写的字段值（字段上带 `confirm` 时，先把值停在这里、屏上换确认）；`null` = 没在确认 */
   const [pendingWrite, setPendingWrite] = useState<string | null>(null);
 
-  // 行数变化（如 Agent 详情 ↔ 权限子屏共用本组件）时收敛高亮索引，避免越界导致无高亮
   useEffect(() => {
     setIndex((i) => Math.min(i, Math.max(0, rowCount - 1)));
   }, [rowCount]);
@@ -153,7 +108,6 @@ export function DetailStep({
     if (failure) setError(failure);
   };
 
-  /** 真的把那一次写发出去（字段确认之后的写进 messages） */
   const writeField = async (raw: string) => {
     setPendingWrite(null);
     if (!field?.commit) return;
@@ -175,7 +129,6 @@ export function DetailStep({
       setError(null);
       return;
     }
-    // 带 `confirm` 的字段：先把代价摆出来（这一次一个写请求都不发）
     if (field.confirm) {
       setPendingWrite(raw);
       return;
@@ -241,7 +194,6 @@ export function DetailStep({
       }
       if (key.return) {
         if (currentAction) {
-          // 存的是 `actions` 里的相对下标：`index` 是「字段 + 动作」的整行下标
           setConfirming(index - fields.length);
           return;
         }
@@ -301,7 +253,6 @@ export function DetailStep({
         onPick={(picked) => {
           if (picked === "yes") void writeField(pending);
           else {
-            // 「否」：什么都不写，回到字段列表（草稿不进撤销栈，也没发过一次请求）
             setPendingWrite(null);
             setEditing(false);
             setError(null);
@@ -319,7 +270,6 @@ export function DetailStep({
         columns={columns}
         rows={rows}
         title={t("wiz.confirmTitle", { label: target.label })}
-        // 代价排在「撤不回来」之后：先把影响面读一遍，再问要不要按下去
         subtitle={[t("wiz.irreversible", { title }), ...(target.cost ?? [])].join("\n")}
         items={[
           { label: t("wiz.confirmAction", { label: target.label }), value: "yes" },

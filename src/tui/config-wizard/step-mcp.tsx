@@ -1,17 +1,3 @@
-// MCP 列表 / 详情 / 键值 / 新建
-//
-// ## 这一屏能做到哪
-//
-// 读是 `api.config.mcp.list.query({ workspaceId })`：每条服务器 + 它写在哪一层（`scope`）。写是
-// `api.config.mcp.update` / `api.config.mcp.delete`，两条都回整份清单（不必再问一次）。于是：
-//
-//   · 看见：两个可写层各自有哪些服务器、每条启用没启用、传输方式与它的目标 —— 有；
-//     「这一层的文件不存在 / 读不出来」这类层的状态没有：新契约只报 InboxEntry，不报文件；
-//   · 改已有 InboxEntry：有 —— InboxEntry 就是 `McpServerDefinition`，改哪一项就发哪一项；
-//   · 增 / 改 / 删 / 启停 / 改作用域：都在这几屏里，每次改一条。
-//
-// 作用域只有两个（`user` / `workspace`）：契约里另有三个只读层（项目 `.mcp.json` 与两个
-// `.agents/mcp.json`），宿主对它们的写口都是 `unsupported` —— 界面因此不给，也不假装能进。
 import { ReactNode } from "react";
 import { SelectItem } from "../components.js";
 import { SWITCH_SCOPE, NEW_MCP_SERVER } from "./types.js";
@@ -77,11 +63,10 @@ export function renderMcpStep(ctx: WizardContext): ReactNode {
   if (activeStep.kind === "mcp-server") {
     const { scope, serverName } = activeStep;
     const server = mcpEntriesOf(servers, scope).find((candidate) => candidate.id === serverName);
-    if (!server) return null; // `normalize` 已经把这种情况收回列表了
+    if (!server) return null;
     const scopeName = scopeLabel(scope);
     const facts = [
       t("wiz.scopePath", { scope: scopeName }),
-      // 配了 oauth 的那一条把「客户端密钥」印在屏上：只有掩码，明文不整串留屏（见 `mcp-helpers`）
       ...(server.oauth ? [mcpOauthSecretHint(server)] : []),
     ];
 
@@ -101,7 +86,6 @@ export function renderMcpStep(ctx: WizardContext): ReactNode {
           {
             label: t("wiz.mcp.delete"),
             danger: true,
-            // 代价只说「断掉哪一台」：MCP 是会话启动时连上的工具服务器，删掉它这一台就没了
             cost: [t("wiz.mcp.deleteCost", { id: serverName, scope: scopeName })],
             run: async () => {
               const failure = await deleteMcp(
@@ -122,7 +106,7 @@ export function renderMcpStep(ctx: WizardContext): ReactNode {
   if (activeStep.kind === "mcp-kv") {
     const { scope, serverName, field } = activeStep;
     const server = mcpEntriesOf(servers, scope).find((candidate) => candidate.id === serverName);
-    if (!server) return null; // 上面那几屏的门已经挡住了这条路
+    if (!server) return null;
     const label = field === "env" ? t("field.env") : t("field.headers");
     const current = server[field] ?? {};
     return (
@@ -173,7 +157,6 @@ export function renderMcpStep(ctx: WizardContext): ReactNode {
             setError(t("err.mcpNameTaken", { name: id }));
             return;
           }
-          // 新建的默认是 stdio：命令 / 参数 / 环境变量在详情屏里接着填
           void (async () => {
             const failure = await saveMcp(
               scope,

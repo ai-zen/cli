@@ -13,7 +13,6 @@ import { renderOnboardingStep } from "./step-onboarding.js";
 
 export function ConfigWizard(props: ConfigWizardProps) {
   const windowSize = useWindowSize();
-  // 注入的尺寸用于测试固定帧高；未注入时按真实窗口尺寸，再退到 80×24
   const cols = props.terminalSize?.columns ?? windowSize.columns ?? 80;
   const rows = props.terminalSize?.rows ?? windowSize.rows ?? 24;
 

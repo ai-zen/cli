@@ -1,21 +1,3 @@
-// Agent 列表 / 详情 / 权限 / 多行文本 / 新建
-//
-// ## 这一屏按 `AgentDefinition` 收窄
-//
-// `agentDefinition.list` 回来的是定义本身：名称 / 描述 / 模型 / 参数覆盖 / 权限四维 /
-// `messages`（提示词）/ `function`（子 Agent 的函数定义）。旧契约那些「宿主算好的视图格」
-// —— `isSubAgent` / `isDefault` / `available` / `thinking` —— 都不在里面：
-//
-//   · `isSubAgent` = `function` 在不在（`agents-store.ts`）；
-//   · `isDefault` = `config.defaultAgent` 指着它；
-//   · `available` 没有对应：「能不能跑」要解析模型、查端点密钥，那是宿主的判断，
-//     客户端不重算（详情屏改为印「端点还没有 API Key」这一条配置里的事实）；
-//   · `thinking` 由 `modelParams` + 档位表现查（`reasoning-effort.ts` 的 `agentThinkingOf`）。
-//
-// 提示词与函数定义是多行内容，本屏只负责把它们印成一行摘要（`fields.ts` 的 `agentFields`），
-// 正文交给 `agent-text` 子屏（`$EDITOR`）。本文件只做一件事：把「哪段文本、写成什么补丁」
-// 摊开写清楚 —— 三个字段三种形状，全在这一个分支里，读一遍就知道每次
-// `agentDefinition.update` 发的是什么。
 import type { AppConfig } from "../../config.js";
 import { ReactNode } from "react";
 import { Message } from "@ai-zen/agents-core";
@@ -41,11 +23,6 @@ import { PromptScreen } from "./prompt.js";
 import { PromptEditorScreen } from "./prompt-editor.js";
 import { t } from "../../i18n/index.js";
 
-/**
- * 新建 agent 时那两条线的起点：按生效模型的窗口算 40% / 80%（出厂口径）。
- *
- * 只算这一次：写进定义之后，这两条线就归这一条 agent 了 —— 换模型不再跟着变，改它要显式改。
- */
 function thresholdsFor(
   config: AppConfig,
   modelId: string | undefined,
@@ -76,12 +53,6 @@ export function renderAgentsStep(ctx: WizardContext): ReactNode {
     props,
   } = ctx;
 
-  /**
-   * 改 AgentDefinition定义（提示词 / 函数说明 / 参数 schema）之前那一次确认。
-   *
-   * 文案写影响面（正在看的那段回答会断），不写字段名 —— 用户关心的是「我正在看的那个会不会
-   * 消失」，不是「哪个字段被改了」。
-   */
   const definitionConfirm = {
     title: t("wiz.agentWrite.confirmTitle"),
     cost: [t("wiz.agentWrite.cost")],
@@ -100,7 +71,6 @@ export function renderAgentsStep(ctx: WizardContext): ReactNode {
             id: agent.id,
             factory: agent.custom === true ? "" : t("wiz.agent.factorySuffix"),
             default: agents.defaultAgentId === agent.id ? t("wiz.agents.defaultSuffix") : "",
-            // 「能用吗」客户端不算：只说得出「模型还在不在」这一条配置事实
             state: model ? "" : t("wiz.agents.noModelSuffix"),
           }),
         };
@@ -131,12 +101,6 @@ export function renderAgentsStep(ctx: WizardContext): ReactNode {
     const thinking = agentThinkingOf(agent, config);
     const model = findModel(config, agent.modelId ?? config.defaultModel);
     const key = model ? endpointKeyState(config, model) : null;
-    /**
-     * 删之前摆的代价：改 AgentDefinition 影响的是所有用它的会话。
-     *
-     * 数字只来自手里已数过的那一份（向导宿主用 `workspace.list` + `session.list` 数的）；
-     * 数不出来就只说影响面，不编一个数。
-     */
     const sessionCount = sessionsByAgent?.[agent.id] ?? null;
     const deleteCost = [
       sessionCount === null
@@ -144,7 +108,6 @@ export function renderAgentsStep(ctx: WizardContext): ReactNode {
         : sessionCount === 0
           ? t("wiz.agent.deleteCostZero")
           : t("wiz.agent.deleteCostCount", { n: sessionCount }),
-      // 默认 AgentDefinition 被删时宿主会把默认项一起清掉（同一次写盘）：这件事也得事前说
       ...(agents.defaultAgentId === agent.id ? [t("wiz.agent.deleteCostDefault")] : []),
     ];
     return (
@@ -179,7 +142,6 @@ export function renderAgentsStep(ctx: WizardContext): ReactNode {
             label: t("wiz.agent.deleteAction", { kind: kindName }),
             danger: true,
             cost: deleteCost,
-            // 删的是默认 AgentDefinition 时宿主会顺带清掉默认（同一次写盘）：引擎会再读一次配置
             run: async () => {
               const failure = await deleteAgent(
                 agent.id,
@@ -232,7 +194,6 @@ export function renderAgentsStep(ctx: WizardContext): ReactNode {
             }),
           );
 
-    // 第一级：端点（与默认项、模型管理、`/model` 同一种挑法）
     if (activeStep.endpointId === undefined) {
       const endpoints = config.endpoints.filter(
         (endpoint) => modelsUsingEndpoint(config, endpoint.id).length > 0,
@@ -263,7 +224,6 @@ export function renderAgentsStep(ctx: WizardContext): ReactNode {
       );
     }
 
-    // 第二级：这一家底下的模型
     const endpointId = activeStep.endpointId;
     return (
       <ListStep
@@ -295,19 +255,11 @@ export function renderAgentsStep(ctx: WizardContext): ReactNode {
     );
   }
 
-  //
-  // 三个字段三种写入形状，都在这里摊开：
-  //   · 提示词：`messages` 是整串替换，所以补丁给整串（首条 system 换 content）；
-  //   · 函数说明 / 参数 schema：`function` 是整份替换，所以补丁给整个对象
-  //     （只发改的那一项会把兄弟字段冲掉）。
-  // 空的提示词 / 空的说明是合法写入（清空是用户的正当操作）；参数 schema 非空且为
-  // JSON 对象，非法时当场拦下、一次写都不发。
   if (activeStep.kind === "agent-text") {
     const { agentId, field } = activeStep;
     const agent = agents.agents.find((item) => item.id === agentId)!;
     const kindName = agentKindLabel(agent);
     const back = () => go({ kind: "agent", agentId: agent.id });
-    /** 写成功那一句：与其它字段同一条口吻（`{kind} {id} 的{label}已更新 `） */
     const message = (label: string) =>
       t("wiz.agentFieldUpdated", { kind: kindName, id: agent.id, label, suffix: "" });
     const fn = agent.function;
@@ -324,7 +276,6 @@ export function renderAgentsStep(ctx: WizardContext): ReactNode {
             label: t("field.prompt"),
           })}
           subtitle={t("wiz.agent.editorSubtitle")}
-          // 取首条 system 的纯文本（分段内容表达不了，见 `agentPromptText`）
           text={agentPromptText(agent.messages)}
           notice={notice}
           confirm={definitionConfirm}
@@ -340,8 +291,6 @@ export function renderAgentsStep(ctx: WizardContext): ReactNode {
       );
     }
 
-    // 剩下两个都在函数定义上：不是子 Agent（没有 `function`）就没有可改的东西，
-    // 详情屏也不会给这两个字段，这里只是兜住「有人直接把步骤指过来」这一种意外
     if (!fn) return null;
 
     if (field === "function-description") {
@@ -382,14 +331,12 @@ export function renderAgentsStep(ctx: WizardContext): ReactNode {
           label: t("field.paramsSchema"),
         })}
         subtitle={t("wiz.agent.fnParamsSubtitle")}
-        // 格式化后再给编辑器：`json` 后缀能吃上语法高亮
         text={JSON.stringify(fn.parameters ?? {}, null, 2)}
         ext="json"
         notice={notice}
         confirm={definitionConfirm}
         onSave={(value) => {
           const parsed = parseFunctionParameters(value);
-          // 非法 JSON：不发请求，把这句人话交回编辑器屏（它会把改动留住让人接着改）
           if (typeof parsed === "string") return Promise.resolve(parsed);
           return updateAgent(
             agent.id,
@@ -435,11 +382,7 @@ export function renderAgentsStep(ctx: WizardContext): ReactNode {
               {
                 id,
                 name,
-                // 提示词是 `agentDefinition.create` 的必填项（至少一条 system）；新建的这一条先是
-                // 空的，建完就在「AgentDefinition → 系统提示词」里写（宿主只校验非空 + 有 system，空串合法）
                 messages: [Message.System("")],
-                // 阈值是 agent 的策略，必填：新建时按它的生效模型算一次（窗口的 40% / 80%），
-                // 之后归这一条 agent 自己管，换模型不再跟着变
                 tokenThresholds: thresholdsFor(config, config.defaultModel),
               },
               t("wiz.agent.created", { kind: "Agent", name, id }),

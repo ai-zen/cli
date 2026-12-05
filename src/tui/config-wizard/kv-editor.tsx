@@ -1,4 +1,3 @@
-// 键值编辑屏 KvEditorScreen（MCP env / headers）
 import { useState } from "react";
 import { Box, Text, useCursor, useInput } from "ink";
 import { theme } from "../theme.js";
@@ -20,12 +19,6 @@ export interface KvEditorScreenProps {
   onBack: () => void;
 }
 
-/**
- * 键值映射编辑屏（MCP 的环境变量 / 请求头）：
- *   - 首行为「＋ 新增」，其后为各 `KEY = VALUE`；
- *   - `Enter` 新增 / 编辑（弹出 KEY=VALUE 输入屏，首个 = 分割）；
- *   - `Ctrl+D` 或 `Delete` 删除高亮项；`↑ ↓` 移动；`Esc` 返回。
- */
 export function KvEditorScreen({
   columns,
   rows,
@@ -58,9 +51,6 @@ export function KvEditorScreen({
     const next: Record<string, string> = {};
     for (const [k, v] of Object.entries(map)) if (k !== key) next[k] = v;
     await commit(next);
-    // 光标钳到新的末项：`index` 指的是 `entries[index - 1]`，删掉末项后就越界了，
-    // Enter 分支会读到 `undefined`。`entries` 是删除前的快照，`length - 1` 正好是
-    // 删除后的最大合法 index（删空时落到 0，即「新增」行）。
     setIndex((i) => Math.min(i, entries.length - 1));
   };
 

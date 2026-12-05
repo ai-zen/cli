@@ -1,4 +1,3 @@
-// 工具输出上限 / 端点字段直达编辑
 import { ReactNode } from "react";
 import { apiKeyGuide, DEFAULT_MAX_TOOL_OUTPUT, maskSecret } from "../../config-editor.js";
 import { WizardContext } from "./engine.js";
@@ -22,7 +21,6 @@ export function renderSimpleStep(ctx: WizardContext): ReactNode {
   } = ctx;
 
   if (activeStep.kind === "max-tool-output") {
-    // 缺省（没写过这一格）由宿主按 32768 算，见 SDK 的 `AppConfig.maxToolOutput`
     const current = config.maxToolOutput ?? DEFAULT_MAX_TOOL_OUTPUT;
     return (
       <PromptScreen
@@ -92,7 +90,6 @@ export function renderSimpleStep(ctx: WizardContext): ReactNode {
               setError(t("err.apiKeyRequired"));
               return;
             }
-            // 用户在这里敲的就是新密钥：`apiKey` 显式给出（省略才是「保留原值」）
             void runWrite(
               () =>
                 updateEndpoint(

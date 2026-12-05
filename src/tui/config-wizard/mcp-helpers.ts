@@ -1,23 +1,7 @@
-// MCP 屏的展示。
-//
-// `mcp.list` 回来的每条就是 `McpServerDefinition` 本身（传输方式与它的参数、`disabled`、
-// `oauth`），`mcp.save` 收的也正是这一份，因此「视图 → 写入入参」这一步不需要存在：屏上改
-// 哪一项就把那一项盖上去。这一版不认识的键不在客户端手上（契约里没有 `extra`），写回时由
-// 宿主持有磁盘上已有那一条并合并（`McpConfig.save`），客户端读不到这些键。
-//
-// 契约给的 `oauth.clientSecret` 是明文（与端点的 `apiKey` 同一套口径：`config.get` 也不再
-// 掩码）。屏上只印 `maskSecret` 算出来的那一串，写回时带上的是同一条里的原值，「没改就不动」
-// 靠原样往返，而不是省略。
 import type { McpEditableScope, McpServerDefinition } from "../../config.js";
 import { maskSecret } from "../../config-editor.js";
 import { t } from "../../i18n/index.js";
 
-/**
- * 作用域的显示名。
- *
- * 界面上只有可写的那两层，显示名点明它是哪一层：`user` 是全机共享，`workspace` 是这个项目。
- * 契约里项目那一层叫 `workspaceAiZen`（`.ai-zen/mcp.json`），界面沿用用户认得的工作区一词。
- */
 export function scopeLabel(scope: McpEditableScope): string {
   return scope === "user" ? t("scope.user") : t("scope.workspace");
 }
@@ -26,12 +10,6 @@ export function otherScope(scope: McpEditableScope): McpEditableScope {
   return scope === "user" ? "workspace" : "user";
 }
 
-/**
- * 详情屏那一行「客户端密钥」：只印掩码，没配就直说没配。
- *
- * 掩码由客户端现算（`maskSecret`）：契约给的是明文，而明文整串留在一个人正对着的终端里没有
- * 必要。这一屏不提供改 oauth 的入口：oauth 属于 MCP 客户端注册的那一侧，改动频率低。
- */
 export function mcpOauthSecretHint(server: McpServerDefinition): string {
   const secret = server.oauth?.clientSecret;
   return secret
@@ -39,7 +17,6 @@ export function mcpOauthSecretHint(server: McpServerDefinition): string {
     : t("wiz.mcp.oauthSecretUnset");
 }
 
-/** `McpServerDefinition` 的一行摘要：启用状态、传输方式与目标、描述 */
 export function mcpEntryHint(server: McpServerDefinition): string {
   const parts: string[] = [server.disabled === true ? t("wiz.mcp.disabled") : t("wiz.mcp.enabled")];
   const remote = server.transport === "http" || server.transport === "sse";

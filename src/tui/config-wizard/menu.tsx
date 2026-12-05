@@ -1,4 +1,3 @@
-// 配置中心菜单 MenuStep —— 每一行都是宿主给的现成事实，不在这里算
 import { Box, useCursor, useInput } from "ink";
 import { theme } from "../theme.js";
 import { SelectList, KeyHints, SelectItem } from "../components.js";
@@ -11,16 +10,11 @@ import { t } from "../../i18n/index.js";
 
 export interface MenuStepProps {
   columns: number;
-  /** 终端行数（吸底布局用） */
   rows: number;
-  /** `config.get` 的那份配置 */
   config: AppConfig;
-  /** AgentDefinition 清单（+ 默认 AgentDefinition id） */
   agents: AgentList;
-  /** `mcp.list` 的那份服务器清单（每条带 `scope`，两层的条数从这里数） */
   servers: readonly McpEntry[];
   savedCount: number;
-  /** 最近一次保存提示（已带上宿主的生效报告） */
   notice?: string | null;
   onPick: (action: string) => void;
   onClose: () => void;
@@ -38,9 +32,7 @@ export function MenuStep({
   onClose,
 }: MenuStepProps) {
   const { setCursorPosition } = useCursor();
-  setCursorPosition(undefined); // 无文本编辑：隐藏硬件光标
-  // `Ctrl+C` 与 `Esc` 同义：别处每一屏都收这两个键，只有向导里曾经只认 `Esc`，
-  // 于是「按了它一下、屏幕上什么都没发生」（`RENDER_OPTIONS.exitOnCtrlC` 是关的，没有默认兜底）
+  setCursorPosition(undefined);
   useInput((char, key) => {
     if (key.escape || (key.ctrl && char === "c")) onClose();
   });

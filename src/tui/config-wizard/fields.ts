@@ -1,26 +1,3 @@
-// 详情屏字段构造器 —— 每个字段的提交 = 一次 procedure 调用
-//
-// ## 字段只做两件事
-//
-//   1. 把「用户敲进去的文本」变成 procedure 的入参（数字、argv、`KEY=VALUE`、权限策略）；
-//   2. 发出那一次写（`config.endpoints.update` / `config.models.update` /
-//      `agentDefinition.update` / `mcp.save`），失败原因原样上交详情屏。
-//
-// 不判断业务规则：阈值是否越线、策略名是否存在、端点还在不在、模型能不能用，全是宿主的
-// 判断（`invalid_params` / `conflict` 带着一句能直接上屏的话回来，`engine.ts` 的
-// `explainFailure` 负责把它放到屏上）。客户端自己再判一遍只会得到第二套会漂的规则。
-//
-// ## 整体写入的三个例外，都是契约形状决定的
-//
-//   - 端点：`config.endpoints.update` 收的是 `{ id, change }`，`change` 是合并语义
-//     （`{...当前, ...change}`），所以改一个字段只发那一个字段；`apiKey` 只在用户真的改了
-//     输入框时出现在 `change` 里 —— 省略 = 保留原值（读回来的是明文，界面只显示掩码）。
-//   - MCP：`mcp.save` 一次只管一条，所以改哪一项就发哪一项（其余字段从当前这一条带上），
-//     层里别的 InboxEntry 不受影响。
-//   - AgentDefinition 的提示词与函数定义：`agentDefinition.update` 对 `messages` 与 `function` 是整份
-//     替换（不是深合并），所以那两处的补丁要把整串 / 整个对象带上（`withAgentPrompt` /
-//     `withAgentFunction`），只发改的那一句会把兄弟字段冲掉；思考档位同理，整份
-//     `modelParams` 一起发（`modelParamsWithLevel`）。
 import { isCatalogEndpoint } from "@ai-zen/agents-sdk";
 import type {
   AgentDefinition,
@@ -65,12 +42,6 @@ import type {
 import type { PermissionDimension } from "../../config-editor.js";
 import { scopeLabel } from "./mcp-helpers.js";
 
-/**
- * 权限四维的显示名。
- *
- * 维度名（`tools` / `skills` / …）是配置里的键，直接上屏等于把内部标识暴露给用户；
- * 这里映射到词条，`Record<PermissionDimension, …>` 保证四个维度都有对应文案。
- */
 const PERMISSION_DIMENSION_LABEL_KEY: Record<PermissionDimension, string> = {
   tools: "perm.tools",
   skills: "perm.skills",
@@ -78,12 +49,6 @@ const PERMISSION_DIMENSION_LABEL_KEY: Record<PermissionDimension, string> = {
   subagents: "perm.subagents",
 };
 
-/**
- * 多行内容在详情屏那一行的单行摘要。
- *
- * 详情列表一行一个字段（帧高按行数算），正文里的换行会把吸底布局顶出可视区 —— 所以这里
- * 只说「空 / 多少行 / 是什么」，正文本身进 `agent-text` 屏（`$EDITOR`）看与改。
- */
 function summarizeMultiline(text: string): string {
   const body = text.replace(/\r\n/g, "\n").trim();
   if (!body) return t("common.emptyWithEditor");
@@ -93,7 +58,6 @@ function summarizeMultiline(text: string): string {
     : t("common.bodyWithEditor", { text: body });
 }
 
-/** 字段构造器要用的写函数（就是引擎上那几个，收窄成这一面便于单看） */
 export interface FieldWriters {
   updateEndpoint: (id: string, change: EndpointChange, message: string) => Promise<string | null>;
   updateModel: (id: string, change: ModelChange, message: string) => Promise<string | null>;
@@ -104,18 +68,11 @@ export interface FieldWriters {
   ) => Promise<string | null>;
   updateAgent: (agentId: string, change: AgentChange, message: string) => Promise<string | null>;
   setAgentModel: (agentId: string, modelId: string, message: string) => Promise<string | null>;
-  /** 改定义的思考参数（`change.modelParams`：档位展开成参数，见 `modelParamsWithLevel`） */
   setAgentThinking: (
     agentId: string,
     change: AgentChange,
     message: string,
   ) => Promise<string | null>;
-  /**
-   * 存一条 MCP InboxEntry（`mcp.save`）：同名即改、没有即建。
-   *
-   * `previousName` 与 `server.id` 不同时表示这是改名：旧名字那一条随后删掉（`mcp.remove`），
-   * 两次调用合成一条通知。
-   */
   saveMcp: (
     scope: McpEditableScope,
     server: McpServerDefinition,
@@ -130,12 +87,10 @@ export interface FieldBuilderDeps {
   go: (next: WizardStep) => void;
 }
 
-/** 详情屏要的那六个构造器 */
 export interface FieldBuilders {
   endpointFields: (endpoint: EndpointDefinition) => DetailField[];
   modelFields: (model: ModelDefinition) => DetailField[];
   imageModelFields: (model: ImageModelDefinition) => DetailField[];
-  /** `siblingIds` 是同一层里其余 InboxEntry 的名字（改名时用来拦下「撞上已有那一条」） */
   mcpServerFields: (
     scope: McpEditableScope,
     server: McpServerDefinition,
@@ -148,10 +103,6 @@ export interface FieldBuilders {
 export function createFieldBuilders(deps: FieldBuilderDeps): FieldBuilders {
   const { config, writers, go } = deps;
 
-  /**
-   * 「名称」字段：端点 / 模型 / 图片模型 / AgentDefinition 四处的形状逐字相同，只有写回目标不同。
-   * 空名称被拦下 —— 名称会进提示语与列表，写空等于把这一条「弄丢」。
-   */
   const nameField = (
     id: string,
     name: string | undefined,
@@ -165,7 +116,6 @@ export function createFieldBuilders(deps: FieldBuilderDeps): FieldBuilders {
     commit: (raw) => (raw.trim() ? save(raw.trim(), t("field.name")) : t("err.nameRequired")),
   });
 
-  /** 「绑定端点」字段：模型 / 图片模型共用，选项是整份端点表 */
   const endpointIdField = (
     currentEndpointId: string,
     save: (endpointId: string, label: string) => string | null | Promise<string | null>,
@@ -178,16 +128,9 @@ export function createFieldBuilders(deps: FieldBuilderDeps): FieldBuilders {
       label: endpoint.name || endpoint.id,
       value: endpoint.id,
     })),
-    // 选回原端点不算改动：否则会多发一次写
     commit: (raw) => (raw === currentEndpointId ? null : save(raw, t("field.endpoint"))),
   });
 
-  /**
-   * 只读化：把写的那几个口子（`commit` / `toggle` / `open`）全摘掉，值照旧显示。
-   *
-   * `detail.tsx` 见 `readOnly` 就不让进编辑（`Enter` 不做事、键位提示也不说「编辑」），所以
-   * 「进去改一圈、提交时再被告知改不了」那条路不再存在 —— 既然写不进去，能进编辑就只是诱驱。
-   */
   const readOnlyFields = (fields: DetailField[]): DetailField[] =>
     fields.map((field) => ({
       key: field.key,
@@ -197,12 +140,6 @@ export function createFieldBuilders(deps: FieldBuilderDeps): FieldBuilders {
       readOnly: true,
     }));
 
-  /**
-   * 端点详情字段（名称 / Base URL / API Key / 描述）。
-   *
-   * `config.endpoints.update` 是合并语义，所以每次提交只发改的那一项；`apiKey` 不提就不出现
-   * （= 保留原密钥）。
-   */
   const endpointFields = (endpoint: EndpointDefinition): DetailField[] => {
     const name = endpoint.name || endpoint.id;
     const save = (change: EndpointChange, label: string) =>
@@ -222,7 +159,6 @@ export function createFieldBuilders(deps: FieldBuilderDeps): FieldBuilders {
         key: "apiKey",
         label: "API Key",
         kind: "secret",
-        // 掩码只用于显示：初值留空，用户不动输入框就不会有写入
         value: endpoint.apiKey ? maskSecret(endpoint.apiKey) : t("wiz.endpoint.noKey"),
         initial: "",
         commit: (raw) => (raw ? save({ apiKey: raw }, "API Key") : null),
@@ -233,24 +169,15 @@ export function createFieldBuilders(deps: FieldBuilderDeps): FieldBuilders {
         kind: "text",
         value: endpoint.description ?? t("common.empty"),
         initial: endpoint.description ?? "",
-        // 空串是契约里「清掉描述」的写法（省略 = 不改这一项）
         commit: (raw) => save({ description: raw }, t("field.description")),
       },
     ];
   };
 
-  /**
-   * 模型详情字段。
-   *
-   * 目录端点上的模型整屏只读：它们的事实由代码给，写进去只会被宿主拒（`invalid_params`）。
-   * 既然写不进去，就不该让人进编辑 —— 所以那几个字段连输入都不进（`readOnlyFields`）。
-   * 自建端点上的模型照常可写：那种端点的模型名、窗口、档位代码写不出来。
-   */
   const modelFields = (model: ModelDefinition): DetailField[] => {
     const name = model.name || model.id;
     const save = (change: ModelChange, label: string) =>
       writers.updateModel(model.id, change, t("wiz.modelUpdated", { name, label }));
-    // 可选档位 = 模型自己声明的那几档（客户端不抄，只显示）
     const levels = levelsOf(model);
     const presetValue = levels.length
       ? t("wiz.presetLevels", {
@@ -267,7 +194,6 @@ export function createFieldBuilders(deps: FieldBuilderDeps): FieldBuilders {
         kind: "text",
         value: model.modelName ?? t("common.sameAsId"),
         initial: model.modelName ?? "",
-        // 契约里 `modelName` 省略 = 不改，没有「清空」的表达；留空即不发写
         commit: (raw) => (raw ? save({ modelName: raw }, t("field.modelName")) : null),
       },
       {
@@ -275,7 +201,6 @@ export function createFieldBuilders(deps: FieldBuilderDeps): FieldBuilders {
         label: t("field.reasoningPreset"),
         kind: "text",
         value: presetValue,
-        // 档位是模型的事实：这里只显示，改它要走模型自己的编辑（写入由宿主校验）
         initial: "",
         commit: () => null,
       },
@@ -298,7 +223,6 @@ export function createFieldBuilders(deps: FieldBuilderDeps): FieldBuilders {
     return isCatalogEndpoint(model.endpointId) ? readOnlyFields(fields) : fields;
   };
 
-  /** 图片模型详情字段；每次提交都是那一项改动（`config.imageModels.update` 是合并语义） */
   const imageModelFields = (model: ImageModelDefinition): DetailField[] => {
     const name = model.name || model.id;
     const save = (change: ImageModelChange, label: string) =>
@@ -345,14 +269,6 @@ export function createFieldBuilders(deps: FieldBuilderDeps): FieldBuilders {
     return fields;
   };
 
-  /**
-   * MCP 服务器详情字段。
-   *
-   * `server` 就是 `mcp.list` 给回来的那一条（`McpServerDefinition`），也是 `mcp.save` 收的那一格 ——
-   * 所以这里改哪一项就把那一项盖上去发一次写入，一次一条，层里别的 InboxEntry 不受影响
-   * （按名字增删改）。未知键不在这里：契约里没有 `extra` 这一格，写回时的保全由
-   * 宿主那侧与磁盘上那一条合并（`McpConfig.save`）。
-   */
   const mcpServerFields = (
     scope: McpEditableScope,
     server: McpServerDefinition,
@@ -376,10 +292,8 @@ export function createFieldBuilders(deps: FieldBuilderDeps): FieldBuilders {
           const nextId = raw.trim();
           if (!nextId) return t("err.nameRequired");
           if (nextId === server.id) return null;
-          // `mcp.save` 对已有的名字是「改那一条」，所以撞名在这里拦：否则会把那一条改掉
           if (siblingIds.includes(nextId)) return t("err.mcpNameTaken", { name: nextId });
           return (async () => {
-            // 改名 = 新名字建一条 + 旧名字删一条（`id` 就是 mcpServers 里的键）
             const failure = await writers.saveMcp(
               scope,
               { ...server, id: nextId },
@@ -477,14 +391,6 @@ export function createFieldBuilders(deps: FieldBuilderDeps): FieldBuilders {
     return fields;
   };
 
-  /**
-   * Agent / Sub-agent 详情字段。
-   *
-   * 名称 / 描述 / 模型 / 思考档位 / 权限四维都是单值，改一项就发一项的补丁（宿主按字段合并）。
-   * 提示词与子 Agent 的函数说明 / 参数 schema 是多行内容：本屏只印一行摘要（正文换行
-   * 会让帧高超出可视区），Enter 进 `agent-text` 屏（`$EDITOR`），改完才由 `agentDefinition.update`
-   * 写回去。
-   */
   const agentFields = (agent: AgentDefinition): DetailField[] => {
     const kindName = agentKindLabel(agent);
     const save = (change: AgentChange, label: string) =>
@@ -508,8 +414,6 @@ export function createFieldBuilders(deps: FieldBuilderDeps): FieldBuilders {
       {
         key: "modelId",
         label: t("field.model"),
-        // 挑模型与其它处同一种挑法（端点 → 模型），所以它是一个子屏而不是下拉：平铺一张全模型
-        // 清单的话，同一家的十几条只能靠提示栏区分。写入在 `agent-model` 那一屏里发生。
         kind: "open",
         value: agent.modelId
           ? (modelLabel ?? agent.modelId)
@@ -540,8 +444,6 @@ export function createFieldBuilders(deps: FieldBuilderDeps): FieldBuilders {
               ),
       });
     }
-    // 两条阈值线：它们是 agent 的策略（同一个模型可以被两条不同画法的会话共用），
-    // 所以写在 agent 这一屏，不写在模型上
     for (const [key, label, pick] of [
       ["handoffTokens", "field.handoffThreshold", "handoff"],
       ["guardTokens", "field.guardThreshold", "guard"],
@@ -566,7 +468,6 @@ export function createFieldBuilders(deps: FieldBuilderDeps): FieldBuilders {
       value: summarizeMultiline(agentPromptText(agent.messages)),
       open: () => go({ kind: "agent-text", agentId: agent.id, field: "prompt" }),
     });
-    // 函数说明与参数 schema 只在子 Agent 上有（`function` 就是那一份定义）；没有就一个字段都不给
     const fn = agent.function;
     if (fn) {
       fields.push(
@@ -581,7 +482,6 @@ export function createFieldBuilders(deps: FieldBuilderDeps): FieldBuilders {
           key: "parameters",
           label: t("field.paramsSchema"),
           kind: "open",
-          // 格式化后的 JSON：摘要那边会变成「N 行」；编辑器里看到的是能读的那一份
           value: summarizeMultiline(JSON.stringify(fn.parameters ?? {}, null, 2)),
           open: () => go({ kind: "agent-text", agentId: agent.id, field: "function-parameters" }),
         },
@@ -597,11 +497,8 @@ export function createFieldBuilders(deps: FieldBuilderDeps): FieldBuilders {
     return fields;
   };
 
-  /** 四维权限子屏字段（`allow: a, b` / `deny: x`；留空清除该维） */
   const agentPermFields = (agent: AgentDefinition): DetailField[] => {
     const kindName = agentKindLabel(agent);
-    // 权限是定义的一部分：改一次，所有用这个 AgentDefinition 的会话都跟着变，
-    // 所以四维共用一个写前确认 —— 摆的是影响面，不是字段名
     const confirm = { title: t("wiz.agentWrite.confirmTitle"), cost: [t("wiz.agentWrite.cost")] };
     return PERMISSION_DIMENSIONS.map((dim) => ({
       key: dim,

@@ -8,7 +8,6 @@ export interface Row {
   bold: boolean;
 }
 
-/** 把一段文本按终端宽度折行成每行一条 row；渲染时用 truncate 保证一行只占一个终端行 */
 export function textRows(text: string, columns: number, color: string, bold = false): Row[] {
   return wrapText(text, Math.max(8, columns - 2)).map((line) => ({ text: line, color, bold }));
 }
@@ -32,12 +31,6 @@ export function Header({ rows: headerRows }: { rows: Row[] }) {
   );
 }
 
-/**
- * 向导外壳：顶部补空白行，内容贴着帧底，与会话屏一致。
- *
- * 短帧顶对齐时，从会话屏切过来会被擦除、或因滚动错位顶出可视区，在 VS Code 终端里表现为
- * 渲染不全；帧高与会话屏一致之后，切换时也不再有位置跳变。
- */
 export function WizardFrame({
   columns,
   rows,
