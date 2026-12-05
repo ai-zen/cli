@@ -47,7 +47,6 @@ export function MenuStep({
 
   const imageModels = config.imageModels ?? [];
   const defaultImage = imageModels.find((model) => model.id === config.defaultImageModel);
-  const defaultAgent = agents.agents.find((agent) => agent.id === agents.defaultAgentId);
   const items: SelectItem<string>[] = [
     {
       label: t("wiz.menu.endpoints"),
@@ -81,7 +80,6 @@ export function MenuStep({
       hint: t("wiz.menu.agentsSummary", {
         agent: topLevelAgents(agents).length,
         sub: subAgentList(agents).length,
-        default: defaultAgent?.name ?? agents.defaultAgentId ?? t("common.unsetPlain"),
       }),
     },
     {

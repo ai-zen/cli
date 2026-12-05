@@ -114,7 +114,6 @@ export function renderAgentsStep(ctx: WizardContext): ReactNode {
         subtitle={t("wiz.menu.agentsSummary", {
           agent: topLevelAgents(agents).length,
           sub: subAgentList(agents).length,
-          default: agents.defaultAgentId ?? t("common.unsetPlain"),
         })}
         warning={error ?? undefined}
         items={items}

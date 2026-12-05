@@ -110,7 +110,7 @@ export const en: Record<string, string> = {
   "wiz.menu.mcpSummary": "user {user} · workspace {workspace}",
   "wiz.menu.defaultsSummary": "agent {agent} · migration model {model}",
   "wiz.menu.maxToolOutputSummary": "{n} chars",
-  "wiz.menu.agentsSummary": "agent {agent} · sub-agent {sub} · default {default}",
+  "wiz.menu.agentsSummary": "{agent} · {sub} sub-agent(s)",
   "wiz.menu.doneReturn": "Done, go back",
   "common.unsetPlain": "not set",
   "wiz.pickTitle": "{label} · Select",
@@ -252,8 +252,7 @@ export const en: Record<string, string> = {
   "wiz.defaults.updated": "{label} → {value}",
   "wiz.defaults.strategyMessage": "Keep output on interrupt",
   "wiz.defaults.strategyToolRound": "Tool calls on interrupt",
-  "wiz.defaults.strategySubtitle":
-    "Submitted to the host as soon as you pick; the host decides what to reconnect",
+  "wiz.defaults.strategySubtitle": "Takes effect from the next message",
   "wiz.defaults.autoTitle": "Auto title",
   "wiz.defaults.autoTitleOn": "On",
   "wiz.defaults.autoTitleOff": "Off",

@@ -395,7 +395,7 @@ describe("配置中心菜单", () => {
     expect(frame).toContain("端点管理");
     expect(frame).toContain("模型管理");
     expect(frame).toContain("用户 1 · 工作区 0"); // MCP 两个可写层各自的条数
-    expect(frame).toContain("助手定义 1 · 子助手 1");
+    expect(frame).toContain("1 个 · 子助手 1 个");
     expect(frame).toContain("32768 字符");
     // 上限这一行的数值必须真的被替换进驻位符：漏传参时 `t()` 会原样留下 `{n}`
     expect(frame).not.toContain("{n}");
