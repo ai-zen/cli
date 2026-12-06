@@ -347,7 +347,7 @@ export class RemoteChatSession implements ChatSessionLike {
   async updateModel(modelId: string | null): Promise<void> {
     if (modelId === null) {
       throw new Error(
-        "宿主这一版没有「回到助手定义上那个模型」的入口（`session.updateModel` 只收 id）",
+        "宿主这一版没有「回到助手定义上那个模型」的入口（`session.updateModel` 只接受 id）",
       );
     }
     await this.connection.api.session.updateModel.mutate({
@@ -737,7 +737,7 @@ async function openSession(
 
   const workspaceId = input.workspaceId;
   if (workspaceId === undefined) {
-    throw new Error("还没有进入工作区：先用 /ws 选一个（远端宿主上的目录只有你知道）");
+    throw new Error("尚未进入工作区：先用 /ws 选择一个工作区（远端宿主上的目录无法从本机推断）");
   }
   if (input.resume) {
     const remembered = await recallSession(workspaceId, logger);
@@ -801,7 +801,7 @@ async function defaultAgentId(connection: HostConnection): Promise<string> {
   const { config } = await connection.api.config.get.query();
   const agentId = config.defaultAgent;
   if (!agentId) {
-    throw new Error("宿主配置里没有默认助手（`config.defaultAgent`）：先配置一个助手再开会话");
+    throw new Error("宿主配置中没有默认助手（`config.defaultAgent`）：先配置一个助手再新建会话");
   }
   return agentId;
 }

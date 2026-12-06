@@ -1688,10 +1688,11 @@ describe("Agent", () => {
     await tick();
     stdin.write(ENTER);
     // 「一次写都不发」是负向断言：先等「解析失败」上屏 —— 那是回车真的被处理过的证据
-    await until(() => (lastFrame() ?? "").includes("JSON 解析失败"), "解析失败提示上屏");
+    const parseFailure = t("err.jsonParseFailed", { error: "" }).slice(0, 8);
+    await until(() => (lastFrame() ?? "").includes(parseFailure), "解析失败提示上屏");
 
     expect(calls).toEqual([]);
-    expect(lastFrame()).toContain("JSON 解析失败");
+    expect(lastFrame()).toContain(parseFailure);
     unmount();
   });
 

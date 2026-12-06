@@ -35,7 +35,7 @@ export const zh: Record<string, string> = {
   "err.noEndpoint": "没有可用的端点，请先在「端点管理」里加一个",
   "err.paramsSchemaEmpty": "参数 schema 不能为空（没有参数就写 {}）",
   "err.paramsSchemaNotObject": "参数 schema 必须是一个 JSON 对象（形如 {}）",
-  "err.jsonParseFailed": "JSON 解析失败：{error}",
+  "err.jsonParseFailed": "无法解析 JSON：{error}",
 
   "field.transport": "传输",
   "field.command": "命令",
@@ -124,7 +124,7 @@ export const zh: Record<string, string> = {
   "wiz.promptHint": "（输入后按 Enter 确认）",
   "wiz.openSystemEditor": "打开系统编辑器",
   "wiz.editorBusy": "编辑中…",
-  "wiz.openEditorFailed": "打开编辑器失败：{error}",
+  "wiz.openEditorFailed": "无法打开编辑器：{error}",
   "wiz.editorUnchanged": "内容未变更，未写入",
   "common.noUrl": "（未配置 URL）",
   "common.noCommand": "（未配置命令）",
@@ -301,7 +301,7 @@ export const zh: Record<string, string> = {
   "wiz.agents.noModelSuffix": " · 模型缺失",
   "wiz.agents.modelMissing":
     "该助手定义绑定的模型不在配置中：请在「模型管理」中检查，或为它更换模型",
-  "wiz.model.endpointNoKey": "绑定的端点「{endpoint}」尚未配置 API Key（当前使用必定失败）",
+  "wiz.model.endpointNoKey": "绑定的端点「{endpoint}」尚未配置 API Key（使用该模型必定失败）",
   "wiz.agent.thinkingLine": "可选档位 {levels}",
   "wiz.agent.thinkingFixed": "思考强度：{state}（这个模型只有一档）",
   "wiz.agent.newPromptNote": "提示词暂留空，创建后在「系统提示词」中填写",

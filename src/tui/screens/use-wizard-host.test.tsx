@@ -5,7 +5,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "ink-testing-library";
 import { Text, useInput } from "ink";
-import { setLocale } from "../../i18n/index.js";
+import { setLocale, t } from "../../i18n/index.js";
 import type { HostClient } from "../../server-client/index.js";
 
 const { calls } = vi.hoisted(() => {
@@ -242,7 +242,7 @@ describe("useWizardHost", () => {
     // 等的是通知真的发出去（一次异步结果），不是「睡一下大概报过了」
     await until(() => calls.notify.length > 0, "读取失败的通知发出去了");
     expect(p.frame()).toBe(p.idle);
-    expect(calls.notify).toEqual([["配置读取失败：EACCES", "error"]]);
+    expect(calls.notify).toEqual([[t("chat.configReadFailed", { error: "EACCES" }), "error"]]);
     p.unmount();
   });
 

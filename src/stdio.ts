@@ -240,7 +240,7 @@ async function defaultAgentId(connection: HostConnection): Promise<string> {
   const { config } = await connection.api.config.get.query();
   const agentId = config.defaultAgent;
   if (!agentId) {
-    throw new Error("宿主配置里没有默认助手（`config.defaultAgent`）：先配置一个助手再跑");
+    throw new Error("宿主配置中没有默认助手（`config.defaultAgent`）：先配置一个助手再运行");
   }
   return agentId;
 }

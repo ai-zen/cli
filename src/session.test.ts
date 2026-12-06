@@ -351,7 +351,7 @@ describe("RemoteChatSession：怎么打开那一段", () => {
     ).rejects.toThrow(/工作区/);
   });
 
-  it("宿主配置里没有默认助手：说清楚要先去配一个", async () => {
+  it("宿主配置中没有默认助手：说清楚要先去配一个", async () => {
     const host = hostLike({ config: { defaultAgent: undefined } });
     await expect(
       RemoteChatSession.open(host.connection, { workspaceId: WORKSPACE }, notifierOf(), logger),

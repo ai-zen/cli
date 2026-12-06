@@ -76,7 +76,7 @@ export class CliApp {
 
   private get log(): CliLog {
     if (this.cliLog === null) {
-      throw new Error("日志实例还没造：CliApp.run() 开头造它（见 cli-log.ts）");
+      throw new Error("`cliLog` 尚未创建：由 CliApp.run() 在开头创建（见 cli-log.ts）");
     }
     return this.cliLog;
   }
@@ -105,7 +105,7 @@ export class CliApp {
 
   get logNotices(): LogNotices {
     if (this.noticeRelay === null) {
-      throw new Error("通知投递位还没造：CliApp.run() 开头与日志一起造它（见 app.ts）");
+      throw new Error("`noticeRelay` 尚未创建：由 CliApp.run() 在开头与日志一起创建（见 app.ts）");
     }
     return this.noticeRelay;
   }

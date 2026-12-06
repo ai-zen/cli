@@ -126,7 +126,7 @@ export class SessionRegistry implements SessionHub {
   async newSegment(): Promise<string> {
     const current = this.current;
     if (!current) {
-      throw new Error("还没有会话：先进入一段会话再开新的");
+      throw new Error("当前没有会话：新建会话前需要先进入一段会话");
     }
     const agentId = await this.defaultAgentIdFor(current.session.agentId, (text, tone) =>
       announce(current.channel, text, tone),

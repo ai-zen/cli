@@ -35,7 +35,7 @@ export const en: Record<string, string> = {
   "err.noEndpoint": "No usable endpoint — add one under Endpoints first",
   "err.paramsSchemaEmpty": "Params schema cannot be empty (use {} for no parameters)",
   "err.paramsSchemaNotObject": "Params schema must be a JSON object (like {})",
-  "err.jsonParseFailed": "Failed to parse JSON: {error}",
+  "err.jsonParseFailed": "Cannot parse the JSON: {error}",
 
   "field.transport": "Transport",
   "field.command": "Command",
@@ -124,7 +124,7 @@ export const en: Record<string, string> = {
   "wiz.promptHint": "(type it, then Enter to confirm)",
   "wiz.openSystemEditor": "Open system editor",
   "wiz.editorBusy": "Editing…",
-  "wiz.openEditorFailed": "Failed to open the editor: {error}",
+  "wiz.openEditorFailed": "Cannot open the editor: {error}",
   "wiz.editorUnchanged": "No changes, nothing written",
   "common.noUrl": "(no URL set)",
   "common.noCommand": "(no command set)",
@@ -313,7 +313,7 @@ export const en: Record<string, string> = {
   "wiz.agents.modelMissing":
     "The model bound to this agent is not in the config: check Models, or bind another one",
   "wiz.model.endpointNoKey":
-    'The bound endpoint "{endpoint}" has no API key yet (using it will fail)',
+    'The bound endpoint "{endpoint}" has no API key yet (requests through it will fail)',
   "wiz.agent.thinkingLine": "reasoning levels {levels}",
   "wiz.agent.thinkingFixed": "Reasoning effort: {state} (this model has a single level)",
   "wiz.agent.newPromptNote": 'The prompt starts empty — fill in "System prompt" after creating it',

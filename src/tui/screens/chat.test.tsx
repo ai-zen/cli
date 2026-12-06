@@ -587,7 +587,9 @@ describe("Chat 集成（拆分前的护栏）", () => {
     await flush();
 
     await submit(stdin, "发不出去的话");
-    await waitFor(() => (lastFrame() ?? "").includes("恢复失败"));
+    await waitFor(() =>
+      (lastFrame() ?? "").includes(t("notice.resumeFailed", { error: "" }).slice(0, 6)),
+    );
 
     expect(lastFrame() ?? "").toContain("正在交接");
     expect(created.session.send).not.toHaveBeenCalled();
@@ -1553,7 +1555,9 @@ describe("Esc 的优先级：忙 > 闸关 > 清草稿", () => {
     await flush();
 
     stdin.write("\u0012"); // Ctrl+R
-    await waitFor(() => (lastFrame() ?? "").includes("恢复失败"));
+    await waitFor(() =>
+      (lastFrame() ?? "").includes(t("notice.resumeFailed", { error: "" }).slice(0, 6)),
+    );
 
     expect(lastFrame() ?? "").toContain("正在交接");
     // 只按了一次就只试一次：重试是用户再按一下
@@ -2609,7 +2613,7 @@ describe("图片：占位说事实，Ctrl+O 用本机默认程序打开", () => 
     unmount();
   });
 
-  it("素材已经不在了：说清是「那张图没了」，不假装打开成功", async () => {
+  it("图片已不存在：说清是那张图没了，不假装打开成功", async () => {
     const connection = fakeConnection({
       assetGet: () => {
         throw new Error("找不到 id 为 a-1 的素材");
