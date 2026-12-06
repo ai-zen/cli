@@ -21,14 +21,22 @@ export type OverlayLayer =
       schema: FormSchemaView;
       buttons?: readonly FormActionView[];
       resolve: (answer: FormAnswerView) => void;
+    }
+  | {
+      kind: "detail";
+      title: string;
+      lines: readonly string[];
+      resolve: () => void;
     };
 
 export interface ChatOverlays {
   top: OverlayLayer | null;
   pushPicker: (title: string, items: SelectItem<string>[]) => Promise<string | null>;
   pushForm: (request: AskedForm) => Promise<FormAnswerView>;
+  pushDetail: (title: string, lines: readonly string[]) => Promise<void>;
   answerPicker: (value: string | null) => void;
   answerForm: (answer: FormAnswerView) => void;
+  closeDetail: () => void;
 }
 
 export function useChatOverlays(): ChatOverlays {
@@ -60,6 +68,12 @@ export function useChatOverlays(): ChatOverlays {
     [push],
   );
 
+  const pushDetail = useCallback(
+    (title: string, lines: readonly string[]) =>
+      push<void>((resolve) => ({ kind: "detail", title, lines, resolve })),
+    [push],
+  );
+
   const answerPicker = useCallback((value: string | null) => {
     setLayers((current) => {
       const top = current[current.length - 1];
@@ -78,11 +92,22 @@ export function useChatOverlays(): ChatOverlays {
     });
   }, []);
 
+  const closeDetail = useCallback(() => {
+    setLayers((current) => {
+      const top = current[current.length - 1];
+      if (top?.kind !== "detail") return current;
+      top.resolve();
+      return current.slice(0, -1);
+    });
+  }, []);
+
   return {
     top: layers[layers.length - 1] ?? null,
     pushPicker,
     pushForm,
+    pushDetail,
     answerPicker,
     answerForm,
+    closeDetail,
   };
 }

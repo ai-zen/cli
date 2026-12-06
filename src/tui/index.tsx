@@ -5,6 +5,7 @@ import type { CliEnv } from "../env.js";
 import { agentListOf, toDefinition, topLevelAgents } from "../agents-store.js";
 import type { AgentDefinition, AppConfig, McpEntry } from "../config.js";
 import { resolveCredential } from "../config-editor.js";
+import { failureText } from "../failure.js";
 import type { ChatSessionLike, HostConnection, WorkspaceSnapshot } from "../session/types.js";
 import type { ConnectionSettings } from "../server-client/index.js";
 import {
@@ -177,7 +178,7 @@ async function openTargetSession(
     });
     return { session };
   } catch (error: unknown) {
-    return { bootError: error instanceof Error ? error.message : String(error) };
+    return { bootError: failureText(error) };
   }
 }
 

@@ -33,6 +33,7 @@ const REGISTRY_ENTRIES = [
   { name: "handoff", descriptionKey: "cmd.handoff.desc", blocksInput: true, needsIdle: true },
   { name: "migrate", descriptionKey: "cmd.migrate.desc", blocksInput: true, needsIdle: true },
   { name: "version", descriptionKey: "cmd.version.desc" },
+  { name: "error", descriptionKey: "cmd.error.desc" },
   { name: "help", descriptionKey: "cmd.help.desc" },
   { name: "kill", descriptionKey: "cmd.kill.desc" },
   { name: "delete", descriptionKey: "cmd.delete.desc" },

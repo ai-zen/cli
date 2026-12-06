@@ -14,6 +14,7 @@ import {
 import type { ClipboardImage } from "./clipboard.js";
 import { statusBlocksOf, type StatusBlock } from "./status-blocks.js";
 import { cliEnv } from "./env.js";
+import { failureLogText, failureText } from "./failure.js";
 import { t } from "./i18n/index.js";
 import { readMemoryFile } from "./local-memory.js";
 import { flushPendingNotices } from "./pending-notices.js";
@@ -266,7 +267,7 @@ export class RemoteChatSession implements ChatSessionLike {
           await this.wake();
         } catch (error: unknown) {
           this.sentBaseline = null;
-          this.notifier.onNotice(t("notice.startFailed", { error: messageOf(error) }), "error");
+          this.notifier.onNotice(t("notice.startFailed", { error: failureText(error) }), "error");
           return;
         }
       }
@@ -292,7 +293,7 @@ export class RemoteChatSession implements ChatSessionLike {
       this.rateRunning = false;
       this.rate.finish();
       this.sentBaseline = null;
-      this.notifier.onNotice(messageOf(error), "error");
+      this.notifier.onNotice(failureText(error), "error");
     }
   }
 
@@ -328,7 +329,7 @@ export class RemoteChatSession implements ChatSessionLike {
   abort(): void {
     void this.connection.api.runtime.agent.abort
       .mutate({ sessionId: this.sessionIdValue })
-      .catch((error: unknown) => this.notifier.onNotice(messageOf(error), "error"));
+      .catch((error: unknown) => this.notifier.onNotice(failureText(error), "error"));
   }
 
   selectWorkspace(workspaceId: string): void {
@@ -412,7 +413,7 @@ export class RemoteChatSession implements ChatSessionLike {
       if (listed.state === "scanning") return { state: "scanning", entries: [] };
       return { state: "ready", entries: listed.files.map(toFileEntry) };
     } catch (error) {
-      this.notifier.onNotice(messageOf(error), "error");
+      this.notifier.onNotice(failureText(error), "error");
       return { state: "unavailable", entries: [] };
     }
   }
@@ -494,7 +495,7 @@ export class RemoteChatSession implements ChatSessionLike {
       .then(() => this.resync())
       .catch((failure: unknown) => {
         this.notifier.onNotice(
-          `与宿主的连接断了，重连 ${RECONNECT_POLICY.maxAttempts} 次仍未成功：${messageOf(failure)}`,
+          `与宿主的连接断了，重连 ${RECONNECT_POLICY.maxAttempts} 次仍未成功：${failureText(failure)}`,
           "error",
         );
       });
@@ -523,7 +524,7 @@ export class RemoteChatSession implements ChatSessionLike {
       this.formsValue = this.formsValue.filter((item) => item.id !== request.id);
       this.notifyChange(true);
     } catch (error) {
-      this.notifier.onNotice(messageOf(error), "error");
+      this.notifier.onNotice(failureText(error), "error");
     } finally {
       this.asking.delete(request.id);
     }
@@ -643,7 +644,7 @@ export class RemoteChatSession implements ChatSessionLike {
     try {
       this.mirror = await this.connection.resync(this.sessionIdValue);
     } catch (error) {
-      this.notifier.onNotice(messageOf(error), "error");
+      this.notifier.onNotice(failureText(error), "error");
     }
   }
 
@@ -661,7 +662,7 @@ export class RemoteChatSession implements ChatSessionLike {
       });
       this.formsValue = forms;
     } catch (error) {
-      this.notifier.onNotice(t("notice.formsReadFailed", { error: messageOf(error) }), "error");
+      this.notifier.onNotice(t("notice.formsReadFailed", { error: failureText(error) }), "error");
     }
   }
 
@@ -675,7 +676,7 @@ export class RemoteChatSession implements ChatSessionLike {
       });
     } catch (error) {
       this.notifier.onNotice(
-        t("notice.noticesCatchupFailed", { error: messageOf(error) }),
+        t("notice.noticesCatchupFailed", { error: failureText(error) }),
         "error",
       );
     }
@@ -744,7 +745,9 @@ async function openSession(
       try {
         return await loadSession(connection, remembered);
       } catch (error) {
-        logger.warn(`没能续接上一次那一段（${remembered}）：${messageOf(error)}（这次开一段新的）`);
+        logger.warn(
+          `没能续接上一次那一段（${remembered}）：${failureLogText(error)}（这次开一段新的）`,
+        );
       }
     }
   }
@@ -827,8 +830,7 @@ async function rememberSession(
     await fs.mkdir(dirname(path), { recursive: true });
     await fs.writeFile(path, JSON.stringify({ ...entries, [workspaceId]: sessionId }, null, 2));
   } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
-    logger.warn(`记不住 ${path}：${reason}（下次在这个项目里不续接那一段）`);
+    logger.warn(`记不住 ${path}：${failureLogText(error)}（下次在这个项目里不续接那一段）`);
   }
 }
 
@@ -838,10 +840,6 @@ function newMessageId(): string {
 
 function toFileEntry(path: string): FileEntry {
   return { path, name: path.slice(path.lastIndexOf("/") + 1), kind: "file" };
-}
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 const ASSET_ID_KEY = "__asset_id";

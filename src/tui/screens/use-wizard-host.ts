@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import type { AppConfig, McpEntry } from "../../config.js";
 import { agentListOf, type AgentList } from "../../agents-store.js";
 import { resolveCredential } from "../../config-editor.js";
+import { failureText } from "../../failure.js";
 import type { HostConnection } from "../../session/types.js";
 import type { WizardCloseResult, WizardStep } from "../config-wizard/index.js";
 import { t } from "../../i18n/index.js";
@@ -105,7 +106,7 @@ export function useWizardHost({
       ]);
       return await takeover(step, snapshots, sessionsByAgent);
     } catch (error) {
-      notify(t("chat.configReadFailed", { error: messageOf(error) }), "error");
+      notify(t("chat.configReadFailed", { error: failureText(error) }), "error");
       return null;
     }
   };
@@ -123,7 +124,7 @@ export function useWizardHost({
         snapshots,
       );
     } catch (error) {
-      notify(t("chat.configReadFailed", { error: messageOf(error) }), "error");
+      notify(t("chat.configReadFailed", { error: failureText(error) }), "error");
       return null;
     }
   };
@@ -162,8 +163,4 @@ export function useWizardHost({
     openKeyEditor,
     closeWizard,
   };
-}
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }

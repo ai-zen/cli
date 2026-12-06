@@ -65,6 +65,8 @@ export const zh: Record<string, string> = {
   "ui.back": "返回",
   "ui.confirm": "确认",
   "ui.select": "选择",
+  "ui.detail.scroll": "滚动",
+  "ui.detail.close": "关闭",
   "ui.form.switch": "换字段",
   "ui.form.choose": "选项",
   "ui.form.accept": "同意",

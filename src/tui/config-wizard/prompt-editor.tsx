@@ -10,6 +10,7 @@ import { openInSystemEditor, systemEditorCommand } from "../../system-editor.js"
 import { Header, WizardFrame, Row, textRows } from "./frame.js";
 import { ListStep } from "./list.js";
 import { t } from "../../i18n/index.js";
+import { failureText } from "../../failure.js";
 
 export type OpenEditor = (editor: string, file: string) => void | Promise<void>;
 
@@ -63,7 +64,7 @@ export function PromptEditorScreen({
       setPending(null);
       setError(
         t("wiz.openEditorFailed", {
-          error: cause instanceof Error ? cause.message : String(cause),
+          error: failureText(cause),
         }),
       );
     }
@@ -91,7 +92,7 @@ export function PromptEditorScreen({
     } catch (cause: unknown) {
       setError(
         t("wiz.openEditorFailed", {
-          error: cause instanceof Error ? cause.message : String(cause),
+          error: failureText(cause),
         }),
       );
     } finally {

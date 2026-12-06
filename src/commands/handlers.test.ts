@@ -16,6 +16,8 @@ import { AgentNS } from "@ai-zen/agents-core";
 import { QUIET_LOG } from "../test-support/log.js";
 import { moveAfterGone, runCommand, type ChatCommandHost } from "./handlers.js";
 import { getCommandHints } from "./registry.js";
+import { failureText } from "../failure.js";
+import { forgetFailures } from "../failure-ledger.js";
 import type {
   AgentDefinition,
   AppConfig,
@@ -336,6 +338,7 @@ function createHost(
     // 覆盖层入口是一个异步口（命令层拿不到 React setter）：默认「没人作答」，
     // 需要作答的用例自己替换它。
     pick: vi.fn(async () => null),
+    showDetail: vi.fn(async () => {}),
     // 表单那个口（`/form` 用它）：默认「没有填」，需要看内容的用例自己替换
     askForm: vi.fn(async () => ({ action: "cancel" as const })),
     // 换会话的两个口子（`/new` / `/sessions`）：会话归进程所有，命令层只说「换成哪一段」
@@ -2167,6 +2170,59 @@ describe("宿主拒绝：一条通知，不是一条未处理的 rejection", () 
     });
     // 没开成就没有「换屏」这回事
     expect(host.exit).not.toHaveBeenCalled();
+  });
+
+  describe("/error：把上过屏的那次失败摊开", () => {
+    const hostFrame = (message: string, data: Record<string, unknown>): Error =>
+      Object.assign(new Error(message), { data: { code: "INTERNAL_SERVER_ERROR", ...data } });
+
+    beforeEach(() => forgetFailures());
+
+    it("刚失败过 → 展开里说得出哪一步、原文与分类", async () => {
+      const { host } = createHost();
+      const shown: Array<{ title: string; lines: string[] }> = [];
+      host.showDetail = async (title, lines) => {
+        shown.push({ title, lines: [...lines] });
+      };
+
+      failureText(
+        hostFrame("宿主返回的数据不符合契约，这是宿主自己的问题：0.nameSource: Invalid option", {
+          hostCode: "output_invalid",
+          path: "session.list",
+          original: '0.nameSource: Invalid option: expected one of "openai"',
+          errorName: "ZodError",
+          issues: ["0.nameSource: Invalid option"],
+        }),
+      );
+      await runCommand("error", "/error", host);
+
+      expect(shown).toHaveLength(1);
+      expect(shown[0]!.title).toBe(t("cmd.error.title", { index: 1, total: 1 }));
+      const text = shown[0]!.lines.join("\n");
+      expect(text).toContain("session.list");
+      expect(text).toContain("output_invalid");
+      expect(text).toContain("ZodError");
+      expect(text).toContain('0.nameSource: Invalid option: expected one of "openai"');
+    });
+
+    it("还没失败过 → 说一句没有，不弹一块空白", async () => {
+      const { host, notices } = createHost();
+
+      await runCommand("error", "/error", host);
+
+      expect(texts(notices)).toContain(t("cmd.error.none"));
+      expect(host.showDetail).not.toHaveBeenCalled();
+    });
+
+    it("序号越界 → 说清手里只有几条", async () => {
+      const { host, notices } = createHost();
+      failureText(new Error("第一次"));
+
+      await runCommand("error", "/error 3", host);
+
+      expect(texts(notices)).toContain(t("cmd.error.range", { n: 1 }));
+      expect(host.showDetail).not.toHaveBeenCalled();
+    });
   });
 
   it("未知命令指向帮助", async () => {

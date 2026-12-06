@@ -1,6 +1,7 @@
 import { Box, Text, useApp, useInput, useWindowSize } from "ink";
 import { useEffect, useRef, useState } from "react";
 import { t } from "../../i18n/index.js";
+import { failureText } from "../../failure.js";
 import type { HostConnection, WorkspaceSnapshot } from "../../session/types.js";
 import { listWorkspaces, useOrRegisterWorkspace, workspaceHint } from "../../workspace.js";
 import { SelectList, Spinner, type SelectItem } from "../components.js";
@@ -49,7 +50,7 @@ export function WorkspacePickScreen(props: WorkspacePickScreenProps) {
         setPhase(listed.length === 0 ? "path" : "list");
       } catch (error) {
         if (!alive.current) return;
-        setLoadError(error instanceof Error ? error.message : String(error));
+        setLoadError(failureText(error));
         setPhase("failed");
       }
     })();
@@ -68,7 +69,7 @@ export function WorkspacePickScreen(props: WorkspacePickScreenProps) {
       finish({ kind: "chosen", workspace } satisfies WorkspacePickResult);
     } catch (error) {
       if (!alive.current) return;
-      setPathError(error instanceof Error ? error.message : String(error));
+      setPathError(failureText(error));
     }
   };
 

@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { parseAddress } from "./server-client/index.js";
+import { failureText } from "./failure.js";
 
 export interface CliEnv {
   aiZenDir: string;
@@ -43,7 +44,7 @@ export function serverUrlError(env: CliEnv): string | null {
     parseAddress(raw);
     return null;
   } catch (error) {
-    return error instanceof Error ? error.message : String(error);
+    return failureText(error);
   }
 }
 

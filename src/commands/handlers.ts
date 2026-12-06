@@ -6,6 +6,8 @@ import { join } from "node:path";
 import { agentListOf, toDefinition } from "../agents-store.js";
 import { resolveCredential } from "../config-editor.js";
 import { checkAgentSwitch, listAgentChoices } from "../agent-switch.js";
+import { failureLines, failureText } from "../failure.js";
+import { recentFailures } from "../failure-ledger.js";
 import { STAGE_TEXT } from "../host-stage.js";
 import { CLI_VERSION } from "../version.js";
 import { SUPPORTED_LOCALES, getLocale, normalizeLocale, t } from "../i18n/index.js";
@@ -74,6 +76,7 @@ export interface ChatCommandHost {
   liveSessions: readonly LiveSession[];
   setInputText: (text: string) => void;
   refreshLocale: () => void;
+  showDetail: (title: string, lines: readonly string[]) => Promise<void>;
 }
 
 export interface CommandExitValue {
@@ -95,10 +98,6 @@ export interface CommandContext extends ChatCommandHost {
 }
 
 type CommandHandler = (ctx: CommandContext) => Promise<void>;
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
 
 function textOf(content: AgentNS.MessageContent | undefined): string {
   if (content === undefined) return "";
@@ -990,7 +989,10 @@ const cmdUpgrade: CommandHandler = async ({ api, push, exit, runNpm, pick }) => 
   try {
     accepted = await api.host.upgrade.mutate({ version: target });
   } catch (error: unknown) {
-    push(t("cmd.upgrade.rejected", { version: target, error: messageOf(error), current }), "error");
+    push(
+      t("cmd.upgrade.rejected", { version: target, error: failureText(error), current }),
+      "error",
+    );
     return;
   }
   exit({ backToConnect: t("cmd.upgrade.backToConnect", { version: accepted.version }) });
@@ -1049,6 +1051,22 @@ const cmdVersion: CommandHandler = async ({ push, api }) => {
       core,
     }),
   );
+};
+
+const cmdError: CommandHandler = async ({ push, args, showDetail }) => {
+  const failures = recentFailures();
+  if (failures.length === 0) {
+    push(t("cmd.error.none"));
+    return;
+  }
+  const wanted = args[0];
+  const index = wanted === undefined ? 1 : Number(wanted);
+  if (!Number.isInteger(index) || index < 1 || index > failures.length) {
+    push(t("cmd.error.range", { n: failures.length }), "error");
+    return;
+  }
+  const failure = failures[index - 1]!;
+  await showDetail(t("cmd.error.title", { index, total: failures.length }), failureLines(failure));
 };
 
 const cmdHelp: CommandHandler = async ({ push }) => {
@@ -1239,6 +1257,7 @@ const HANDLERS: Record<CommandName, CommandHandler> = {
   handoff: cmdHandoff,
   migrate: cmdMigrate,
   version: cmdVersion,
+  error: cmdError,
   help: cmdHelp,
   kill: cmdKill,
   delete: cmdDelete,
@@ -1270,6 +1289,6 @@ export async function runCommand(name: string, raw: string, host: ChatCommandHos
   try {
     await HANDLERS[canonical](context);
   } catch (error: unknown) {
-    host.notice(t("cmd.failed", { name: canonical, error: messageOf(error) }), "error");
+    host.notice(t("cmd.failed", { name: canonical, error: failureText(error) }), "error");
   }
 }

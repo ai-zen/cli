@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Box, Text, useInput } from "ink";
 import { theme } from "../theme.js";
+import { wrapText } from "../text.js";
 import { SelectList, KeyHints, SelectItem } from "../components.js";
 import { t } from "../../i18n/index.js";
 import type { FormAnswerView, FormSchemaView } from "../../session/types.js";
@@ -248,4 +249,68 @@ function translateKey(
   if (input === " ") return { kind: "space" };
   if (input.length > 0 && !key.ctrl && !key.meta) return { kind: "text", input };
   return undefined;
+}
+
+export function detailWindow(lines: readonly string[], columns: number): string[] {
+  const width = Math.max(8, columns - 6);
+  return lines.flatMap((line) => wrapText(line, width));
+}
+
+export function DetailOverlay({
+  title,
+  lines,
+  maxRows,
+  onClose,
+}: {
+  title: string;
+  lines: readonly string[];
+  maxRows: number;
+  onClose: () => void;
+}) {
+  const [offset, setOffset] = useState(0);
+  const rows = Math.max(1, maxRows);
+  const limit = Math.max(0, lines.length - rows);
+  const move = (delta: number) =>
+    setOffset((current) => Math.max(0, Math.min(limit, current + delta)));
+
+  useInput((input, key) => {
+    if (key.escape || (key.ctrl && input === "c") || input === "q") {
+      onClose();
+      return;
+    }
+    if (key.upArrow) move(-1);
+    else if (key.downArrow) move(1);
+    else if (key.pageUp) move(-rows);
+    else if (key.pageDown) move(rows);
+  });
+
+  const shown = lines.slice(offset, offset + rows);
+  return (
+    <Box
+      flexDirection="column"
+      marginTop={1}
+      borderStyle="round"
+      borderColor={theme.border}
+      paddingX={2}
+    >
+      <Text color={theme.error} wrap="truncate">
+        {title}
+      </Text>
+      <Box flexDirection="column" marginTop={1}>
+        {shown.map((line, index) => (
+          <Text key={offset + index} wrap="truncate">
+            {line === "" ? " " : line}
+          </Text>
+        ))}
+      </Box>
+      <Box marginTop={1}>
+        <KeyHints
+          hints={[
+            ["↑ ↓", t("ui.detail.scroll")],
+            ["Esc", t("ui.detail.close")],
+          ]}
+        />
+      </Box>
+    </Box>
+  );
 }

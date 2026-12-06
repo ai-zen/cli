@@ -65,6 +65,8 @@ export const en: Record<string, string> = {
   "ui.back": "Back",
   "ui.confirm": "Confirm",
   "ui.select": "Select",
+  "ui.detail.scroll": "Scroll",
+  "ui.detail.close": "Close",
   "ui.form.switch": "field",
   "ui.form.choose": "option",
   "ui.form.accept": "agree",

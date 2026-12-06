@@ -2,6 +2,7 @@ import { promises as fs } from "node:fs";
 import { dirname, join } from "node:path";
 import type { LogSink } from "@ai-zen/agents-logger";
 import { cliEnv } from "./env.js";
+import { failureLogText } from "./failure.js";
 import { readMemoryFile } from "./local-memory.js";
 import { t } from "./i18n/index.js";
 import {
@@ -113,7 +114,6 @@ export async function rememberWorkspace(
     await fs.mkdir(dirname(path), { recursive: true });
     await fs.writeFile(path, JSON.stringify({ ...entries, [host.key]: workspaceId }, null, 2));
   } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
-    logger.warn(`记不住 ${path}：${reason}（下次进这台宿主时要重新选一次工作区）`);
+    logger.warn(`记不住 ${path}：${failureLogText(error)}（下次进这台宿主时要重新选一次工作区）`);
   }
 }

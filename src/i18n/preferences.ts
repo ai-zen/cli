@@ -2,6 +2,7 @@ import { mkdir, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { LogSink } from "@ai-zen/agents-logger";
 import { cliEnv } from "../env.js";
+import { failureLogText } from "../failure.js";
 import { readMemoryFile, type MemoryRead } from "../local-memory.js";
 import { detectLocale, setLocale, getLocale, normalizeLocale, type Locale } from "./index.js";
 
@@ -40,8 +41,7 @@ export async function writePreferences(
     await writeFile(tmp, `${JSON.stringify(payload, null, 2)}\n`, "utf-8");
     await rename(tmp, file);
   } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
-    logger.warn(`记不住界面偏好 ${file}：${reason}（下次启动会重新识别语言）`);
+    logger.warn(`记不住界面偏好 ${file}：${failureLogText(error)}（下次启动会重新识别语言）`);
   }
 }
 
@@ -78,7 +78,7 @@ export async function syncLocaleToHost(host: HostLocaleSource, logger: LogSink):
   try {
     hostLanguage = normalizeLocale(await host.read());
   } catch (error) {
-    logger.warn(`读不到宿主的语言设置：${reasonOf(error)}（宿主那侧保持原样）`);
+    logger.warn(`读不到宿主的语言设置：${failureLogText(error)}（宿主那侧保持原样）`);
     return;
   }
 
@@ -88,10 +88,6 @@ export async function syncLocaleToHost(host: HostLocaleSource, logger: LogSink):
   try {
     await host.write(locale);
   } catch (error) {
-    logger.warn(`写不进宿主的语言设置：${reasonOf(error)}（宿主那侧仍是原样）`);
+    logger.warn(`写不进宿主的语言设置：${failureLogText(error)}（宿主那侧仍是原样）`);
   }
-}
-
-function reasonOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }

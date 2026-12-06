@@ -7,6 +7,7 @@ import {
   type ConnectionSettings,
 } from "../../server-client/index.js";
 import { t } from "../../i18n/index.js";
+import { failureText } from "../../failure.js";
 import { SelectList, Spinner, type SelectItem } from "../components.js";
 import { theme } from "../theme.js";
 import { PromptScreen } from "../config-wizard/index.js";
@@ -53,7 +54,7 @@ export function ConnectScreen(props: ConnectScreenProps) {
     try {
       failure = await props.connect(settings);
     } catch (error) {
-      failure = error instanceof Error ? error.message : String(error);
+      failure = failureText(error);
     }
     if (!alive.current) return;
     if (failure === null) {

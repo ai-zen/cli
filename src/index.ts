@@ -7,6 +7,7 @@ process.stdout.on("error", (error: NodeJS.ErrnoException) => {
 });
 
 import { CliApp } from "./app.js";
+import { failureText } from "./failure.js";
 
 void new CliApp()
   .run()
@@ -14,7 +15,7 @@ void new CliApp()
     process.exitCode = code;
   })
   .catch((error: unknown) => {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = failureText(error);
     process.stderr.write(`\n❌ Unexpected error: ${message}\n`);
     process.exitCode = 1;
   });

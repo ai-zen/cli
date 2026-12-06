@@ -2,6 +2,7 @@ import { Box, Text, useApp, useInput } from "ink";
 import { useEffect, useRef, useState } from "react";
 import type { HostLaunchStage } from "../../server-client/index.js";
 import { STAGE_TEXT, type ProgressStage } from "../../host-stage.js";
+import { failureText } from "../../failure.js";
 import { t } from "../../i18n/index.js";
 import { Spinner } from "../components.js";
 import { theme } from "../theme.js";
@@ -44,7 +45,7 @@ export function HostDownloadScreen(props: HostDownloadScreenProps) {
           signal: controller.signal,
         });
       } catch (error) {
-        reason = error instanceof Error ? error.message : String(error);
+        reason = failureText(error);
       }
       if (!alive.current || running.current !== controller) return;
       running.current = null;

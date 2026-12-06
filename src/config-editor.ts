@@ -1,6 +1,7 @@
 import { AgentNS, Message } from "@ai-zen/agents-core";
 import type { AgentDefinition, AppConfig, EndpointDefinition, ModelDefinition } from "./config.js";
 import { t } from "./i18n/index.js";
+import { failureText } from "./failure.js";
 
 export const DEFAULT_MAX_TOOL_OUTPUT = 32768;
 
@@ -361,7 +362,7 @@ export function parseFunctionParameters(raw: string): AgentParameters | string {
     parsed = JSON.parse(text);
   } catch (cause: unknown) {
     return t("err.jsonParseFailed", {
-      error: cause instanceof Error ? cause.message : String(cause),
+      error: failureText(cause),
     });
   }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {

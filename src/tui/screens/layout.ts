@@ -24,9 +24,10 @@ export interface ChatLayoutInput {
   phaseLines?: number;
   inboxLines?: number;
   agentTabLines?: number;
-  overlay: "none" | "picker" | "form";
+  overlay: "none" | "picker" | "form" | "detail";
   pickerItems: number;
   formRows?: number;
+  detailRows?: number;
   viewTop?: number | null;
   statusBarLines?: number;
   anchor?: "bottom" | "center";
@@ -57,7 +58,9 @@ export function computeChatLayout(input: ChatLayoutInput): ChatLayout {
       ? pickerLines(input.pickerItems)
       : input.overlay === "form"
         ? pickerLines(input.formRows ?? 0)
-        : 0;
+        : input.overlay === "detail"
+          ? pickerLines(input.detailRows ?? 0)
+          : 0;
   const noticeCount = input.noticeCount ?? 0;
   const attachmentLines = input.attachmentLines ?? 0;
   const phaseLines = input.phaseLines ?? 0;

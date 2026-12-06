@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import type { LogSink } from "@ai-zen/agents-logger";
+import { failureLogText } from "./failure.js";
 
 export type MemoryRead =
   | { readonly kind: "absent" }
@@ -28,7 +29,6 @@ export async function readMemoryFile(path: string, logger: LogSink): Promise<Mem
 }
 
 function broken(path: string, reason: unknown, logger: LogSink): MemoryRead {
-  const text = reason instanceof Error ? reason.message : String(reason);
-  logger.warn(`读不了 ${path}：${text}（按没有记录继续，文件原样不动）`);
+  logger.warn(`读不了 ${path}：${failureLogText(reason)}（按没有记录继续，文件原样不动）`);
   return { kind: "broken" };
 }

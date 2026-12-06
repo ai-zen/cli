@@ -43,11 +43,12 @@ import { FrameBuffer } from "./frame-buffer.js";
 import { LineView } from "./render.js";
 import { messageToLines, transcriptLines } from "./messages-view.js";
 import { welcomeLines } from "./welcome.js";
-import { PickerOverlay, FormOverlay } from "./overlays.js";
+import { DetailOverlay, FormOverlay, PickerOverlay, detailWindow } from "./overlays.js";
 import { CursorInputRow, type CursorPosition } from "./input-row.js";
 import { schemaRows } from "./form-fields.js";
 import { runCommand, moveAfterGone } from "../../commands/index.js";
 import { t } from "../../i18n/index.js";
+import { failureText } from "../../failure.js";
 import { endpointHasKey } from "../../config-editor.js";
 import { clearSessionNotices } from "../../pending-notices.js";
 import { normalizePastedText, PasteAssembler } from "../paste.js";
@@ -141,10 +142,6 @@ function useAnimationClock(active: RefObject<boolean>): number {
   return tick;
 }
 
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 export function Chat(props: ChatScreenProps) {
   const animatingRef = useRef(false);
   const tick = useAnimationClock(animatingRef);
@@ -160,9 +157,18 @@ export function Chat(props: ChatScreenProps) {
   const { setCursorPosition } = useCursor();
   const { columns, rows } = useWindowSize();
 
-  const { top: overlayTop, pushPicker, pushForm, answerPicker, answerForm } = useChatOverlays();
+  const {
+    top: overlayTop,
+    pushPicker,
+    pushForm,
+    pushDetail,
+    answerPicker,
+    answerForm,
+    closeDetail,
+  } = useChatOverlays();
   const pickerState = overlayTop?.kind === "picker" ? overlayTop : null;
   const formState = overlayTop?.kind === "form" ? overlayTop : null;
+  const detailState = overlayTop?.kind === "detail" ? overlayTop : null;
   const sessionRef = useRef<ChatSessionLike | null>(null);
   const session = sessionRef.current;
   const activity: SessionActivity | null = session?.status ?? null;
@@ -235,7 +241,7 @@ export function Chat(props: ChatScreenProps) {
         ?.reload()
         .then(() => noticeChannel.push(t("notice.reloaded")))
         .catch((error: unknown) =>
-          noticeChannel.push(t("chat.sessionReloadFailed", { error: messageOf(error) }), "error"),
+          noticeChannel.push(t("chat.sessionReloadFailed", { error: failureText(error) }), "error"),
         );
     },
   });
@@ -316,7 +322,7 @@ export function Chat(props: ChatScreenProps) {
         }
         setTick((t) => t + 1);
       })
-      .catch((error: unknown) => setBootError(messageOf(error)));
+      .catch((error: unknown) => setBootError(failureText(error)));
     return () => {
       disposed = true;
       frameBufferRef.current?.dispose();
@@ -530,6 +536,7 @@ export function Chat(props: ChatScreenProps) {
           expectOwnRemoval: () => deps.sessions.expectOwnRemoval(),
           setInputText,
           refreshLocale: () => bumpLocale((n) => n + 1),
+          showDetail: (title, lines) => pushDetail(title, lines),
         });
       } finally {
         if (blocksInput) setBlockingCommand(null);
@@ -549,7 +556,7 @@ export function Chat(props: ChatScreenProps) {
         try {
           await session.resumeInboxOutput();
         } catch (error) {
-          noticeChannel.push(t("notice.resumeFailed", { error: messageOf(error) }), "error");
+          noticeChannel.push(t("notice.resumeFailed", { error: failureText(error) }), "error");
           return;
         }
       }
@@ -617,7 +624,7 @@ export function Chat(props: ChatScreenProps) {
     const sessionId = sessionRef.current?.sessionId;
     if (!sessionId) return;
     void clearSessionNotices(deps.connection, sessionId).catch((error: unknown) => {
-      noticeChannel.push(t("notice.deleteAllFailed", { error: messageOf(error) }), "error");
+      noticeChannel.push(t("notice.deleteAllFailed", { error: failureText(error) }), "error");
     });
   };
   const clearNoticesKeys = { clear: clearNotices };
@@ -627,7 +634,10 @@ export function Chat(props: ChatScreenProps) {
     try {
       all = await deps.connection.api.notice.list.query({});
     } catch (error) {
-      noticeChannel.push(t("notice.deleteAllAllListFailed", { error: messageOf(error) }), "error");
+      noticeChannel.push(
+        t("notice.deleteAllAllListFailed", { error: failureText(error) }),
+        "error",
+      );
       return;
     }
     const answer = await pushPicker(t("notice.deleteAllAllTitle", { n: all.length }), [
@@ -641,7 +651,7 @@ export function Chat(props: ChatScreenProps) {
     try {
       await deps.connection.api.notice.deleteAll.mutate({});
     } catch (error) {
-      noticeChannel.push(t("notice.deleteAllAllFailed", { error: messageOf(error) }), "error");
+      noticeChannel.push(t("notice.deleteAllAllFailed", { error: failureText(error) }), "error");
       return;
     }
     noticeChannel.clear();
@@ -671,7 +681,7 @@ export function Chat(props: ChatScreenProps) {
     try {
       payload = await deps.connection.api.asset.get.query({ assetId: image.assetId });
     } catch (error) {
-      noticeChannel.push(t("notice.imageGone", { error: messageOf(error) }), "error");
+      noticeChannel.push(t("notice.imageGone", { error: failureText(error) }), "error");
       return;
     }
 
@@ -679,7 +689,7 @@ export function Chat(props: ChatScreenProps) {
     try {
       file = await deps.writeTempImage(payload.base64, payload.mime);
     } catch (error) {
-      noticeChannel.push(t("notice.imageTempFailed", { error: messageOf(error) }), "error");
+      noticeChannel.push(t("notice.imageTempFailed", { error: failureText(error) }), "error");
       return;
     }
 
@@ -748,7 +758,7 @@ export function Chat(props: ChatScreenProps) {
         const current = sessionRef.current;
         if (current?.outputPaused === true) {
           void current.resumeInboxOutput().catch((error: unknown) => {
-            noticeChannel.push(t("notice.resumeFailed", { error: messageOf(error) }), "error");
+            noticeChannel.push(t("notice.resumeFailed", { error: failureText(error) }), "error");
           });
         }
         return;
@@ -909,7 +919,7 @@ export function Chat(props: ChatScreenProps) {
         typeIntoDraft(char);
       }
     },
-    { isActive: !pickerState && !formState && !wizardStep },
+    { isActive: !pickerState && !formState && !detailState && !wizardStep },
   );
 
   if (wizardStep && wizardConfig && wizardAgents && wizardServers) {
@@ -945,6 +955,7 @@ export function Chat(props: ChatScreenProps) {
   const cols = columns ?? 80;
   const pickerRows = pickerCapacity(rows ?? 24);
   const formRowsMax = pickerRows;
+  const detailLines = detailState ? detailWindow(detailState.lines, cols) : [];
 
   const messages = session?.messages ?? [];
   const subAgents = session?.subAgents ?? [];
@@ -1044,11 +1055,12 @@ export function Chat(props: ChatScreenProps) {
     phaseLines,
     inboxLines,
     agentTabLines,
-    overlay: pickerState ? "picker" : formState ? "form" : "none",
+    overlay: pickerState ? "picker" : formState ? "form" : detailState ? "detail" : "none",
     pickerItems: pickerState ? Math.min(pickerState.items.length, pickerRows) : 0,
     formRows: formState
       ? Math.min(schemaRows(formState.schema, formState.buttons) + 1, formRowsMax)
       : 0,
+    detailRows: detailState ? Math.min(detailLines.length, pickerRows) : 0,
     viewTop,
     statusBarLines: statusRows.length,
     anchor: showWelcome ? "center" : undefined,
@@ -1079,7 +1091,7 @@ export function Chat(props: ChatScreenProps) {
     );
   };
 
-  if (!pickerState && !formState) {
+  if (!pickerState && !formState && !detailState) {
     const measured = imePosition && imePosition.key === cursorKey ? imePosition.position : null;
     setCursorPosition(
       measured ??
@@ -1126,6 +1138,13 @@ export function Chat(props: ChatScreenProps) {
             maxRows={formRowsMax}
             buttons={formState.buttons}
             onAnswer={answerForm}
+          />
+        ) : detailState ? (
+          <DetailOverlay
+            title={detailState.title}
+            lines={detailLines}
+            maxRows={pickerRows}
+            onClose={closeDetail}
           />
         ) : (
           <Box flexDirection="column">

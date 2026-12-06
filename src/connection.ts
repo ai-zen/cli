@@ -1,5 +1,6 @@
 import { join } from "node:path";
 
+import { failureText } from "./failure.js";
 import { getLocale } from "./i18n/index.js";
 import {
   addressLabel,
@@ -153,7 +154,7 @@ export async function probeConnection(options: ConnectHostOptions): Promise<Prob
     return { ok: true };
   } catch (error) {
     const settings = withExplicitToken(options.settings, options.env);
-    return { ok: false, message: redactToken(messageOf(error), settings) };
+    return { ok: false, message: redactToken(failureText(error), settings) };
   } finally {
     if (connected) void connected.client.close();
   }
@@ -188,7 +189,7 @@ export async function readHostStatus(
         host: await client.api.host.version.query(),
       };
     } catch (error) {
-      return { running: false, reason: redactToken(messageOf(error), settings) };
+      return { running: false, reason: redactToken(failureText(error), settings) };
     } finally {
       if (client) void client.close();
     }
@@ -214,8 +215,4 @@ async function tokenFor(
   if (fromSettings) return fromSettings;
   if (!isLoopbackHost(target.host)) return "";
   return (await readLocalToken(env.aiZenDir)) ?? "";
-}
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }

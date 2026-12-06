@@ -1,6 +1,7 @@
 import { useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { agentListOf, findAgent, toDefinition, type AgentList } from "../../agents-store.js";
 import { MCP_SCOPE_OF } from "../../config.js";
+import { failureText } from "../../failure.js";
 import type {
   AgentDefinition,
   AppConfig,
@@ -80,11 +81,6 @@ function upsert<T extends { id: string }>(list: readonly T[], item: T): T[] {
   return list.map((existing, at) => (at === index ? item : existing));
 }
 
-export function explainFailure(cause: unknown): string {
-  const failure = cause as { message?: unknown };
-  return typeof failure?.message === "string" && failure.message ? failure.message : String(cause);
-}
-
 export function useWizardEngine(props: ConfigWizardProps): WizardEngine {
   const host: WizardHost = props.host;
   const api = host.api;
@@ -125,7 +121,7 @@ export function useWizardEngine(props: ConfigWizardProps): WizardEngine {
     try {
       return { ok: true, result: await write() };
     } catch (cause: unknown) {
-      return { ok: false, message: explainFailure(cause) };
+      return { ok: false, message: failureText(cause) };
     }
   };
 

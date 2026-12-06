@@ -6,7 +6,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { render } from "ink-testing-library";
 import { setLocale } from "../../i18n/index.js";
-import { FormOverlay, PickerOverlay } from "./overlays.js";
+import { DetailOverlay, FormOverlay, PickerOverlay } from "./overlays.js";
 
 /**
  * 等到 `check()` 成立就返回；超时抛错，错误里说清等的是什么。
@@ -346,5 +346,52 @@ describe("FormOverlay：提示行", () => {
     await key(form, "\u001b[C"); // → 选到「拒绝」
     await until(() => form.frame().includes("Enter 拒绝"), "提示跟着选中的段换");
     form.unmount();
+  });
+});
+
+/**
+ * 详情浮层（`/error` 看原文的那一块）：窗口按行滚动，Esc 关掉。
+ *
+ * 钉的是两件在屏上真会出问题的事：内容比窗口长时必须能往下看到末尾（否则「看全」是假话），
+ * 以及关得掉（一个关不掉的浮层等于把输入吃掉）。
+ */
+describe("DetailOverlay", () => {
+  beforeEach(() => setLocale("zh"));
+
+  function mountDetail(lines: string[]) {
+    let closed = 0;
+    const { stdin, lastFrame, unmount } = render(
+      <DetailOverlay
+        title="失败详情 1/1"
+        lines={lines}
+        maxRows={4}
+        onClose={() => {
+          closed += 1;
+        }}
+      />,
+    );
+    return { stdin, frame: () => lastFrame() ?? "", closed: () => closed, unmount };
+  }
+
+  it("内容比窗口长：PageDown 之后看得到最后一行", async () => {
+    const detail = mountDetail(["第 1 行", "第 2 行", "第 3 行", "第 4 行", "第 5 行", "最后一行"]);
+
+    await until(() => detail.frame().includes("第 1 行"), "详情浮层画出来");
+    expect(detail.frame()).not.toContain("最后一行");
+
+    await settle();
+    detail.stdin.write("\u001b[6~");
+    await until(() => detail.frame().includes("最后一行"), "往下翻到了末尾");
+    detail.unmount();
+  });
+
+  it("Esc 关掉", async () => {
+    const detail = mountDetail(["第 1 行"]);
+
+    await until(() => detail.frame().includes("第 1 行"), "详情浮层画出来");
+    await settle();
+    detail.stdin.write("\u001b");
+    await until(() => detail.closed() > 0, "Esc 关掉了浮层");
+    detail.unmount();
   });
 });

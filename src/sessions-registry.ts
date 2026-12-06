@@ -1,6 +1,7 @@
 import { createRemoteChatSession } from "./session.js";
 import type { LogSink } from "@ai-zen/agents-logger";
 import { phaseLine } from "./session-phase.js";
+import { failureText } from "./failure.js";
 import type { Unsubscribe } from "./server-client/index.js";
 import type {
   ChatSessionLike,
@@ -146,10 +147,7 @@ export class SessionRegistry implements SessionHub {
       const { config } = await this.connection.api.config.get.query();
       return config.defaultAgent ?? fallback;
     } catch (error) {
-      tell(
-        `默认助手问不到，这一段按当前用的助手开：${error instanceof Error ? error.message : String(error)}`,
-        "warn",
-      );
+      tell(`默认助手问不到，这一段按当前用的助手开：${failureText(error)}`, "warn");
       return fallback;
     }
   }

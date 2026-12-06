@@ -3,6 +3,7 @@ import type { LogSink } from "@ai-zen/agents-logger";
 import { connectHost, readConnectPlan } from "./connection.js";
 import type { ConnectHostOptions, ConnectedHost } from "./connection.js";
 import type { CliEnv } from "./env.js";
+import { failureText } from "./failure.js";
 import { RemoteChatSession } from "./session.js";
 import type { ChatSessionNotifier, HostConnection } from "./session/types.js";
 import { toCoreMessages } from "./server-client/index.js";
@@ -226,7 +227,7 @@ export async function runStdio(options: StdioRunOptions, deps: StdioRunDeps = {}
     if (text) writeOut(text.endsWith("\n") ? text : text + "\n");
     return 0;
   } catch (error) {
-    writeErr(`ai: ${error instanceof Error ? error.message : String(error)}`);
+    writeErr(`ai: ${failureText(error)}`);
     return 1;
   } finally {
     session?.dispose();
