@@ -110,7 +110,12 @@ pnpm install
 pnpm build       # rolldown → dist/index.js
 pnpm test        # tsc --noEmit -p tsconfig.test.json, then vitest
 pnpm test:e2e    # needs real ports and a running host
+pnpm dev         # build the workspace host and this CLI, start both, log in the terminal
 ```
+
+`pnpm dev` exits if the data root already has a host running, unless it is told what to do: `--connect`
+uses that host as it is (this is also the default when nothing is interactive), `--replace` stops it and
+starts the development one, `--keep-host` leaves the one it started running after the CLI exits.
 
 The workspace links the `@ai-zen/*` packages from `../agents/packages`, so that repository has to be checked out next to this one and built first.
 

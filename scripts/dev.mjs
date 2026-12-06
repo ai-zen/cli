@@ -13,10 +13,14 @@
  * 用法：
  *   pnpm dev                     构建宿主（连它依赖的各包）与 CLI，起宿主，起 CLI
  *   pnpm dev --skip-build        不构建，直接用现有 dist（快，可能拿到旧产物）
- *   pnpm dev --replace           日常宿主还活着就不问，直接停掉换开发版
- *   pnpm dev --keep-host         退出时不关宿主（下次直接连它）
+ *   pnpm dev --connect           数据根上已有宿主时直接连它，不要问、也不停它
+ *   pnpm dev --replace           已有宿主时直接停掉换开发版，不要问
+ *   pnpm dev --keep-host         退出时不关自己起的宿主（下次直接连它）
  *   pnpm dev --ai-zen-dir <p>    换一个数据根
  *   pnpm dev -- --resume          `--` 之后的参数原样转给 CLI
+ *
+ * 已有宿主时三档由人定：连它 / 停掉换开发版 / 退出。非交互环境（stdin 不是终端）没有人能回答，
+ * 于是默认走「连它」—— 停下别人的进程不能由脚本替用户决定；要换开发版就显式给 `--replace`。
  */
 
 import { spawn } from "node:child_process";
@@ -49,7 +53,10 @@ const explicitRoot = dirIndex === -1 ? undefined : own[dirIndex + 1];
 
 const skipBuild = flags.has("--skip-build");
 const replace = flags.has("--replace");
+const connect = flags.has("--connect");
 const keepHost = flags.has("--keep-host");
+
+if (replace && connect) fail("--replace 与 --connect 是两件事，只能给一个");
 
 if (dirIndex !== -1 && explicitRoot === undefined) {
   fail("--ai-zen-dir 后面要跟一个路径");
@@ -141,23 +148,36 @@ async function build() {
 // ---- 宿主 -------------------------------------------------------------------
 
 /**
- * 起之前看一眼：日常宿主还活着就问一句，答应的才停。
+ * 起之前看一眼：数据根上已经有一个宿主在跑时，三档由人定。
  *
- * 返回 `"declined"` 表示「什么都没动」—— 主流程据此直接退出。非交互环境（stdin 不是终端）里没有
- * 人能回答，于是跟答「不要」一样处理，把动手的口子留给 `--replace`。
+ * 返回 `undefined` = 没人占着，自己起；`"connect"` = 连它，不起开发版；`"replace"` = 停掉它换开发
+ * 版；`"declined"` = 什么都没动，主流程直接退出。
+ *
+ * 非交互环境（stdin 不是终端）里没有人能回答，默认走 `"connect"`：停下别人的进程不能由脚本替用户
+ * 决定，而「连上去」不改变任何东西，要换开发版就显式给 `--replace`。
  */
 async function clearTheWay() {
   const found = readHostFile();
-  if (found === undefined || !isAlive(found.pid)) return;
+  if (found === undefined || !isAlive(found.pid)) return undefined;
 
   say(`· 数据根上已经有一个宿主在跑：pid ${found.pid}，${found.host}:${found.port}`);
 
+  if (connect) {
+    say("  按 --connect 连它，不起开发版");
+    return "connect";
+  }
+
   if (!replace) {
     if (!process.stdin.isTTY) {
-      say("  非交互环境里没有人能回答，这次什么都没动；要换成开发版就给 --replace");
-      return "declined";
+      say("  非交互环境里没有人能回答，默认连它；要换成开发版就给 --replace");
+      return "connect";
     }
-    if (!(await ask("  停掉它，起开发版宿主？（y/N） "))) {
+    const answer = await ask("  连它（c）/ 停掉换开发版（r）/ 退出（回车）？ ");
+    if (/^c/i.test(answer.trim())) {
+      say("  连它，不起开发版");
+      return "connect";
+    }
+    if (!/^r/i.test(answer.trim())) {
       say("  那就没动它，退出");
       return "declined";
     }
@@ -226,8 +246,10 @@ try {
   await build();
   if (!existsSync(HOST_ENTRY)) fail(`找不到宿主入口：${HOST_ENTRY}（先构建，别带 --skip-build）`);
   if (!existsSync(CLI_ENTRY)) fail(`找不到 CLI 入口：${CLI_ENTRY}（先构建，别带 --skip-build）`);
-  if ((await clearTheWay()) === "declined") process.exit(0);
-  host = await startHost();
+  const way = await clearTheWay();
+  if (way === "declined") process.exit(0);
+  // 连已有的那台：不起宿主，也就不归这个脚本收（退出时什么都不停）
+  host = way === "connect" ? undefined : await startHost();
 } catch (error) {
   await stopHost(host);
   fail(String(error?.message ?? error));
@@ -255,7 +277,8 @@ cli.once("exit", async (code) => {
   await shutdown("cli", code ?? 0);
 });
 
-host.once("exit", (code) => {
+// 连的是别人的宿主：它退不退不是这个脚本的事，也不该由这里报
+host?.once("exit", (code) => {
   if (stopping) return;
   /**
    * 宿主没了 ≠ CLI 该没了。
@@ -271,6 +294,7 @@ host.once("exit", (code) => {
 
 /** 那一行「为什么收工了」的话 */
 function reason(code) {
+  if (host === undefined) return `· CLI 退了（code ${code}），连的那台宿主没动`;
   if (keepHost) return `· CLI 退了（code ${code}），宿主留着（--keep-host）`;
   return `· CLI 退了（code ${code}），宿主一起收掉`;
 }
