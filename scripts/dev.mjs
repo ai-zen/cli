@@ -2,8 +2,8 @@
 /**
  * `pnpm dev` —— 构建宿主与 CLI，然后用这一版代码跑 CLI。
  *
- * 数据根上已经有宿主在跑，就问一句：连它（回车）/ 重启成这一版（r）/ 退出（q）。
- * 没有就直接起一台。退出时宿主留着，下一次直接连。
+ * 数据根上已经有宿主在跑，就问一句：连接现有宿主（Enter）/ 以本次构建重启（r）/ 退出（q）。
+ * 没有就直接启动一台。退出时宿主保留，下一次运行时直接连接。
  *
  * 参数全部原样转给 CLI（`pnpm dev -- --resume`）。数据根取 `AI_ZEN_DIR`，缺省 `~/.ai-zen`。
  */
@@ -95,7 +95,7 @@ async function startHost() {
   fail(`本地宿主在 ${READY_TIMEOUT_MS / 1000} 秒内未就绪`);
 }
 
-/** 已经有宿主在跑就问一句：连它 / 重启 / 退出 */
+/** 已经有宿主在跑就问一句：连接现有宿主 / 以本次构建重启 / 退出 */
 async function chooseHost(existing) {
   if (existing === undefined) return await startHost();
 
