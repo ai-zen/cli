@@ -113,12 +113,11 @@ function sleep(ms) {
   return new Promise((resolvePromise) => setTimeout(resolvePromise, ms));
 }
 
-/** 问一句要不要；回车、`n`、随手写点别的都算不要 */
+/** 问一句，回用户敲的原文（去掉首尾空白）；三档由调用方认 */
 async function ask(question) {
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   try {
-    const answer = await rl.question(question);
-    return /^y(es)?$/i.test(answer.trim());
+    return (await rl.question(question)).trim();
   } finally {
     rl.close();
   }
@@ -173,11 +172,11 @@ async function clearTheWay() {
       return "connect";
     }
     const answer = await ask("  连它（c）/ 停掉换开发版（r）/ 退出（回车）？ ");
-    if (/^c/i.test(answer.trim())) {
+    if (/^c/i.test(answer)) {
       say("  连它，不起开发版");
       return "connect";
     }
-    if (!/^r/i.test(answer.trim())) {
+    if (!/^r/i.test(answer)) {
       say("  那就没动它，退出");
       return "declined";
     }
