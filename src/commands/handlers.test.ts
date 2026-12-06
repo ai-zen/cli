@@ -58,26 +58,10 @@ interface CallRecord {
 type Routes = Record<string, (params: Record<string, unknown>) => unknown>;
 
 /**
- * 造一个只认「调一个方法」的连接口。
- *
- * 打桩按方法名登记，没登记就抛 —— 这样「命令多调了一个方法」会当场红，
- * 而不是靠断言调用次数去猜。
- */
-function fakeCall(routes: Routes, calls: CallRecord[]): HostConnection["call"] {
-  const call = async (method: string, params: Record<string, unknown> = {}) => {
-    calls.push({ method, params });
-    const route = routes[method];
-    if (!route) throw new Error(`用例没给 ${method} 打桩`);
-    return route(params);
-  };
-  return call as unknown as HostConnection["call"];
-}
-
-/**
- * 会话域 / 工作区域直连的那一面（`api`）：与 {@link fakeCall} 共用同一张路由表。
+ * 会话域 / 工作区域直连的那一面（`api`）。
  *
  * 路径按 `Proxy` 拼成 procedure 名（`api.workspace.list.query` → `"workspace.list"`），于是
- * 「打了哪条」在两种路上是同一套名字、同一份 `calls`。
+ * 「打了哪条」可以照旧断言；打桩按方法名登记，没登记就抛 —— 命令多调了一个方法会当场红。
  */
 function fakeApi(routes: Routes, calls: CallRecord[]): HostConnection["api"] {
   const make = (path: string[]): unknown =>
@@ -318,8 +302,6 @@ function createHost(
   const session = sessionStub(options.session);
   const host: ChatCommandHost = {
     session: session as unknown as ChatSessionLike,
-    call: fakeCall({ ...baseRoutes(), ...options.routes }, calls),
-    // 会话域 / 工作区域直连的那一面：与 `call` 走同一张路由表，于是「打了哪条」照旧可断言
     api: fakeApi({ ...baseRoutes(), ...options.routes }, calls),
     workspaceHost: options.workspaceHost ?? { local: true, key: "local" },
     // 日志出口：`/ws` 记工作区、`/lang` 写偏好两处失败的去处（这一组不关心它们说了什么）
