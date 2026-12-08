@@ -1,7 +1,25 @@
 ## [Unreleased]
 
+## [1.1.0-alpha.11] - 2026-12-09
+
 ### Fixed
 
+- **A failure on screen now carries the original text, and `/error` shows all of it.** One real
+  incident started here: `/sessions` only said "the host failed internally, this call did not
+  complete", while the cause was old rows colliding with the host's output contract — not a
+  business error, and that sentence had eaten the original, which was not in the log either. The
+  client folded errors into one sentence in five places (connection, session, command layer, wizard,
+  chat screen) plus thirty-odd `error instanceof Error ? message : String` sites, and all of them
+  kept `message` only, dropping the original text, the classification, which step failed and the
+  issues. Folding now happens in one place, `failureText()` in `src/failure.ts`: a host failure frame
+  (the one carrying `data.hostCode`) uses its `message` as the sentence and keeps `hostCode` / `path`
+  / `errorName` / `original` / `issues` as they are, and any other error falls back to `message` /
+  `String` with each layer of the `cause` chain appended after an arrow. The classification reads
+  `data.hostCode`, not `data.code` — tRPC's codes put busy and conflict, not_found and not_available
+  on the same value. What is printed is prefixed with the class and the step (`[output_invalid]
+  session.list：…`), and `/error` prints the last eight failures that reached the screen in one
+  scrollable overlay (`/error 2` for an earlier one). Secrets are masked on the way to the screen
+  and kept in the log: `failureLogText()` is what the eight logging sites now use.
 - **A second dialog no longer swallows the first one's answer.** Overlays used to be two slots — one
   for a picker, one for a form — so a second one overwrote the first, the first dialog's promise
   never settled, and a form the host had pushed stayed unanswered on the host side. They are one
@@ -19,6 +37,12 @@
 
 ### Changed
 
+- **`pnpm dev` gives the three choices instead of one.** With a host already running on the data
+  root it used to ask "stop it? (y/N)" and exit on anything else — and in a non-interactive shell
+  nobody could answer, so it always exited. It now asks (connect to it / replace it with the dev
+  build / quit), a non-interactive run connects by default (stopping someone else's process is not
+  a script's call), `--connect` and `--replace` say it explicitly, and the host it connected to is
+  neither started nor stopped by the command.
 - **The config centre's agent-definitions row reports counts only, and the interrupt-strategy screen
   no longer explains the mechanism.** The row read `助手定义 1 · 子助手 0 · 默认 默认助手`: a number
   with no unit, and the default's name here and again on the defaults row — which is where it is
