@@ -358,6 +358,9 @@ function setupConfigDir(aizDir: string, options: SetupOptions = {}): void {
       name: "默认助手",
       description: "默认的 AI 助手",
       messages: [{ role: "system", content: "你是一个AI助手，请用中文回复。" }],
+      // 两条线在 AgentDefinition 上、必填（模型行只声明窗口）：缺了这一格，插件在第一次请求前
+      // 读 `tokenThresholds.handoff` 就会抛，cli 退 1
+      tokenThresholds: { handoff: 250_000, guard: 375_000 },
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     }),
