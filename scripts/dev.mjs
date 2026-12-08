@@ -56,7 +56,9 @@ function run(command, args) {
     const child = spawn(command, args, { stdio: "inherit" });
     child.once("error", failWith);
     child.once("exit", (code, signal) =>
-      code === 0 ? done() : failWith(new Error(`${command} 执行失败：${signal ?? `退出码 ${code}`}`)),
+      code === 0
+        ? done()
+        : failWith(new Error(`${command} 执行失败：${signal ?? `退出码 ${code}`}`)),
     );
   });
 }
@@ -99,7 +101,9 @@ async function startHost() {
 async function chooseHost(existing) {
   if (existing === undefined) return await startHost();
 
-  process.stdout.write(`本地宿主已在运行：${existing.host}:${existing.port}（pid ${existing.pid}）\n`);
+  process.stdout.write(
+    `本地宿主已在运行：${existing.host}:${existing.port}（pid ${existing.pid}）\n`,
+  );
   // 没有人能回答时不替人停进程：连接现有宿主
   if (!process.stdin.isTTY) return undefined;
 
