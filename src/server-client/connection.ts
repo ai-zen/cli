@@ -32,8 +32,9 @@
  */
 import { pathsFor, resolveDataRoot } from "@ai-zen/agents-sdk/host";
 import type { HostPaths } from "@ai-zen/agents-sdk/host";
+import { handoffProcedures } from "@ai-zen/agents-sdk";
 import { connectHostApi, ensureHost } from "@ai-zen/agents-sdk/server-client";
-import type { HostApi, HostConnection } from "@ai-zen/agents-sdk/server-client";
+import type { HostApiOf, HostConnection } from "@ai-zen/agents-sdk/server-client";
 
 /**
  * 一条连着的宿主。
@@ -44,7 +45,7 @@ import type { HostApi, HostConnection } from "@ai-zen/agents-sdk/server-client";
  */
 export interface HostHandles {
   /** 按过程表派生的调用口：`api["session.history"].query({ sessionId })` */
-  readonly api: HostApi;
+  readonly api: HostApiOf<readonly [typeof handoffProcedures]>;
   /** 连上的地址（`ws://…`），打开那一刻那一台 */
   readonly url: string;
   /** 那一台自报的版本号 */
@@ -98,7 +99,11 @@ export async function openHost(options: OpenHostOptions = {}): Promise<HostHandl
   // 这一次是我们拉起来的：放开引用，不然这个 ChildProcess 句柄会替一台不归本进程管的宿主把事件
   // 循环撑着（命令行跑完退不掉，就是这一格漏了）
   at.spawned?.unref();
-  const connected = await connectHostApi(at.info.url);
+  // 客户端声明自己认哪几张模块表（`TRD.md` §10）：交接那三条过程不在核心表里，不声明就调不到它们。
+  // 宿主认不认这三个名字由它自己的清单决定 —— 没装 `handoff` 的那台回 `not-found`，这里不预判
+  // `as const` 是那一格的一部分：`Intersect` 按元组逐项折，给一个普通数组字面量会被推成 `T[]`，
+  // 于是「我认哪几张」这件事在类型上就丢了（运行期照样能调，但编译期少保护）
+  const connected = await connectHostApi(at.info.url, undefined, [handoffProcedures] as const);
   return {
     api: connected.api,
     url: connected.url,

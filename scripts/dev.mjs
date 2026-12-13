@@ -66,17 +66,26 @@ function run(command, args) {
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 async function build() {
-  // 宿主运行时读各包自己的 dist，所以按拓扑序连依赖一起建；client 不在那条链上，单列一步。
+  // 宿主运行时读各包自己的 dist，所以按拓扑序连依赖一起建（`@ai-zen/agents-host...` 那一条把 core 与 sdk
+  // 一起带上）。客户端那一侧没有单独的包：它要的 `server-client` 就在 sdk 里（`TRD.md` §10），不另建一步。
   await run("pnpm", ["--dir", AGENTS_ROOT, "-r", "--filter", "@ai-zen/agents-host...", "build"]);
-  await run("pnpm", ["--dir", AGENTS_ROOT, "--filter", "@ai-zen/agents-client", "build"]);
   await run("pnpm", ["--dir", CLI_ROOT, "run", "build"]);
 }
 
+/**
+ * 停掉数据根上那台宿主：发 `SIGTERM`，等它自己收尾（`TRD.md` §12：收尾与信号归宿主，客户端不替它拆库）。
+ *
+ * 为什么不是一个 `stop` 子命令：宿主那四个子命令里没有 `stop`，而「关掉宿主」这件事在协议上是
+ * `host.shutdown` 那条过程（客户端那侧的 `/shutdown` 走它）。这里要停的是一台**没有客户端连着**的宿主，
+ * 所以用信号 —— 与人在终端里按 Ctrl-C 是同一条路，宿主那侧同一套收尾。
+ */
 async function stopHost() {
-  await run(process.execPath, [HOST_ENTRY, "stop", "--ai-zen-dir", DATA_ROOT, "--yes"]);
+  const running = runningHost();
+  if (running === undefined) return;
+  process.kill(running.pid, "SIGTERM");
   for (let waited = 0; waited < STOP_GRACE_MS && runningHost() !== undefined; waited += 100)
     await sleep(100);
-  if (runningHost() !== undefined) fail("无法停止本地宿主");
+  if (runningHost() !== undefined) fail(`无法停止本地宿主（pid ${running.pid}）`);
 }
 
 /** 起一台宿主，等它写出发现文件；返回那个子进程 */

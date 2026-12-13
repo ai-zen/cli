@@ -30,9 +30,6 @@ importers:
       '@ai-zen/agents-host':
         specifier: link:../agents/packages/host
         version: link:../agents/packages/host
-      '@ai-zen/agents-logger':
-        specifier: link:../agents/packages/logger
-        version: link:../agents/packages/logger
       '@ai-zen/agents-sdk':
         specifier: link:../agents/packages/sdk
         version: link:../agents/packages/sdk

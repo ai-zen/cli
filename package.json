@@ -47,7 +47,6 @@
   "devDependencies": {
     "@ai-zen/agents-core": "link:../agents/packages/core",
     "@ai-zen/agents-host": "link:../agents/packages/host",
-    "@ai-zen/agents-logger": "link:../agents/packages/logger",
     "@ai-zen/agents-sdk": "link:../agents/packages/sdk",
     "@ai-zen/fake-llm": "^0.0.1",
     "@types/hast": "^3.0.5",
