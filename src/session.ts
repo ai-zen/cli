@@ -15,12 +15,14 @@
  * ## 失败只有一种形状
  *
  * 这一层交出去的失败一律是 `ClientError`（`category` / `code` / `message`），`message` 是宿主那一句中文
- * 成品句，**直接上屏，不重拼**（重拼的那一句会把「哪一段、哪一格」丢掉，只剩「操作失败」）。连接层今天
- * 抛的是 `HostFailure` / `HostGoneError`（`hostApiOf(transportOf(link))` 那一路还没折），所以每一次调用
- * 都从 {@link ChatSession.call} 过一道，把两样折成同一份。
+ * 成品句，**直接上屏，不重拼**（重拼的那一句会把「哪一段、哪一格」丢掉，只剩「操作失败」）。**这一层不
+ * 折**：折在连接层 —— `openHost` 交回的调用口出自 `connectHostApi`，宿主答的那一帧、断开、裸错误都
+ * 已经在那边折成 `ClientError`。在这里再折一次只会把原句与 `cause` 链埋掉，所以每个方法都直接把调用口的
+ * 失败往外抛。
  *
- * `code === "connection_lost"` 的那一支**不吞、不重试**：重试归连接层（`linkHost` 自己重新读发现文件），
- * 而界面要的是「连接断了」这一句 —— 吞掉它，用户看到的是一段永远停在「正在回答」的会话。
+ * `code === "connection_lost"` 的那一支**不吞、不重试**：重连归连接层（`connectHost` 自己按同一个地址
+ * 重连），而界面要的是「连接断了」这一句 —— 吞掉它，用户看到的是一段永远停在「正在回答」的会话。这一条
+ * 判断只有一处，在 {@link ChatSession.upload} 那份「一份失败不拖累其余」的接住里。
  *
  * ## 也叫醒，也订阅
  *
@@ -149,15 +151,13 @@ export class ChatSession {
     content: AgentNS.MessageContent,
     options: PushOptions = {},
   ): Promise<{ sessionId: string; messageId: string }> {
-    return await this.call(() =>
-      this.api["session.push"].mutate({
-        sessionId: this.sessionId,
-        content,
-        ...(options.priority === undefined ? {} : { priority: options.priority }),
-        ...(options.source === undefined ? {} : { source: options.source }),
-        ...(options.idempotencyKey === undefined ? {} : { idempotencyKey: options.idempotencyKey }),
-      }),
-    );
+    return await this.api["session.push"].mutate({
+      sessionId: this.sessionId,
+      content,
+      ...(options.priority === undefined ? {} : { priority: options.priority }),
+      ...(options.source === undefined ? {} : { source: options.source }),
+      ...(options.idempotencyKey === undefined ? {} : { idempotencyKey: options.idempotencyKey }),
+    });
   }
 
   /**
@@ -168,7 +168,7 @@ export class ChatSession {
    * {@link ChatSession.continue}。
    */
   async cancel(): Promise<void> {
-    await this.call(() => this.api["session.cancel"].mutate({ sessionId: this.sessionId }));
+    await this.api["session.cancel"].mutate({ sessionId: this.sessionId });
   }
 
   /**
@@ -178,7 +178,7 @@ export class ChatSession {
    * 已经不在的那一段也回成功（那本来就是「没有谁在跑它」）。
    */
   async close(): Promise<void> {
-    await this.call(() => this.api["session.close"].mutate({ sessionId: this.sessionId }));
+    await this.api["session.close"].mutate({ sessionId: this.sessionId });
   }
 
   /**
@@ -188,9 +188,7 @@ export class ChatSession {
    * 才发（闸本来就开着时一片都没有）。
    */
   async continue(): Promise<void> {
-    this.applyView(
-      await this.call(() => this.api["session.continue"].mutate({ sessionId: this.sessionId })),
-    );
+    this.applyView(await this.api["session.continue"].mutate({ sessionId: this.sessionId }));
   }
 
   /**
@@ -201,13 +199,11 @@ export class ChatSession {
    */
   async gates(request: GateOptions): Promise<void> {
     this.applyView(
-      await this.call(() =>
-        this.api["session.gates"].mutate({
-          sessionId: this.sessionId,
-          ...(request.inputPaused === undefined ? {} : { inputPaused: request.inputPaused }),
-          ...(request.outputPaused === undefined ? {} : { outputPaused: request.outputPaused }),
-        }),
-      ),
+      await this.api["session.gates"].mutate({
+        sessionId: this.sessionId,
+        ...(request.inputPaused === undefined ? {} : { inputPaused: request.inputPaused }),
+        ...(request.outputPaused === undefined ? {} : { outputPaused: request.outputPaused }),
+      }),
     );
   }
 
@@ -218,13 +214,11 @@ export class ChatSession {
    * 那一格 —— `undefined` 与 `null` 在这条路上不是一回事。
    */
   async setModel(request: { modelId?: string; thinkingLevel?: string | null }): Promise<void> {
-    const { session } = await this.call(() =>
-      this.api["session.setModel"].mutate({
-        sessionId: this.sessionId,
-        ...(request.modelId === undefined ? {} : { modelId: request.modelId }),
-        ...(request.thinkingLevel === undefined ? {} : { thinkingLevel: request.thinkingLevel }),
-      }),
-    );
+    const { session } = await this.api["session.setModel"].mutate({
+      sessionId: this.sessionId,
+      ...(request.modelId === undefined ? {} : { modelId: request.modelId }),
+      ...(request.thinkingLevel === undefined ? {} : { thinkingLevel: request.thinkingLevel }),
+    });
     this.foldRow(session);
   }
 
@@ -239,9 +233,7 @@ export class ChatSession {
    * 永远不更新。
    */
   async retitle(): Promise<TitleOutcome> {
-    const outcome = await this.call(() =>
-      this.api["session.retitle"].mutate({ sessionId: this.sessionId }),
-    );
+    const outcome = await this.api["session.retitle"].mutate({ sessionId: this.sessionId });
     if (outcome.name !== null) {
       this.foldRow({ name: outcome.name, nameSource: outcome.nameSource });
     }
@@ -256,9 +248,7 @@ export class ChatSession {
    * 镜像照它摘。在这里再摘一遍就是第二次实现「哪几条算那一段」，两处迟早不一样。
    */
   async rewind(messageId: string): Promise<{ content: AgentNS.MessageContent; removed: number }> {
-    return await this.call(() =>
-      this.api["session.rewind"].mutate({ sessionId: this.sessionId, messageId }),
-    );
+    return await this.api["session.rewind"].mutate({ sessionId: this.sessionId, messageId });
   }
 
   /**
@@ -268,7 +258,7 @@ export class ChatSession {
    * 的系统提示词，工具消息又从不落库。拿镜像的条数去对上删除的条数，`remove()` 之后账就对不上了。
    */
   async cost(): Promise<{ messages: number; assets: number }> {
-    return await this.call(() => this.api["session.cost"].query({ sessionId: this.sessionId }));
+    return await this.api["session.cost"].query({ sessionId: this.sessionId });
   }
 
   /**
@@ -279,7 +269,7 @@ export class ChatSession {
    * 快照如果还画在屏上，就是把删掉的东西又摆回来了。
    */
   async remove(): Promise<{ messages: number; assets: number; inbox: number; sessions: number }> {
-    return await this.call(() => this.api["session.delete"].mutate({ sessionId: this.sessionId }));
+    return await this.api["session.delete"].mutate({ sessionId: this.sessionId });
   }
 
   /**
@@ -288,13 +278,11 @@ export class ChatSession {
    * {@link ChatSession.handoffStatus}。
    */
   async handoffStart(request: HandoffOptions = {}): Promise<{ sessionId: string }> {
-    return await this.call(() =>
-      this.api["handoff.start"].mutate({
-        sessionId: this.sessionId,
-        ...(request.kind === undefined ? {} : { kind: request.kind }),
-        ...(request.mode === undefined ? {} : { mode: request.mode }),
-      }),
-    );
+    return await this.api["handoff.start"].mutate({
+      sessionId: this.sessionId,
+      ...(request.kind === undefined ? {} : { kind: request.kind }),
+      ...(request.mode === undefined ? {} : { mode: request.mode }),
+    });
   }
 
   /**
@@ -302,12 +290,12 @@ export class ChatSession {
    * 「按停生效了」与「按晚了一步」。
    */
   async handoffCancel(): Promise<{ sessionId: string; cancelled: boolean }> {
-    return await this.call(() => this.api["handoff.cancel"].mutate({ sessionId: this.sessionId }));
+    return await this.api["handoff.cancel"].mutate({ sessionId: this.sessionId });
   }
 
   /** 此刻在不在交接（宿主内存里那一格）。少这一条，按停之后没有任何办法确认生效了 */
   async handoffStatus(): Promise<{ sessionId: string; handingOff: boolean }> {
-    return await this.call(() => this.api["handoff.status"].query({ sessionId: this.sessionId }));
+    return await this.api["handoff.status"].query({ sessionId: this.sessionId });
   }
 
   /**
@@ -348,7 +336,7 @@ export class ChatSession {
    * `form-missing`）。
    */
   async answerForm(formId: string, answer: FormAnswer): Promise<void> {
-    await this.call(() => this.api["form.answer"].mutate({ formId, answer }));
+    await this.api["form.answer"].mutate({ formId, answer });
     this.applyForms(this.mirror.forms.filter((form) => form.id !== formId));
   }
 
@@ -368,21 +356,24 @@ export class ChatSession {
   /** 打开的三步（次序见 `open` 那一段） */
   private async start(): Promise<void> {
     // 1. 整份读一次当底。`session.open` 一次答完行、消息、排队区，而且**不叫醒**这一段
-    this.mirror.applyOpen(
-      await this.call(() => this.api["session.open"].query({ sessionId: this.sessionId })),
-    );
+    this.mirror.applyOpen(await this.api["session.open"].query({ sessionId: this.sessionId }));
     this.notify();
     // 2. 挂流（没醒的那一段在这一步被叫醒，见 `attach`）
     await this.attach();
     // 3. 起手那两份不在 `session.open` 的三格里（`dev-docs/ledger/CONTRACT-GAPS.md` 的「打开一段会话」
     //    那几行）：各读一次填进镜像。两条在宿主那边都是内存里的一次读，能失败的基本只有「这条连接断了」
     //    —— 所以这里不接住：打不开的镜像不该假装打得开（`forms: []` 会被读成「没有表在等」）。
-    this.applyForms(
-      await this.call(() => this.api["form.list"].query({ sessionId: this.sessionId })),
-    );
-    const { notices } = await this.call(() =>
-      this.api["notice.list"].query({ sessionId: this.sessionId }),
-    );
+    //
+    //    通知这一份别按「没有发点」理解，它是两条事实：`_notice` **有发点** ——
+    //    `agents/packages/sdk/src/notice/Notices.ts` 的 `emit()` 把这一行 `session.emitUpdate` 出去，
+    //    `agents/packages/sdk/src/session/updates.ts` 里挂的 `offUpdate` 把它转上流；真正的边界是
+    //    **全局通知（`sessionId` 缺或者为 `null`）不上流**，只有挂在这一段名下的才上流。所以这一段自己的
+    //    那几条（交接的 `handoff_document` 之类，宿主写的时候带上那一段的 `sessionId`）在流上等得到；
+    //    全局那几条（`App.ts` 里库归档、配置恢复那两档不带 `sessionId`）等不到 —— 要看它们只能
+    //    `notice.list`，而且得**不带** `sessionId`（带上时 `Notices.list` 走 `listBySession`，按段筛，
+    //    全局的不在里面）。
+    this.applyForms(await this.api["form.list"].query({ sessionId: this.sessionId }));
+    const { notices } = await this.api["notice.list"].query({ sessionId: this.sessionId });
     for (const notice of notices) {
       this.mirror.apply({
         sessionId: this.sessionId,
@@ -412,10 +403,8 @@ export class ChatSession {
     const refused = await this.tryAttach();
     if (refused === undefined) return;
     if (refused.code !== "session-missing") throw refused;
-    await this.call(() => this.api["session.wake"].mutate({ sessionId: this.sessionId }));
-    this.mirror.applyOpen(
-      await this.call(() => this.api["session.open"].query({ sessionId: this.sessionId })),
-    );
+    await this.api["session.wake"].mutate({ sessionId: this.sessionId });
+    this.mirror.applyOpen(await this.api["session.open"].query({ sessionId: this.sessionId }));
     this.notify();
     const again = await this.tryAttach();
     if (again !== undefined) throw again;
@@ -478,21 +467,6 @@ export class ChatSession {
       "session-missing",
       `订阅不上会话「${this.sessionId}」：宿主在挂上之前就把这一条流收掉了`,
     );
-  }
-
-  /**
-   * 一次调用过一道折：连接层那两样（`HostFailure` / `HostGoneError`）与裸错误都折成 `ClientError`。
-   *
-   * 为什么不直接用 `connectHostApi` 那一套（它的调用口本来折好了）：`cli` 这一层的连接是
-   * `openHost` → `linkHost` + `hostApiOf`，折这一步还没接上。在这里折一次的好处是调用方只有一种形状可
-   * 读（`category` / `code` / `message`），坏处是多这一道 —— 所以只有这一处，别在方法里各 catch 一次。
-   */
-  private async call<T>(run: () => Promise<T>): Promise<T> {
-    try {
-      return await run();
-    } catch (cause) {
-      throw clientErrorOf(cause);
-    }
   }
 
   /** 一份整视图折进镜像：与流上 `_session` 那一片同一个读法（宿主那几个动作的回执就是这一份） */

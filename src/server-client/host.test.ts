@@ -14,12 +14,10 @@
  * 那是 vitest 自己的工作脚本 —— 照它跑起来的是 vitest，不是宿主。
  *
  * 于是这一册把入口显式交给 `openHost`（`entry` 那一格）：`require.resolve("@ai-zen/agents-host")` 走
- * 包自己的 `exports` 拿到 `dist/cli.js`，不拼路径。这不是「替身」：拉起来的那个进程就是宿主本身，起的是
+ * 包自己的 `exports` 拿到 `dist/cli.js`，不拼路径、也不去改进程的 `argv[1]`（那是全局的，别的活物会
+ * 跟着看错）。这不是「替身」：拉起来的那个进程就是宿主本身，起的是
  * `node <host>/dist/cli.js serve --ai-zen-dir <临时目录> --port 0` —— 冷启动那一条直接从那个进程的
  * 命令行上读回来验这一格（第一格是宿主入口，不是 vitest，也不是命令行自己）。
- *
- * 只有「宿主被杀之后」那一条还要动 `process.argv[1]`：它要测的是「重新发现那一趟也拉不起来」，而那条路
- * （`linkHost` 内部的 `ensureHost`）手上没有 `entry` 这一格，只能靠 `argv[1]`。那一格改完就还原。
  *
  * ## 收干净
  *
@@ -39,7 +37,7 @@ import { startFakeLlm } from "@ai-zen/fake-llm";
 import type { FakeLlm } from "@ai-zen/fake-llm";
 import { pathsFor } from "@ai-zen/agents-sdk/host";
 import type { HostApi, HostStreamEnd } from "@ai-zen/agents-sdk/server-client";
-import { HostFailure, HostGoneError } from "@ai-zen/agents-sdk/server-client";
+import { ClientError } from "@ai-zen/agents-sdk";
 import type { SessionUpdateFrame, SessionWatchFrame } from "@ai-zen/agents-sdk";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -146,7 +144,7 @@ describe("连接层", () => {
     expect(idle?.sessionUpdate === "state_update" ? idle.stopReason : undefined).toBe("end_turn");
   });
 
-  it("宿主被杀之后：流以 lost 收场，这之后叫不动它（起不来的机器上），镜像不再说它活着", async () => {
+  it("宿主被杀之后：流以 lost 收场，这之后叫不动它（connection_lost），镜像不再说它活着", async () => {
     const bench = await makeBench();
     const host = await openOn(bench);
     const { sessionId } = await createSession(host.api, bench.project);
@@ -185,29 +183,23 @@ describe("连接层", () => {
     );
     await stream.settled;
 
-    // 这一台机器上再也拉不起来一台（入口那个脚本一跑就以 1 退出）：测的正是「找不到活的、也拉不起来」
-    // 那一支 —— 退回手上那一条，调用当场以「宿主没了」失败，而不是一直等着一个不会来的答复
-    //
-    // 这一格要动 `process.argv[1]`：重新发现那一趟走的是 `linkHost` 内部的 `ensureHost`，它手上没有
-    // `entry` 这一格（`openHost` 那一格只交给第一次拉起）。
-    const missingEntry = join(bench.root, "missing-entry.mjs");
-    await writeFile(missingEntry, "process.exit(1);\n");
-    const original = process.argv[1];
-    process.argv[1] = missingEntry;
-    try {
-      const recorded = JSON.parse(await readFile(pathsFor(bench.dataRoot).hostFile, "utf8")) as {
-        pid: number;
-      };
-      process.kill(recorded.pid, "SIGKILL");
-      await ended;
-    } finally {
-      process.argv[1] = original;
-    }
+    // 杀掉那一台，等这一次收场。这一笔的连接**不重新发现**（`connectHost` 只按同一个地址重连），所以
+    // 这台机器上不会冒出来第二台 —— 断满 SDK 那个上界就判死
+    const recorded = JSON.parse(await readFile(pathsFor(bench.dataRoot).hostFile, "utf8")) as {
+      pid: number;
+    };
+    process.kill(recorded.pid, "SIGKILL");
+    await ended;
 
     expect(endKind).toBe("lost");
-    // 宿主那一侧没有答，这一格只能是 SDK 判死那条路给的（不是某一条过程的 not-found）
-    expect(failed).toBeInstanceOf(HostGoneError);
-    expect(failed).not.toBeInstanceOf(HostFailure);
+    // 宿主那一侧没有答，也没有哪一条过程说 not-found：这一格只能是连接层判死之后折出来的那一个
+    expect(failed).toBeInstanceOf(ClientError);
+    const lost = failed as ClientError;
+    // 七档里没有「路上断了」这一档，所以分类落在 `internal`；分得出「不是宿主自己炸了」的是码那一格
+    expect(lost.category).toBe("internal");
+    expect(lost.code).toBe("connection_lost");
+    // 逐字：这一句是本仓自己写的（`server-client/errors.ts` 的 `CONNECTION_LOST`），上屏不再重拼
+    expect(lost.message).toBe("与宿主的连接断了，这一段此后收不到任何更新");
     // 镜像不谎报：这一段此刻没有活物，而 `status` 是「看不到了」，不是「还在跑」
     expect(mirror.alive).toBe(false);
     expect(mirror.status).toEqual({ state: "unknown" });
