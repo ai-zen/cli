@@ -68,9 +68,12 @@ const define = {
  */
 export default defineConfig({
   /**
-   * 今天只有一个入口：连接层与镜像（`src/server-client/`）。后面几笔各自补一个 ——
-   * TUI 与 stdio 管道各是一个入口（`src/index.ts` 那一条是 `bin` 指的那一个），`/` 命令与
-   * 会话那一层是它们共用的块。补的时候一并看 `check:imports` 那一行：它按产物里的入口名逐个查。
+   * 今天只有一个入口：`src/index.ts`，`package.json` 的 `bin`（`ai` / `aiz` / `zen`）指的就是它。
+   *
+   * 参数分派（`-p` / `--help`）与 stdio 那一档都在这个入口里面（`src/stdio.ts` 是它的实现，不是一个
+   * 单独的入口）：那一路要能被 `cat 文件 | ai -p "…"` 直接用，而管道后面接的第一个东西就是这条命令
+   * 自己。TUI 那一档在后面的笔里接到同一处；`/` 命令与会话那一层是它们共用的块。补入口的时候一并
+   * 看 `check:imports` 那一行：它按产物里的入口名逐个查。
    */
   input: {
     index: "src/index.ts",
