@@ -1,27 +1,9 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { fileURLToPath } from "node:url";
 import { defineConfig } from "rolldown";
 
 const require = createRequire(import.meta.url);
 const versionOf = (spec) => JSON.parse(readFileSync(require.resolve(spec), "utf-8")).version;
-
-/**
- * 连接层（`@ai-zen/agents-client`）的**源文件入口**。
- *
- * 它是隔壁仓里那份 `private: true`、**不发版**的连接层：`package.json` 里只有 `types`、没有
- * `main` / `exports`（见那条约束：共享代码只做私有包，cli 与 desktop 各自把它捆进自己的产物）。
- * 于是 Node 与打包器都解析不到它的运行期入口 —— 不指别名，rolldown 会把它当外部依赖原样留在
- * 产物里（`UNRESOLVED_IMPORT: treating it as an external dependency`），产物一跑就
- * `ERR_MODULE_NOT_FOUND`。
- *
- * 指 `src/index.ts` 而不是它的 `dist`：那个包的 `dist` 里没有运行期入口可用，指源码意味着不必
- * 先把它 build 一遍，也不会出现「类型来自 dist、运行期来自 src」那种各说各话。同一份路径在
- * `vitest.config.ts` 的 alias 里也有一份（桌面端的 `packages/main/rolldown.config.mjs` 是第三份）。
- */
-const CLIENT_ENTRY = fileURLToPath(
-  new URL("../agents/packages/client/src/index.ts", import.meta.url),
-);
 
 /**
  * 三个版本号 + 宿主的版本范围在**构建时**定死。
@@ -72,10 +54,11 @@ const define = {
  *
  * ## 为什么从 `tsc` 改成打包
  *
- * `@ai-zen/agents-client` 是**私有**包，`@ai-zen/agents-sdk` / `@ai-zen/agents-host`
- * 在运行期本来就不该由消费者安装 —— 三者都该被**内联**进产物。`tsc` 只逐文件转译，
- * 做不到；换成打包顺带把没用到的模块摇掉：`@ai-zen/agents-sdk` 的 barrel 里挂着
- * `openai`（20 MB）与 MCP SDK，而 CLI 只用到其中几个纯函数。
+ * `@ai-zen/agents-sdk` / `@ai-zen/agents-host` 在运行期本来就不该由消费者安装 —— 两者都该被
+ * **内联**进产物（v4 之前还有一份私有的 `@ai-zen/agents-client` 也是这个理由，那一格已经删了：
+ * 连接层搬进了 SDK 的 `server-client` 子路径）。`tsc` 只逐文件转译，做不到；换成打包顺带把没用到的
+ * 模块摇掉：`@ai-zen/agents-sdk` 的 barrel 里挂着 `openai`（20 MB）与 MCP SDK，而这一层只用到
+ * `server-client` 与 `host` 两个子路径里的几个纯函数。
  *
  * ## 为什么 `moduleSideEffects: false`
  *
@@ -84,22 +67,16 @@ const define = {
  * 整个进来，摇树等于没摇。
  */
 export default defineConfig({
+  /**
+   * 今天只有一个入口：连接层与镜像（`src/server-client/`）。后面几笔各自补一个 ——
+   * TUI 与 stdio 管道各是一个入口（`src/index.ts` 那一条是 `bin` 指的那一个），`/` 命令与
+   * 会话那一层是它们共用的块。补的时候一并看 `check:imports` 那一行：它按产物里的入口名逐个查。
+   */
   input: {
     index: "src/index.ts",
-    stdio: "src/stdio.ts",
-    session: "src/session.ts",
-    "commands/index": "src/commands/index.ts",
   },
   platform: "node",
   transform: { define },
-  /**
-   * 连接层内联：别名指向它的 TS 源文件，rolldown 于是把它当**本仓源码**收进产物，
-   * 而不是当裸包名外置。`resolve.alias` 在 rolldown 1.2 上就是这条语义（桌面端产物
-   * 用的是同一个字段），改完必须用 `grep -rn "@ai-zen/agents-client" dist/` 证死。
-   */
-  resolve: {
-    alias: { "@ai-zen/agents-client": CLIENT_ENTRY },
-  },
   // 运行期依赖：这些真的要在宿主机器上存在（React / Ink 不内联 —— 内联它们得自带
   // 一份 reconciler，收益远小于风险）
   external: [

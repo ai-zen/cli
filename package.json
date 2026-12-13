@@ -45,12 +45,11 @@
     "string-width": "^8.3.0"
   },
   "devDependencies": {
-    "@ai-zen/agents-client": "link:../agents/packages/client",
     "@ai-zen/agents-core": "link:../agents/packages/core",
     "@ai-zen/agents-host": "link:../agents/packages/host",
     "@ai-zen/agents-logger": "link:../agents/packages/logger",
     "@ai-zen/agents-sdk": "link:../agents/packages/sdk",
-    "@ai-zen/fake-llm": "link:../agents/packages/fake-llm",
+    "@ai-zen/fake-llm": "^0.0.1",
     "@types/hast": "^3.0.5",
     "@types/node": "^24.12.2",
     "@types/react": "^19.3.0",
