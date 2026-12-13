@@ -34,10 +34,12 @@ process.stdout.on("error", (error: NodeJS.ErrnoException) => {
 });
 
 /**
- * 连接层与镜像仍然从这个入口放出去（`check:imports` 那一类门要读产物、别的包也要能从这里拿到
- * `openHost`）。参数分派与它们放在同一个文件里是有意的：`package.json` 的 `bin` 只指这一个产物。
+ * 连接层、镜像与会话动作层仍然从这个入口放出去（`check:imports` 那一类门要读产物、别的包也要能从这里
+ * 拿到 `openHost` 与 `ChatSession`）。参数分派与它们放在同一个文件里是有意的：`package.json` 的 `bin`
+ * 只指这一个产物，而「入口的静态 import 图里不许有 ink / react」那条门也只有从这里才看得到这几层。
  */
 export * from "./server-client/index.js";
+export * from "./session.js";
 
 /** 用法那几行：`-p` 必须在里面（`ai --help` 是它唯一的出口） */
 export const USAGE = `ai：一句话进去，一段正文出来
