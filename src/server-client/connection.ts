@@ -8,7 +8,8 @@
  *    写在 SDK 的 `host/paths.ts` 一处，客户端与宿主读的是同一份 —— 这里再拼一遍，某一版改了名字
  *    就会变成「客户端说没有宿主，而宿主明明在跑」。
  * 2. 拿到那台宿主：`ensureHost` 读发现文件、探活、不在就在后台拉起一台（含按 pin 走 `npx`、
- *    认退出码 75 再拉一次、等新的发现文件写出来）。这一步是**唯一**会起子进程的地方。
+ *    认退出码 75 再拉一次、等新的发现文件写出来）。这一步是**唯一**会起子进程的地方，也是**唯一**
+ *    要用「宿主入口」那一格的地方（{@link OpenHostOptions.entry}）。
  * 3. 连上去：`linkHost` 先连、之后一直在那条连接上换 url —— 宿主被判死（断满 SDK 那个上界）时
  *    它重新走一遍第 2 步，换到新地址上（宿主换了端口再起就是这一条救回来的）。
  *
@@ -18,7 +19,7 @@
  * 活着，直接读回同一个地址，不会再拉起第二台。这里会出什么错：为省这一趟改成自己 `readFile` 那个
  * json，就等于把发现文件的形状与位置在本仓再写一遍（上面第 1 条否掉的正是这个）。
  *
- * 交回的那张调用口是 `hostApiOf(transport)`：过程名、入参、出参全部从 SDK 的过程表派生，这一层与
+ * 交回的那张调用口是 `hostApiOf(transportOf(link))`：过程名、入参、出参全部从 SDK 的过程表派生，这一层与
  * 后面几笔（TUI、命令、stdio）都不写任何一个过程名 —— 写死一个名字，表上改名之后这里是一句
  * 运行期的 `procedure-missing`，而编译期一句话都没有。
  */
@@ -54,6 +55,18 @@ export interface OpenHostOptions {
    * 给这一格的是用例与「换一份数据根看看」那类命令；正常启动不传，让 `resolveDataRoot()` 去读环境。
    */
   readonly dataRoot?: string;
+  /**
+   * 宿主那一份可执行入口：`ensureHost` 拉起宿主时再跑一遍的就是它（`node <入口> serve …`）。
+   *
+   * **这是宿主入口，不是本进程的入口。** 命令行自己的 `argv[1]` 是 `dist/index.js`，照那一格去拉会得到
+   * 一个「在 `serve` 底下又去连宿主」的进程 —— 真正的宿主一台都没起，现象只是发现文件一直不出现，
+   * 日志里没有一句真话。
+   *
+   * 不给就交给 SDK 按本进程的 `argv[1]` 猜（那个猜只对 ACP 那一路成立：它的入口本来就是宿主），
+   * 所以凡是不起在宿主入口上的进程都得显式给这一格。入口怎么解析见 `src/stdio.ts` 的 `hostEntry()`：
+   * 走宿主包自己的 `exports`，不拼路径。
+   */
+  readonly entry?: string;
 }
 
 /**
@@ -66,7 +79,8 @@ export interface OpenHostOptions {
  */
 export async function openHost(options: OpenHostOptions = {}): Promise<HostHandles> {
   const paths = pathsFor(options.dataRoot ?? resolveDataRoot());
-  const at = await ensureHost(paths);
+  const entry = options.entry;
+  const at = await ensureHost(paths, entry === undefined ? {} : { entry });
   // 这一次是我们拉起来的：放开引用，不然这个 ChildProcess 句柄会替一台不归本进程管的宿主把事件
   // 循环撑着（命令行跑完退不掉，就是这一格漏了）
   at.spawned?.unref();

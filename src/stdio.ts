@@ -217,9 +217,12 @@ export async function runStdio(instruction: string, deps: StdioDeps = {}): Promi
   };
 
   try {
-    host = await withHostEntry(() =>
-      openHost(deps.dataRoot === undefined ? {} : { dataRoot: deps.dataRoot }),
-    );
+    // 宿主入口显式交给 `openHost`：拉起那一趟要跑的是宿主那一份，不是命令行自己（见 `hostEntry`）
+    const entry = hostEntry();
+    host = await openHost({
+      ...(deps.dataRoot === undefined ? {} : { dataRoot: deps.dataRoot }),
+      ...(entry === undefined ? {} : { entry }),
+    });
     const early = stopCode();
     if (early !== undefined) return early;
 
@@ -305,38 +308,23 @@ async function defaultAgentId(host: HostHandles): Promise<string> {
 }
 
 /**
- * 让 `ensureHost` 拉起**宿主**，而不是把我们自己再跑一遍。
+ * 宿主那一份入口：`openHost` 把它交给 `ensureHost`，拉起宿主时跑的就是它。
  *
- * SDK 决定「重新跑哪一份可执行文件」时读的是 `process.argv[1]`（`agents` 仓
- * `packages/sdk/src/server-client/ensureHost.ts` 的 `launchPlan`：没有升级 pin 时
- * `spawn(process.execPath, [script, "serve", …])`）。在命令行里那一格是**命令行自己**
- * （`dist/index.js`），于是「这台机器上没有活的宿主」会起成「一台 `ai serve …`」 —— 那台进程要么
- * 把 `serve` 当指令发给模型，要么当场退掉，两种结果都是「宿主起不来」，而日志里看不到一句真话。
+ * 为什么不靠 `process.argv[1]`：SDK 那一格是「本进程是从哪个脚本起来的」（`agents` 仓
+ * `packages/sdk/src/server-client/ensureHost.ts` 的 `launchPlan`），在命令行里它是**命令行自己**
+ * （`dist/index.js`），于是「这台机器上没有活的宿主」会起成「一台 `ai serve …`」—— 那台进程要么把
+ * `serve` 当指令发给模型，要么当场退掉，两种结果都是「宿主起不来」，日志里看不到一句真话。所以这一格
+ * 由知道答案的这一侧显式给，不再去改 `process.argv`（它是全局的，改它的时候同一进程里别的活物看到的是
+ * 假的命令行）。
  *
- * 这里的处理是临时把 `argv[1]` 指到宿主真正的入口，调用完再指回去。入口靠包自己的 exports 解析
- * （`@ai-zen/agents-host` 的 `.` 就指向 `dist/cli.js`），不拼路径 —— 拼路径的那一份要在每次宿主
- * 改目录时跟着改。
+ * 入口靠包自己的 `exports` 解析：`@ai-zen/agents-host` 的 `.` 指向 `dist/cli.js`，`require.resolve` 走
+ * 的就是那一格 —— 不拼路径，宿主改目录时这里不用跟着改。
  *
- * 这是**等 SDK 补一个入口入参**的临时做法：`ensureHost(paths, { entry })` 一旦有那一格，这里连同
- * `process.argv` 的改动一起删掉。为什么不能就这么留着：`process.argv` 是全局的，改它的时候同一
- * 进程里别的活物（TUI 那一档、日志里那句「谁在跑」）看到的是假的命令行。
- *
- * 解析不到时不改（正式发布的包里不装宿主，那一份走升级 pin 的 `npx` 那条路）：猜一个路径比留一个
- * 说得出错的失败更坏。
+ * 解析不到就交回 `undefined`（`openHost` 于是不传 `entry`，让 SDK 回落到它自己的判断）：正式发布的包里
+ * **不装宿主**（`package.json` 的 `files` 只有 `dist` 与 `CHANGELOG.md`），那种安装上的宿主由升级 pin
+ * 走 `npx` 拉下来，而那一趟 `launchPlan` 根本用不到 `entry`。这里会出什么错：不判这一格、硬塞一个猜
+ * 出来的路径，`ensureHost` 会去跑一个不存在的脚本，症状是「发现文件一直不出现」，而不是一句「没装宿主」。
  */
-async function withHostEntry<T>(run: () => Promise<T>): Promise<T> {
-  const entry = hostEntry();
-  if (entry === undefined) return run();
-  const original = process.argv[1];
-  process.argv[1] = entry;
-  try {
-    return await run();
-  } finally {
-    process.argv[1] = original;
-  }
-}
-
-/** 装着的宿主包的那个入口；没装（或者解析不了）时 `undefined` */
 function hostEntry(): string | undefined {
   try {
     return createRequire(import.meta.url).resolve("@ai-zen/agents-host");

@@ -8,18 +8,18 @@
  * ## 宿主是怎么起来的
  *
  * 用例**不**自己 spawn 宿主：冷启动那一条要测的正是「这台机器上没有活的宿主，`openHost` 自己拉起
- * 一台」，所以拉起那一趟必须走 SDK 的 `ensureHost`。它决定「拉哪一份可执行文件」的判据是
- * `process.argv[1]`（`packages/sdk/src/server-client/ensureHost.ts` 的 `launchPlan`：没有升级 pin 时
- * `spawn(process.execPath, [script, "serve", …])`），而在 vitest 的 fork 里那一格是 vitest 自己的工作
- * 脚本 —— 照原样跑起来的是 vitest，不是宿主。
+ * 一台」，所以拉起那一趟必须走 `openHost` → `ensureHost`。而「宿主那一份可执行文件在哪」得有人说 ——
+ * `ensureHost` 自己那一格是 `process.argv[1]`（`packages/sdk/src/server-client/ensureHost.ts` 的
+ * `launchPlan`：没有升级 pin 时 `spawn(process.execPath, [script, "serve", …])`），在 vitest 的 fork 里
+ * 那是 vitest 自己的工作脚本 —— 照它跑起来的是 vitest，不是宿主。
  *
- * 于是这一册把 `process.argv[1]` 指到宿主真正的入口（`@ai-zen/agents-host` 的 `dist/cli.js`），
- * `afterAll` 再指回去。这不是「替身」：拉起来的那个进程就是宿主本身，起的是
- * `node <host>/dist/cli.js serve --ai-zen-dir <临时目录> --port 0`，与被测的那一行完全一致。
+ * 于是这一册把入口显式交给 `openHost`（`entry` 那一格）：`require.resolve("@ai-zen/agents-host")` 走
+ * 包自己的 `exports` 拿到 `dist/cli.js`，不拼路径。这不是「替身」：拉起来的那个进程就是宿主本身，起的是
+ * `node <host>/dist/cli.js serve --ai-zen-dir <临时目录> --port 0` —— 冷启动那一条直接从那个进程的
+ * 命令行上读回来验这一格（第一格是宿主入口，不是 vitest，也不是命令行自己）。
  *
- * 这一格也是留给后面几笔的一个提醒：命令行自己的 `argv[1]` 是 `dist/index.js`，`ensureHost` 于是会
- * 去起 `node dist/index.js serve …` —— 那个入口要么把 `serve` 原样交给宿主，要么这一层得能告诉它
- * 「宿主入口在哪」。
+ * 只有「宿主被杀之后」那一条还要动 `process.argv[1]`：它要测的是「重新发现那一趟也拉不起来」，而那条路
+ * （`linkHost` 内部的 `ensureHost`）手上没有 `entry` 这一格，只能靠 `argv[1]`。那一格改完就还原。
  *
  * ## 收干净
  *
@@ -29,29 +29,29 @@
  * 收尾必须自己杀，`afterEach` 末尾那条断言就是在验这件事。
  */
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 
 import { startFakeLlm } from "@ai-zen/fake-llm";
 import type { FakeLlm } from "@ai-zen/fake-llm";
 import { pathsFor } from "@ai-zen/agents-sdk/host";
-import { HostFailure, HostGoneError } from "@ai-zen/agents-sdk/server-client";
 import type { HostApi, HostStreamEnd } from "@ai-zen/agents-sdk/server-client";
+import { HostFailure, HostGoneError } from "@ai-zen/agents-sdk/server-client";
 import type { SessionUpdateFrame, SessionWatchFrame } from "@ai-zen/agents-sdk";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { openHost } from "./connection.js";
 import type { HostHandles } from "./connection.js";
 import { SessionListMirror, SessionMirror } from "./mirror.js";
 
-/** 宿主真正的入口（`bin` 那一格指的是同一条路径） */
-const HOST_CLI = join(
-  dirname(createRequire(import.meta.url).resolve("@ai-zen/agents-host/package.json")),
-  "dist",
-  "cli.js",
-);
+/**
+ * 宿主真正的入口：包自己的 `exports` 的 `.` 就指 `dist/cli.js`（`bin` 那一格也是它），所以解析它，
+ * 不拼路径 —— 拼路径的那一份要在宿主改目录时跟着改。
+ */
+const HOST_CLI = createRequire(import.meta.url).resolve("@ai-zen/agents-host");
 
 /** 假端点回的那一句：断言里逐字比，所以带一句不会被谁改写的话 */
 const REPLY = "假答复：这一句来自假端点";
@@ -68,17 +68,6 @@ interface Bench {
 }
 
 const benches: Bench[] = [];
-
-/** 原来那一格 `argv[1]`：`afterAll` 要还回去（别的用例文件还要用这个进程） */
-const originalArgv1 = process.argv[1];
-
-beforeAll(() => {
-  process.argv[1] = HOST_CLI;
-});
-
-afterAll(() => {
-  process.argv[1] = originalArgv1;
-});
 
 afterEach(async () => {
   for (const bench of benches.splice(0).reverse()) await dispose(bench);
@@ -103,6 +92,13 @@ describe("连接层", () => {
     // 探活：`kill(pid, 0)` 不抛就是那个进程还在（与宿主自己记 pid 的判据是同一个）
     expect(() => process.kill(info.pid, 0)).not.toThrow();
     expect(hostPids(bench.dataRoot)).toEqual([info.pid]);
+
+    // 拉起那一行的判据：第一格是宿主入口，不是 vitest 自己，也不是命令行自己（`dist/index.js`）
+    const launched = launchArgs(info.pid);
+    expect(launched[0]).toBe(process.execPath);
+    expect(launched[1]).toBe(HOST_CLI);
+    expect(launched[2]).toBe("serve");
+    expect(launched).not.toContain(process.argv[1]);
   });
 
   it("同一个数据根再开一次：连的是同一台（url 相同），这台机器上还是只有那一台宿主", async () => {
@@ -173,7 +169,8 @@ describe("连接层", () => {
         const outcome = end as HostStreamEnd;
         endKind = outcome.kind;
         mirror.end(outcome.kind, outcome.kind === "lost" ? outcome.cause : undefined);
-        // 收场之后马上叫一次：这一刻连接已经判死，而重新发现还没回来 —— 「宿主没了」就是这么说的
+        // 收场之后马上叫一次：判死那一刻起的调用当场以 `connection_lost` 失败（不会再挂着一个答复等）
+        // —— 「宿主没了」就是这么说的
         void host.api["session.list"].query({}).then(
           () => {
             failed = undefined;
@@ -190,8 +187,12 @@ describe("连接层", () => {
 
     // 这一台机器上再也拉不起来一台（入口那个脚本一跑就以 1 退出）：测的正是「找不到活的、也拉不起来」
     // 那一支 —— 退回手上那一条，调用当场以「宿主没了」失败，而不是一直等着一个不会来的答复
+    //
+    // 这一格要动 `process.argv[1]`：重新发现那一趟走的是 `linkHost` 内部的 `ensureHost`，它手上没有
+    // `entry` 这一格（`openHost` 那一格只交给第一次拉起）。
     const missingEntry = join(bench.root, "missing-entry.mjs");
     await writeFile(missingEntry, "process.exit(1);\n");
+    const original = process.argv[1];
     process.argv[1] = missingEntry;
     try {
       const recorded = JSON.parse(await readFile(pathsFor(bench.dataRoot).hostFile, "utf8")) as {
@@ -200,7 +201,7 @@ describe("连接层", () => {
       process.kill(recorded.pid, "SIGKILL");
       await ended;
     } finally {
-      process.argv[1] = HOST_CLI;
+      process.argv[1] = original;
     }
 
     expect(endKind).toBe("lost");
@@ -341,14 +342,19 @@ async function makeBench(): Promise<Bench> {
   return bench;
 }
 
-/** 在这一摊上开一条连接（关了也要记账：收尾统一关） */
+/**
+ * 在这一摊上开一条连接（关了也要记账：收尾统一关）。
+ *
+ * `entry` 显式给：不给的话拉起宿主那一趟读的是本进程的 `argv[1]`，在 vitest 的 fork 里那是 vitest
+ * 自己的工作脚本（见文件头）。
+ */
 async function openOn(bench: Bench): Promise<HostHandles> {
-  const host = await openHost({ dataRoot: bench.dataRoot });
+  const host = await openHost({ dataRoot: bench.dataRoot, entry: HOST_CLI });
   bench.hosts.push(host);
   return host;
 }
 
-/** 收一摊：关连接 → 等可能还在路上的那一次「重新发现」落地并杀掉它拉的宿主 → 关假端点 → 删临时目录 */
+/** 收一摊：关连接 → 把这一份数据根上还活着的宿主杀掉、等到真的没了 → 关假端点 → 删临时目录 */
 async function dispose(bench: Bench): Promise<void> {
   for (const host of bench.hosts.splice(0)) {
     await host.close().catch(() => {
@@ -365,13 +371,9 @@ async function dispose(bench: Bench): Promise<void> {
 /**
  * 等到这一份数据根上真的没有宿主了。
  *
- * 不是「看一眼空了就走」：`linkHost` 关的那一下**不等**还在跑的那一次重新发现（它连上之后看到
- * `closed` 会自己收掉那条连接），而那一趟的 `ensureHost` 可能刚刚才把子进程拉起来 —— 杀早了就把
- * 它杀在自己看不见的那一刻，收尾那条断言于是要到下一次 `pgrep` 才红（实测就是这样：留下来的那个
- * 是「入口跑不起来」那一趟刚 spawn 出来、还没来得及 exit 的一个进程）。
- *
- * 所以这里「看见空的」要连着看见几次才算数，中途再冒出来一台就再杀一次 —— 重新发现一次只拉一回，
- * 所以这个环一定会停。
+ * 不是「看一眼空了就走」：`SIGKILL` 之后内核回收那个进程有几毫秒到几十毫秒的浮动，`pgrep` 在那一段里
+ * 仍认得出它。所以「看见空的」要连着看见几次才算数，中途又冒出来一台就再杀一次 —— 这一册里没有任何
+ * 东西会反复拉起宿主（`openHost` 这一笔不重新发现），所以这个环一定会停。
  */
 async function untilNoHosts(dataRoot: string, timeoutMs = 10_000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
@@ -388,6 +390,24 @@ async function untilNoHosts(dataRoot: string, timeoutMs = 10_000): Promise<void>
   }
   throw new Error(`这一份数据根上还有宿主没收掉：「${dataRoot}」（等了 ${timeoutMs}ms）`);
 }
+/**
+ * 一个进程真正的命令行（`argv[0]` 是可执行文件）。
+ *
+ * 读 `/proc`：那是内核手里那一份，不是我们从 `spawn` 这一侧记下来的 —— `openHost` 交回的把手不带子进程
+ * 句柄（拉起来的那一台不归调用方管），所以「拉起的到底是哪一份」只能从这个进程自己身上读。别的平台没有
+ * `/proc`，退回 `ps -o args=`。
+ */
+function launchArgs(pid: number): string[] {
+  try {
+    return readFileSync(`/proc/${pid}/cmdline`, "utf8")
+      .split("\0")
+      .filter((part) => part.length > 0);
+  } catch {
+    const out = execFileSync("ps", ["-o", "args=", "-p", String(pid)], { encoding: "utf8" });
+    return out.trim().split(/\s+/);
+  }
+}
+
 /** 这一份数据根上还活着的宿主 pid：认 `--ai-zen-dir <这一份>` 那一格，别的数据根不算 */
 function hostPids(dataRoot: string): number[] {
   try {

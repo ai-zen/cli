@@ -6,11 +6,11 @@
  *
  * ## 宿主是怎么起来的
  *
- * 与 `server-client/host.test.ts` 一样：`ensureHost` 决定「重新跑哪一份可执行文件」时读 `process.argv[1]`
- * （`launchPlan`：没有升级 pin 时 `spawn(process.execPath, [script, "serve", …])`），所以这一册在
- * `beforeAll` 里把它指到宿主真正的入口，`afterAll` 再还回去。SDK 那边已经给 `ensureHost` 加了显式的
- * `entry` 那一格，但 `cli` 这一层的 `openHost` 还没把它转出去（`connection.ts` 与 `stdio.ts` 的
- * `withHostEntry` 是同一个缺口）—— 等那一格接上，这三行就删。
+ * 与 `server-client/host.test.ts` 一样：拉起那一趟走 `openHost` → `ensureHost`，而「宿主那一份可执行
+ * 文件在哪」显式交给 `openHost`（`entry`）—— `ensureHost` 自己那一格是 `process.argv[1]`（`launchPlan`：
+ * 没有升级 pin 时 `spawn(process.execPath, [script, "serve", …])`），在 vitest 的 fork 里那是 vitest
+ * 自己的工作脚本。入口用 `require.resolve("@ai-zen/agents-host")` 拿（包自己的 `exports` 的 `.` 就是
+ * `dist/cli.js`），不拼路径，也不去改进程的 `argv[1]`（那是全局的）。
  *
  * ## 假端点的剧本是按次数发的
  *
@@ -28,25 +28,26 @@
  * 上一台都不剩（宿主是 `detached` 起的常驻进程，vitest 会跟着它挂着不退）。
  */
 import { execFileSync } from "node:child_process";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { readFileSync } from "node:fs";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 
 import { startFakeLlm } from "@ai-zen/fake-llm";
 import type { FakeLlm, ScriptTurn } from "@ai-zen/fake-llm";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { pathsFor } from "@ai-zen/agents-sdk/host";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { openHost } from "./server-client/index.js";
 import type { HostHandles, SessionMirrorSnapshot } from "./server-client/index.js";
 import { ChatSession } from "./session.js";
 
-/** 宿主真正的入口（`bin` 那一格指的是同一条路径） */
-const HOST_CLI = join(
-  dirname(createRequire(import.meta.url).resolve("@ai-zen/agents-host/package.json")),
-  "dist",
-  "cli.js",
-);
+/**
+ * 宿主真正的入口：包自己的 `exports` 的 `.` 就指 `dist/cli.js`（`bin` 那一格也是它），所以解析它，
+ * 不拼路径。
+ */
+const HOST_CLI = createRequire(import.meta.url).resolve("@ai-zen/agents-host");
 
 /** 假端点回的那一句：断言里逐字比，所以带一句不会被谁改写的话 */
 const REPLY = "假答复：这一句来自假端点";
@@ -80,17 +81,6 @@ interface Bench {
 
 const benches: Bench[] = [];
 
-/** 原来那一格 `argv[1]`：`afterAll` 要还回去（别的用例文件还要用这个进程） */
-const originalArgv1 = process.argv[1];
-
-beforeAll(() => {
-  process.argv[1] = HOST_CLI;
-});
-
-afterAll(() => {
-  process.argv[1] = originalArgv1;
-});
-
 afterEach(async () => {
   for (const bench of benches.splice(0).reverse()) await dispose(bench);
 });
@@ -100,6 +90,17 @@ describe("会话动作层", () => {
     const bench = await makeBench([REPLY_TURN]);
     const host = await openOn(bench);
     const { sessionId } = await createSession(host, bench.project);
+
+    // 拉起那一行的判据：第一格是宿主入口，不是 vitest 自己，也不是命令行自己（`dist/index.js`）
+    // —— 入口解析错了的现象只是「发现文件一直不出现」，所以这一格要直接读那个进程的命令行
+    const launched = launchArgs(
+      (JSON.parse(await readFile(pathsFor(bench.dataRoot).hostFile, "utf8")) as { pid: number })
+        .pid,
+    );
+    expect(launched[0]).toBe(process.execPath);
+    expect(launched[1]).toBe(HOST_CLI);
+    expect(launched[2]).toBe("serve");
+    expect(launched).not.toContain(process.argv[1]);
 
     // 起手那一份：这一段在库里有行，但没有活物（`session.create` 不叫醒）
     const before = await host.api["session.open"].query({ sessionId });
@@ -419,9 +420,14 @@ async function makeBench(
   return bench;
 }
 
-/** 在这一摊上开一条连接（关了也要记账：收尾统一关） */
+/**
+ * 在这一摊上开一条连接（关了也要记账：收尾统一关）。
+ *
+ * `entry` 显式给：不给的话拉起宿主那一趟读的是本进程的 `argv[1]`，在 vitest 的 fork 里那是 vitest
+ * 自己的工作脚本（见文件头）。
+ */
 async function openOn(bench: Bench): Promise<HostHandles> {
-  const host = await openHost({ dataRoot: bench.dataRoot });
+  const host = await openHost({ dataRoot: bench.dataRoot, entry: HOST_CLI });
   bench.hosts.push(host);
   return host;
 }
@@ -464,7 +470,7 @@ async function sleep(ms: number): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/** 收一摊：dispose 会话 → 关连接 → 等可能还在路上的那一次「重新发现」落地并杀掉它拉的宿主 → 关假端点 → 删临时目录 */
+/** 收一摊：dispose 会话 → 关连接 → 杀掉这一份数据根上的宿主、等到真的没了 → 关假端点 → 删临时目录 */
 async function dispose(bench: Bench): Promise<void> {
   for (const chat of bench.chats.splice(0)) chat.dispose();
   for (const host of bench.hosts.splice(0)) {
@@ -482,9 +488,9 @@ async function dispose(bench: Bench): Promise<void> {
 /**
  * 等到这一份数据根上真的没有宿主了。
  *
- * 不是「看一眼空了就走」：「看见空的」要连着看见几次才算数，中途又冒出来一台就再杀一次 —— 那一趟的
- * `ensureHost` 也许刚把子进程拉起来（`server-client/host.test.ts` 上同一处写着为什么）。重新发现一次只拉
- * 一回，所以这个环一定会停。
+ * 不是「看一眼空了就走」：「看见空的」要连着看见几次才算数 —— `SIGKILL` 之后内核回收那个进程有几毫秒
+ * 的浮动，`pgrep` 在那一段里仍认得出它；中途又冒出来一台就再杀一次（这一册里没有任何东西会反复拉起宿主，
+ * 所以这个环一定会停）。
  */
 async function untilNoHosts(dataRoot: string, timeoutMs = 10_000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
@@ -500,6 +506,23 @@ async function untilNoHosts(dataRoot: string, timeoutMs = 10_000): Promise<void>
     await sleep(40);
   }
   throw new Error(`这一份数据根上还有宿主没收掉：「${dataRoot}」（等了 ${timeoutMs}ms）`);
+}
+
+/**
+ * 一个进程真正的命令行（`argv[0]` 是可执行文件）。
+ *
+ * 读 `/proc`：那是内核手里那一份 —— `openHost` 交回的把手不带子进程句柄（拉起来的那一台不归调用方
+ * 管），所以「拉起的到底是哪一份」只能从这个进程自己身上读。别的平台没有 `/proc`，退回 `ps -o args=`。
+ */
+function launchArgs(pid: number): string[] {
+  try {
+    return readFileSync(`/proc/${pid}/cmdline`, "utf8")
+      .split("\0")
+      .filter((part) => part.length > 0);
+  } catch {
+    const out = execFileSync("ps", ["-o", "args=", "-p", String(pid)], { encoding: "utf8" });
+    return out.trim().split(/\s+/);
+  }
 }
 
 /** 这一份数据根上还活着的宿主 pid：认 `--ai-zen-dir <这一份>` 那一格，别的数据根不算 */

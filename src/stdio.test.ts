@@ -7,11 +7,13 @@
  *
  * ## 宿主是怎么起来的
  *
- * 用例不 spawn 宿主：拉那一趟必须走 `openHost` 里的 `ensureHost`，它决定「重新跑哪一份可执行文件」
- * 时读 `process.argv[1]`。在 vitest 的 fork 里那一格是 vitest 自己的工作脚本 —— 于是这一册没有
- * 上一册那样的 `beforeAll` 改 `argv[1]`，改它是**被测实现**自己的事（`src/stdio.ts` 的
- * `withHostEntry`：把那一次调用前后临时指到 `@ai-zen/agents-host` 的入口）。这一册顺带就是那一段的
- * 判据：它能连上一台自己拉起来的宿主，说明 `ensureHost` 拉起来的确实是宿主。
+ * 用例不 spawn 宿主：拉那一趟走 `runStdio` → `openHost` → `ensureHost`，而「宿主那一份可执行文件在哪」
+ * 由 `src/stdio.ts` 的 `hostEntry()` 从包自己的 `exports` 上解析（`@ai-zen/agents-host` 的 `.` 就是
+ * `dist/cli.js`），**不再是** `process.argv[1]` —— 在 vitest 的 fork 里那一格是 vitest 自己的工作脚本，
+ * 照它拉起会得到一台 vitest。所以这一册既不改 `argv[1]`，也不需 `beforeAll`：入口是显式交下去的。
+ *
+ * 这一册顺带就是那一条的判据：第一条用例从拉起那一台进程的命令行上读回来，验第一格是宿主入口 ——
+ * 不是 vitest，也不是命令行自己（`dist/index.js`）。
  *
  * ## 出口是怎么读的
  *
@@ -27,16 +29,26 @@
  * vitest 会跟着它挂着不退）。
  */
 import { execFileSync } from "node:child_process";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { readFileSync } from "node:fs";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { startFakeLlm } from "@ai-zen/fake-llm";
 import type { FakeLlm, FakeLlmRequest } from "@ai-zen/fake-llm";
+import { pathsFor } from "@ai-zen/agents-sdk/host";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { main } from "./index.js";
 import { openHost } from "./server-client/index.js";
+
+/**
+ * 宿主真正的入口：包自己的 `exports` 的 `.` 就指 `dist/cli.js`，所以解析它，不拼路径。
+ *
+ * 用例只用它验一件事（拉起的到底是哪一份）；拉起本身由 `src/stdio.ts` 自己解析同一格。
+ */
+const HOST_CLI = createRequire(import.meta.url).resolve("@ai-zen/agents-host");
 
 /** 假端点回的那一句：断言逐字比，所以带一句不会被谁改写的话 */
 const REPLY = "假答复：这一句来自假端点";
@@ -69,8 +81,19 @@ describe("stdio 那一档", () => {
     expect(run.code).toBe(0);
     // 正文原样，只多末尾那一个换行：不吞、不加前缀、不加颜色
     expect(run.stdout).toBe(`${REPLY}\n`);
+
+    // 拉起那一行的判据：第一格是宿主入口，不是 vitest 自己，也不是命令行自己（`dist/index.js`）——
+    // 入口解析错了这一册的现象只是「发现文件一直不出现」，所以这一格要直接读那个进程的命令行
+    const launched = launchArgs(
+      (JSON.parse(await readFile(pathsFor(bench.dataRoot).hostFile, "utf8")) as { pid: number })
+        .pid,
+    );
+    expect(launched[0]).toBe(process.execPath);
+    expect(launched[1]).toBe(HOST_CLI);
+    expect(launched[2]).toBe("serve");
+    expect(launched).not.toContain(process.argv[1]);
     // 这一档不建会话行：跑完再连上去看，库里还是一张空表（`runOnce` 的全部意义就在这一格）
-    const host = await openHost({ dataRoot: bench.dataRoot });
+    const host = await openHost({ dataRoot: bench.dataRoot, entry: HOST_CLI });
     try {
       const listed = await host.api["session.list"].query({});
       expect(listed.sessions).toEqual([]);
@@ -261,6 +284,24 @@ async function untilNoHosts(dataRoot: string, timeoutMs = 10_000): Promise<void>
     await new Promise((resolve) => setTimeout(resolve, 40));
   }
   throw new Error(`这一份数据根上还有宿主没收掉：「${dataRoot}」（等了 ${timeoutMs}ms）`);
+}
+
+/**
+ * 一个进程真正的命令行（`argv[0]` 是可执行文件）。
+ *
+ * 读 `/proc`：那是内核手里那一份，不是我们从 `spawn` 这一侧记下来的 —— 这一档拉起的宿主不归本进程管，
+ * 句柄也不出 `openHost` 的那张把手，所以「拉起的到底是哪一份」只能从这个进程自己身上读。别的平台没有
+ * `/proc`，退回 `ps -o args=`。
+ */
+function launchArgs(pid: number): string[] {
+  try {
+    return readFileSync(`/proc/${pid}/cmdline`, "utf8")
+      .split("\0")
+      .filter((part) => part.length > 0);
+  } catch {
+    const out = execFileSync("ps", ["-o", "args=", "-p", String(pid)], { encoding: "utf8" });
+    return out.trim().split(/\s+/);
+  }
 }
 
 /** 这一份数据根上还活着的宿主 pid：认 `--ai-zen-dir <这一份>` 那一格，别的数据根不算 */
