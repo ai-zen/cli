@@ -118,7 +118,7 @@ function Probe({
         return e.setInputText("zzz");
       // 提交：消息进入 `messages`（历史数据源）+ 清草稿（与 Chat 的 runSubmit 一致）
       case "m": {
-        entries.push({ text: e.input, images: [], assetIds: [] });
+        entries.push({ text: e.input, assetIds: [] });
         e.clearDraft();
         return;
       }
@@ -272,22 +272,10 @@ describe("useInputEditing", () => {
     p.unmount();
   });
 
-  it("翻到带图片的历史：文本回来，附件也一并放回输入区", async () => {
-    const p = await probe("");
-    // 模拟「上一条发的是带图消息」：历史数据源里直接放一条带附件的草稿
-    p.entries.push({ text: "看图", images: [{ base64: "QUJD", mime: "image/png" }], assetIds: [] });
-
-    await p.press("p");
-
-    expect(p.frame()).toBe("[看图]@2");
-    expect(p.restored).toEqual(["QUJD"]); // 旧实现只恢复文本，图片静默丢失
-    p.unmount();
-  });
-
   it("翻到走素材上传的那条：放回的是素材 id（不塞空壳字节）", async () => {
     const p = await probe("");
     // 已经传上去的图在正文里只剩素材 id：本地没有字节，也不该编一份假的
-    p.entries.push({ text: "看图", images: [], assetIds: ["a-1", "a-2"] });
+    p.entries.push({ text: "看图", assetIds: ["a-1", "a-2"] });
 
     await p.press("p");
 

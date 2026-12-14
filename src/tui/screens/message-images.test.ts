@@ -1,9 +1,9 @@
 /**
  * 消息里图片的占位与「打得开的那几张」—— 纯函数，不碰 React、不发请求。
  *
- * 这一组钉的是事实：占位那块把手里已有的事实说出来（第几张、尺寸、文件名）。事实有两个
- * 来源：段上自带的（别的客户端写下来的那种）优先，段上没带的查本机上传那一刻记下的那一份；
- * 两处都没有（别的客户端传的、进程重启过）就写「未知」，也不为了尺寸另开一次请求。
+ * 这一组钉的是事实：占位那块把手里已有的事实说出来（第几张、尺寸、文件名）。段上只有那个
+ * assetId，尺寸与文件名只能来自本机上传那一刻记下的那一份；没记过（进程重启过、别的客户端传的）
+ * 就写「未知」，也不为了尺寸另开一次请求。
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AgentNS } from "@ai-zen/agents-core";
@@ -46,12 +46,6 @@ const assetPart = (assetId: string, extra: Record<string, unknown> = {}) => ({
   assetId,
   ...extra,
 });
-
-/** 一条内联 base64 的图片段（`Ctrl+V` 粘进来、随消息一起落库的那一种） */
-const inlinePart = { type: "image_url" as const, image_url: { url: "data:image/png;base64,QUJD" } };
-
-/** 一条远程图片段 */
-const urlPart = { type: "image_url" as const, image_url: { url: "http://x/y.png" } };
 
 const userMessage = (id: string, content: unknown): AgentNS.Message =>
   ({
@@ -104,16 +98,10 @@ describe("imagePlaceholderLines（占位那块说得出的事实）", () => {
     expect(lines).toContain("文件名：other.png");
   });
 
-  it("内联 base64：说的是「内联于消息内容」，尺寸同样不知道", () => {
-    const lines = imagePlaceholderLines(inlinePart, 1);
-    expect(lines[0]).toContain("内联于消息内容");
-    expect(lines).toContain("尺寸：未知");
-  });
-
-  it("远程图片：地址照旧带上（这一种没有素材，也没有尺寸）", () => {
-    const lines = imagePlaceholderLines(urlPart, 1);
-    expect(lines[0]).toBe("[图片：http://x/y.png]");
-    expect(lines).toContain("尺寸：未知");
+  it("段上那一句只说素材在宿主（字节不展开），不看具体哪一张", () => {
+    const lines = imagePlaceholderLines(assetPart("a-1"), 1);
+    expect(lines[0]).toContain("图片 1");
+    expect(lines[0]).toContain("素材位于宿主");
   });
 });
 
@@ -123,7 +111,6 @@ describe("openableImages（哪几张打得开）", () => {
       userMessage("u-1", [
         { type: "text", text: "看图" },
         assetPart("a-1"),
-        inlinePart,
         assetPart("a-2", { width: 10, height: 20, name: "two.png" }),
       ]),
       userMessage("u-2", "纯文字"),
@@ -134,12 +121,13 @@ describe("openableImages（哪几张打得开）", () => {
 
     // 同一张 Asset 出现两次就是两个位置（用户选的是「哪一张」，不是「哪个 id」）
     expect(images.map((image) => image.assetId)).toEqual(["a-1", "a-2", "a-1"]);
+    // 文字段不占图片的位次
     expect(images.map((image) => [image.messageIndex, image.imageIndex])).toEqual([
       [0, 0],
-      [0, 2],
+      [0, 1],
       [2, 0],
     ]);
-    expect(openableImageLabel(images[1]!)).toBe("第 1 条消息 · 第 3 张");
+    expect(openableImageLabel(images[1]!)).toBe("第 1 条消息 · 第 2 张");
   });
 
   it("选择器那一行的提示：有尺寸与文件名就给，没有就说未知", () => {
@@ -162,7 +150,7 @@ describe("openableImages（哪几张打得开）", () => {
   });
 
   it("一张带素材的都没有：空数组（不弹一个点了会失败的选择器）", () => {
-    expect(openableImages([userMessage("u-1", [inlinePart, urlPart])])).toEqual([]);
+    expect(openableImages([userMessage("u-1", [{ type: "text", text: "纯文字" }])])).toEqual([]);
     expect(openableImages([userMessage("u-2", "纯文字")])).toEqual([]);
   });
 });

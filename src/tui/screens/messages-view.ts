@@ -17,9 +17,8 @@ export function messageText(content: AgentNS.MessageContent | undefined): string
       afterImage = false;
       continue;
     }
-    // `image` 是历史里那一格（内核对本机素材的写法），`image_url` 是别的客户端写下来的那一种。
-    // 两种都占「第 n 张」的位，序号因此不会因为哪一张没素材而错位。
-    if (part.type === "image" || part.type === "image_url") {
+    // 正文里的图只有一格形状：内核的 `AssetImageSection`（`{ type: "image", assetId }`）。
+    if (part.type === "image") {
       imageIndex += 1;
       const block = imagePlaceholderLines(part as ImageSection, imageIndex).join("\n");
       out += out.length === 0 ? block : `\n${block}`;

@@ -183,7 +183,9 @@ export function useInputEditing({
 
   const recall = (entry: HistoryEntry) => {
     setInputText(entry.text);
-    restoreAttachments(entry.images, entry.assetIds);
+    // 第一个参数空着：历史里的图一律在素材域里，还原得回的只有 id。空数组不是「没有」——
+    // 它要把粘贴区里那份还没发出去的字节清掉（`historyNext` 那一支也是这么调的）。
+    restoreAttachments([], entry.assetIds);
   };
 
   const historyPrev = () => {

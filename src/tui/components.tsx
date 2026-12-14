@@ -170,10 +170,11 @@ function statusBlockSegments(block: StatusBlock, hint: string | undefined): Stat
     case "gates": {
       const { status, inputPaused, outputPaused, alive } = block.facts;
       if (status === null) return [];
-      // 三档各写各的词，不留 else：`state_update` 那一格还能是 `unknown`（「这条路上看不到它了」，
+      // 四档各写各的词，不留 else：`state_update` 那一格还能是 `unknown`（这条路上看不到这一段了，
       // 见 `server-client/mirror.ts` 的 `MirrorState`）。照旧写成「working / pending / 其余算空闲」
       // 的话，那一句「不知道」会落进最后一支画成一盏「空闲」灯 —— 不报错、不抛异常，只是错的。
-      // 认不出的那一档不出词，两道闸门照旧画（它们是演示事实，不靠忙闲推）。
+      // 最后那一支给一句实话，不给空白：读的人盯着的是一段他看不见状态的会话，空着会被读成
+      // 「我是不是点错地方了」。
       const badge =
         status === "working"
           ? { text: t("status.busy"), color: theme.accent }
@@ -181,10 +182,10 @@ function statusBlockSegments(block: StatusBlock, hint: string | undefined): Stat
             ? { text: t("status.queued"), color: theme.warn }
             : status === "idle"
               ? { text: t("status.idle"), color: theme.dim }
-              : null;
-      const segments: StatusSegment[] = badge === null ? [] : [badge];
+              : { text: t("这条路上看不到这一段了"), color: theme.faint };
+      const segments: StatusSegment[] = [badge];
       const pushGate = (text: string, color: string) => {
-        if (segments.length > 0) segments.push({ text: INNER_SEPARATOR, color: theme.dim });
+        segments.push({ text: INNER_SEPARATOR, color: theme.dim });
         segments.push({ text, color });
       };
       const gate = (name: string, paused: boolean | null) => {

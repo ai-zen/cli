@@ -213,6 +213,16 @@ describe("StatusBar", () => {
     expect(dead).toContain(t("status.dead"));
   });
 
+  it("`unknown` 不是第三档运行态：写那一句实话，绝不画成一盏「空闲」灯", () => {
+    // `StatusBlockFacts.status` 是 `SessionState | null`，`unknown` 只在运行时从
+    // `state_update` 那一片进来（`MirrorState`），所以这里 cast 一下才送得进去。
+    const plain = plainRows({ blocks: blocksOf({ status: "unknown" as never }) }, 400).join("\n");
+    expect(plain).toContain(t("这条路上看不到这一段了"));
+    expect(plain).not.toContain(t("status.idle"));
+    // 闸门照旧画：它们是事实，不靠忙闲推
+    expect(plain).toContain(normalize(t("status.gateInput")));
+  });
+
   it("用量块：本次 / 累计 tok 各自一段（数字是会话层从消息的 `usage` 上算的）", () => {
     const plain = plainRows({ blocks: blocksOf() }, 400).join(" ");
     expect(plain).toContain("本次 1284 tok");
@@ -912,11 +922,16 @@ describe("messageToLines（直接按 messages 渲染）", () => {
     const lines = messageToLines(
       msg({
         role: AgentNS.Role.User,
-        content: [{ type: "image_url", image_url: { url: "http://x/y.png" } }],
+        content: [
+          { type: "image", assetId: "a-1" },
+          { type: "file", file_id: "file-abc" },
+        ],
       } as unknown as Partial<AgentNS.Message> & { role: AgentNS.Role }),
       80,
     );
-    expect(lines[2].text).toContain("[图片：");
+    const texts = lines.map((line) => line.text).join("\n");
+    expect(texts).toContain("素材位于宿主");
+    expect(texts).toContain("[文件：file-abc]");
   });
 
   it("图片占位在转录里是真的几行：第几张 / 尺寸 / 文件名各一行", () => {

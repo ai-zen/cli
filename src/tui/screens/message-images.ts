@@ -10,16 +10,14 @@ export interface ImageFacts {
 }
 
 /**
- * 消息正文里的一段图。
+ * 消息正文里的一段图：内核的 `AssetImageSection`（`{ type: "image", assetId }`）。
  *
- * 历史里那一格是内核的 `AssetImageSection`（`{ type: "image", assetId }`，字节在宿主的素材域里）；
- * `image_url` 是别的客户端与这一版之前的历史写的（内联 base64 或远程地址），它排不进「打得开
- * 的那几张」（那一栏按素材 id 取字节），但占位那块仍得把它画出来。
+ * 字节在宿主的素材域里，段上除了那个 id 什么都不带。`image_url` 那一格已经删了 ——
+ * 它是出网那一刻的形状，历史与线上都不带它（`SESSION-SURFACE.md` §五）。
  */
 export type ImageSection = {
   type: string;
   assetId?: string;
-  image_url?: { url?: string };
   width?: number;
   height?: number;
   name?: string;
@@ -49,21 +47,11 @@ export function imageFactsOf(section: ImageSection): ImageFacts {
   return facts;
 }
 
-function isInlineImage(section: ImageSection): boolean {
-  return (section.image_url?.url ?? "").startsWith("data:");
-}
-
 export function imagePlaceholderLines(section: ImageSection, index: number): string[] {
   const facts = imageFactsOf(section);
-  const url = section.image_url?.url ?? "";
-  const lines: string[] = [];
-  if (facts.assetId !== undefined) {
-    lines.push(t("msg.imageAssetHeader", { n: index }));
-  } else if (isInlineImage(section)) {
-    lines.push(t("msg.imageInlineHeader", { n: index }));
-  } else {
-    lines.push(t("msg.imageUrlHeader", { url }));
-  }
+  // 只有一种段能走到这里（`messages-view` 先按 `type === "image"` 挑过），所以占位只说
+  // 素材那一句：字节在宿主那边。
+  const lines: string[] = [t("msg.imageAssetHeader", { n: index })];
   lines.push(
     facts.width !== undefined && facts.height !== undefined
       ? t("msg.imageSize", { width: facts.width, height: facts.height })
@@ -87,7 +75,7 @@ export function openableImages(messages: readonly AgentNS.Message[]): OpenableIm
     if (content == null || typeof content === "string") return;
     let imageIndex = 0;
     for (const section of content) {
-      if (section.type !== "image" && section.type !== "image_url") continue;
+      if (section.type !== "image") continue;
       const facts = imageFactsOf(section as ImageSection);
       if (facts.assetId !== undefined) {
         out.push({ messageIndex, imageIndex, assetId: facts.assetId, facts });
