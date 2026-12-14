@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ThinkingState } from "./types/session.js";
 import {
   KNOWN_EFFORT_LEVELS,
@@ -7,10 +7,14 @@ import {
   isAdjustable,
   thinkingView,
 } from "./reasoning-effort.js";
-import { setLocale } from "./i18n/index.js";
+import { DEFAULT_LOCALE, setLocale } from "./i18n/index.js";
 
-// 档位文案由 i18n 词典提供：这些用例断言中文文案，故显式锁定语言
+// 档位文案由 i18n 词典提供：这些用例断言中文文案，故显式锁定语言。
+// 锁了就要还原：`vitest.config.ts` 的 `isolate: false` 让全部用例文件共享一个模块图，而语言是
+// 模块级状态 —— 不还原，下一个文件读到的就是这个文件最后锁的语言（`src/app.test.ts` 断的是英文
+// 默认档）。
 beforeEach(() => setLocale("zh"));
+afterEach(() => setLocale(DEFAULT_LOCALE));
 
 /** 宿主算好的思考现状（`ThinkingState` 的四个事实） */
 const thinkingOf = (over: Partial<ThinkingState> = {}): ThinkingState => ({

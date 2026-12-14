@@ -1,11 +1,15 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { checkAgentSwitch, listAgentChoices } from "./agent-switch.js";
 import type { AgentList } from "./agents-store.js";
 import type { AgentDefinition, AppConfig, EndpointDefinition, ModelDefinition } from "./config.js";
-import { setLocale, t } from "./i18n/index.js";
+import { DEFAULT_LOCALE, setLocale, t } from "./i18n/index.js";
 
-// 结果与原因已 i18n 化：这些用例断言中文，显式锁定语言（不依赖宿主 LANG）
+// 结果与原因已 i18n 化：这些用例断言中文，显式锁定语言（不依赖宿主 LANG）。
+// 锁了就要还原：`vitest.config.ts` 的 `isolate: false` 让全部用例文件共享一个模块图，而语言是
+// 模块级状态 —— 不还原，下一个文件读到的就是这个文件最后锁的语言（`src/app.test.ts` 断的是英文
+// 默认档）。
 beforeEach(() => setLocale("zh"));
+afterEach(() => setLocale(DEFAULT_LOCALE));
 
 /**
  * `/agent` 的选择器与预检现在只搬运契约给的事实：
