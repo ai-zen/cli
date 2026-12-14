@@ -174,15 +174,17 @@ export interface EnterSessionRequest {
   readonly remember?: boolean;      // false = 不挪 last-session.json（--save 那一趟）
 }
 
-export interface SessionHub {            // 屏那一侧只用这五个
+export interface SessionHub {            // 屏那一侧只用这六个
   enter(request: EnterSessionRequest, sink: SessionSink): Promise<ChatSession>;
   detach(sink: SessionSink): void;
   newSegment(): Promise<string>;
   list(): readonly LiveSession[];
   drop(sessionId: string): void;
+  selectWorkspace(workspaceId: string): void;   // `/ws` 换项目：下一段新会话开在它里面（这一段自己不动）
 }
-// SessionRegistry 另有：open(request)（启动期先开好、没有听众）、selectWorkspace(workspaceId)、
-// currentWorkspaceId、disposeAll()
+// SessionRegistry 另有：open(request)（启动期先开好、没有听众）、currentWorkspaceId、disposeAll()
+// 第六格 `selectWorkspace` 本来就在实现类上；屏不自己记这一格，也不另立一个局部接口去多要它
+// （那样同一件事就有两处形状）。
 ```
 
 `LiveSession.state` 那一格是**这一版最容易画错的地方**：`state_update` 的 `unknown` 在 `ChatSession.state`
