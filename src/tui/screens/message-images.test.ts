@@ -58,7 +58,7 @@ const userMessage = (id: string, content: unknown): AgentNS.Message =>
 describe("imagePlaceholderLines（占位那块说得出的事实）", () => {
   it("有尺寸与文件名：各占一行，且写明这是第几张", () => {
     const lines = imagePlaceholderLines(
-      assetPart("a-1", { width: 1024, height: 768, name: "cat.png" }),
+      assetPart("a-1", { width: 1024, height: 768, label: "cat.png" }),
       2,
     );
     expect(lines[0]).toContain("图片 2");
@@ -91,7 +91,7 @@ describe("imagePlaceholderLines（占位那块说得出的事实）", () => {
   it("段上自带的优先：别的客户端写下的尺寸不被本机那份盖掉", () => {
     rememberAssetFacts([uploaded("a-1", "shot.png", 1280, 720)]);
     const lines = imagePlaceholderLines(
-      assetPart("a-1", { width: 640, height: 480, name: "other.png" }),
+      assetPart("a-1", { width: 640, height: 480, label: "other.png" }),
       1,
     );
     expect(lines).toContain("尺寸：640 × 480");
@@ -111,7 +111,7 @@ describe("openableImages（哪几张打得开）", () => {
       userMessage("u-1", [
         { type: "text", text: "看图" },
         assetPart("a-1"),
-        assetPart("a-2", { width: 10, height: 20, name: "two.png" }),
+        assetPart("a-2", { width: 10, height: 20, label: "two.png" }),
       ]),
       userMessage("u-2", "纯文字"),
       userMessage("u-3", [assetPart("a-1")]),
@@ -133,7 +133,7 @@ describe("openableImages（哪几张打得开）", () => {
   it("选择器那一行的提示：有尺寸与文件名就给，没有就说未知", () => {
     const [withFacts, withoutFacts] = openableImages([
       userMessage("u-1", [
-        assetPart("a-1", { width: 640, height: 480, name: "one.png" }),
+        assetPart("a-1", { width: 640, height: 480, label: "one.png" }),
         assetPart("a-2"),
       ]),
     ]);
@@ -162,7 +162,7 @@ describe("imagePlaceholderLines（英文词典也有这几条）", () => {
     setLocale("en");
     try {
       const lines = imagePlaceholderLines(
-        assetPart("a-1", { width: 8, height: 9, name: "x.png" }),
+        assetPart("a-1", { width: 8, height: 9, label: "x.png" }),
         1,
       );
       expect(lines).toContain("Size: 8 × 9");

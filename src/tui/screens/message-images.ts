@@ -10,17 +10,21 @@ export interface ImageFacts {
 }
 
 /**
- * 消息正文里的一段图：内核的 `AssetImageSection`（`{ type: "image", assetId }`）。
+ * 消息正文里的一段图：内核的 `AssetImageSection`。
  *
- * 字节在宿主的素材域里，段上除了那个 id 什么都不带。`image_url` 那一格已经删了 ——
- * 它是出网那一刻的形状，历史与线上都不带它（`SESSION-SURFACE.md` §五）。
+ * 字节在宿主的素材域里（出网那一刻才由宿主按实发的模型换出来）。`width` / `height` / `label`
+ * 是产出侧（粘贴、工具、附件）带上的那三格，TRD §7 定的名字；`AssetImageSection` 今天还没
+ * 补齐它们，所以段上没带的时候要回落到本机记下的那一份。
+ *
+ * `image_url` 那一格已经删了——它是出网那一刻的形状，历史与线上都不带它
+ * （`SESSION-SURFACE.md` §五）。
  */
 export type ImageSection = {
   type: string;
   assetId?: string;
   width?: number;
   height?: number;
-  name?: string;
+  label?: string;
 };
 
 export function imageFactsOf(section: ImageSection): ImageFacts {
@@ -33,8 +37,8 @@ export function imageFactsOf(section: ImageSection): ImageFacts {
     facts.width = width;
     facts.height = height;
   }
-  const name = section.name;
-  if (typeof name === "string" && name.length > 0) facts.name = name;
+  const label = section.label;
+  if (typeof label === "string" && label.length > 0) facts.name = label;
 
   const local = facts.assetId === undefined ? undefined : localAssetFactsOf(facts.assetId);
   if (local !== undefined) {
