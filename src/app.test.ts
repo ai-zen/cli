@@ -1,0 +1,371 @@
+/**
+ * `CliApp` —— 路由、退出码，以及「哪条路径拿到了哪份事实」。
+ *
+ * 参数面这件事，验起来有两层：真进程跑一遍（`src/__tests__/e2e.test.ts`，它验的是 `dist/index.js` 这个
+ * 产物装出来能不能跑），以及这一册用假件把每个格子钉住（注入 argv / env / tty / 出口 / 四条重路径，
+ * 于是不必起进程也不必抢终端）。
+ *
+ * 没有日志那一册：旧版这一层造一个日志实例、再把它转成本地通知，那两份建在已经删掉的
+ * `@ai-zen/agents-logger` 上，行为账里也没有对应的行（见 `app.ts` 的头一段）。所以这里断的只有
+ * 「哪条路径拿到了哪份事实」与「退出码是什么」。
+ */
+
+import { afterAll, describe, expect, it } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { mkdir, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { CliApp, readHostStatus, type CliAppDeps, type HostStatus } from "./app.js";
+import { applyCliEnv, cliEnv, resolveCliEnv, type CliEnv } from "./env.js";
+import type { RunTuiOptions } from "./tui/index.js";
+import type { StdioDeps } from "./stdio.js";
+
+/** 一个假件装配好的根 + 它走过的痕迹 */
+interface Harness {
+  app: CliApp;
+  out: () => string;
+  err: () => string;
+  /** 每条重路径收到的入参（按调用顺序） */
+  calls: {
+    stdio: { instruction: string; deps: StdioDeps }[];
+    tui: RunTuiOptions[];
+    status: CliEnv[];
+    hooks: string[];
+    locale: number;
+  };
+}
+
+/**
+ * 造一个根，四条重路径全换成假件。
+ *
+ * 默认 tty 是「两个都 TTY」（最接近人在终端里敲 `ai`），env 里给一个明确的配置根 —— 让它跟真实进程里
+ * 的 `.ai-zen` 扯不上关系，断言里出现的路径全都能一眼对上。
+ */
+function makeApp(argv: string[], overrides: CliAppDeps = {}): Harness {
+  const out: string[] = [];
+  const err: string[] = [];
+  const calls: Harness["calls"] = { stdio: [], tui: [], status: [], hooks: [], locale: 0 };
+
+  const app = new CliApp({
+    argv,
+    env: { AI_ZEN_DIR: "/tmp/aiz-app-test" },
+    tty: { stdinIsTTY: true, stdoutIsTTY: true },
+    writeOut: (text) => void out.push(text),
+    writeErr: (text) => void err.push(text),
+    runStdio: async (instruction, deps) => {
+      calls.stdio.push({ instruction, deps });
+      return 0;
+    },
+    runTui: async (options) => {
+      calls.tui.push(options);
+    },
+    readStatus: async (env): Promise<HostStatus> => {
+      calls.status.push(env);
+      return { running: false, reason: "no host file" };
+    },
+    installHook: async () => void calls.hooks.push("install"),
+    uninstallHook: async () => void calls.hooks.push("uninstall"),
+    initLocale: async () => {
+      calls.locale += 1;
+      return "en";
+    },
+    version: "9.9.9-test",
+    ...overrides,
+  });
+
+  return { app, out: () => out.join(""), err: () => err.join(""), calls };
+}
+
+afterAll(() => {
+  // `isolate: false`：模块图是共享的，别把用例里钉下的假根留给后面的文件
+  applyCliEnv(resolveCliEnv({ env: process.env }));
+});
+
+describe("CliApp 构造：本进程的事实只有一个主人", () => {
+  it("构造就把事实钉进 env.ts —— `cliEnv()` 之后拿到的就是这一份", () => {
+    const { app } = makeApp([], {
+      env: { AI_ZEN_DIR: "/tmp/aiz-pinned", AI_ZEN_SERVER_TOKEN: " s3cret " },
+    });
+
+    expect(cliEnv()).toBe(app.env);
+    expect(app.env.aiZenDir).toBe("/tmp/aiz-pinned");
+    expect(app.env.serverToken).toBe("s3cret");
+  });
+
+  it("`dataRoot` 钉的是 `CliEnv` 那一格，不是另存一份", () => {
+    const { app } = makeApp([], { dataRoot: "/tmp/aiz-from-dep" });
+    expect(app.env.aiZenDir).toBe("/tmp/aiz-from-dep");
+    expect(cliEnv().aiZenDir).toBe("/tmp/aiz-from-dep");
+  });
+
+  it("`--server` 从 argv 落到 env 上（只在这三条会连服务端的路径上）", () => {
+    const { app } = makeApp(["--server", "wss://example.com/ai-zen", "你好"]);
+    expect(app.env.serverUrl).toBe("wss://example.com/ai-zen");
+  });
+
+  it("AI_ZEN_SERVER_URL 只在路由**不带** `--server` 时才赢", () => {
+    const { app } = makeApp(["你好"], {
+      env: { AI_ZEN_DIR: "/tmp/aiz-app-test", AI_ZEN_SERVER_URL: "wss://from-env.example.com" },
+    });
+    expect(app.env.serverUrl).toBe("wss://from-env.example.com");
+  });
+});
+
+describe("退出码与出口", () => {
+  it("--version → 一行版本、退出码 0，且**不**初始化语言（没有文案要翻译）", async () => {
+    const { app, out, err, calls } = makeApp(["--version"]);
+    expect(await app.run()).toBe(0);
+    expect(out()).toBe("9.9.9-test\n");
+    expect(err()).toBe("");
+    expect(calls.locale).toBe(0);
+  });
+
+  it("--help → 先初始化语言再打印（帮助是用户可见的终端文案）", async () => {
+    const { app, out, err, calls } = makeApp(["--help"]);
+    expect(await app.run()).toBe(0);
+    expect(out().length).toBeGreaterThan(0);
+    expect(out()).toContain("9.9.9-test");
+    expect(err()).toBe("");
+    expect(calls.locale).toBe(1);
+  });
+
+  it("--help 把 `-p` 那一格列出来（新版的参数面点名指令用的就是它）", async () => {
+    const { app, out } = makeApp(["--help"]);
+    await app.run();
+    expect(out()).toContain("-p");
+    expect(out()).toContain("--print");
+  });
+
+  it("--tui 但终端不是 TTY → 退出码 2，绝不降级成管道模式", async () => {
+    const { app, out, err, calls } = makeApp(["--tui"], {
+      tty: { stdinIsTTY: false, stdoutIsTTY: false },
+    });
+    expect(await app.run()).toBe(2);
+    expect(err()).toContain("--tui requires an interactive terminal");
+    expect(out()).toBe("");
+    expect(calls.tui).toHaveLength(0);
+  });
+});
+
+describe("server-status：把这一次的事实递下去，退出码按「在不在跑」", () => {
+  it("在跑 → 0，不在跑 → 1（脚本据此判断），并且递下去的就是这一个进程的事实", async () => {
+    const { app, calls } = makeApp(["--server-status"], {
+      env: {
+        AI_ZEN_DIR: "/tmp/aiz-status",
+        AI_ZEN_SERVER_URL: "wss://example.com/ai-zen",
+        AI_ZEN_SERVER_TOKEN: "tok",
+      },
+    });
+    expect(await app.run()).toBe(1);
+    expect(calls.status).toHaveLength(1);
+    // 同一份 `CliEnv`，不是拆成几个值再拼一遍：地址与凭证必须同源
+    expect(calls.status[0]).toBe(app.env);
+    expect(calls.status[0]).toMatchObject({
+      aiZenDir: "/tmp/aiz-status",
+      serverUrl: "wss://example.com/ai-zen",
+      serverToken: "tok",
+    });
+
+    const running = makeApp(["--server-status"], {
+      readStatus: async (): Promise<HostStatus> => ({
+        running: true,
+        endpoint: "ws://127.0.0.1:8790",
+        host: { version: "0.1.0-alpha.0" },
+      }),
+    });
+    expect(await running.app.run()).toBe(0);
+  });
+
+  it("输出是 JSON（给脚本吃的，不翻译）", async () => {
+    const { app, out, calls } = makeApp(["--server-status"]);
+    await app.run();
+    expect(JSON.parse(out())).toEqual({ running: false, reason: "no host file" });
+    expect(calls.locale).toBe(0);
+  });
+});
+
+describe("hook 子动作", () => {
+  it("install / uninstall → 真的调了，退出码 0", async () => {
+    const install = makeApp(["hook", "install"]);
+    expect(await install.app.run()).toBe(0);
+    expect(install.calls.hooks).toEqual(["install"]);
+
+    const uninstall = makeApp(["hook", "uninstall"]);
+    expect(await uninstall.app.run()).toBe(0);
+    expect(uninstall.calls.hooks).toEqual(["uninstall"]);
+  });
+
+  it("只想看用法 → 打印用法、退出码 0，什么都不装", async () => {
+    const { app, out, calls } = makeApp(["hook"]);
+    expect(await app.run()).toBe(0);
+    expect(out().length).toBeGreaterThan(0);
+    expect(calls.hooks).toEqual([]);
+  });
+
+  it("认不出的子动作 → 两句（错在哪 + 怎么用）、退出码 1，什么都不装", async () => {
+    const { app, err, calls } = makeApp(["hook", "boom"]);
+    expect(await app.run()).toBe(1);
+    expect(err().split("\n").filter(Boolean).length).toBe(2);
+    expect(calls.hooks).toEqual([]);
+  });
+});
+
+describe("stdio：把指令与这一次的事实一起递下去，退出码原样返回", () => {
+  it("指令由位置参数拼成；退出码来自 stdio 自己", async () => {
+    const { app, calls } = makeApp(["解释一下", "这段代码"], {
+      runStdio: async (instruction, deps) => {
+        calls.stdio.push({ instruction, deps });
+        return 7; // 随便一个非 0：证明是「原样返回」而不是被映射成 0/1
+      },
+    });
+    expect(await app.run()).toBe(7);
+    expect(calls.stdio).toHaveLength(1);
+    expect(calls.stdio[0]!.instruction).toBe("解释一下 这段代码");
+  });
+
+  it("`-p` 那一格就是指令（新版参数面点名它的方式，与位置参数落到同一格）", async () => {
+    const { app, calls } = makeApp(["-p", "看看这个"]);
+    await app.run();
+    expect(calls.stdio[0]!.instruction).toBe("看看这个");
+  });
+
+  it("递下去的数据根就是这一趟的 `aiZenDir`：不可能是第二个真相", async () => {
+    const { app, calls } = makeApp(["你好"], { dataRoot: "/tmp/aiz-stdio-root" });
+    await app.run();
+    expect(calls.stdio[0]!.deps.dataRoot).toBe(app.env.aiZenDir);
+    expect(app.env.aiZenDir).toBe("/tmp/aiz-stdio-root");
+  });
+
+  it("两个出口也一起递下去：stdio 那一档说在哪儿由这一次的根决定", async () => {
+    const { app, calls } = makeApp(["你好"]);
+    await app.run();
+    expect(calls.stdio[0]!.deps.writeOut).toBeTypeOf("function");
+    expect(calls.stdio[0]!.deps.writeErr).toBeTypeOf("function");
+  });
+
+  it("不带参数而在管道里（stdin 不是终端）→ 走 stdio，指令是空串（正文来自管道）", async () => {
+    const { app, calls } = makeApp([], { tty: { stdinIsTTY: false, stdoutIsTTY: true } });
+    expect(await app.run()).toBe(0);
+    expect(calls.tui).toHaveLength(0);
+    expect(calls.stdio[0]!.instruction).toBe("");
+  });
+
+  it("--save 今天没有落点：一句说明、退出码 1，一次都不发出去（不假装存了档）", async () => {
+    const { app, out, err, calls } = makeApp(["--save", "留一份"]);
+    expect(await app.run()).toBe(1);
+    expect(calls.stdio).toHaveLength(0);
+    expect(out()).toBe("");
+    expect(err()).toContain("--save");
+  });
+});
+
+describe("tui：把首条消息与这一次的事实一起递下去", () => {
+  it("无参数且两个 TTY → 进界面那一档，退出码 0", async () => {
+    const { app, calls } = makeApp([]);
+    expect(await app.run()).toBe(0);
+    expect(calls.tui).toHaveLength(1);
+    expect(calls.tui[0]!.env).toBe(app.env);
+    expect(calls.tui[0]!.initialPrompt).toBeUndefined();
+  });
+
+  it('--tui --new -- "$@"（shell 钩子那条）→ 首条消息 + 要求新会话', async () => {
+    const { app, calls } = makeApp(["--tui", "--new", "git psu"]);
+    await app.run();
+    expect(calls.tui[0]!.initialPrompt).toBe("git psu");
+    expect(calls.tui[0]!.newSession).toBe(true);
+  });
+});
+
+describe("显式地址拼错：在启动早期说一句对症的话（D12）", () => {
+  it("stdio 路径上地址不合法 → 退出码 2、**不**连也不跑，错误里带原值", async () => {
+    // `ftp:` 不是宿主认的四种 scheme（ws / wss / http / https），也不存在补全规则。
+    // 判据与措辞都是连接层那一句 `parseAddress` 的（地址形状只有一个实现处）。
+    const { app, err, out, calls } = makeApp(["--server", "ftp://example.com/ai-zen", "你好"]);
+    expect(await app.run()).toBe(2);
+    expect(err()).toContain("ftp://example.com/ai-zen");
+    expect(err()).toContain("Not a valid host address");
+    expect(out()).toBe("");
+    expect(calls.stdio).toHaveLength(0);
+  });
+
+  it("裸 host:port 是合法地址（没写 scheme 按 ws:// 算，终端里最自然的写法）", async () => {
+    const { app, err, calls } = makeApp(["--server", "example.com:8790", "你好"]);
+    expect(await app.run()).toBe(0);
+    expect(err()).toBe("");
+    expect(calls.stdio).toHaveLength(1);
+  });
+
+  it("`--server` 给了却没值 → 一句「需要一个地址」，不是「空串不合法」", async () => {
+    const { app, err, calls } = makeApp(["--server"]);
+    expect(await app.run()).toBe(2);
+    expect(err()).toBe("ai: --server 需要一个地址（例：--server wss://example.com/ai-zen）\n");
+    expect(calls.stdio).toHaveLength(0);
+  });
+
+  it("--help 不被一个与本命令无关的坏地址拖住（`AI_ZEN_SERVER_URL` 写错时帮助仍须能出来）", async () => {
+    const { app, out, err } = makeApp(["--help"], {
+      env: { AI_ZEN_DIR: "/tmp/aiz-app-test", AI_ZEN_SERVER_URL: "ftp://example.com/ai-zen" },
+    });
+    expect(await app.run()).toBe(0);
+    expect(out()).toContain("9.9.9-test");
+    expect(err()).toBe("");
+  });
+});
+
+/**
+ * 这一条不是路由，是「根真的写到了 `env.ts` 里」的那个副作用 —— 上面每条用例都建了根，
+ * 所以这里顺便钉一句：`cliEnv()` 与 `app.env` 是同一个对象（别处读到的根不会漂）。
+ */
+describe("根与 env.ts 的接缝", () => {
+  it("两次建根 → 后一次是当前值（一个进程只该建一次，建两次就是后一次赢）", () => {
+    makeApp([], { env: { AI_ZEN_DIR: "/tmp/aiz-first" } });
+    const second = makeApp([], { env: { AI_ZEN_DIR: "/tmp/aiz-second" } });
+    expect(cliEnv().aiZenDir).toBe("/tmp/aiz-second");
+    expect(cliEnv()).toBe<CliEnv>(second.app.env);
+  });
+});
+
+/** 本文件那一组用例建出来的临时数据根（`afterAll` 统一删） */
+const tempRoots: string[] = [];
+
+function tempRoot(): string {
+  const root = mkdtempSync(join(tmpdir(), "aiz-app-status-"));
+  tempRoots.push(root);
+  return root;
+}
+
+afterAll(() => {
+  for (const root of tempRoots) rmSync(root, { recursive: true, force: true });
+  tempRoots.length = 0;
+});
+
+describe("readHostStatus：只问在不在，不拉起宿主", () => {
+  it("这个数据根上没有发现文件 → 不在跑，原因里带上那一份文件的路径", async () => {
+    const root = tempRoot();
+    const status = await readHostStatus({ aiZenDir: root });
+    expect(status).toEqual({
+      running: false,
+      reason: `没有发现文件：${join(root, "run", "host.v2.json")}`,
+    });
+  });
+
+  it("有发现文件却读不到令牌 → 明说读不到令牌，不拿空串去连", async () => {
+    const root = tempRoot();
+    await mkdir(join(root, "run"), { recursive: true });
+    await writeFile(
+      join(root, "run", "host.v2.json"),
+      JSON.stringify({
+        pid: process.pid,
+        url: "ws://127.0.0.1:1",
+        version: "0.0.0",
+        dataRoot: root,
+        startedAt: "2026-12-14T00:00:00.000Z",
+      }),
+      "utf-8",
+    );
+
+    const status = await readHostStatus({ aiZenDir: root });
+    expect(status.running).toBe(false);
+    expect(status.running === false ? status.reason : "").toContain("读不到令牌");
+  });
+});
