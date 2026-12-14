@@ -1,0 +1,1485 @@
+/**
+ * 会话主屏：一屏之内把「一段会话此刻的样子」画出来，并把按键接到该去的地方。
+ *
+ * 为什么这一个文件这么大、而且不拆：它管的是一件**节奏**的事 —— 哪一格变了要立刻上屏、哪一格可以等
+ * 60ms、输入框与转录谁先算、按下的键此刻是「输入」还是「中断」。这些判断彼此咬着（阶段行占几行决定
+ * 输入框摆在哪、忙闲决定 Ctrl+C 是中止还是清草稿），拆成两半就得把同一批状态各存一份。
+ *
+ * 保证四件：
+ *
+ * 1. **读口只读会话那一面**：忙闲、两道闸、交接、排队区、子代理栏全部从 `ChatSession` 的 getter 现读
+ *    （那几格是镜像派生），屏里不存第二份「这一段在不在跑」；状态栏那五块由 `sessionStatusOf(...)`
+ *    每帧现算（配置那一份由这一屏持有 —— 写完配置自己重读，见 {@link Chat.readConfig}）；
+ * 2. **合帧归屏**：`ChatSession` 每来一片就叫一次听众（那是**事实**），什么时候上屏是这一层的意见
+ *    —— 连续来的字走 60ms 合帧（`FrameBuffer`），换了消息 / 状态翻了 / 这一段没了这三种当场画
+ *    （{@link stepOf}）。会话那一面不提供「立刻」位，也不该提供：那一格是对渲染节流的意见；
+ * 3. **会话的生死不归屏**：卸载只摘听众（`sessions.detach`），不 `dispose`、不 `abort` —— 切走的那一段
+ *    还在后台跑。换到哪一段、删了之后去哪儿都由命令层与登记表决定，这一屏只照它们说的退出或重挂；
+ * 4. **不兜底**：配置读不到就把那一句说出来（`chat.configReadFailed`），投递失败把宿主那一句原样上屏，
+ *    从不拿一个猜出来的值把界面填满。
+ *
+ * 从不：自己订流（镜像已经订了那一条）、自己算状态栏那五块（`sessionStatusOf` 一处算）、自己查
+ * `tool_calls` 认子代理的名字（镜像那一栏自带 `name`）、把 `image_url` 写回正文（那一格是出网那一刻的
+ * 形状，见 `dev-docs/ledger/SESSION-SURFACE.md` §五）。
+ *
+ * 三件旧版有、今天没有的东西，这一屏里按新形状写（不是兼容层）：全局事件流（「这一段没了」= 这一段的
+ * 流最后一片 `_session { session: null }`，落在快照上）、`onChange(immediate)`（见第 2 条）、
+ * `live` 那一层（`session.open` 的整行已经平铺在镜像上）。
+ */
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { Box, Text, useApp, useCursor, useInput, useWindowSize } from "ink";
+import { AgentNS } from "@ai-zen/agents-core";
+import { keyDebug } from "../key-debug.js";
+import { theme } from "../theme.js";
+import {
+  AnimationClock,
+  PhaseLine,
+  StatusBar,
+  statusBarRows,
+  BottomMenu,
+  PastedImagesBar,
+  InboxArea,
+  inboxAreaLines,
+  type MenuItem,
+  type StatusBarProps,
+} from "../components.js";
+import { graphemes, layoutInput, usableFrameRows } from "../text.js";
+import type { NoticeView } from "../../types/index.js";
+import { toDefinition } from "../../agents-store.js";
+import { parseAppConfig, type AgentDefinition, type AppConfig } from "../../config.js";
+import { endpointHasKey } from "../../config-editor.js";
+import { t } from "../../i18n/index.js";
+import { failureText } from "../../failure.js";
+import { isLoopbackHost } from "../../host-status.js";
+import { clearSessionNotices } from "../../pending-notices.js";
+import { phaseLine, type PhaseFacts } from "../../session-phase.js";
+import { SessionRateSampler, sessionStatusOf } from "../../session-status.js";
+import type { ChatSession, FileEntry } from "../../session.js";
+import type { SessionSink, SessionHub } from "../../sessions-registry.js";
+import {
+  markSubAgentEndingSpoken,
+  subAgentEndingOf,
+  subAgentStatusOf,
+} from "../../subagent-status.js";
+import { rememberWorkspace } from "../../workspace.js";
+import type { HostHandles, SessionMirrorSnapshot } from "../../server-client/index.js";
+import {
+  CommandHint,
+  commandBlocksInput,
+  matchCommandHints,
+  parseCommandInput,
+} from "../../commands/registry.js";
+import { moveAfterGone, runCommand } from "../../commands/index.js";
+import type { ChatCommandHost, CommandExitValue } from "../../commands/handlers.js";
+import type { CommandApi, WizardEntryStep } from "../../commands/types.js";
+import { ConfigWizard } from "../config-wizard/index.js";
+import {
+  MAX_CLIPBOARD_TEXT_BYTES,
+  readClipboardImage,
+  readClipboardText,
+  type ClipboardImage,
+} from "../../clipboard.js";
+import { normalizePastedText, PasteAssembler } from "../paste.js";
+import { extractMention, mentionInsertText, rankPaths } from "../mention.js";
+import { userDrafts } from "../chat-history.js";
+import { computeInputCursorPosition, inputWindow } from "./input.js";
+import { AGENT_TABS_LINES, computeChatLayout, pickerCapacity } from "./layout.js";
+import { FrameBuffer } from "./frame-buffer.js";
+import { LineView } from "./render.js";
+import { messageToLines, transcriptLines } from "./messages-view.js";
+import { welcomeLines } from "./welcome.js";
+import { DetailOverlay, FormOverlay, PickerOverlay, detailWindow } from "./overlays.js";
+import { CursorInputRow, type CursorPosition } from "./input-row.js";
+import { schemaRows } from "./form-fields.js";
+import { NoticeChannel, noticeBarContent, type Notice } from "./notice.js";
+import { NoticeBar } from "./notice-bar.js";
+import { AgentTabs, type AgentTab } from "./agent-tabs.js";
+import { useChatViewport } from "./use-chat-viewport.js";
+import { useChatOverlays } from "./use-overlays.js";
+import { useWizardHost } from "./use-wizard-host.js";
+import { useInputEditing } from "./use-input-editing.js";
+import {
+  handleClearAllNoticesKey,
+  handleClearNoticesKey,
+  handleCtrlDExit,
+  handleOpenImageKey,
+  handleScrollKey,
+} from "./common-keys.js";
+import { openableImageHint, openableImageLabel, openableImages } from "./message-images.js";
+import {
+  openFileWithSystemApp,
+  writeTempImageFile,
+  type OpenFileResult,
+} from "../../system-editor.js";
+
+/**
+ * 屏这一侧要的会话那一面。
+ *
+ * `SessionHub` 那五格（借一段 / 摘听众 / 开一段 / 列一段 / 摘登记）之外多要一格
+ * `selectWorkspace`：`/ws` 换项目之后，下一段新会话开在哪儿由登记表记着（`nextWorkspaceId`），
+ * 而「换项目」这一句是命令层递到屏上的（`ChatCommandHost.enterWorkspace`）。为什么不并进
+ * `SessionHub`：那五格是「屏借一段会话」这件事的全部，这一格属于「开新会话」那一层。
+ */
+export interface ChatSessionHub extends SessionHub {
+  selectWorkspace(workspaceId: string): void;
+}
+
+export interface ChatDeps {
+  /** 这一条连接：地址那一格用来判「连的是不是本机」，`api` 给配置向导读快照 */
+  connection: HostHandles;
+  /**
+   * 命令层那张调用口。
+   *
+   * 比 `connection.api` 多一颗模块表（`upgrades`：`host.upgrade` 从核心表搬进了模块表）——
+   * 那一张是按同一条连接派生的，入口建一次传进来，不在这里再建第二次。
+   */
+  commandApi: CommandApi;
+  sessions: ChatSessionHub;
+  /** 本机那些话往哪儿写（`/lang` 写偏好失败那一句、记不住记忆文件那一句）；它不上屏 */
+  logger: (line: string) => void;
+  readClipboardImage: typeof readClipboardImage;
+  readClipboardText: typeof readClipboardText;
+  openPath: (file: string) => Promise<OpenFileResult>;
+  writeTempImage: (base64: string, mime: string) => Promise<string>;
+}
+
+export type ChatDepsInput = Pick<ChatDeps, "connection" | "commandApi" | "sessions" | "logger"> &
+  Partial<Omit<ChatDeps, "connection" | "commandApi" | "sessions" | "logger">>;
+
+/**
+ * 这一屏退出去时交回来的那一份：命令层那几格（`CommandExitValue`）之外，配置向导在「配置改了、这一屏
+ * 要重挂」那一趟还带回一份消息（`/back` 之后转录要接着画的那一份）。
+ */
+export interface ChatExitValue extends CommandExitValue {
+  readonly messages?: readonly AgentNS.Message[];
+}
+
+export interface ChatScreenProps {
+  agentId?: string;
+  deps: ChatDepsInput;
+  workspaceId?: string;
+  messages?: readonly AgentNS.Message[];
+  sessionId?: string;
+  resume?: boolean;
+  initialInput?: string;
+  initialAssetIds?: readonly string[];
+  initialPrompt?: string;
+  initialNotice?: string;
+  bootError?: string;
+}
+
+export function resolveSubmitText(input: string, hints: CommandHint[], menuIndex: number): string {
+  const slash = input.startsWith("/") && !input.includes("\n") && !input.includes(" ");
+  if (!slash || hints.length === 0) return input;
+  const index = Math.max(0, Math.min(menuIndex, hints.length - 1));
+  const picked = hints[index]?.name;
+  return picked ? `/${picked}` : input;
+}
+
+export function workingSpinnerLabel(facts: PhaseFacts | null, command: string | null): string {
+  const phase = facts ? phaseLine(facts) : null;
+  if (phase) return phase;
+  return command ? t("cmd.running", { name: command }) : t("phase.working");
+}
+
+const ANIMATION_TICK_MS = 80;
+
+function useAnimationClock(active: RefObject<boolean>): number {
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (active.current) setTick((n) => n + 1);
+    }, ANIMATION_TICK_MS);
+    return () => clearInterval(timer);
+  }, [active]);
+  return tick;
+}
+
+/**
+ * 这一片要不要当场画（而不是排进 60ms 那一批）。
+ *
+ * 判据是「屏幕上的东西**跨了一步**」：来了新消息（或者少了一条）、忙闲翻了、交接开了或收了、
+ * 排队区与表单条数变了、整行没了。跨步那一下人正等着看它，压 60ms 会让「按下回车」看着像没反应；
+ * 而流里那些字是一片片来的，一片一画就是整屏重画（窄终端上会闪）。
+ *
+ * 为什么不快进到「每一片都给 an immediate」：那正是旧版 `onChange(immediate)` 的用法，而那一格挪到
+ * 这一层之后它就成了一个可以在两处各写一遍的判断 —— 写反了的症状只是「有点卡」或者「有点闪」，
+ * 谁都不会去查。
+ */
+function stepOf(previous: SessionMirrorSnapshot | null, next: SessionMirrorSnapshot): boolean {
+  if (previous === null) return true;
+  if (previous.session === null || next.session === null) return true;
+  if (previous.session.id !== next.session.id) return true;
+  if (previous.messages.length !== next.messages.length) return true;
+  if (previous.status?.state !== next.status?.state) return true;
+  if (previous.handingOff !== next.handingOff) return true;
+  if (previous.alive !== next.alive) return true;
+  if (previous.inputPaused !== next.inputPaused) return true;
+  if (previous.outputPaused !== next.outputPaused) return true;
+  if (previous.inbox.length !== next.inbox.length) return true;
+  if (previous.forms.length !== next.forms.length) return true;
+  return previous.notices.length !== next.notices.length;
+}
+
+/** 宿主那一条通知的档位换成本地栏位认的那两档（`NoticeTone`） */
+function toneOfNotice(level: NoticeView["level"]): Notice["tone"] {
+  return level === "error" ? "error" : level === "warning" ? "warn" : "info";
+}
+
+export function Chat(props: ChatScreenProps) {
+  const animatingRef = useRef(false);
+  const tick = useAnimationClock(animatingRef);
+
+  const deps: ChatDeps = {
+    readClipboardImage,
+    readClipboardText,
+    openPath: (file) => openFileWithSystemApp(file),
+    writeTempImage: (base64, mime) => writeTempImageFile(base64, mime),
+    ...props.deps,
+  };
+  /**
+   * 这一台宿主装了哪几颗模块（`host.initialize` 那份快照）：斜杠菜单与 `/help` 按它筛入口。
+   *
+   * 它**不是**可空的那一格，也分不出「还没有快照」那种情形：`HostHandles` 是连上之后才建出来的
+   * （`openHost` 那一趟里握手已经做完），而这一屏只在 `settleConnection` 通了之后才挂得起来。
+   * 所以这里拿到的恒是一份清单 —— 传 `undefined`（= 全露）那一档在这一屏里不会出现，而拿空数组
+   * 顶替更不行：空数组说的是「这一台一颗模块都没装」，那会把整个菜单清空。
+   */
+  const commandModules: readonly string[] = deps.connection.modules;
+
+  const { exit, suspendTerminal } = useApp();
+  const { setCursorPosition } = useCursor();
+  const { columns, rows } = useWindowSize();
+
+  const {
+    top: overlayTop,
+    pushPicker,
+    pushForm,
+    pushDetail,
+    answerPicker,
+    answerForm,
+    closeDetail,
+  } = useChatOverlays();
+  const pickerState = overlayTop?.kind === "picker" ? overlayTop : null;
+  const formState = overlayTop?.kind === "form" ? overlayTop : null;
+  const detailState = overlayTop?.kind === "detail" ? overlayTop : null;
+
+  const sessionRef = useRef<ChatSession | null>(null);
+  const session = sessionRef.current;
+  /**
+   * 这一段属于哪个项目，**记在行没了之前**。
+   *
+   * 那一片 `_session { session: null }` 到了之后 `session.workspaceId` 就是 `null`（整行没了），而收尾
+   * 那一趟（`moveAfterGone`）要问的正是「这个项目里还有哪几段」—— 现读那一格只会得到「哪儿都没有」，
+   * 于是屏幕会一路退回手持连接那一档，而同一个项目里明明还有别的段。
+   */
+  const workspaceIdRef = useRef<string | null>(props.workspaceId ?? null);
+  if (session?.workspaceId != null) workspaceIdRef.current = session.workspaceId;
+  // 忙闲那一格是镜像折出来的三档（`working` / `pending` / `idle`）；`null` 是「没有活物」或者
+  // 「这条路上看不到这一段了」—— 它不是第三种运行态，所以这里不许有 `else` 把它画成「闲」
+  const state = session?.state ?? null;
+  // 交接从哪一刻开始：这一格是**会话那一面自己记的**（宿主只报「在不在交接」那个布尔）
+  const handoffSince = session?.handoffSince ?? null;
+  const handingOff = handoffSince !== null;
+  const [bootError, setBootError] = useState<string | null>(props.bootError ?? null);
+  const [ready, setReady] = useState(false);
+  const { viewTop, layoutRef, scrollByPage, scrollByLine, scrollByWheel, scrollToBottom } =
+    useChatViewport();
+
+  const [blockingCommand, setBlockingCommand] = useState<string | null>(null);
+  const [, bumpRate] = useState(0);
+  const modelId = session?.modelId ?? "";
+  const [, bumpLocale] = useState(0);
+  const [imePosition, setImePosition] = useState<{
+    key: string;
+    position: CursorPosition;
+  } | null>(null);
+  const [pendingUser, setPendingUser] = useState<{
+    text: string;
+    base: number;
+    images?: readonly ClipboardImage[];
+  } | null>(null);
+  const [pastedImages, setPastedImages] = useState<readonly ClipboardImage[]>([]);
+  const [restoredAssetIds, setRestoredAssetIds] = useState<readonly string[]>(
+    () => props.initialAssetIds ?? [],
+  );
+  const [transcriptFrom, setTranscriptFrom] = useState(0);
+  const [activeAgentId, setActiveAgentId] = useState("main");
+
+  const pasteRef = useRef<PasteAssembler | null>(null);
+  if (pasteRef.current == null) pasteRef.current = new PasteAssembler();
+
+  const ctrlDAtRef = useRef(0);
+
+  const noticeChannelRef = useRef<NoticeChannel | null>(null);
+  if (noticeChannelRef.current == null) noticeChannelRef.current = new NoticeChannel();
+  const noticeChannel = noticeChannelRef.current;
+  const [notices, setNotices] = useState<readonly Notice[]>(noticeChannel.notices);
+  useEffect(() => noticeChannel.subscribe(setNotices), [noticeChannel]);
+
+  /**
+   * 状态栏那五块要的那两样配置：`AppConfig`（模型名、收不收图、可选思考档）与这一段跑的那条助手
+   * 定义。两样都不在镜像上，所以由这一屏持有 —— 写完配置（配置向导）自己重读一次。
+   */
+  const [appConfig, setAppConfig] = useState<AppConfig | null>(null);
+  const [agentDefinition, setAgentDefinition] = useState<AgentDefinition | undefined>(undefined);
+
+  const readConfig = async (agentId: string | null): Promise<AppConfig> => {
+    const { config } = await deps.connection.api["config.get"].query();
+    const parsed = parseAppConfig(config);
+    setAppConfig(parsed);
+    if (agentId !== null) {
+      try {
+        const read = await deps.connection.api["config.agents.get"].query({ agentId });
+        setAgentDefinition(toDefinition(read.definition));
+      } catch {
+        // 那一条定义读不到（会话挂的助手已经删了、或者这一趟宿主没认）：`sessionStatusOf` 那一处
+        // 已经写了「定义没给」怎么办（模型来源算这一段、可选思考档退到全局默认那一台）。那一句
+        // 失败在宿主那边另有一句，这里不替它报，也不拿一个猜出来的定义顶上
+        setAgentDefinition(undefined);
+      }
+    }
+    return parsed;
+  };
+
+  /** 速率那一格：一段一个采样器，喂它一眼就是这一帧（同一帧喂两次第二眼没有新字） */
+  const samplerRef = useRef<SessionRateSampler | null>(null);
+  if (samplerRef.current == null) samplerRef.current = new SessionRateSampler();
+
+  const {
+    wizardStep,
+    wizardConfig,
+    wizardAgents,
+    wizardServers,
+    wizardSessionsByAgent,
+    openWizard,
+    openKeyEditor,
+    closeWizard,
+  } = useWizardHost({
+    api: deps.connection.api,
+    // 这一台装了哪几颗模块（`host.initialize` 的快照）：没装 mcp 那一颗就不去问 `config.mcp.list`
+    modules: deps.connection.modules,
+    modelId,
+    workspaceId: session?.workspaceId ?? props.workspaceId ?? "",
+    notify: (text, tone) => noticeChannel.push(text, tone),
+    hasSession: () => sessionRef.current != null,
+    restart: () =>
+      exit({
+        restart: true,
+        sessionId: sessionRef.current?.sessionId,
+        messages: props.messages,
+      }),
+    reloadSession: () => {
+      // 两件都要重读：这一段的活物（`workspace.reload` 把新配置推给它）与状态栏那两样配置
+      //（模型名、可选思考档在配置那一侧）。少读后一件，状态栏会一直显示上一个模型的名字
+      void sessionRef.current
+        ?.reload()
+        .then(() => readConfig(sessionRef.current?.agentId ?? null))
+        .then(() => noticeChannel.push(t("notice.reloaded")))
+        .catch((error: unknown) =>
+          noticeChannel.push(t("chat.sessionReloadFailed", { error: failureText(error) }), "error"),
+        );
+    },
+  });
+
+  const initialNoticeRef = useRef(props.initialNotice);
+  const initialPromptRef = useRef(props.initialPrompt);
+
+  const [, setTick] = useState(0);
+  const frameBufferRef = useRef<FrameBuffer<null> | null>(null);
+  if (frameBufferRef.current == null) {
+    frameBufferRef.current = new FrameBuffer<null>(() => setTick((t) => t + 1));
+  }
+
+  useEffect(() => {
+    let disposed = false;
+    if (props.bootError !== undefined) return () => frameBufferRef.current?.dispose();
+
+    /**
+     * 这一段没了（`_session { session: null }`，`session.delete` 那一片到过了）：说一句，换到同项目里
+     * 最近的那一段，没有就回手持连接那一档。
+     *
+     * 不是「本进程删的还是别处删的」两件事了：今天一段会话一条流，而「被删掉了」就是那一条流最后一片
+     * 上的 `session: null`（旧版那条全局流上的 `session.removed` 与 `expectOwnRemoval` 都作废）。
+     */
+    const closeAfterRemoved = async (sessionId: string, workspaceId: string | null) => {
+      try {
+        await moveAfterGone(
+          {
+            api: deps.commandApi,
+            notice: (text, tone) => noticeChannel.push(text, tone),
+            exit: (value?: CommandExitValue) => exit(value),
+          },
+          {
+            gone: [sessionId],
+            scope: workspaceId === null ? "anywhere" : { workspaceId },
+            notice: t("chat.sessionRemoved"),
+            emptyHint: t("cmd.delete.noOtherSession"),
+            whenEmpty: "connect",
+          },
+        );
+      } catch {
+        exit({ backToConnect: t("chat.sessionRemoved") });
+      }
+    };
+
+    /** 上一片看的是什么（判「跨了一步」用）；第一片之前是 `null` */
+    let previous: SessionMirrorSnapshot | null = null;
+    let removedHandled = false;
+    const sink: SessionSink = (snapshot) => {
+      if (disposed) return;
+      frameBufferRef.current?.push(null, stepOf(previous, snapshot));
+      previous = snapshot;
+      if (snapshot.session !== null || removedHandled) return;
+      removedHandled = true;
+      const current = sessionRef.current;
+      if (current === null) return;
+      void closeAfterRemoved(current.sessionId, workspaceIdRef.current);
+    };
+
+    deps.sessions
+      .enter(
+        {
+          ...(props.agentId === undefined ? {} : { agentId: props.agentId }),
+          ...(props.sessionId === undefined ? {} : { sessionId: props.sessionId }),
+          ...(props.resume === undefined ? {} : { resume: props.resume }),
+          ...(props.workspaceId === undefined ? {} : { workspaceId: props.workspaceId }),
+        },
+        sink,
+      )
+      .then((opened) => {
+        if (disposed) {
+          deps.sessions.detach(sink);
+          return;
+        }
+        sessionRef.current = opened;
+        setReady(true);
+        if (initialNoticeRef.current) {
+          noticeChannel.push(initialNoticeRef.current);
+          initialNoticeRef.current = undefined;
+        }
+        if (initialPromptRef.current) {
+          const prompt = initialPromptRef.current;
+          initialPromptRef.current = undefined;
+          setTick((t) => t + 1);
+          void runSubmit(prompt, { asMessage: true });
+          return;
+        }
+        setTick((t) => t + 1);
+      })
+      .catch((error: unknown) => setBootError(failureText(error)));
+    return () => {
+      disposed = true;
+      frameBufferRef.current?.dispose();
+      deps.sessions.detach(sink);
+    };
+  }, [
+    deps.sessions,
+    props.agentId,
+    props.bootError,
+    props.messages,
+    props.sessionId,
+    props.resume,
+    props.workspaceId,
+  ]);
+
+  // 那两样配置：挂上来读一次，会话那一条定义认出来了（`agentId` 有了）再读一次那一条
+  const resolvedAgentId = props.agentId ?? session?.agentId ?? null;
+  useEffect(() => {
+    if (props.bootError !== undefined) return;
+    void readConfig(resolvedAgentId).catch((error: unknown) => {
+      noticeChannel.push(t("chat.configReadFailed", { error: failureText(error) }), "error");
+    });
+  }, [resolvedAgentId, props.bootError]);
+
+  useEffect(() => {
+    bumpRate((n) => n + 1);
+    if (state !== "working") return;
+    const timer = setInterval(() => bumpRate((n) => n + 1), 250);
+    return () => clearInterval(timer);
+  }, [state]);
+
+  /**
+   * 叫停没送到宿主：把那句原话上屏（`session.cancel` 那一条的失败是 `ClientError`，它自己带着成品句子）。
+   * 不吞：吞掉的症状是「按了 Esc，这一轮还在跑，界面上什么都没说」。
+   */
+  const reportAbortFailed = (error: unknown) => {
+    noticeChannel.push(failureText(error), "error");
+  };
+
+  const clearTranscript = () => {
+    setTranscriptFrom(sessionRef.current?.messages.length ?? 0);
+    noticeChannel.clear();
+  };
+
+  const {
+    input,
+    cursor,
+    setInputText,
+    insertAtCursor,
+    replaceRange,
+    deleteBeforeCursor,
+    deleteAfterCursor,
+    deleteWordBeforeCursor,
+    deleteWordAfterCursor,
+    deleteToStartOfLine,
+    deleteToEndOfLine,
+    deletePrevWhitespace,
+    yank,
+    undoEdit,
+    toggleStash,
+    moveCursor,
+    moveCursorToLineStart,
+    moveCursorToLineEnd,
+    moveCursorUpRow,
+    moveCursorDownRow,
+    moveCursorByWord,
+    historyPrev,
+    historyNext,
+    clearDraft,
+  } = useInputEditing({
+    initialText: props.initialInput,
+    notify: (text, tone) => noticeChannel.push(text, tone),
+    historySource: () => userDrafts(sessionRef.current?.messages ?? []),
+    restoreAttachments: (images, assetIds) => {
+      setPastedImages(images);
+      setRestoredAssetIds(assetIds);
+    },
+  });
+  const typeIntoDraft = handingOff ? () => {} : insertAtCursor;
+  const [menuIndex, setMenuIndex] = useState(0);
+  useEffect(() => {
+    setMenuIndex(0);
+  }, [input]);
+  const [fileIndex, setFileIndex] = useState<readonly FileEntry[] | null>(null);
+  const [mentionOff, setMentionOff] = useState(false);
+  useEffect(() => {
+    setMentionOff(false);
+  }, [input, cursor]);
+
+  const slash = input.startsWith("/") && !input.includes("\n") && !input.includes(" ");
+  // 菜单按「这一台装了哪几颗模块」筛（`Handles.modules` 那份快照）—— 与 `/help` 是同一份清单：
+  // 只补一处就会变成「菜单里没有、`/help` 里写着」（或者反过来）。那几颗的装法是运行期的事实，
+  // 所以筛在这里、读快照也在这里
+  const hints: CommandHint[] = slash ? matchCommandHints(input.slice(1), commandModules) : [];
+  const mention = slash || mentionOff ? null : extractMention(input, cursor);
+  const fileMatches = mention && fileIndex ? rankPaths(mention.query, fileIndex) : [];
+  const scanningFiles = mention != null && fileIndex == null;
+  const menuCount = slash ? hints.length : fileMatches.length;
+  const menuWant = slash ? hints.length : fileMatches.length + (scanningFiles ? 1 : 0);
+  const menuItems: MenuItem[] = slash
+    ? hints.map((hint) => ({
+        key: hint.name,
+        label: hint.label,
+        hint:
+          hint.needsIdle === true && state === "working"
+            ? `${t("cmd.menuNeedsIdle")} · ${hint.description}`
+            : hint.description,
+      }))
+    : fileMatches.map((entry) => ({
+        key: entry.path,
+        // 目录那一档宿主今天不报（`FileEntry.kind` 恒为 `"file"`）：所以这里不再按目录拼尾斜杠。
+        // `mentionInsertText` 那一处仍然认目录 —— 宿主补上那一档时这一行跟着改回来
+        label: entry.path,
+      }));
+
+  useEffect(() => {
+    if (mention == null) return;
+    const current = sessionRef.current;
+    if (!current) return;
+    let alive = true;
+    void (async () => {
+      for (let attempt = 0; attempt < 20; attempt += 1) {
+        const listed = await current.listWorkspaceFiles().catch(() => null);
+        if (!alive) return;
+        if (listed === null) {
+          // 读不到清单（宿主拒了、或者这一段没了）：空清单，`@` 那一栏不弹 —— 但也不假装还在扫
+          setFileIndex([]);
+          return;
+        }
+        if (listed.state !== "scanning") {
+          setFileIndex(listed.entries);
+          return;
+        }
+        setFileIndex(null);
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      }
+      if (alive) setFileIndex([]);
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [mention == null, ready]);
+
+  const completeMentionSelection = () => {
+    if (!mention || fileMatches.length === 0) return;
+    const entry = fileMatches[Math.max(0, Math.min(menuIndex, fileMatches.length - 1))];
+    if (!entry) return;
+    replaceRange(mention.start, mention.end, mentionInsertText(entry));
+  };
+
+  const pasteClipboard = async () => {
+    const result = await deps.readClipboardImage({}, Number.POSITIVE_INFINITY);
+    if (result.kind === "image") {
+      setPastedImages((list) => [...list, result.image]);
+      noticeChannel.push(
+        t("notice.imagePasted", { n: pastedImages.length + restoredAssetIds.length + 1 }),
+      );
+      return;
+    }
+
+    const pasted = await deps.readClipboardText();
+    if (pasted.kind === "unavailable") {
+      noticeChannel.push(t("notice.clipboardUnavailable"), "error");
+      return;
+    }
+    if (pasted.kind === "too-large") {
+      noticeChannel.push(
+        t("notice.textTooLarge", {
+          size: Math.round(pasted.bytes / 1024),
+          limit: MAX_CLIPBOARD_TEXT_BYTES / 1024,
+        }),
+        "error",
+      );
+      return;
+    }
+    if (pasted.text.length === 0) {
+      noticeChannel.push(t("notice.clipboardEmpty"));
+      return;
+    }
+    typeIntoDraft(normalizePastedText(pasted.text));
+  };
+
+  const clearNoticesOnSend = () => {
+    noticeChannel.clear();
+    const sessionId = sessionRef.current?.sessionId;
+    if (!sessionId) return;
+    void clearSessionNotices({ api: deps.connection.api }, sessionId).catch(() => {});
+  };
+
+  const runSubmit = async (text: string, options: { asMessage?: boolean } = {}) => {
+    const trimmed = text.trim();
+    if (!trimmed || !sessionRef.current) return;
+    if (handingOff) {
+      noticeChannel.push(t("notice.handoffBlocksInput"));
+      return;
+    }
+    const ownsWorking = !working;
+    clearDraft();
+    scrollToBottom();
+    setActiveAgentId("main");
+    clearNoticesOnSend();
+
+    const command = options.asMessage ? null : parseCommandInput(trimmed);
+    if (command) {
+      const name = command.name;
+      const blocksInput = commandBlocksInput(name) && ownsWorking;
+      if (blocksInput) setBlockingCommand(name);
+      try {
+        await runCommand(name, trimmed, commandHost(sessionRef.current!));
+      } finally {
+        if (blocksInput) setBlockingCommand(null);
+      }
+      return;
+    }
+
+    const base = sessionRef.current!.messages.filter((m) => m.role === AgentNS.Role.User).length;
+    const images = pastedImages;
+    const restored = restoredAssetIds;
+    setPastedImages([]);
+    setRestoredAssetIds([]);
+    if (ownsWorking) setPendingUser({ text: trimmed, base, images });
+    const current = sessionRef.current!;
+    try {
+      if (current.outputPaused === true) {
+        try {
+          await current.resumeInboxOutput();
+        } catch (error) {
+          noticeChannel.push(t("notice.resumeFailed", { error: failureText(error) }), "error");
+          return;
+        }
+      }
+      await current.send(trimmed, { images, assetIds: [...restored] });
+      await current.waitForReply();
+    } catch (error) {
+      // 投递失败不再变成一条通知由会话那一面自己造（旧版那样做，调用方以为发出去了）：原话上屏
+      noticeChannel.push(failureText(error), "error");
+    } finally {
+      if (ownsWorking) setPendingUser(null);
+    }
+  };
+  const doExit = () => {
+    exit("done");
+  };
+
+  /**
+   * 命令层要的那一张宿主（一行一列都是这一屏此刻的事实）。
+   *
+   * `expectOwnRemoval` 交一个空动作：它旧版是用来压住「本进程自己删的那一下」的（那一声从全局事件流上
+   * 来）。今天一段会话一条流，本进程删与别处删在这一层是同一件事（`_session { session: null }`），
+   * 那本账已经作废（`dev-docs/ledger/SESSION-SURFACE.md` §7.3）。
+   */
+  const commandHost = (current: ChatSession): ChatCommandHost => ({
+    session: current,
+    api: deps.commandApi,
+    ...(commandModules === undefined ? {} : { modules: commandModules }),
+    logger: deps.logger,
+    notice: (text, tone) => noticeChannel.push(text, tone),
+    clearTranscript,
+    exit: (value?: CommandExitValue) => exit(value),
+    suspendTerminal,
+    openWizard: async (step: WizardEntryStep) => {
+      await openWizard(step);
+    },
+    openKeyEditor,
+    ensureKey: async (endpointId: string) => {
+      const closed = await openWizard({ kind: "edit", field: "apiKey", endpointId });
+      if (!closed?.dirty) return false;
+      const { config } = await deps.connection.api["config.get"].query();
+      return endpointHasKey(parseAppConfig(config), endpointId);
+    },
+    doExit,
+    pick: (title, items) => pushPicker(title, items),
+    askForm: (title, schema) => pushForm({ message: title, requestedSchema: schema }),
+    newSession: () => deps.sessions.newSegment(),
+    liveSessions: deps.sessions.list().map((live) => ({
+      sessionId: live.sessionId,
+      // 名字那一格今天可以是 `null`（这一行还没起名）：命令层要的是一行字，交 id 而不是编一个名字
+      name: live.name ?? live.sessionId,
+      state: live.state,
+      alive: live.alive,
+      phaseText: live.phaseText,
+      inboxPending: live.inboxPending,
+    })),
+    dropSession: (sessionId) => deps.sessions.drop(sessionId),
+    expectOwnRemoval: () => () => {},
+    setInputText,
+    refreshLocale: () => bumpLocale((n) => n + 1),
+    showDetail: (title, lines) => pushDetail(title, lines),
+    // 本机那一台才拿本进程的目录去登记项目：判据只有 `isLoopbackHost` 一处
+    localHost: isLoopbackHost(deps.connection.url),
+    enterWorkspace: async (workspaceId) => {
+      deps.sessions.selectWorkspace(workspaceId);
+      await rememberWorkspace(workspaceId, deps.logger);
+    },
+  });
+
+  const subAgentViews = session?.subAgents ?? [];
+  const subAgentStates = subAgentViews.map((item) => ({
+    fact: item,
+    status: subAgentStatusOf(item, session?.subAgentMessages(item.toolCallId) ?? []),
+  }));
+  /** 那一栏叫给用户听的名字：宿主给的名字认不出来（`null`）就用它自己的 id，不编一个 */
+  const subAgentName = (item: { toolCallId: string; name: string | null }): string =>
+    item.name ?? item.toolCallId;
+  const subAgentStateSignature = subAgentStates
+    .map(({ fact, status }) => `${fact.toolCallId}:${status}`)
+    .join(",");
+  useEffect(() => {
+    for (const { fact } of subAgentStates) {
+      const ending = subAgentEndingOf(fact, session?.subAgentMessages(fact.toolCallId) ?? []);
+      if (!ending) continue;
+      if (!markSubAgentEndingSpoken(ending.key)) continue;
+      const name = subAgentName(fact);
+      if (ending.ending === "error") {
+        noticeChannel.push(
+          ending.reason === undefined
+            ? t("notice.subAgentFailed", { name })
+            : t("notice.subAgentFailedWhy", { name, error: ending.reason }),
+          "error",
+        );
+      } else if (ending.ending === "abort") {
+        noticeChannel.push(t("notice.subAgentAborted", { name }));
+      } else {
+        noticeChannel.push(t("notice.subAgentDone", { name }));
+      }
+    }
+  }, [subAgentStateSignature]);
+  useEffect(() => {
+    if (state !== "working" && activeAgentId !== "main") setActiveAgentId("main");
+  }, [state, activeAgentId]);
+
+  const switchAgentView = (dir: -1 | 1) => {
+    if (state !== "working") return;
+    const ids = ["main", ...subAgentViews.map((item) => item.toolCallId)];
+    const current = Math.max(0, ids.indexOf(activeAgentId));
+    setActiveAgentId(ids[(current + dir + ids.length) % ids.length]!);
+    scrollToBottom();
+  };
+
+  const scrollKeys = { scrollByWheel, scrollByPage, scrollByLine };
+  const ctrlDExit = {
+    lastAt: ctrlDAtRef,
+    notify: () => noticeChannel.push(t("notice.pressCtrlDAgain")),
+    exit: doExit,
+  };
+
+  const clearNotices = () => {
+    noticeChannel.clear();
+    const sessionId = sessionRef.current?.sessionId;
+    if (!sessionId) return;
+    void clearSessionNotices({ api: deps.connection.api }, sessionId).catch((error: unknown) => {
+      noticeChannel.push(t("notice.deleteAllFailed", { error: failureText(error) }), "error");
+    });
+  };
+  const clearNoticesKeys = { clear: clearNotices };
+
+  const clearAllNotices = async () => {
+    let all: readonly NoticeView[];
+    try {
+      all = (await deps.connection.api["notice.list"].query({})).notices;
+    } catch (error) {
+      noticeChannel.push(
+        t("notice.deleteAllAllListFailed", { error: failureText(error) }),
+        "error",
+      );
+      return;
+    }
+    const answer = await pushPicker(t("notice.deleteAllAllTitle", { n: all.length }), [
+      { label: t("notice.deleteAllAllConfirm"), value: "yes" },
+      { label: t("notice.deleteAllAllCancel"), value: "no" },
+    ]);
+    if (answer !== "yes") {
+      noticeChannel.push(t("notice.deleteAllAllCancelled"));
+      return;
+    }
+    try {
+      // 不带 `sessionId` 就是清整个库（含全局的与其他会话的）：那一句确认在上面问过
+      await deps.connection.api["notice.clear"].mutate({});
+    } catch (error) {
+      noticeChannel.push(t("notice.deleteAllAllFailed", { error: failureText(error) }), "error");
+      return;
+    }
+    noticeChannel.clear();
+    noticeChannel.push(t("notice.deleteAllAllDone", { n: all.length }));
+  };
+  const clearAllNoticesKeys = { ask: () => void clearAllNotices() };
+
+  const openImage = async () => {
+    const images = openableImages(session?.messages ?? []);
+    if (images.length === 0) {
+      noticeChannel.push(t("notice.imagePickEmpty"));
+      return;
+    }
+    const picked = await pushPicker(
+      t("notice.imagePickTitle"),
+      images.map((image, index) => ({
+        label: openableImageLabel(image),
+        hint: openableImageHint(image),
+        value: String(index),
+      })),
+    );
+    if (picked === null) return;
+    const image = images[Number(picked)];
+    if (image === undefined) return;
+
+    let payload: { mime: string; base64: string };
+    try {
+      payload = await deps.connection.api["asset.get"].query({ assetId: image.assetId });
+    } catch (error) {
+      noticeChannel.push(t("notice.imageGone", { error: failureText(error) }), "error");
+      return;
+    }
+
+    let file: string;
+    try {
+      file = await deps.writeTempImage(payload.base64, payload.mime);
+    } catch (error) {
+      noticeChannel.push(t("notice.imageTempFailed", { error: failureText(error) }), "error");
+      return;
+    }
+
+    const opened = await deps.openPath(file);
+    if (opened.kind === "opened") {
+      noticeChannel.push(t("notice.imageOpened", { path: file }));
+      return;
+    }
+    if (opened.kind === "no-command") {
+      noticeChannel.push(
+        t("notice.imageNoOpener", { command: opened.command, path: file }),
+        "error",
+      );
+      return;
+    }
+    noticeChannel.push(
+      t("notice.imageOpenFailed", {
+        command: opened.command,
+        code: opened.code ?? "?",
+        path: file,
+      }),
+      "error",
+    );
+  };
+  const openImageKeys = { open: () => void openImage() };
+
+  /**
+   * 宿主停在这一段名下的通知上屏。
+   *
+   * 它们进了镜像之后就一直在那几行里（`notice.clear` 不上流、`_notice` 是「这一条」那一格的事），所以
+   * 这一屏按 id 认一次：同一条只说一次；清栏位是本地这一栏的事（清完宿主那一边也清，下一次留下的就是
+   * 新的那几条）。
+   */
+  const shownNoticeIds = useRef(new Set<string>());
+  const hostNotices = session?.notices;
+  useEffect(() => {
+    for (const row of hostNotices ?? []) {
+      if (shownNoticeIds.current.has(row.id)) continue;
+      shownNoticeIds.current.add(row.id);
+      noticeChannel.push(row.message, toneOfNotice(row.level));
+    }
+  }, [hostNotices]);
+
+  /**
+   * 挂着等人填的表（镜像 `forms` 那一栏）：面板那一刻该画哪几张就是它。
+   *
+   * 旧版走的是登记表递进来的 `onForm` 回调；今天表在镜像里（`form.list` + `_form` 那一片整份换），
+   * 答走 `answerForm(formId, answer)`（`form.answer`）。一张一条：同一张不弹第二次（按 id 认），
+   * 答完就没了 —— 下一张轮到它。
+   */
+  const presentedForms = useRef(new Set<string>());
+  const forms = session?.forms ?? [];
+  const formSignature = forms.map((form) => form.id).join(",");
+  useEffect(() => {
+    const next = forms.find((form) => !presentedForms.current.has(form.id));
+    if (next === undefined) return;
+    presentedForms.current.add(next.id);
+    const current = sessionRef.current;
+    if (current === null) return;
+    void (async () => {
+      const answer = await pushForm({
+        message: next.message,
+        requestedSchema: next.requestedSchema,
+        ...(next.buttons === undefined ? {} : { buttons: next.buttons }),
+      });
+      try {
+        await current.answerForm(next.id, answer);
+      } catch (error) {
+        // 作答没送到宿主：宿主给的那一句原样上屏（那一张表还在镜像里，用户能再答一次）
+        noticeChannel.push(failureText(error), "error");
+        presentedForms.current.delete(next.id);
+      }
+    })();
+  }, [formSignature]);
+
+  useInput(
+    (char, key) => {
+      keyDebug(char, key);
+      const paste = pasteRef.current!.feed(char);
+      if (paste.kind === "pending") return;
+      if (paste.kind === "text") {
+        if (paste.text.length > 0) typeIntoDraft(paste.text);
+        return;
+      }
+      if (bootError) {
+        if (char === "k" || char === "K") {
+          void openWizard({ kind: "menu" });
+          return;
+        }
+        if (key.return || key.escape) exit("done");
+        return;
+      }
+      if (handleScrollKey(char, key, scrollKeys)) return;
+      if (key.return && (key.ctrl || key.shift)) {
+        typeIntoDraft("\n");
+        return;
+      }
+      if (char === "c" && key.ctrl) {
+        if (working) void sessionRef.current?.abort().catch(reportAbortFailed);
+        else if (input.length > 0) {
+          setInputText("");
+          noticeChannel.push(t("notice.inputCleared"));
+        } else void doExit();
+        return;
+      }
+      if (char === "d" && key.ctrl && input.length > 0) {
+        deleteAfterCursor();
+        return;
+      }
+      if (handleCtrlDExit(char, key, ctrlDExit)) return;
+      if (handleClearNoticesKey(char, key, clearNoticesKeys)) return;
+      if (handleClearAllNoticesKey(char, key, clearAllNoticesKeys)) return;
+      if (handleOpenImageKey(char, key, openImageKeys)) return;
+      if (char === "r" && key.ctrl) {
+        const current = sessionRef.current;
+        if (current?.outputPaused === true) {
+          void current.resumeInboxOutput().catch((error: unknown) => {
+            noticeChannel.push(t("notice.resumeFailed", { error: failureText(error) }), "error");
+          });
+        }
+        return;
+      }
+      if (char === "l" && key.ctrl) {
+        clearTranscript();
+        return;
+      }
+      if (char === "u" && key.ctrl) {
+        deleteToStartOfLine();
+        return;
+      }
+      if (char === "k" && key.ctrl) {
+        deleteToEndOfLine();
+        return;
+      }
+      if (char === "w" && key.ctrl) {
+        deletePrevWhitespace();
+        return;
+      }
+      if (char === "y" && key.ctrl) {
+        yank();
+        return;
+      }
+      if ((char === "_" && key.ctrl) || (char === "-" && key.ctrl && key.shift)) {
+        undoEdit();
+        return;
+      }
+      if (char === "s" && key.ctrl) {
+        toggleStash();
+        return;
+      }
+      if ((char === "v" && key.ctrl) || (key.super && (char === "v" || char === "V"))) {
+        void pasteClipboard();
+        return;
+      }
+      if (char === "a" && key.ctrl) {
+        moveCursorToLineStart();
+        return;
+      }
+      if (char === "e" && key.ctrl) {
+        moveCursorToLineEnd();
+        return;
+      }
+      if (char === "j" && key.ctrl) {
+        typeIntoDraft("\n");
+        return;
+      }
+      if ((char === "p" && key.ctrl) || (char === "n" && key.ctrl)) {
+        const up = char === "p";
+        if (menuCount > 0) {
+          setMenuIndex((i) => (up ? (i + 1) % menuCount : (i - 1 + menuCount) % menuCount));
+          return;
+        }
+        if (up) historyPrev();
+        else historyNext();
+        return;
+      }
+      if (key.backspace && (key.ctrl || key.super)) {
+        deleteWordBeforeCursor();
+        return;
+      }
+      if (key.delete && (key.ctrl || key.super)) {
+        deleteWordAfterCursor();
+        return;
+      }
+      if (key.return) {
+        if (mention && fileMatches.length > 0) {
+          completeMentionSelection();
+          return;
+        }
+        void runSubmit(resolveSubmitText(input, hints, menuIndex));
+        return;
+      }
+      if (key.tab && menuCount > 0) {
+        if (mention) {
+          completeMentionSelection();
+          return;
+        }
+        const name = hints[menuIndex]?.name;
+        if (name !== undefined) setInputText(`/${name} `);
+        return;
+      }
+      if (key.upArrow || key.downArrow) {
+        if (key.shift) {
+          scrollByLine(key.upArrow ? -1 : 1);
+          return;
+        }
+        if (menuCount > 0) {
+          setMenuIndex((i) =>
+            key.upArrow ? (i + 1) % menuCount : (i - 1 + menuCount) % menuCount,
+          );
+          return;
+        }
+        const wrapWidth = Math.max(4, (columns ?? 80) - 4);
+        if (key.upArrow ? moveCursorUpRow(wrapWidth) : moveCursorDownRow(wrapWidth)) return;
+        if (key.upArrow) historyPrev();
+        else historyNext();
+        return;
+      }
+      if ((key.leftArrow || key.rightArrow) && input.length === 0 && subAgentViews.length > 0) {
+        switchAgentView(key.leftArrow ? -1 : 1);
+        return;
+      }
+      if (key.leftArrow) {
+        if (key.ctrl || key.super) moveCursorByWord(-1);
+        else moveCursor(-1);
+        return;
+      }
+      if (key.rightArrow) {
+        if (key.ctrl || key.super) moveCursorByWord(1);
+        else moveCursor(1);
+        return;
+      }
+      if (key.home) {
+        moveCursorToLineStart();
+        return;
+      }
+      if (key.end) {
+        moveCursorToLineEnd();
+        return;
+      }
+      if (key.escape) {
+        if (handingOff) {
+          void sessionRef.current?.abort().catch(reportAbortFailed);
+          noticeChannel.push(t("notice.handoffAborted"));
+          return;
+        }
+        if (mention && menuWant > 0) {
+          setMentionOff(true);
+          return;
+        }
+        if (working) {
+          void sessionRef.current?.abort().catch(reportAbortFailed);
+          return;
+        }
+        if (pastedImages.length > 0 || restoredAssetIds.length > 0) {
+          setPastedImages([]);
+          setRestoredAssetIds([]);
+          noticeChannel.push(t("notice.imagesCleared"));
+          return;
+        }
+        setInputText("");
+        scrollToBottom();
+        return;
+      }
+      if (key.backspace) {
+        if (handingOff) return;
+        deleteBeforeCursor();
+        return;
+      }
+      if (key.delete) {
+        if (handingOff) return;
+        deleteAfterCursor();
+        return;
+      }
+      if (char && !key.ctrl && !key.meta && !key.super) {
+        typeIntoDraft(char);
+      }
+    },
+    { isActive: !pickerState && !formState && !detailState && !wizardStep },
+  );
+
+  if (wizardStep && wizardConfig && wizardAgents && wizardServers) {
+    return (
+      <ConfigWizard
+        // `modules` 是宿主那一份握手快照（`host.initialize` 的 `modules`）：菜单里露不露 MCP 那一项
+        // 看的就是它（`HostHandles.modules`）
+        host={{ api: deps.connection.api, modules: deps.connection.modules }}
+        workspaceId={session?.workspaceId ?? props.workspaceId ?? ""}
+        config={wizardConfig}
+        agents={wizardAgents.agents}
+        servers={wizardServers}
+        sessionsByAgent={wizardSessionsByAgent}
+        initialStep={wizardStep}
+        closeOnSave={wizardStep.kind !== "menu"}
+        onClose={closeWizard}
+      />
+    );
+  }
+
+  if (bootError) {
+    setCursorPosition(undefined);
+    return (
+      <Box flexDirection="column" paddingX={1}>
+        <Text color={theme.error} wrap="truncate">
+          {t("chat.bootFailed", { error: bootError })}
+        </Text>
+        <Text color={theme.dim} wrap="truncate">
+          {t("chat.bootHint")}
+        </Text>
+      </Box>
+    );
+  }
+
+  const cols = columns ?? 80;
+  const pickerRows = pickerCapacity(rows ?? 24);
+  const formRowsMax = pickerRows;
+  const detailLines = detailState ? detailWindow(detailState.lines, cols) : [];
+
+  const messages = session?.messages ?? [];
+  const subAgents = session?.subAgents ?? [];
+  const generating = state === "working";
+  const working = generating || blockingCommand !== null;
+  const subAgentsSettled = !generating;
+  const phaseFacts: PhaseFacts = {
+    status: state,
+    messages,
+    openedMessageId: session?.openedMessageId ?? null,
+    handingOff,
+  };
+  const activeSub = subAgentsSettled
+    ? null
+    : (subAgents.find((item) => item.toolCallId === activeAgentId) ?? null);
+
+  const userCount = messages.filter((m) => m.role === AgentNS.Role.User).length;
+  const showPending = !activeSub && pendingUser != null && userCount <= pendingUser.base;
+
+  const subTranscript: readonly AgentNS.Message[] = activeSub
+    ? (session?.subAgentMessages(activeSub.toolCallId) ?? [])
+    : [];
+  const transcriptStart = transcriptFrom > messages.length ? 0 : transcriptFrom;
+  const transcript = transcriptLines(
+    [...(activeSub ? subTranscript : messages.slice(transcriptStart))],
+    cols,
+  );
+  const showWelcome = !activeSub && !showPending && messages.length === 0;
+  if (showWelcome) transcript.unshift(...welcomeLines({ columns: cols }));
+  if (showPending) {
+    const images = pendingUser!.images ?? [];
+    transcript.push(
+      ...messageToLines(
+        {
+          id: "__pending_user",
+          createdAt: Date.now(),
+          role: AgentNS.Role.User,
+          content:
+            images.length > 0
+              ? [
+                  { type: "text" as const, text: pendingUser!.text },
+                  // 这一句还没投出去，素材也还没上传：`assetId` 空着就是「还没有 id」——
+                  // 占位行因此报「尺寸：未知」，而不是拿一张假的 id 去编一句话。
+                  // `image_url` 那一支已经删了（那是出网那一刻的形状，历史与线上都不带它）
+                  ...images.map(() => ({ type: "image" as const, assetId: "" })),
+                ]
+              : pendingUser!.text,
+        },
+        cols,
+      ),
+    );
+  }
+
+  const noticeBar = noticeBarContent(notices, cols);
+
+  const agentTabs: AgentTab[] =
+    subAgents.length > 0 && !subAgentsSettled
+      ? [
+          { id: "main", label: t("agentTabs.main") },
+          ...subAgentStates.map(({ fact, status }) => ({
+            id: fact.toolCallId,
+            label: subAgentName(fact),
+            status,
+          })),
+        ]
+      : [];
+  const activeTabId = activeSub ? activeSub.toolCallId : "main";
+  const agentTabLines = agentTabs.length > 0 ? AGENT_TABS_LINES : 0;
+
+  // 状态栏那五块：每帧现算一次（`sessionStatusOf` 是纯函数，无缓存）。会话那一面**原样**交进去 ——
+  // 那四样里带的「这一段读过什么」全从镜像派生，这里不另存一份，也不自己配一份配置。
+  //
+  // 两样还不知道时不算：配置还没读回来（`appConfig` 是 `null`），或者这一段还没开出来。那时 `blocks`
+  // 是空的（状态栏只剩那一条快捷键提示），不是「五块都空」—— 空块会被读成「这一段什么都没有」。
+  const status =
+    appConfig === null || session === null
+      ? null
+      : sessionStatusOf({
+          session,
+          config: appConfig,
+          definition: agentDefinition,
+          rate: samplerRef.current!.sample(session),
+        });
+
+  const statusProps: StatusBarProps = {
+    blocks: status?.blocks ?? [],
+    hint: !ready
+      ? t("input.hint.initializing")
+      : working
+        ? t("input.hint.working")
+        : session?.outputPaused === true && !handingOff
+          ? t("input.hint.paused")
+          : viewTop != null
+            ? t("input.hint.scrolling")
+            : t("input.hint.ready"),
+    columns: cols,
+  };
+  const statusRows = statusBarRows(statusProps, cols);
+
+  const attachmentCount = pastedImages.length + restoredAssetIds.length;
+  const attachmentLines = attachmentCount > 0 ? 1 : 0;
+
+  const phaseText = working || handingOff ? workingSpinnerLabel(phaseFacts, blockingCommand) : null;
+  const phaseLines = phaseText ? 1 : 0;
+
+  const inboxItems = session?.inbox ?? [];
+  const inboxLines = inboxAreaLines(inboxItems.length);
+
+  const layout = computeChatLayout({
+    columns: cols,
+    rows: usableFrameRows(rows ?? 24),
+    transcript,
+    input,
+    hintCount: menuWant,
+    noticeCount: noticeBar.height,
+    attachmentLines,
+    phaseLines,
+    inboxLines,
+    agentTabLines,
+    overlay: pickerState ? "picker" : formState ? "form" : detailState ? "detail" : "none",
+    pickerItems: pickerState ? Math.min(pickerState.items.length, pickerRows) : 0,
+    formRows: formState
+      ? Math.min(schemaRows(formState.schema, formState.buttons) + 1, formRowsMax)
+      : 0,
+    detailRows: detailState ? Math.min(detailLines.length, pickerRows) : 0,
+    viewTop,
+    statusBarLines: statusRows.length,
+    anchor: showWelcome ? "center" : undefined,
+  });
+  layoutRef.current = layout;
+  const isPlaceholder = input.length === 0;
+  const inputLayout = layoutInput(
+    isPlaceholder ? t("input.placeholder") : input,
+    isPlaceholder ? 0 : cursor,
+    Math.max(4, cols - 4),
+  );
+  const bodyLines = inputLayout.lines;
+  const inputWin = inputWindow(bodyLines.length, inputLayout.cursorRow);
+  const shownLines = bodyLines.slice(inputWin.from, inputWin.to);
+
+  const cursorRowIndex = inputLayout.cursorRow - inputWin.from;
+  const cursorRowChars = graphemes(shownLines[cursorRowIndex] ?? "");
+  const cursorColInRow = Math.min(inputLayout.cursorCol, cursorRowChars.length);
+  const cursorBefore = cursorRowChars.slice(0, cursorColInRow).join("");
+  const cursorAt = cursorRowChars[cursorColInRow] ?? " ";
+  const cursorAfter = cursorRowChars.slice(cursorColInRow + 1).join("");
+  const cursorKey = `${cursorRowIndex}\u0000${cursorBefore}\u0000${cursorAt}\u0000${cursorAfter}`;
+  const onCursorMeasure = (position: CursorPosition) => {
+    setImePosition((prev) =>
+      prev && prev.position.x === position.x && prev.position.y === position.y
+        ? prev
+        : { key: cursorKey, position },
+    );
+  };
+
+  if (!pickerState && !formState && !detailState) {
+    const measured = imePosition && imePosition.key === cursorKey ? imePosition.position : null;
+    setCursorPosition(
+      measured ??
+        computeInputCursorPosition({
+          transcriptLines: layout.lines.length,
+          agentTabCount: agentTabLines,
+          noticeCount: noticeBar.height,
+          attachmentCount: attachmentLines,
+          hintCount: layout.hintRows,
+          phaseCount: phaseLines,
+          inboxCount: inboxLines,
+          cursorRow: cursorRowIndex,
+          cursorCol: inputLayout.cursorCol,
+          lineText: bodyLines[inputLayout.cursorRow] ?? "",
+          placeholder: isPlaceholder,
+        }),
+    );
+  } else {
+    setCursorPosition(undefined);
+  }
+
+  animatingRef.current = state === "working" || agentTabs.some((tab) => tab.status === "working");
+
+  return (
+    <AnimationClock.Provider value={tick}>
+      <Box flexDirection="column" width={cols}>
+        {layout.lines.map((line) => (
+          <LineView key={line.key} line={line} />
+        ))}
+
+        {pickerState ? (
+          <PickerOverlay
+            title={pickerState.title}
+            items={pickerState.items}
+            columns={cols}
+            maxRows={pickerRows}
+            onPick={answerPicker}
+          />
+        ) : formState ? (
+          <FormOverlay
+            title={formState.title}
+            schema={formState.schema}
+            maxRows={formRowsMax}
+            buttons={formState.buttons}
+            onAnswer={answerForm}
+          />
+        ) : detailState ? (
+          <DetailOverlay
+            title={detailState.title}
+            lines={detailLines}
+            maxRows={pickerRows}
+            onClose={closeDetail}
+          />
+        ) : (
+          <Box flexDirection="column">
+            {agentTabs.length > 0 ? <AgentTabs tabs={agentTabs} activeId={activeTabId} /> : null}
+            <NoticeBar lines={noticeBar.lines} hint={noticeBar.hint} />
+
+            {attachmentLines > 0 ? <PastedImagesBar count={attachmentCount} /> : null}
+
+            {menuWant > 0 ? (
+              <BottomMenu
+                items={menuItems}
+                selected={menuIndex}
+                maxRows={layout.hintRows}
+                columns={cols}
+                topLine={scanningFiles ? t("mention.scanning") : undefined}
+              />
+            ) : null}
+
+            {phaseText ? <PhaseLine label={phaseText} /> : null}
+
+            <InboxArea items={inboxItems} />
+            <Box paddingX={1}>
+              <Text color={theme.border} wrap="truncate">
+                {"─".repeat(Math.max(1, cols - 2))}
+              </Text>
+            </Box>
+            <Box flexDirection="column" paddingX={1}>
+              {shownLines.map((line, i) => {
+                const prompt =
+                  i === 0 && inputWin.from === 0 ? (
+                    <Text color={theme.brand[0]} bold>
+                      {"❯ "}
+                    </Text>
+                  ) : (
+                    <Text>{"  "}</Text>
+                  );
+                if (isPlaceholder) {
+                  return (
+                    <Text key={i} wrap="truncate">
+                      {prompt}
+                      <Text color={theme.faint}>{line}</Text>
+                    </Text>
+                  );
+                }
+                if (i === cursorRowIndex) {
+                  return (
+                    <CursorInputRow
+                      key={i}
+                      firstLine={i === 0}
+                      before={cursorBefore}
+                      at={cursorAt}
+                      after={cursorAfter}
+                      onMeasure={onCursorMeasure}
+                    />
+                  );
+                }
+                return (
+                  <Text key={i} wrap="truncate">
+                    {prompt}
+                    <Text>{line}</Text>
+                  </Text>
+                );
+              })}
+            </Box>
+          </Box>
+        )}
+
+        <StatusBar {...statusProps} />
+      </Box>
+    </AnimationClock.Provider>
+  );
+}
