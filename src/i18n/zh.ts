@@ -170,7 +170,6 @@ export const zh: Record<string, string> = {
   "cmd.model.scope.global": "全局",
   "cmd.model.cancelled": "已取消模型切换",
   "cmd.agent.noAgents": "还没有助手定义",
-  "cmd.agent.unavailable": " · 不可用",
   "cmd.agent.title": "选择主助手并设为默认",
   "cmd.agent.cancelled": "已取消主助手切换",
   "cmd.reload.changed": "重新加载完成：{changes}",
@@ -331,7 +330,6 @@ export const zh: Record<string, string> = {
   "app.modelSwitchFailed": "✖ 本会话未能切换到所选模型：{error}",
 
   "ws.folderMissing": "（目录已不在）",
-  "ws.title": "选择一个工作区",
 
   "download.stage.resolving": "查询要下载的版本…",
   "download.stage.installing": "下载并安装宿主（首次较慢）…",

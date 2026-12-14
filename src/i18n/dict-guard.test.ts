@@ -84,6 +84,26 @@ async function sourceFiles(dir: string): Promise<string[]> {
   return out;
 }
 
+/**
+ * 键名字符：一个键的取值域（647 条键的字符全在里面）。一个键在源码里出现时，它前后不能还是
+ * 这些字符 —— 否则它只是另一条更长键名的一段（`ws.title` 之于 `cmd.ws.title`），那不是取用。
+ *
+ * 字母要按 Unicode 算：键即原文，`这条路上看不到这一段了` 本身就是一条键，只写 ASCII 会把
+ * 它整条切成没有、于是报成「没人取」。
+ */
+const KEY_CHAR_RUN = /[\p{L}\p{N}_.]+/gu;
+
+/**
+ * 生产码里出现过的完整键。
+ *
+ * 做法是把源码切成「键名字符的最长连续段」再看哪几条词条正好是其中一段 —— 与「前后不是
+ * 键名字符」的边界判据等价：一次出现的前后都不是键名字符，当且仅当它自己就是一个最长的连续段。
+ * 这样一趟扫完所有词条，不必为 647 条键各跑一遍正则。
+ */
+function takenKeys(production: string): Set<string> {
+  return new Set(production.match(KEY_CHAR_RUN) ?? []);
+}
+
 describe("词典守卫", () => {
   /**
    * 字面量键必须存在。
@@ -123,21 +143,25 @@ describe("词典守卫", () => {
   });
 
   /**
-   * 每个词条都真的有人取 —— 要么在生产码里字面出现（`t("…")`、`descriptionKey` 里的键名），
-   * 要么属于上面声明过的动态家族。
+   * 每个词条都真的有人取 —— 要么在生产码里以**一个完整的键**出现（`t("…")`、`descriptionKey`
+   * 里的键名），要么属于上面声明过的动态家族。
    *
    * 这是「不留垃圾」的机械版：词条跟着功能一起死掉时（规则搬到宿主了、屏改版了、
    * 只被用例当夹具引用），这条会红。`handoff.path` / `effort.err.*` / `ws.empty` 那批就是
    * 靠它发现并删掉的。
+   *
+   * 「出现」判的是边界，不是子串：`t("cmd.ws.title")` 里那段 `ws.title` 不构成 `ws.title`
+   * 有人取 —— 这条判据要对齐的正是「什么算取了一条键」这件事，用 `includes()` 会把
+   * 「某条键名恰好是另一条键名的一段」算成有消费者，那两条就永远报不出来。什么算键名字符
+   * 见下面的 `takenKeys`。
    */
   it("每个词条要么被生产码字面引用，要么属声明的动态家族", async () => {
     const production = (
       await Promise.all((await sourceFiles(SRC_ROOT)).map((file) => readFile(file, "utf8")))
     ).join("\n");
+    const taken = takenKeys(production);
 
-    const orphans = Object.keys(DICT).filter(
-      (key) => !DYNAMIC_KEYS.has(key) && !production.includes(key),
-    );
+    const orphans = Object.keys(DICT).filter((key) => !DYNAMIC_KEYS.has(key) && !taken.has(key));
     expect(orphans).toEqual([]);
   });
 });

@@ -177,7 +177,6 @@ export const en: Record<string, string> = {
   "cmd.model.scope.global": "global",
   "cmd.model.cancelled": "Model switch cancelled",
   "cmd.agent.noAgents": "No agent definitions yet",
-  "cmd.agent.unavailable": " · unavailable",
   "cmd.agent.title": "Pick the primary agent; it also becomes the default",
   "cmd.agent.cancelled": "Agent switch cancelled",
   "cmd.reload.changed": "Reloaded: {changes}",
@@ -355,7 +354,6 @@ export const en: Record<string, string> = {
   "app.modelSwitchFailed": "✖ This session could not switch to the chosen model: {error}",
 
   "ws.folderMissing": " (folder is gone)",
-  "ws.title": "Pick a workspace",
 
   "download.stage.resolving": "Looking up the version to download…",
   "download.stage.installing": "Downloading and installing the host (slow the first time)…",
