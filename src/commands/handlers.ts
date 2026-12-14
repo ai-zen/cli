@@ -22,14 +22,13 @@
  * 逆动作 `/delete` / `/kill` / `/shutdown` 各自先摆代价再问一次，拒答就一个字节都不写），不把一次
  * 失败画成一条「已生效」的通知。
  *
- * 两处**按名字**读宿主的事实，各自带着理由（`TRD.md` §9：核心过程里不出现模块名）：`/reload` 的
- * `reread.mcp` 与 `disconnected`（见 {@link reloadLines}），`/mcp` 的 `config.mcp.list`
- * （见 {@link mcpEntriesOf}）。
+ * 一处**按名字**读宿主的事实，带着理由（`TRD.md` §9：核心过程里不出现模块名）：`/reload` 的
+ * `reread.mcp` 与 `disconnected`（见 {@link reloadLines}）。那一处正在讨签字，签字之前按今天线上的
+ * 形状接。
  */
 import { AgentNS } from "@ai-zen/agents-core";
 import { ClientError } from "@ai-zen/agents-sdk";
 import type { SessionView, TitleOutcome } from "@ai-zen/agents-sdk";
-import type { HostConnection } from "@ai-zen/agents-sdk/server-client";
 import { readFile, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -39,7 +38,6 @@ import {
   parseAppConfig,
   type AgentDefinition,
   type AppConfig,
-  type McpEntry,
   type ModelDefinition,
 } from "../config.js";
 import { resolveCredential } from "../config-editor.js";
@@ -77,11 +75,9 @@ import type { CommandApi, CommandLiveSession, SelectItem, WizardEntryStep } from
 export interface ChatCommandHost {
   /** 当前这一段会话：读口与动作都在这一面上 */
   session: ChatSession;
-  /** 按过程表派生的调用口（快照那几格之外的一切） */
+  /** 按过程表派生的调用口（这一段那几格之外的一切）：核心表 + 这一版认得的四张模块表 */
   api: CommandApi;
-  /** 只有 `/mcp` 那一条用得上：`config.mcp.list` 不在 `api` 的类型上（理由见 {@link mcpEntriesOf}） */
-  connection: HostConnection;
-  /** 本机的那些话往哪儿写（`/lang` 写偏好失败那一句）；它不上屏 */
+  /** 本机的那些话往哪儿写（`/lang` 写失败那一句）；它不上屏 */
   logger: (line: string) => void;
   notice: (text: string, tone?: NoticeTone) => void;
   clearTranscript: () => void;
@@ -1054,23 +1050,7 @@ function reloadLines(report: WorkspaceReload): string[] {
   return lines;
 }
 
-/**
- * 这个项目下写在哪几层的 MCP 服务器清单：`/mcp` 不带作用域时拿它定起始那一层。
- *
- * 为什么走 `connection.query` 按字符串问：那三条过程今天在 `mcp` 那一模块的过程表上，而那张表
- * **不在 `@ai-zen/agents-sdk` 的出口上**（入口只出了 `handoffProcedures` 与 `upgradesProcedures`）。
- * 客户端因此声明不了这张表，`api` 的类型上就没有这个名字 —— 这是整个包里唯一一处按字符串写下的
- * 过程名，行长与 `McpEntry` 逐格同形（宿主那一侧的表长就是它）。出口补上之后这一处删掉、改回
- * `api["config.mcp.list"]`。
- */
-async function mcpEntriesOf(connection: HostConnection, workspaceId: string): Promise<McpEntry[]> {
-  const listed = (await connection.query("config.mcp.list", { workspaceId })) as {
-    servers: McpEntry[];
-  };
-  return listed.servers;
-}
-
-const cmdMcp: CommandHandler = async ({ session, connection, push, args, openWizard }) => {
+const cmdMcp: CommandHandler = async ({ session, api, push, args, openWizard }) => {
   const rawScope = args[0];
   const explicit = parseMcpScope(rawScope);
   if (rawScope && !explicit) {
@@ -1079,7 +1059,12 @@ const cmdMcp: CommandHandler = async ({ session, connection, push, args, openWiz
   }
   let scope = explicit;
   if (scope === null) {
-    scope = pickStartScope(await mcpEntriesOf(connection, rowOf(session).workspaceId));
+    // 起始那一层看这个项目下写着哪几层（宿主到此为止就那些）—— 走表：入参与出参两道校验
+    // 与 `ClientError` 那一种失败都在那一层，宿主没装 mcp 那一颗时它答的是一句 `procedure-missing`
+    const { servers } = await api["config.mcp.list"].query({
+      workspaceId: rowOf(session).workspaceId,
+    });
+    scope = pickStartScope(servers);
   }
   await openWizard({ kind: "mcp", scope });
 };

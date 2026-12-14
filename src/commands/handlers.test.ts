@@ -19,8 +19,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { AgentNS } from "@ai-zen/agents-core";
-import type { SessionView, TitleOutcome } from "@ai-zen/agents-sdk";
-import type { HostConnection } from "@ai-zen/agents-sdk/server-client";
+import { ClientError, type SessionView, type TitleOutcome } from "@ai-zen/agents-sdk";
 import { runCommand, moveAfterGone, type ChatCommandHost } from "./handlers.js";
 import { failureText } from "../failure.js";
 import { forgetFailures, recentFailures } from "../failure-ledger.js";
@@ -74,32 +73,6 @@ function fakeApi(routes: Routes, calls: CallRecord[]): CommandApi {
       };
     },
   });
-}
-
-/**
- * 底下那一条原始连接。
- *
- * 只有一处会用到它：`/mcp` 读 `config.mcp.list`（那张过程表不在 SDK 的出口上，`api` 的类型里没有
- * 这个名字 —— 理由写在 `handlers.ts` 的 `mcpEntriesOf`）。其余命令一律走 `api`。
- */
-function fakeConnection(routes: Routes, calls: CallRecord[]): HostConnection {
-  const send = async (method: string, verb: "query" | "mutate", input: unknown) => {
-    const params = { ...((input ?? {}) as Record<string, unknown>) };
-    calls.push({ method, verb, params });
-    const route = routes[method];
-    if (!route) throw new Error(`用例没给 ${method} 打桩`);
-    return route(params);
-  };
-  return {
-    query: (method: string, input: unknown) => send(method, "query", input),
-    mutate: (method: string, input: unknown) => send(method, "mutate", input),
-    subscribe: () => {
-      throw new Error("命令层不订流");
-    },
-    onGone: () => () => {},
-    gone: false,
-    close: async () => {},
-  } as unknown as HostConnection;
 }
 
 /** 一条模型（`config.json` 那一份文档里的条目；`name` 与 `endpointId` 手写时可以缺） */
@@ -396,7 +369,6 @@ function createHost(
   const host: ChatCommandHost = {
     session: session as unknown as ChatSession,
     api: fakeApi(routes, calls),
-    connection: fakeConnection(routes, calls),
     // 本机那几句话的去处：`/lang` 写偏好失败那一句（这一组不关心它说了什么，但要能说得出去了哪儿）
     logger: (line) => logs.push(line),
     notice: (text, tone) => notices.push({ text, tone }),
@@ -1600,6 +1572,42 @@ describe("/mcp：入口作用域看 mcp.list 的 scope", () => {
       text: t("cmd.mcp.unknownScope", { scope: "nope" }),
       tone: "error",
     });
+  });
+
+  /**
+   * 这条过程调不到的时候：宿主没装 `mcp` 那一颗（`procedure-missing`），或者这一版不认得那张表。
+   *
+   * 断的是「**宿主那一句话上了屏、向导一个都没弹**」这一件事 —— 不是失败的类型名。走表之后那一次失败
+   * 是 `ClientError`（有分类、有码、有宿主给的成品句子），`runCommand` 把它原句折进「命令失败」那一句。
+   *
+   * 入口该不该先露出来是菜单的事（`HostHandles.modules` 那一份快照）：没装那一颗时用户不该先看见
+   * `/mcp`、按下去才撞上这一句。那一格不在命令层（命令层没有快照），记在这一包的答复里。
+   */
+  it("宿主没有这一条过程（没装 mcp 那一颗）：那句话说上屏，向导不弹", async () => {
+    const { host, notices } = createHost({
+      routes: {
+        "config.mcp.list": () => {
+          throw new ClientError(
+            "not-found",
+            "procedure-missing",
+            "这台宿主上没有「config.mcp.list」这一条过程：宿主那一侧没装 mcp 那一颗插件",
+          );
+        },
+      },
+    });
+
+    await runCommand("mcp", "/mcp", host);
+
+    expect(host.openWizard).not.toHaveBeenCalled();
+    expect(notices).toEqual([
+      {
+        text: t("cmd.failed", {
+          name: "mcp",
+          error: "这台宿主上没有「config.mcp.list」这一条过程：宿主那一侧没装 mcp 那一颗插件",
+        }),
+        tone: "error",
+      },
+    ]);
   });
 });
 

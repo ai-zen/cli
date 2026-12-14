@@ -4,14 +4,13 @@
  * 为什么单独一份：这几格既不是线上的（宿主那一侧没有同名的一份），也不是镜像上的派生 —— 它们是
  * 命令层对界面的许诺。`SelectItem` 是选择器那一屏要画的一行，`WizardEntryStep` 是配置向导从哪一屏
  * 进，`CommandLiveSession` 是本进程挂着的一段会话（`/sessions` 与 `/kill` 要的那几格），
- * `CommandApi` 是命令面要调的过程表。
+ * `CommandApi` 是命令面手上的调用口。
  *
- * 从不做什么：不在这里声明线上形状。`CommandApi` 从 SDK 的过程表派生（`HostApiOf`），
- * 每一条过程的名字与格子都只在表上写一次；这里只是把「命令面认哪几张模块表」那一句话说清。
+ * 从不做什么：不在这里声明线上形状，也不自己列一张「命令认哪几张模块表」的清单 ——
+ * `CommandApi` 就是连接那一层的 `HostHandles["api"]`（那四张表已经静态写全）。自列一份就是两处
+ * 清单，表上多一张的时候这里少一张，症状是「这一条命令在接线那一侧编不过」而看不出为什么。
  */
-import type { handoffProcedures, upgradesProcedures } from "@ai-zen/agents-sdk";
-import type { HostApiOf } from "@ai-zen/agents-sdk/server-client";
-
+import type { HostHandles } from "../server-client/index.js";
 import type { McpEditableScope } from "../config.js";
 import type { SessionState } from "../session.js";
 
@@ -28,17 +27,13 @@ export type WizardEntryStep =
   | { kind: "edit"; field: "apiKey"; endpointId: string };
 
 /**
- * 命令面要调的那张调用口：核心表之外，它还要两张模块表。
+ * 命令面手上的调用口：与连接那一层同一份（核心表 + 那一层声明的模块表）。
  *
- * - `handoff`：交接那三条（`handoff.start` / `.cancel` / `.status`）—— 连接层已经声明了它；
- * - `upgrades`：`host.upgrade` 今天在 `upgrades` 那一颗模块的过程表上，不是核心表的名字。
- *
- * 这个类型是**接线那一侧的一句要求**：交进来的调用口必须按这两张表建出来，否则 `/handoff` 与
- * `/upgrade` 在这张类型上就不存在（运行期则是 `procedure-missing`）。少了 `mcp` 那一张表不是漏写：
- * `mcpProcedures` 今天不在 `@ai-zen/agents-sdk` 的出口上，客户端声明不了它，`/mcp` 那一处的读法
- * 写在 `handlers.ts` 的 `mcpEntriesOf`。
+ * 为什么不在这里自己列「命令认哪几张表」：那张清单只有 `connection.ts` 一处（`HOST_ROUTES`）。在这里
+ * 再写一份，它添一张而这里漏添时，症状是「接线那一侧传进来的调用口编不过」—— 那一句报错指的不是
+ * 真原因。
  */
-export type CommandApi = HostApiOf<readonly [typeof handoffProcedures, typeof upgradesProcedures]>;
+export type CommandApi = HostHandles["api"];
 
 /**
  * 本进程挂着的一段会话，命令层读的那几格。

@@ -156,11 +156,6 @@ function createHost(scenario: Scenario = {}) {
       view: null,
     } as unknown as ChatSession,
     api,
-    connection: {
-      query: async () => {
-        throw new Error("这条命令不问原始连接");
-      },
-    } as unknown as ChatCommandHost["connection"],
     // 这条命令不写本机话，但接口上它是必填的（日志出口从参数上递）
     logger: () => {},
     notice: (text, tone) => notices.push({ text, tone }),
