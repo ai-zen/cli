@@ -30,7 +30,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -40,6 +40,7 @@ import type { FakeLlm, FakeLlmRequest } from "@ai-zen/fake-llm";
 import { pathsFor } from "@ai-zen/agents-sdk/host";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { DEFAULT_LOCALE, setLocale } from "./i18n/index.js";
 import { main } from "./index.js";
 import { openHost } from "./server-client/index.js";
 
@@ -71,6 +72,9 @@ const benches: Bench[] = [];
 
 afterEach(async () => {
   for (const bench of benches.splice(0).reverse()) await dispose(bench);
+  // 语言是模块级状态，而这一册共享一张模块图（`vitest.config.ts` 的 `isolate: false`）：跑过 `--help`
+  // 就把它按环境锁成了一种。谁锁了不还原，谁就把语言塞给下一个跑到的文件
+  setLocale(DEFAULT_LOCALE);
 });
 
 describe("stdio 那一档", () => {
@@ -139,6 +143,62 @@ describe("stdio 那一档", () => {
     expect(run.code).toBe(0);
     expect(run.stdout).toContain("-p");
     expect(run.stdout).toContain("--print");
+  });
+});
+
+/**
+ * `--save` 那一档（行为账 10.7、10.8）：加了它才把这一次写成一段真会话。
+ *
+ * 三条判据：新会话的 id 走诊断流（stderr，管道那一侧看不见）；库里真的多了一段、那一句落在它身上；
+ * 以及「上次打开的是哪一段」那一份账一个字节都不动。
+ */
+describe("stdio 那一档 / --save", () => {
+  it("建会话、唤醒、投递、等它答完：id 打到 stderr，正文仍只走 stdout，退出码 0", async () => {
+    const bench = await makeBench();
+    const run = await runCli(bench, ["--save", "留一份"]);
+
+    expect(run.code).toBe(0);
+    expect(run.stdout).toBe(`${REPLY}\n`);
+
+    const saved = /Saved session: (\S+)/.exec(run.stderr);
+    expect(saved).not.toBeNull();
+    const sessionId = saved![1]!;
+
+    // 库里真的多了一段：只有那一段，id 就是打到 stderr 上那个
+    const host = await openHost({ dataRoot: bench.dataRoot, entry: HOST_CLI });
+    try {
+      const listed = await host.api["session.list"].query({});
+      expect(listed.sessions.map((row) => row.id)).toEqual([sessionId]);
+
+      // 那一句与那一句答复都落在那一段的历史上（一次性那条路一行都不留，见上一条用例）
+      const { messages } = await host.api["session.history"].query({ sessionId });
+      const texts = messages.map((message) => JSON.stringify(message.content));
+      expect(texts.some((text) => text.includes("留一份"))).toBe(true);
+      expect(texts.some((text) => text.includes(REPLY))).toBe(true);
+    } finally {
+      await host.close();
+    }
+  });
+
+  it("不挪「上次打开的是哪一段会话」：那一份账一个字节都不写（行为账 10.8）", async () => {
+    const bench = await makeBench();
+    const run = await runCli(bench, ["--save", "留一份"]);
+
+    expect(run.code).toBe(0);
+    // 脚本不该改动交互界面的续接位置：写了它，下次 `ai` 就会续接到一条管道结果上
+    const entries = await readdir(bench.dataRoot, { recursive: true });
+    expect(entries.filter((entry) => String(entry).includes("last-session"))).toEqual([]);
+  });
+
+  it("模型那一侧报错：stdout 空、错误走 stderr、退出码 1，不说「存到哪一段」", async () => {
+    const bench = await makeBench({ unreachable: true });
+    const run = await runCli(bench, ["--save", "你好，宿主"]);
+
+    expect(run.code).toBe(1);
+    expect(run.stdout).toBe("");
+    expect(run.stderr).toContain(`连不上「${DEAD_ENDPOINT}/chat/completions」`);
+    // 回答没上来就不报 id：那一句已经是原因，再给一个 id 是把人往「存好了」上引
+    expect(run.stderr).not.toContain("Saved session");
   });
 });
 

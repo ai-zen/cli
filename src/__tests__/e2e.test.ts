@@ -246,14 +246,15 @@ describe("E2E: 一次性那一档（-p / --save / 纯 stdio 的错法）", () =>
     expect(run.stderr).toBe("");
   }, 60_000);
 
-  it("--save：今天没有落点，明说一句、退出码 1，stdout 一个字节都不写", async () => {
-    const scratch = await makeScratchDir();
-    const run = await runCli(["--save", "留一份"], { env: { AI_ZEN_DIR: scratch } });
+  it("--save：把这一趟写成一段真会话，新会话的 id 打到 stderr、正文仍只走 stdout", async () => {
+    const bench = await makeBench();
+    const run = await runCli(["--save", "留一份"], { env: { AI_ZEN_DIR: bench.dataRoot } });
 
-    expect(run.exitCode).toBe(1);
-    expect(run.stdout).toBe("");
-    expect(run.stderr).toContain("--save");
-  });
+    expect(run.exitCode).toBe(0);
+    expect(run.stdout).toBe(`${REPLY}\n`);
+    // id 由宿主分配，客户端只负责把它写出来：诊断流上有它，管道那一侧看不见
+    expect(run.stderr).toMatch(/Saved session: \S+/);
+  }, 60_000);
 
   it("不带参数 + 空管道：既没有参数也没有管道输入 → 退出码 2，stdout 空", async () => {
     const scratch = await makeScratchDir();

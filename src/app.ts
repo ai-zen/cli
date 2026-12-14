@@ -16,15 +16,8 @@
  *
  * 不在这里的事：stdio 那一档的实现（`stdio.ts`）、界面（`tui/`，且只许动态 import，见 `runTuiImpl`）。
  */
-import { pathsFor } from "@ai-zen/agents-sdk/host";
-import {
-  connectHostApi,
-  localToken,
-  readHostFile,
-  type ConnectedHostApi,
-} from "@ai-zen/agents-sdk/server-client";
-
 import { applyCliEnv, resolveCliEnv, serverUrlError, type CliEnv } from "./env.js";
+import { readHostStatus, type HostStatus } from "./host-status.js";
 import { installHook, uninstallHook } from "./hook.js";
 import { t } from "./i18n/index.js";
 import { initLocale } from "./i18n/preferences.js";
@@ -32,65 +25,6 @@ import { resolveInvocation, type Invocation, type TtyState } from "./mode.js";
 import { runStdio, type StdioDeps } from "./stdio.js";
 import type { RunTuiOptions } from "./tui/index.js";
 import { CLI_VERSION } from "./version.js";
-
-/**
- * 宿主状态：在跑就是它的地址与它自报的版本，不在跑就是一句原因。
- *
- * 打印出去的是这一份本身（JSON），所以它只放脚本能据以分支的格，不放句子以外的修饰。
- */
-export type HostStatus =
-  | {
-      readonly running: true;
-      readonly endpoint: string;
-      readonly host: { readonly version: string };
-    }
-  | { readonly running: false; readonly reason: string };
-
-/**
- * 问一次宿主状态：只打印状态，不拉起宿主、不进界面（没在跑由调用处用退出码 1 说话）。
- *
- * 这一格住在这个文件里，不在 `server-client/connection.ts`：那一份只管「连上这一台」，连不上就抛；
- * 而这一档要的是「问一句在不在」，问不到也是一个答复（`running: false` 加一句原因）。
- *
- * 三条路各说各的：
- *
- * 1. **地址**：给了 `--server` 就是那一台（本机的发现文件与它无关）；没给就读本机的发现文件。这里不
- *    走 `ensureHost`：那一趟在找不到的时候会拉起一台宿主，而这一档的判据正是不拉起它。
- * 2. **令牌**：`connectHostApi` 的 `options.token` 必给。本机那一串由 SDK 从同一个数据根的
- *    `run/token.v2` 读出来（`localToken`），远端那一串由人经 `AI_ZEN_SERVER_TOKEN` 交进来。两处都拿
- *    不到时明说拿不到：空串交给连接层是拿一串一定被拒的令牌去敲门，宿主那一侧回的是「令牌不对」，
- *    把人指到一个不存在的问题上。
- * 3. **在不在跑**：探活是 `host.initialize`（旧版那一格 `host.version` 已经不在过程表上）。它回的那
- *    一帧里 `version` 与旧的一格同值，所以「在跑的那一台是哪一版」读的还是这一格。
- */
-export async function readHostStatus(env: CliEnv): Promise<HostStatus> {
-  const paths = pathsFor(env.aiZenDir);
-  const url = env.serverUrl ?? readHostFile(paths.hostFile)?.url;
-  if (url === undefined) return { running: false, reason: `没有发现文件：${paths.hostFile}` };
-
-  const token = env.serverToken ?? localToken(paths.tokenFile);
-  if (token === "") {
-    return {
-      running: false,
-      reason: `读不到令牌：${paths.tokenFile}（这个数据根上还没有谁交付过本机令牌）`,
-    };
-  }
-
-  let connected: ConnectedHostApi;
-  try {
-    connected = await connectHostApi(url, { token });
-  } catch (error) {
-    return { running: false, reason: sentenceOf(error) };
-  }
-  try {
-    const handshake = await connected.api["host.initialize"].query();
-    return { running: true, endpoint: url, host: { version: handshake.version } };
-  } catch (error) {
-    return { running: false, reason: sentenceOf(error) };
-  } finally {
-    await connected.close();
-  }
-}
 
 export interface CliAppDeps {
   argv?: string[];
@@ -217,11 +151,10 @@ export class CliApp {
         return 0;
 
       case "stdio":
-        if (invocation.save) {
-          this.writeErr(`${SAVE_NOT_WIRED}\n`);
-          return 1;
-        }
-        return this.runStdioImpl(invocation.instruction, this.stdioDeps());
+        return this.runStdioImpl(invocation.instruction, {
+          ...this.stdioDeps(),
+          save: invocation.save,
+        });
 
       case "tui":
         await this.runTuiImpl({
@@ -251,14 +184,6 @@ export class CliApp {
   }
 }
 
-/**
- * `--save` 那一档今天没有落点：把一次性调用存成一段会话，那一趟的实现住在 `stdio.ts`（行为账 10.7），
- * 而那一份今天只做「一句话进去、一段正文出来」。这里明说没接上，并且不把这一趟发出去：用户要的是
- * 一段存下来的会话，只给正文而存档悄悄没成，比拒绝更坏。
- */
-const SAVE_NOT_WIRED =
-  "ai: --save 今天还没有落点：一次性调用存成会话那一路还没接进 stdio，这一次没有发出去，也没有存档。";
-
 function needsHost(invocation: Invocation): boolean {
   return (
     invocation.kind === "stdio" || invocation.kind === "tui" || invocation.kind === "server-status"
@@ -269,25 +194,12 @@ function serverUrlFlagOf(invocation: Invocation): string | undefined {
   return needsHost(invocation) && "serverUrl" in invocation ? invocation.serverUrl : undefined;
 }
 
-/** 失败那一句：`Error` 取原话，别的来路（抛了个字符串）也说得出来 */
-function sentenceOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
-/**
- * `-p` 那一行。新版的参数面用 `-p` / `--print` 点名那一句指令，而 `cli.help.options` 那两册文案按旧
- * 命令行（只有位置参数）写成，还没有这一格。它属于那一册：补进去之后删掉这一行。
- */
-const PRINT_OPTION =
-  "  -p, --print <prompt>            Ask one question in pure stdio mode; the answer goes to stdout";
-
 function helpText(version: string): string {
   return (
     [
       t("cli.help.title", { version }),
       t("cli.help.usage"),
       t("cli.help.options"),
-      PRINT_OPTION,
       t("cli.help.notes"),
     ].join("\n") + "\n"
   );

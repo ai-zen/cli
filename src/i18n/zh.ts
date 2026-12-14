@@ -23,6 +23,10 @@ export const zh: Record<string, string> = {
   "status.totalTokens": "累计\u00a0{n}\u00a0tok",
   "status.avgRate": "⚡\u00a0均速\u00a0{rate}",
 
+  // `state_update` 那一档 `unknown` 的词。键就是那句中文原文（这一册的规矩：键即原文），
+  // 因为消费方 `tui/components.tsx` 就是拿这句原文取的
+  这条路上看不到这一段了: "这条路上看不到这一段了",
+
   "effort.off": "关",
   "effort.none": "关",
   "effort.minimal": "极低",
@@ -302,8 +306,6 @@ export const zh: Record<string, string> = {
   "chat.bootHint": "按 k 打开配置中心（设置 API Key 与端点地址）· Enter 返回",
   "welcome.tagline": "终端 AI 协作台",
   "msg.imageAssetHeader": "[图片 {n}] 素材位于宿主，终端不展开（Ctrl+O 打开）",
-  "msg.imageInlineHeader": "[图片 {n}] 内联于消息内容，终端不展开",
-  "msg.imageUrlHeader": "[图片：{url}]",
   "msg.imageSize": "尺寸：{width} × {height}",
   "msg.imageSizeUnknown": "尺寸：未知",
   "msg.imageName": "文件名：{name}",
@@ -373,7 +375,7 @@ export const zh: Record<string, string> = {
   "cli.help.usage":
     "\n 用法:\n  ai                      进入交互式界面（TUI，需 stdin/stdout 为 TTY）\n  ai <提示词>              以纯 stdio 模式提问，结果写入 stdout\n  cat 文件 | ai “总结要点”  通过管道传入内容，参数作为指令\n  ai hook install         安装 shell 兜底钩子（命令不存在时转发给 AI）\n  ai hook uninstall       卸载 shell 兜底钩子",
   "cli.help.options":
-    "\n 选项:\n  --save                  保存本次会话到存档（默认不落盘）\n  --tui [提示词…]          强制进入交互界面，提示词作为首条消息自动发送（shell 钩子用）\n  --new                   进入交互界面时开新会话，不续接上一次\n  --server <url>          连到显式指定的宿主（如 wss://example.com/ai-zen；也可用 AI_ZEN_SERVER_URL）\n  -h, --help              显示本帮助\n  -v, --version           显示版本号\n  --server-status         打印常驻宿主的状态（JSON，未运行退出码 1）",
+    "\n 选项:\n  --save                  保存本次会话到存档（默认不落盘）\n  --tui [提示词…]          强制进入交互界面，提示词作为首条消息自动发送（shell 钩子用）\n  --new                   进入交互界面时开新会话，不续接上一次\n  --server <url>          连到显式指定的宿主（如 wss://example.com/ai-zen；也可用 AI_ZEN_SERVER_URL）\n  -h, --help              显示本帮助\n  -v, --version           显示版本号\n  --server-status         打印常驻宿主的状态（JSON，未运行退出码 1）\n  -p, --print <提示词>     点名那一句指令（与 ai <提示词> 同义，脚本里写全名）",
   "cli.help.notes":
     "\n 说明:\n  stdio 模式无任何交互，结果走 stdout、日志走 stderr，成功退出码 0。\n  远端令牌用 AI_ZEN_SERVER_TOKEN 传，不写命令行（argv 会出现在 ps 输出与 shell 历史里）。",
 

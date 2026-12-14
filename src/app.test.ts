@@ -15,8 +15,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CliApp, readHostStatus, type CliAppDeps, type HostStatus } from "./app.js";
+import { CliApp, type CliAppDeps } from "./app.js";
 import { applyCliEnv, cliEnv, resolveCliEnv, type CliEnv } from "./env.js";
+import { isLoopbackHost, readHostStatus, type HostStatus } from "./host-status.js";
 import type { RunTuiOptions } from "./tui/index.js";
 import type { StdioDeps } from "./stdio.js";
 
@@ -170,7 +171,8 @@ describe("server-status：把这一次的事实递下去，退出码按「在不
       readStatus: async (): Promise<HostStatus> => ({
         running: true,
         endpoint: "ws://127.0.0.1:8790",
-        host: { version: "0.1.0-alpha.0" },
+        // 宿主那一帧自报的三层版本：`/version` 要的四格里有三格来自它
+        host: { version: "0.1.0-alpha.0", sdk: "0.2.0-alpha.1", core: "0.3.0-alpha.2" },
       }),
     });
     expect(await running.app.run()).toBe(0);
@@ -250,12 +252,17 @@ describe("stdio：把指令与这一次的事实一起递下去，退出码原�
     expect(calls.stdio[0]!.instruction).toBe("");
   });
 
-  it("--save 今天没有落点：一句说明、退出码 1，一次都不发出去（不假装存了档）", async () => {
-    const { app, out, err, calls } = makeApp(["--save", "留一份"]);
-    expect(await app.run()).toBe(1);
-    expect(calls.stdio).toHaveLength(0);
-    expect(out()).toBe("");
-    expect(err()).toContain("--save");
+  it("--save 落到 stdio 的入参上（存档那一趟的实现住在 stdio.ts：行为账 10.7）", async () => {
+    const { app, calls } = makeApp(["--save", "留一份"]);
+    expect(await app.run()).toBe(0);
+    expect(calls.stdio[0]!.instruction).toBe("留一份");
+    expect(calls.stdio[0]!.deps.save).toBe(true);
+  });
+
+  it("不给 --save：那一格是 `false`（默认不落盘，行为账 10.6）", async () => {
+    const { app, calls } = makeApp(["留一份"]);
+    await app.run();
+    expect(calls.stdio[0]!.deps.save).toBe(false);
   });
 });
 
@@ -366,6 +373,40 @@ describe("readHostStatus：只问在不在，不拉起宿主", () => {
 
     const status = await readHostStatus({ aiZenDir: root });
     expect(status.running).toBe(false);
-    expect(status.running === false ? status.reason : "").toContain("读不到令牌");
+    expect(status.running === false ? status.reason : "").toContain("读不到本机令牌");
+  });
+
+  it("`--server` 指到非回环地址而没给令牌 → 说的是「要设环境变量」，不是「令牌不对」", async () => {
+    const root = tempRoot();
+    const status = await readHostStatus({
+      aiZenDir: root,
+      serverUrl: "wss://example.com/ai-zen",
+    });
+
+    expect(status.running).toBe(false);
+    const reason = status.running === false ? status.reason : "";
+    // 两件事两句话：远端那一台要的是「你没带令牌」，本机那一台读不到令牌说的是「这台机器还没交付过」
+    expect(reason).toContain("AI_ZEN_SERVER_TOKEN");
+    expect(reason).not.toContain("读不到本机令牌");
+  });
+});
+
+describe("isLoopbackHost：令牌从哪儿读全看这一格", () => {
+  it("本机那几种写法都算回环（含没写 scheme 的 `host:port`）", () => {
+    for (const address of [
+      "ws://127.0.0.1:8790",
+      "wss://127.0.0.1",
+      "http://localhost:8790/ai-zen",
+      "127.0.0.1:8790",
+      "ws://[::1]:8790",
+    ]) {
+      expect(isLoopbackHost(address), address).toBe(true);
+    }
+  });
+
+  it("别的一律算远端（读不出来也算：判成本机等于把本机那一串令牌寄出去）", () => {
+    for (const address of ["wss://example.com/ai-zen", "ws://10.0.0.5:8790", "不是个地址"]) {
+      expect(isLoopbackHost(address), address).toBe(false);
+    }
   });
 });

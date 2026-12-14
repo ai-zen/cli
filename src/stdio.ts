@@ -37,6 +37,7 @@ import { AgentNS } from "@ai-zen/agents-core";
 
 import { openHost } from "./server-client/index.js";
 import type { HostHandles } from "./server-client/index.js";
+import { ChatSession } from "./session.js";
 
 /** 没有输入时那一句：说清两种给法，不猜用户想干什么 */
 const NO_INPUT =
@@ -157,20 +158,27 @@ export interface StdioDeps extends Partial<StdioIo> {
    */
   readonly dataRoot?: string;
   /**
-   * 这一次在哪个目录上装配（`runOnce` 的 `cwd`）。不给就是 `process.cwd()`。
+   * 这一趟在哪个目录上装配（`runOnce` 的 `cwd`，也是 `--save` 认项目用的那个目录）。不给就是
+   * `process.cwd()`。
    *
    * 为什么这一格要能换：`cwd` 决定这一趟看得到哪些工具与哪一份项目配置（装配按目录一份）。用例要
    * 把它指到临时目录里，不然它们读的是本仓。
    */
   readonly cwd?: string;
+  /**
+   * `--save`：把这一趟写成一段真会话（行为账 10.7）。不给就是不落盘 —— 那一条路走
+   * `runtime.agent.runOnce`，不建会话行、不建项目行，跑完就散。
+   */
+  readonly save?: boolean;
 }
 
 /**
  * 跑这一档：一句话进去，正文出来。交回退出码（调用处拿它当 `process.exitCode`）。
  *
- * 三步：拼出那一句 → 连宿主（不在就拉起一台）→ 发一次 `runtime.agent.runOnce` 并把回答写出去。
- * 中间任何一步失败都不抛给调用处：这一档就是「退出码 + stderr 上一句话」这两个出口，抛出去只会
- * 让上层再包一次，句子就变成两句不一样的话。
+ * 三步：拼出那一句 → 连宿主（不在就拉起一台）→ 发一次请求并把回答写出去。发哪一条看 `save`：不落盘
+ * 那一条走 `runtime.agent.runOnce`（不建会话行、不建项目行），要求存档那一条走 `runSaved`。中间任何
+ * 一步失败都不抛给调用处：这一档就是「退出码 + stderr 上一句话」这两个出口，抛出去只会让上层再包一次，
+ * 句子就变成两句不一样的话。
  */
 export async function runStdio(instruction: string, deps: StdioDeps = {}): Promise<number> {
   const io: StdioIo = {
@@ -185,12 +193,22 @@ export async function runStdio(instruction: string, deps: StdioDeps = {}): Promi
     return 2;
   }
 
-  /** 这一趟停下来了没有，以及是怎么停的。`host` 在它后面才连上，所以先留着那一格 */
+  /** 停下来了没有，以及是怎么停的。`host` 在它后面才连上，所以先留着那一格 */
   let stopped: StopReason | undefined;
   let host: HostHandles | undefined;
+  /**
+   * 这一趟停下来的那一声。等回答那一处要 race 在它上面：`waitForReply` 每 500ms 自己重看一眼，而它看
+   * 的是「回话有没有落地」，不看「这一趟是不是被取消了」—— 连接被 `stop` 关掉之后那一声永远不会来，
+   * 不 race 的话 Ctrl-C 会挂着一个空转的进程。
+   */
+  let callStopped: () => void = () => {};
+  const stoppedAt = new Promise<void>((resolve) => {
+    callStopped = resolve;
+  });
   const stop = (reason: StopReason): void => {
     if (stopped !== undefined) return;
     stopped = reason;
+    callStopped();
     // 停掉这一次的唯一动作：断开这条连接（原因见文件头）。还没连上时什么都不做 ——
     // 连上之后 `stopCode()` 那一处会让这一趟直接收场，不会把请求发出去
     void host?.close().catch(() => {});
@@ -230,8 +248,13 @@ export async function runStdio(instruction: string, deps: StdioDeps = {}): Promi
     const afterAgent = stopCode();
     if (afterAgent !== undefined) return afterAgent;
 
+    const cwd = deps.cwd ?? process.cwd();
+    if (deps.save === true) {
+      return await runSaved({ host, prompt, agentId, cwd, io, stopCode, stoppedAt });
+    }
+
     const { messages } = await host.api["runtime.agent.runOnce"].mutate({
-      cwd: deps.cwd ?? process.cwd(),
+      cwd,
       agentId,
       content: prompt,
     });
@@ -253,36 +276,109 @@ export async function runStdio(instruction: string, deps: StdioDeps = {}): Promi
 }
 
 /**
- * 把这一次跑出来的消息写到两个出口上：正文进 stdout，失败进 stderr。
+ * `--save` 那一趟：把这一次写成一段真会话（行为账 10.7）。
  *
- * 失败的那一条在 assistant 消息的 `error` 上（内核把模型的失败挂在消息上，`runOnce` 照常交回消息
- * 而不是抛，见 `packages/core/src/Agent.ts` 的 `runTurn`），所以这里读 `error.message` 就是宿主给的
- * 那句成品句 —— 原样写出去，不另拼一句「ai: xxx 失败」。
+ * 五步，次序是要紧的：认项目（`workspace.ensure`，目录就是这一趟的 `cwd`）→ 建一行会话
+ * （`session.create`）→ **唤醒**（`session.wake`：建行只落一行，活物是唤醒了才有的，旧版那一路也是先唤醒
+ * 再投递）→ 投那一句（`ChatSession.send`，落到 `session.push`）→ 等它答完（`waitForReply`：按消息判，
+ * 不按 `status`）。
+ *
+ * 新会话的 id 打到诊断流上（stderr），正文仍旧只走 stdout：脚本里 `ai --save … 2>&1` 才拿得到那个 id，
+ * 而管道那一侧看不见它。
+ *
+ * **不写 `last-session.json`**：那是交互界面「上次打开的是哪一段」的账，一次性调用不该挪它（行为账
+ * 10.8）。那一份只由界面那一层写，这里连它的路径都不拼。
+ */
+async function runSaved(input: {
+  host: HostHandles;
+  prompt: string;
+  agentId: string;
+  cwd: string;
+  io: StdioIo;
+  stopCode(): number | undefined;
+  stoppedAt: Promise<void>;
+}): Promise<number> {
+  const { host, prompt, agentId, cwd, io, stopCode, stoppedAt } = input;
+
+  const { workspace } = await host.api["workspace.ensure"].mutate({ cwd });
+  const { session: row } = await host.api["session.create"].mutate({
+    workspaceId: workspace.id,
+    agentId,
+  });
+  await host.api["session.wake"].mutate({ sessionId: row.id });
+
+  const chat = await ChatSession.open(host, row.id, () => {});
+  try {
+    await chat.send(prompt);
+    const landed = await Promise.race([
+      chat.waitForReply().then(() => true),
+      stoppedAt.then(() => false),
+    ]);
+    if (!landed) return stopCode() ?? 1;
+
+    const verdict = verdictOf(chat.messages);
+    if (verdict.kind === "failed") {
+      io.writeErr(verdict.line);
+      return 1;
+    }
+    // 回答可用了才说「存到哪一段」：失败那一趟前面已经有一句原因，再报一个 id 是把人往「存好了」上引
+    io.writeErr(`Saved session: ${row.id}`);
+    writeReplyText(verdict.text, io);
+    return 0;
+  } finally {
+    chat.dispose();
+  }
+}
+
+/** 这一次跑出来的那一条回答：能写出去的就是正文，不能的就是那句原因 */
+type AnswerVerdict =
+  | { readonly kind: "ok"; readonly text: string }
+  | { readonly kind: "failed"; readonly line: string };
+
+/**
+ * 从消息里认这一轮的回答：最后一条助手消息，以及它能不能写出去。
+ *
+ * 失败的那一条在 assistant 消息的 `error` 上（内核把模型的失败挂在消息上，`runOnce` 与 `session.push`
+ * 都照常交回消息而不是抛，见 `packages/core/src/Agent.ts` 的 `runTurn`），所以这里读 `error.message`
+ * 就是宿主给的那句成品句 —— 原样写出去，不另拼一句「ai: xxx 失败」。
  *
  * 注意它在线上是被 JSON 过的（`{ code, message }`），不是 `AgentError` 实例：形状够用，别拿它
  * `instanceof` 判。
  */
-function writeAnswer(messages: readonly AgentNS.Message[], io: StdioIo): number {
+function verdictOf(messages: readonly AgentNS.Message[]): AnswerVerdict {
   const answer = lastAnswer(messages);
-  if (answer === undefined) {
-    io.writeErr(NO_ANSWER);
-    return 1;
-  }
+  if (answer === undefined) return { kind: "failed", line: NO_ANSWER };
 
   if (answer.status === AgentNS.MessageStatus.Error) {
     const said = answer.error?.message;
-    io.writeErr(said !== undefined && said.length > 0 ? said : NO_ANSWER);
-    return 1;
+    return {
+      kind: "failed",
+      line: said !== undefined && said.length > 0 ? said : NO_ANSWER,
+    };
   }
   if (answer.status === AgentNS.MessageStatus.Aborted) {
-    io.writeErr(ABORTED_ANSWER);
-    return 1;
+    return { kind: "failed", line: ABORTED_ANSWER };
   }
 
-  const text = extractText(answer.content);
-  // 正文末尾补一个换行（终端上不收尾那一行会被提示符吃掉），除此之外一个字节都不加：
-  // 用例逐字比 stdout，多一个空格都算改了判据
+  return { kind: "ok", text: extractText(answer.content) };
+}
+
+/**
+ * 正文写到 stdout：末尾补一个换行（终端上不收尾那一行会被提示符吃掉），除此之外一个字节都不加 ——
+ * 用例逐字比 stdout，多一个空格都算改了判据。
+ */
+function writeReplyText(text: string, io: StdioIo): void {
   if (text) io.writeOut(text.endsWith("\n") ? text : text + "\n");
+}
+
+/** 把这一次跑出来的消息写到两个出口上：正文进 stdout，失败进 stderr */
+function writeAnswer(messages: readonly AgentNS.Message[], io: StdioIo): number {
+  const verdict = verdictOf(messages);
+  if (verdict.kind === "failed") {
+    io.writeErr(verdict.line);
+    return 1;
+  }
+  writeReplyText(verdict.text, io);
   return 0;
 }
 

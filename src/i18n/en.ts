@@ -23,6 +23,9 @@ export const en: Record<string, string> = {
   "status.totalTokens": "total\u00a0{n}\u00a0tok",
   "status.avgRate": "⚡\u00a0avg\u00a0{rate}",
 
+  // `state_update` 的 `unknown`: not a run state, this session is no longer visible on this path
+  这条路上看不到这一段了: "This session is no longer visible on this connection",
+
   "effort.off": "off",
   "effort.none": "off",
   "effort.minimal": "minimal",
@@ -325,8 +328,6 @@ export const en: Record<string, string> = {
   "welcome.tagline": "The AI collaboration desk in your terminal",
   "msg.imageAssetHeader":
     "[image {n}] the asset lives in the host; not expanded in the terminal (Ctrl+O opens it)",
-  "msg.imageInlineHeader": "[image {n}] inlined in the message; not expanded in the terminal",
-  "msg.imageUrlHeader": "[Image: {url}]",
   "msg.imageSize": "Size: {width} × {height}",
   "msg.imageSizeUnknown": "Size: unknown",
   "msg.imageName": "File name: {name}",
@@ -399,7 +400,7 @@ export const en: Record<string, string> = {
   "cli.help.usage":
     '\nUsage:\n  ai                              Start the interactive UI (TUI; stdin/stdout must be a TTY)\n  ai <prompt>                     Ask in pure stdio mode; the result goes to stdout\n  cat file | ai "summarize it"   Pipe content in; the argument is the instruction\n  ai hook install                 Install the shell fallback hook (route unknown commands to the AI)\n  ai hook uninstall               Uninstall the shell fallback hook',
   "cli.help.options":
-    "\nOptions:\n  --save                          Save this session to the archive (off by default)\n  --tui [prompt…]                 Force the interactive UI; the prompt is auto-sent as the first message (used by the shell hook)\n  --new                           Start a new session instead of resuming the last one\n  --server <url>                  Talk to this host instead of the local one (e.g. wss://example.com/ai-zen; AI_ZEN_SERVER_URL does the same)\n  -h, --help                      Show this help\n  -v, --version                   Show the version\n  --server-status                 Print the resident host status (JSON; exit code 1 when not running)",
+    "\nOptions:\n  --save                          Save this session to the archive (off by default)\n  --tui [prompt…]                 Force the interactive UI; the prompt is auto-sent as the first message (used by the shell hook)\n  --new                           Start a new session instead of resuming the last one\n  --server <url>                  Talk to this host instead of the local one (e.g. wss://example.com/ai-zen; AI_ZEN_SERVER_URL does the same)\n  -h, --help                      Show this help\n  -v, --version                   Show the version\n  --server-status                 Print the resident host status (JSON; exit code 1 when not running)\n  -p, --print <prompt>            Name the instruction explicitly (same as ai <prompt>)",
   "cli.help.notes":
     "\nNotes:\n  stdio mode is non-interactive: the result goes to stdout, logs to stderr, exit code 0 on success.\n  A remote token goes in AI_ZEN_SERVER_TOKEN, never on the command line (argv shows up in ps and shell history).",
 
