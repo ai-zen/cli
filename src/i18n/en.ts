@@ -70,15 +70,12 @@ export const en: Record<string, string> = {
   "notice.subAgentFailed": "Sub-agent {name} did not finish",
   "notice.subAgentFailedWhy": "Sub-agent {name} did not finish: {error}",
   "notice.subAgentAborted": "Sub-agent {name} was stopped",
-  "notice.startFailed": "Could not start this session: {error}",
   "notice.resumeFailed": "Could not resume this session: {error}",
   "notice.pressCtrlDAgain": "Press Ctrl+D again to exit",
   "notice.languageChanged": "Interface language switched to English",
   "notice.deleteAllHint":
     "Ctrl+X clears this session's notices; Ctrl+G clears all; /error shows the last failure's original text",
   "notice.deleteAllFailed": "Could not clear the notices: {error}",
-  "notice.formsReadFailed": "Could not read pending forms: {error}",
-  "notice.noticesCatchupFailed": "Could not read the notices: {error}",
   "notice.mentionNoWorkspace": "No workspace entered yet: @ completion is unavailable",
   "notice.deleteAllAllTitle":
     "Clear all {n} notices? Global notices belong to no session, so they go too; notices for other sessions that nobody has seen yet go too. This cannot be undone.",
@@ -357,47 +354,12 @@ export const en: Record<string, string> = {
   "app.unexpected": "✖ An unexpected error occurred: {error}",
   "app.modelSwitchFailed": "✖ This session could not switch to the chosen model: {error}",
 
-  "connect.title": "Connect to a host",
-  "connect.firstRunHint": "First run: pick a host — this machine or a remote one",
-  "connect.local": "This machine",
-  "connect.localHint": "Start a host on this computer (downloaded first if needed)",
-  "connect.remote": "Remote",
-  "connect.remoteHint": "Enter an address and token",
-  "connect.retry": "Retry",
-  "connect.exit": "Quit",
-  "connect.exitHint": "Don't connect now",
-  "connect.keys": "↑↓ select · Enter confirm · Esc quit",
-  "connect.connecting": "Connecting…",
-  "connect.addressTitle": "Host address",
-  "connect.addressHelp": "e.g. wss://example.com/ai-zen or 10.0.0.5:8790 (no scheme means ws://)",
-  "connect.tokenTitle": "Access token",
-  "connect.tokenHelp":
-    "Leave empty to use this machine's host token (generated when the host starts)",
-  "connect.continue": "Continue",
-  "connect.back": "Back",
-  "connect.connect": "Connect",
-
   "ws.folderMissing": " (folder is gone)",
   "ws.title": "Pick a workspace",
-  "ws.hint":
-    "The host runs on another machine: both the list below and the path you type are on that machine",
-  "ws.newLabel": "New workspace…",
-  "ws.loading": "Reading workspaces…",
-  "ws.pathTitle": "Workspace directory (path on the host)",
-  "ws.pathHelp":
-    "e.g. /srv/repos/api, or a path starting with ~ (the host's home directory) — this path is on the host machine, not on this one",
-  "ws.pathEmpty": "Enter a path on the host",
-  "ws.pathSubmit": "Use this directory",
-  "ws.back": "Back to the list",
-  "ws.keys": "↑↓ select · Enter confirm · Esc quit",
 
-  "download.title": "Preparing the local host",
   "download.stage.resolving": "Looking up the version to download…",
   "download.stage.installing": "Downloading and installing the host (slow the first time)…",
   "download.stage.starting": "Starting the host…",
-  "download.cancelled": "Cancelled: the local host was not started",
-  "download.keysRunning": "Esc / Ctrl+C to cancel and connect to a remote host instead",
-  "download.keysFailed": "R to retry · Esc to go back and use a remote host",
 
   "cli.help.title": "ai — AI-Zen CLI v{version}",
   "cli.help.usage":

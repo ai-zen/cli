@@ -61,7 +61,12 @@ const DYNAMIC_KEYS = new Set(
   DYNAMIC_KEY_FAMILIES.flatMap(({ prefix, values }) => values.map((value) => `${prefix}${value}`)),
 );
 
-/** 递归收集 `src/` 下的源码文件 */
+/**
+ * 递归收集 `src/` 下的生产码文件。
+ *
+ * 不收测试文件（`*.test.ts` / `*.test.tsx`）：用例的读者是改代码的人，它引一个键不等于这个键会上屏
+ * —— 把用例算进来，「只被用例当夹具引用」的词条就永远报不出来，而这一条的文档注释承诺的正是把它报出来。
+ */
 async function sourceFiles(dir: string): Promise<string[]> {
   const out: string[] = [];
   for (const entry of await readdir(dir, { withFileTypes: true })) {
@@ -72,7 +77,9 @@ async function sourceFiles(dir: string): Promise<string[]> {
       out.push(...(await sourceFiles(path)));
       continue;
     }
-    if (/\.tsx?$/.test(entry.name)) out.push(path);
+    if (!/\.tsx?$/.test(entry.name)) continue;
+    if (/\.test\.tsx?$/.test(entry.name)) continue;
+    out.push(path);
   }
   return out;
 }
