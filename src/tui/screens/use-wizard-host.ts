@@ -5,12 +5,19 @@ import { agentListOf, type AgentList } from "../../agents-store.js";
 import { resolveCredential } from "../../config-editor.js";
 import { failureText } from "../../failure.js";
 import type { WizardApi, WizardCloseResult, WizardStep } from "../config-wizard/index.js";
-import { listMcpServers } from "../config-wizard/mcp-calls.js";
 import { t } from "../../i18n/index.js";
 import type { Notice } from "./notice.js";
 
 export interface WizardHostDeps {
   api: WizardApi;
+  /**
+   * 这一台根上装着的模块名（`host.initialize` 的快照，`HostHandles.modules`）。
+   *
+   * 只干一件事：没装 mcp 那一颗就不问 `config.mcp.list`。那一条过程在调用口上是有的（四张模块表
+   * 静态写全），但宿主会答 `procedure-missing`，而读快照是一条链：那一下失败会把整个向导拦在门外
+   * （编端点、改默认项那些不需要 mcp 的步骤也进不去）。
+   */
+  modules: readonly string[];
   modelId: string;
   workspaceId: string;
   notify: (text: string, tone?: Notice["tone"]) => void;
@@ -32,6 +39,7 @@ export interface WizardHostState {
 
 export function useWizardHost({
   api,
+  modules,
   modelId,
   workspaceId,
   notify,
@@ -59,7 +67,15 @@ export function useWizardHost({
     // 读成客户端那一份 `AppConfig` 只走一个口（`parseAppConfig`），不在这里再逐格拼一遍
     const { config } = await api["config.get"].query();
     const definitions = await api["config.agents.list"].query();
-    const servers = workspaceId === "" ? [] : await listMcpServers(api, workspaceId);
+    // 两件事同时成立才问 MCP 那一份清单，缺一件就不问，也不编一份空的当回答：
+    // - 这一台装没装 mcp 那一颗（`modules`）：没装就答 `procedure-missing`，一问就把整条链拉断；
+    // - 这一段有没有项目（`workspaceId` 空串 = 还没选项目）：那三条过程都要项目 id（宿主按它换成
+    //   目录），没有项目时问不了，而编一个 `[]` 出来会让人以为「这台宿主上一条 MCP 服务器都没有」。
+    // 这两格与向导菜单里「露不露 MCP 那一项」是同一对判据（`step-menu.tsx`），两处不会说两样话。
+    const servers =
+      modules.includes("mcp") && workspaceId !== ""
+        ? (await api["config.mcp.list"].query({ workspaceId })).servers
+        : [];
     const parsed = parseAppConfig(config);
     return { config: parsed, agents: agentListOf(definitions, parsed), servers };
   };

@@ -141,10 +141,20 @@ const settle = async (turns = 2) => {
   }
 };
 
+/** 出厂宿主装齐的那四颗（`TRD.md` §9）；单条用例要验「没装 mcp」就自己给一份 */
+const HOST_MODULES = ["handoff", "guard", "mcp", "upgrades"] as const;
+
 /** 探针：把 hook 的状态写成一行，按键触发各个入口 */
-function Probe({ hasSession }: { hasSession: boolean }) {
+function Probe({
+  hasSession,
+  modules = HOST_MODULES,
+}: {
+  hasSession: boolean;
+  modules?: readonly string[];
+}) {
   const w = useWizardHost({
     api: fakeApi,
+    modules,
     modelId: "gpt-6",
     workspaceId: "ws-1",
     notify: (text, tone) => calls.notify.push([text, tone]),
@@ -182,8 +192,8 @@ function Probe({ hasSession }: { hasSession: boolean }) {
   );
 }
 
-async function probe(hasSession = true) {
-  const { stdin, lastFrame, unmount } = render(<Probe hasSession={hasSession} />);
+async function probe(hasSession = true, modules: readonly string[] = HOST_MODULES) {
+  const { stdin, lastFrame, unmount } = render(<Probe hasSession={hasSession} modules={modules} />);
   const frame = () => (lastFrame() ?? "").trim();
   const idle = "step=null config=null agents=null servers=null counts=null";
   await until(() => frame() === idle, "探针画出来");
@@ -235,6 +245,18 @@ describe("useWizardHost", () => {
     await until(() => p.frame() === MENU, "向导接管（三份快照读齐）");
     const list = calls.methods.find((item) => item.method === "config.mcp.list");
     expect(list?.params).toEqual({ workspaceId: "ws-1" });
+    p.unmount();
+  });
+
+  it("宿主没装 mcp 那一颗：不问 MCP 清单，其余快照照读（一条链不被那一颗拦在门外）", async () => {
+    const p = await probe(true, ["handoff", "guard", "upgrades"]);
+    await p.press("o");
+    await until(
+      () => p.frame() === "step=menu config=loaded agents=1 servers=0 counts={}",
+      "向导照常接管，MCP 那一格是空",
+    );
+    // 那一条过程一问就答 `procedure-missing`，而读快照是一条链：问了就把整屏拦在门外
+    expect(calls.methods.map((item) => item.method)).not.toContain("config.mcp.list");
     p.unmount();
   });
 

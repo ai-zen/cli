@@ -14,6 +14,8 @@ export interface MenuStepProps {
   config: AppConfig;
   agents: AgentList;
   servers: readonly McpEntry[];
+  /** MCP 那一项露不露（宿主装了 mcp 那一颗，并且这一段有项目 —— 判据在 `step-menu.tsx`） */
+  mcpUsable: boolean;
   savedCount: number;
   notice?: string | null;
   onPick: (action: string) => void;
@@ -26,6 +28,7 @@ export function MenuStep({
   config,
   agents,
   servers,
+  mcpUsable,
   savedCount,
   notice,
   onPick,
@@ -58,14 +61,20 @@ export function MenuStep({
         name: defaultImage?.name ?? config.defaultImageModel ?? t("common.unsetPlain"),
       }),
     },
-    {
-      label: t("wiz.menu.mcp"),
-      value: "mcp",
-      hint: t("wiz.menu.mcpSummary", {
-        user: mcpEntriesOf(servers, "user").length,
-        workspace: mcpEntriesOf(servers, "workspace").length,
-      }),
-    },
+    // 露不露是上面那一对判据的事，这里只按它画：没装 mcp 那一颗时那三条过程会答
+    // `procedure-missing`，没有项目时问不了 —— 两种情况下先把入口画出来再让人撞上，比不露差
+    ...(mcpUsable
+      ? [
+          {
+            label: t("wiz.menu.mcp"),
+            value: "mcp",
+            hint: t("wiz.menu.mcpSummary", {
+              user: mcpEntriesOf(servers, "user").length,
+              workspace: mcpEntriesOf(servers, "workspace").length,
+            }),
+          },
+        ]
+      : []),
     {
       label: t("wiz.menu.agents"),
       value: "agents",

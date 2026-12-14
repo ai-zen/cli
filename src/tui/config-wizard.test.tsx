@@ -71,6 +71,9 @@ interface RecordedCall {
   params: unknown;
 }
 
+/** 出厂宿主装齐的那四颗（`TRD.md` §9 那张模块表）；单条用例要验「没装 mcp」就自己给一份 */
+const HOST_MODULES = ["handoff", "guard", "mcp", "upgrades"] as const;
+
 interface FakeHost {
   host: WizardHost;
   calls: RecordedCall[];
@@ -79,11 +82,14 @@ interface FakeHost {
 /**
  * 造一个只认「调一条 procedure」的 `api`。
  *
- * 路径按 `Proxy` 拼成 procedure 名（`api.config.models.create.mutate` → `"config.models.create"`），
+ * 路径按 `Proxy` 拼成 procedure 名（`api["config.models.create"].mutate(...)` → `"config.models.create"`），
  * 于是「打了哪条」的断言与生产代码里的那条调用逐字对得上；没登记的路由直接抛，
  * 「向导多调了第二条」会当场红。
  */
-function makeHost(handlers: Record<string, (params: unknown) => unknown>): FakeHost {
+function makeHost(
+  handlers: Record<string, (params: unknown) => unknown>,
+  modules: readonly string[] = HOST_MODULES,
+): FakeHost {
   const calls: RecordedCall[] = [];
   const make = (path: string[]): unknown =>
     new Proxy(Object.create(null) as object, {
@@ -100,7 +106,7 @@ function makeHost(handlers: Record<string, (params: unknown) => unknown>): FakeH
         return make([...path, property]);
       },
     });
-  return { host: { api: make([]) as HostHandles["api"] }, calls };
+  return { host: { api: make([]) as HostHandles["api"], modules }, calls };
 }
 
 /** 宿主回的「还有模型挂在它上面」（`conflict`：一句能直接上屏的话） */
@@ -229,10 +235,12 @@ interface MountOptions {
   closeOnSave?: boolean;
   /** 注入假的系统编辑器（`agent-text` 屏用），见 {@link fakeEditor} */
   openEditor?: (editor: string, file: string) => void;
+  /** 这一台装着的模块名（`host.initialize` 的快照）；不给 = 出厂那四颗 */
+  modules?: readonly string[];
 }
 
 function mount(options: MountOptions = {}) {
-  const fake = makeHost(options.handlers ?? {});
+  const fake = makeHost(options.handlers ?? {}, options.modules);
   const onClose = vi.fn();
   const view = render(
     <ConfigWizard
@@ -404,6 +412,23 @@ describe("配置中心菜单", () => {
     // 上限这一行的数值必须真的被替换进驻位符：漏传参时 `t()` 会原样留下 `{n}`
     expect(frame).not.toContain("{n}");
     unmount();
+  });
+
+  it("宿主没装 mcp 那一颗：MCP 那一项不露（调用会答 procedure-missing，入口先画出来更差）", async () => {
+    const without = mount({ modules: ["handoff", "guard", "upgrades"] });
+    await tick();
+    const frame = without.lastFrame() ?? "";
+    // 别的项照旧在：没装那一颗只影响这一项
+    expect(frame).toContain(t("wiz.menu.endpoints"));
+    expect(frame).toContain(t("wiz.menu.agents"));
+    expect(frame).not.toContain(t("wiz.menu.mcp"));
+    expect(frame).not.toContain(t("wiz.menu.mcpSummary", { user: 1, workspace: 0 }));
+    without.unmount();
+
+    const withModule = mount({ modules: ["handoff", "guard", "mcp", "upgrades"] });
+    await tick();
+    expect(withModule.lastFrame() ?? "").toContain(t("wiz.menu.mcp"));
+    withModule.unmount();
   });
 
   it("整帧高度 = 终端行数 − 1，内容贴底", async () => {

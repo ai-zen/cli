@@ -25,7 +25,6 @@ import type {
 import { createFieldBuilders, type FieldBuilders, type FieldWriters } from "./fields.js";
 import { primaryModelOf } from "../../config-editor.js";
 import { parseAppConfig } from "../../config.js";
-import { removeMcpServer, saveMcpServer } from "./mcp-calls.js";
 import { t } from "../../i18n/index.js";
 
 export interface WizardWriters extends FieldWriters {
@@ -310,22 +309,32 @@ export function useWizardEngine(props: ConfigWizardProps): WizardEngine {
   const putServers = (next: readonly McpEntry[]) => setServers([...next]);
 
   const saveMcp: WizardWriters["saveMcp"] = async (scope, server, message, previousName) => {
-    const outcome = await attempt(() => saveMcpServer(api, workspaceId, scope, server));
+    const outcome = await attempt(() =>
+      api["config.mcp.update"].mutate({ workspaceId, scope: MCP_SCOPE_OF[scope], server }),
+    );
     if (!outcome.ok) return outcome.message;
-    putServers(outcome.result);
+    putServers(outcome.result.servers);
     if (previousName !== undefined && previousName !== server.id) {
-      const removal = await attempt(() => removeMcpServer(api, workspaceId, scope, previousName));
+      const removal = await attempt(() =>
+        api["config.mcp.delete"].mutate({
+          workspaceId,
+          scope: MCP_SCOPE_OF[scope],
+          name: previousName,
+        }),
+      );
       if (!removal.ok) return removal.message;
-      putServers(removal.result);
+      putServers(removal.result.servers);
     }
     record(message);
     return null;
   };
 
   const deleteMcp: WizardWriters["deleteMcp"] = async (scope, name, message) => {
-    const outcome = await attempt(() => removeMcpServer(api, workspaceId, scope, name));
+    const outcome = await attempt(() =>
+      api["config.mcp.delete"].mutate({ workspaceId, scope: MCP_SCOPE_OF[scope], name }),
+    );
     if (!outcome.ok) return outcome.message;
-    putServers(outcome.result);
+    putServers(outcome.result.servers);
     record(message);
     return null;
   };

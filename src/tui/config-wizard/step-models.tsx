@@ -11,7 +11,8 @@ import type { WizardStep } from "./types.js";
 import { WizardContext } from "./engine.js";
 import { ListStep } from "./list.js";
 import { DetailAction, DetailStep } from "./detail.js";
-import { factoryFamilyNames, isCatalogEndpoint, isFactoryImageModel } from "./factory.js";
+import { isCatalogEndpoint, isFactoryImageModel } from "./factory.js";
+import { familyNames } from "@ai-zen/agents-sdk";
 import type { ImageModelDefinition, ModelDefinition } from "../../config.js";
 import { PromptScreen } from "./prompt.js";
 import { t } from "../../i18n/index.js";
@@ -360,7 +361,7 @@ export function renderModelsStep(ctx: WizardContext): ReactNode {
         rows={rows}
         title={t("wiz.models.familyTitle")}
         details={[
-          t("wiz.models.familyDesc", { families: factoryFamilyNames().join(" / ") }),
+          t("wiz.models.familyDesc", { families: familyNames().join(" / ") }),
           endpoint
             ? t("wiz.models.defaultEndpoint", { endpoint: endpoint.name || endpoint.id })
             : t("wiz.models.noEndpoint"),
