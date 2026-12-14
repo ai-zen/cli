@@ -46,9 +46,10 @@ import { statusBlocksOf } from "../status-blocks.js";
 
 const tick = () => new Promise((r) => setTimeout(r, 25));
 
-// 下面那几组把界面语言锁成 zh：必须还原。`vitest.config.ts` 的 `isolate: false` 让全部文件
-// 共享一个模块图，最后一个锁了语言的文什就是下一个文件读到的语言（`src/app.test.ts` 断的是
-// 英文默认档）。
+// 这一份的断言大多是中文文案（标题字、占位提示、占位那块那几行），所以整个文件锁 zh，
+// 每一条用例前后各钉一次：`vitest.config.ts` 的 `isolate: false` 让全部文件共享一个模块图，
+// 既不能跟着前一个文件的语言走，也不能把 zh 留给下一个文件（`src/app.test.ts` 断的是英文默认档）。
+beforeEach(() => setLocale("zh"));
 afterEach(() => setLocale(DEFAULT_LOCALE));
 
 /** 状态栏把「数字 + 单位」用不换行空格绑定，断言前统一归一化 */
@@ -97,10 +98,6 @@ describe("RENDER_OPTIONS（终端协议决策锁定）", () => {
 });
 
 describe("StatusBar", () => {
-  // 状态栏文案已 i18n 化：这些用例断言的是中文文案，显式锁定语言，
-  // 不依赖宿主环境的 LANG（CI 上通常是 C / en_US）
-  beforeEach(() => setLocale("zh"));
-
   /**
    * 四块的事实：身份（模型 / 思考档）、用量（本次 / 累计 tok，会话层从消息的 `usage` 上算）、
    * 速率（客户端采样）、快捷键（无事实）。
