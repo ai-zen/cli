@@ -85,7 +85,7 @@ async function sourceFiles(dir: string): Promise<string[]> {
 }
 
 /**
- * 键名字符：一个键的取值域（647 条键的字符全在里面）。一个键在源码里出现时，它前后不能还是
+ * 键名字符：一个键的取值域（词典里的键全由这些字符组成）。一个键在源码里出现时，它前后不能还是
  * 这些字符 —— 否则它只是另一条更长键名的一段（`ws.title` 之于 `cmd.ws.title`），那不是取用。
  *
  * 字母要按 Unicode 算：键即原文，`这条路上看不到这一段了` 本身就是一条键，只写 ASCII 会把
@@ -93,15 +93,37 @@ async function sourceFiles(dir: string): Promise<string[]> {
  */
 const KEY_CHAR_RUN = /[\p{L}\p{N}_.]+/gu;
 
+/** 这一个字符算不算键名字符（与上面的 `KEY_CHAR_RUN` 同一张字表） */
+function isKeyChar(char: string | undefined): boolean {
+  return char !== undefined && /[\p{L}\p{N}_.]/u.test(char);
+}
+
 /**
- * 生产码里出现过的完整键。
+ * 键名字符的最长连续段。
  *
- * 做法是把源码切成「键名字符的最长连续段」再看哪几条词条正好是其中一段 —— 与「前后不是
- * 键名字符」的边界判据等价：一次出现的前后都不是键名字符，当且仅当它自己就是一个最长的连续段。
- * 这样一趟扫完所有词条，不必为 647 条键各跑一遍正则。
+ * 这是边界判据的快路径：一次出现的前后都不是键名字符时，它自己就是一个最长的连续段，一趟就扫完
+ * 所有词条。它只认得出**整条都是键名字符**的键 —— 键即原文那一条（TRD 附录 A.3）下这不够：原文里
+ * 本来就有「」：（ ）与空格，切碎不等于没人取，剩下的那些由 `appearsAsWholeKey` 按边界判。
  */
 function takenKeys(production: string): Set<string> {
   return new Set(production.match(KEY_CHAR_RUN) ?? []);
+}
+
+/**
+ * 一条键在源码里是不是**作为一个完整的键**出现过：出现的那一处前后都不是键名字符。
+ *
+ * 只对 `takenKeys` 那一趟没认出来的键跑，条数少，逐条扫一遍不值钱。为什么不能只看连续段：键即原文
+ * 的键里带标点与空格，它在源码里以字面量出现（`t("没有发现文件：{hostFile}")`）时会被切成好几段，那
+ * 是「它不是一个连续段」，不是「没人取」。
+ */
+function appearsAsWholeKey(production: string, key: string): boolean {
+  let from = 0;
+  for (;;) {
+    const at = production.indexOf(key, from);
+    if (at === -1) return false;
+    if (!isKeyChar(production[at - 1]) && !isKeyChar(production[at + key.length])) return true;
+    from = at + 1;
+  }
 }
 
 describe("词典守卫", () => {
@@ -153,7 +175,7 @@ describe("词典守卫", () => {
    * 「出现」判的是边界，不是子串：`t("cmd.ws.title")` 里那段 `ws.title` 不构成 `ws.title`
    * 有人取 —— 这条判据要对齐的正是「什么算取了一条键」这件事，用 `includes()` 会把
    * 「某条键名恰好是另一条键名的一段」算成有消费者，那两条就永远报不出来。什么算键名字符
-   * 见下面的 `takenKeys`。
+   * 见上面的 `takenKeys`，带标点与空格的原文键（`没有发现文件：{hostFile}`）走 `appearsAsWholeKey`。
    */
   it("每个词条要么被生产码字面引用，要么属声明的动态家族", async () => {
     const production = (
@@ -161,7 +183,9 @@ describe("词典守卫", () => {
     ).join("\n");
     const taken = takenKeys(production);
 
-    const orphans = Object.keys(DICT).filter((key) => !DYNAMIC_KEYS.has(key) && !taken.has(key));
+    const orphans = Object.keys(DICT).filter(
+      (key) => !DYNAMIC_KEYS.has(key) && !taken.has(key) && !appearsAsWholeKey(production, key),
+    );
     expect(orphans).toEqual([]);
   });
 });
