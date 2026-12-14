@@ -284,7 +284,8 @@ export async function runStdio(instruction: string, deps: StdioDeps = {}): Promi
  * 不按 `status`）。
  *
  * 新会话的 id 打到诊断流上（stderr），正文仍旧只走 stdout：脚本里 `ai --save … 2>&1` 才拿得到那个 id，
- * 而管道那一侧看不见它。
+ * 而管道那一侧看不见它。**那一行一落库就报，不等回答** —— 报不报的判据是「那一行存不存在」，所以后面
+ * 的唤醒、投递、等回答哪一步没成都照报（退出码照旧按那一步的是非算，失败就是 1）。
  *
  * **不写 `last-session.json`**：那是交互界面「上次打开的是哪一段」的账，一次性调用不该挪它（行为账
  * 10.8）。那一份只由界面那一层写，这里连它的路径都不拼。
@@ -305,6 +306,11 @@ async function runSaved(input: {
     workspaceId: workspace.id,
     agentId,
   });
+  // 到这里那一行已经在库里了，所以**从这一刻起**就把 id 交出去：报不报的判据是「那一行存不存在」，
+  // 不是后面成不成。旧版要等回答可用才打这一句，于是失败那趟留下一段会话却说不清是哪一段 —— 界面
+  // 列表里它露得出来，脚本那一次调用什么都没留下（这一条与旧版行为不同，见账 10.7）。
+  // 失败那趟退出码仍是 1、stdout 仍是一个字节都不写。
+  io.writeErr(`Saved session: ${row.id}`);
   await host.api["session.wake"].mutate({ sessionId: row.id });
 
   const chat = await ChatSession.open(host, row.id, () => {});
@@ -321,8 +327,6 @@ async function runSaved(input: {
       io.writeErr(verdict.line);
       return 1;
     }
-    // 回答可用了才说「存到哪一段」：失败那一趟前面已经有一句原因，再报一个 id 是把人往「存好了」上引
-    io.writeErr(`Saved session: ${row.id}`);
     writeReplyText(verdict.text, io);
     return 0;
   } finally {

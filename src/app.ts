@@ -176,7 +176,9 @@ export class CliApp {
   private stdioDeps(): StdioDeps {
     return {
       writeOut: this.writeOut,
-      writeErr: this.writeErr,
+      // stdio 那一档交上来的是「一行」（它自带的写口会补换行，见 `stdio.ts` 的 `writeStderr`），而这一层
+      // 这个写口接的是整句（本文件每一处都自己带 `\n`）：不补的话相邻两行会粘成一行
+      writeErr: (line) => this.writeErr(line.endsWith("\n") ? line : `${line}\n`),
       dataRoot: this.env.aiZenDir,
       cwd: this.cwd,
       readStdin: this.readStdin,

@@ -190,15 +190,26 @@ describe("stdio 那一档 / --save", () => {
     expect(entries.filter((entry) => String(entry).includes("last-session"))).toEqual([]);
   });
 
-  it("模型那一侧报错：stdout 空、错误走 stderr、退出码 1，不说「存到哪一段」", async () => {
+  it("模型那一侧报错：退出码 1、stdout 空，但 id 照报 —— 那一行已经在库里了", async () => {
     const bench = await makeBench({ unreachable: true });
     const run = await runCli(bench, ["--save", "你好，宿主"]);
 
     expect(run.code).toBe(1);
     expect(run.stdout).toBe("");
     expect(run.stderr).toContain(`连不上「${DEAD_ENDPOINT}/chat/completions」`);
-    // 回答没上来就不报 id：那一句已经是原因，再给一个 id 是把人往「存好了」上引
-    expect(run.stderr).not.toContain("Saved session");
+
+    // 报不报 id 的判据是「那一行存不存在」，不是这一趟成不成：`session.create` 已经落了行，那就得
+    // 说清是哪一段（旧版要等回答可用才报，于是失败那趟留下一段会话却说不清是哪一段）
+    const saved = /Saved session: (\S+)/.exec(run.stderr);
+    expect(saved).not.toBeNull();
+    // 而且交出去的那个 id 真的指得到一行（不是一句空话）
+    const host = await openHost({ dataRoot: bench.dataRoot, entry: HOST_CLI });
+    try {
+      const listed = await host.api["session.list"].query({});
+      expect(listed.sessions.map((row) => row.id)).toEqual([saved![1]!]);
+    } finally {
+      await host.close();
+    }
   });
 });
 

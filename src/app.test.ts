@@ -254,6 +254,19 @@ describe("stdio：把指令与这一次的事实一起递下去，退出码原�
     expect(calls.stdio[0]!.deps.writeErr).toBeTypeOf("function");
   });
 
+  it("递下去的 `writeErr` 会给一行补上换行：那一档交上来的是行，这一层这个写口接的是整句", async () => {
+    const { app, err } = makeApp(["你好"], {
+      runStdio: async (_instruction, deps) => {
+        deps.writeErr?.("第一行");
+        deps.writeErr?.("第二行");
+        return 0;
+      },
+    });
+    await app.run();
+    // 不补的话两行会粘成一行（`Saved session: …` 与紧跟的那句失败原因就是这么粘起来的）
+    expect(err()).toBe("第一行\n第二行\n");
+  });
+
   it("不带参数而在管道里（stdin 不是终端）→ 走 stdio，指令是空串（正文来自管道）", async () => {
     const { app, calls } = makeApp([], { tty: { stdinIsTTY: false, stdoutIsTTY: true } });
     expect(await app.run()).toBe(0);
