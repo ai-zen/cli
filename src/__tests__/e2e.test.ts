@@ -16,6 +16,7 @@
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -25,6 +26,13 @@ import { afterEach, describe, expect, it } from "vitest";
 
 /** 这一册测的是产物，不是源码 */
 const CLI = join(process.cwd(), "dist", "index.js");
+/**
+ * 宿主真正的入口：包自己的 `exports` 的 `.` 就指 `dist/cli.js`，所以解析它、不拼路径。
+ *
+ * 只有 `--server-status` 那一条要自己起宿主（它要的是一台“已经跑着”的宿主），其余都让 `ai` 自己拉起
+ * —— 那是它们要验的事。
+ */
+const HOST_CLI = createRequire(import.meta.url).resolve("@ai-zen/agents-host");
 /** 包自己的版本号：`--version` 那一行必须等于它（`rolldown.config.mjs` 在构建时定死） */
 const VERSION = (
   JSON.parse(readFileSync(join(process.cwd(), "package.json"), "utf-8")) as {
@@ -115,6 +123,26 @@ async function makeBench(): Promise<Bench> {
   const bench: Bench = { root, dataRoot, fake };
   benches.push(bench);
   return bench;
+}
+
+/**
+ * 自己把一台宿主拉起来，等到它写出发现文件才返回。
+ *
+ * `--port 0` 向系统要一个空闲端口：端口不是这一册该决定的事，而写死 8790 会和开发者机器上已经跑着的
+ * 那一台撞上（那样看着像代码坏了，其实只是端口被占）。
+ */
+async function startHost(dataRoot: string): Promise<void> {
+  spawn(process.execPath, [HOST_CLI, "serve", "--ai-zen-dir", dataRoot, "--port", "0"], {
+    stdio: "ignore",
+  });
+
+  const hostFile = join(dataRoot, "run", "host.v2.json");
+  const deadline = Date.now() + 15_000;
+  while (Date.now() < deadline) {
+    if (existsSync(hostFile)) return;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  throw new Error(`宿主 15 秒内没写出发现文件：「${hostFile}」`);
 }
 
 /** 一个不连宿主的临时数据根（用法那一类用例用它：不碰真实主目录，也没有谁要拉起来） */
@@ -238,6 +266,24 @@ describe("E2E: 一次性那一档（-p / --save / 纯 stdio 的错法）", () =>
 });
 
 describe("E2E: --server-status（只打印状态，不拉起宿主）", () => {
+  it("宿主真在跑：打印它的地址与版本、退出码 0（令牌从同一个数据根的 run/token.v2 出来）", async () => {
+    const bench = await makeBench();
+    await startHost(bench.dataRoot);
+
+    const run = await runCli(["--server-status"], { env: { AI_ZEN_DIR: bench.dataRoot } });
+
+    expect(run.exitCode).toBe(0);
+    expect(run.stderr).toBe("");
+    const status = JSON.parse(run.stdout) as {
+      running: boolean;
+      endpoint?: string;
+      host?: { version: string };
+    };
+    expect(status.running).toBe(true);
+    expect(status.endpoint).toMatch(/^ws:\/\//);
+    expect(typeof status.host?.version).toBe("string");
+  }, 60_000);
+
   it("这台机器上没有宿主：JSON 说不在跑、退出码 1，也没有谁被拉起来", async () => {
     const scratch = await makeScratchDir();
     const run = await runCli(["--server-status"], { env: { AI_ZEN_DIR: scratch } });
