@@ -93,7 +93,6 @@ export interface ChatCommandHost {
   runNpm?: RunNpm;
   newSession: () => Promise<string>;
   dropSession: (sessionId: string) => void;
-  expectOwnRemoval: () => () => void;
   /** 本进程挂着的全部会话（当前那一段也在里面） */
   liveSessions: readonly CommandLiveSession[];
   setInputText: (text: string) => void;
@@ -397,14 +396,11 @@ async function enterWorkspaceBy(
 }
 
 async function cmdWsDelete(
-  ctx: Pick<
-    ChatCommandHost,
-    "api" | "session" | "notice" | "pick" | "exit" | "dropSession" | "expectOwnRemoval"
-  > & {
+  ctx: Pick<ChatCommandHost, "api" | "session" | "notice" | "pick" | "exit" | "dropSession"> & {
     typed: string;
   },
 ): Promise<void> {
-  const { api, session, notice, pick, exit, dropSession, expectOwnRemoval, typed } = ctx;
+  const { api, session, notice, pick, exit, dropSession, typed } = ctx;
 
   if (typed === "") {
     notice(t("cmd.ws.deleteUsage"), "error");
@@ -437,35 +433,30 @@ async function cmdWsDelete(
     return;
   }
 
-  const doneOwnRemoval = expectOwnRemoval();
-  try {
-    const removed = await api["workspace.remove"].mutate({ workspaceId: target.id });
+  const removed = await api["workspace.remove"].mutate({ workspaceId: target.id });
 
-    for (const sessionId of removed.sessions) dropSession(sessionId);
+  for (const sessionId of removed.sessions) dropSession(sessionId);
 
-    const done = t("cmd.ws.deleteDone", {
-      name: target.name,
-      sessions: removed.sessions.length,
-      path: target.cwd,
-    });
+  const done = t("cmd.ws.deleteDone", {
+    name: target.name,
+    sessions: removed.sessions.length,
+    path: target.cwd,
+  });
 
-    if (rowOf(session).workspaceId !== target.id) {
-      notice(done);
-      return;
-    }
-    await moveAfterGone(
-      { api, notice, exit },
-      {
-        gone: removed.sessions,
-        scope: "anywhere",
-        notice: done,
-        emptyHint: t("cmd.ws.deleteNoSessionLeft"),
-        whenEmpty: "connect",
-      },
-    );
-  } finally {
-    doneOwnRemoval();
+  if (rowOf(session).workspaceId !== target.id) {
+    notice(done);
+    return;
   }
+  await moveAfterGone(
+    { api, notice, exit },
+    {
+      gone: removed.sessions,
+      scope: "anywhere",
+      notice: done,
+      emptyHint: t("cmd.ws.deleteNoSessionLeft"),
+      whenEmpty: "connect",
+    },
+  );
 }
 
 const cmdWs: CommandHandler = async ({
@@ -476,7 +467,6 @@ const cmdWs: CommandHandler = async ({
   pick,
   exit,
   dropSession,
-  expectOwnRemoval,
   localHost,
   enterWorkspace,
 }) => {
@@ -490,7 +480,6 @@ const cmdWs: CommandHandler = async ({
       pick,
       exit,
       dropSession,
-      expectOwnRemoval,
       typed: args.slice(1).join(" ").trim(),
     });
     return;
@@ -1229,15 +1218,7 @@ const cmdExit: CommandHandler = async ({ doExit }) => {
   await doExit();
 };
 
-const cmdDelete: CommandHandler = async ({
-  session,
-  api,
-  push,
-  pick,
-  exit,
-  dropSession,
-  expectOwnRemoval,
-}) => {
+const cmdDelete: CommandHandler = async ({ session, api, push, pick, exit, dropSession }) => {
   const view = rowOf(session);
   // 代价由宿主数（`session.cost`）：消息与素材各几条是账上的事实，客户端从镜像里数一遍数不准
   // —— 历史里有一条不落库的系统提示词，工具消息又从不落库
@@ -1259,26 +1240,21 @@ const cmdDelete: CommandHandler = async ({
     return;
   }
 
-  const doneOwnRemoval = expectOwnRemoval();
-  try {
-    const removed = await session.remove();
-    const done = t("cmd.delete.done", { messages: removed.messages, assets: removed.assets });
+  const removed = await session.remove();
+  const done = t("cmd.delete.done", { messages: removed.messages, assets: removed.assets });
 
-    dropSession(session.sessionId);
+  dropSession(session.sessionId);
 
-    await moveAfterGone(
-      { api, notice: push, exit },
-      {
-        gone: [session.sessionId],
-        scope: { workspaceId: view.workspaceId },
-        notice: done,
-        emptyHint: t("cmd.delete.noOtherSession"),
-        whenEmpty: "stay",
-      },
-    );
-  } finally {
-    doneOwnRemoval();
-  }
+  await moveAfterGone(
+    { api, notice: push, exit },
+    {
+      gone: [session.sessionId],
+      scope: { workspaceId: view.workspaceId },
+      notice: done,
+      emptyHint: t("cmd.delete.noOtherSession"),
+      whenEmpty: "stay",
+    },
+  );
 };
 
 const cmdKill: CommandHandler = async ({ session, api, liveSessions, push, args, pick }) => {

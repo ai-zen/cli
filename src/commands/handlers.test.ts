@@ -395,8 +395,6 @@ function createHost(
     liveSessions: options.liveSessions ?? [],
     // `/delete` 删完之后把这一段从登记里摘掉（注册表的口子；这一组只看它调没调、传的哪一段）
     dropSession: vi.fn(),
-    // 「这一次删除是我自己叫的」：`/delete` / `/ws delete` 真删之前报个名（这里只记账，不放行）
-    expectOwnRemoval: vi.fn(() => () => {}),
     setInputText: vi.fn(),
     refreshLocale: vi.fn(),
     localHost: options.localHost ?? true,
@@ -2269,33 +2267,6 @@ describe("/ws delete：先摆代价、再一次确认、连带删会话", () => 
       tone: "error",
     });
   });
-
-  it("真删之前先报个名、删完（或删失败）把账结掉", async () => {
-    for (const failing of [false, true]) {
-      const { host } = createHost({
-        routes: {
-          ...routesWithSessions(),
-          ...(failing
-            ? {
-                "workspace.remove": () => {
-                  throw new Error("拒了");
-                },
-              }
-            : {}),
-        },
-      });
-      let closed = 0;
-      host.expectOwnRemoval = vi.fn(() => () => {
-        closed += 1;
-      });
-      capturePick(host, "yes");
-
-      await runCommand("ws", "/ws delete 项目一", host);
-
-      expect(host.expectOwnRemoval).toHaveBeenCalledTimes(1);
-      expect(closed).toBe(1);
-    }
-  });
 });
 
 describe("moveAfterGone：一段会话没了之后往哪儿去", () => {
@@ -2633,22 +2604,6 @@ describe("/delete：先摆代价、再硬删、然后换一段", () => {
     await runCommand("delete", "/delete", host);
 
     expect(order).toEqual(["drop", "exit"]);
-  });
-
-  it("真删之前先报个名，删完把账结掉", async () => {
-    const { host } = createHost({
-      routes: { "session.list": () => ({ sessions: [] }) },
-    });
-    let closed = 0;
-    host.expectOwnRemoval = vi.fn(() => () => {
-      closed += 1;
-    });
-    capturePick(host, "yes");
-
-    await runCommand("delete", "/delete", host);
-
-    expect(host.expectOwnRemoval).toHaveBeenCalledTimes(1);
-    expect(closed).toBe(1);
   });
 
   it("这个项目里只剩它一段：登记照样摘（不因为没地方换就不摘）", async () => {

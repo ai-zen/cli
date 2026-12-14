@@ -112,18 +112,6 @@ import {
   type OpenFileResult,
 } from "../../system-editor.js";
 
-/**
- * 屏这一侧要的会话那一面。
- *
- * `SessionHub` 那五格（借一段 / 摘听众 / 开一段 / 列一段 / 摘登记）之外多要一格
- * `selectWorkspace`：`/ws` 换项目之后，下一段新会话开在哪儿由登记表记着（`nextWorkspaceId`），
- * 而「换项目」这一句是命令层递到屏上的（`ChatCommandHost.enterWorkspace`）。为什么不并进
- * `SessionHub`：那五格是「屏借一段会话」这件事的全部，这一格属于「开新会话」那一层。
- */
-export interface ChatSessionHub extends SessionHub {
-  selectWorkspace(workspaceId: string): void;
-}
-
 export interface ChatDeps {
   /** 这一条连接：地址那一格用来判「连的是不是本机」，`api` 给配置向导读快照 */
   connection: HostHandles;
@@ -134,7 +122,7 @@ export interface ChatDeps {
    * 那一张是按同一条连接派生的，入口建一次传进来，不在这里再建第二次。
    */
   commandApi: CommandApi;
-  sessions: ChatSessionHub;
+  sessions: SessionHub;
   /** 本机那些话往哪儿写（`/lang` 写偏好失败那一句、记不住记忆文件那一句）；它不上屏 */
   logger: (line: string) => void;
   readClipboardImage: typeof readClipboardImage;
@@ -720,13 +708,7 @@ export function Chat(props: ChatScreenProps) {
     exit("done");
   };
 
-  /**
-   * 命令层要的那一张宿主（一行一列都是这一屏此刻的事实）。
-   *
-   * `expectOwnRemoval` 交一个空动作：它旧版是用来压住「本进程自己删的那一下」的（那一声从全局事件流上
-   * 来）。今天一段会话一条流，本进程删与别处删在这一层是同一件事（`_session { session: null }`），
-   * 那本账已经作废（`dev-docs/ledger/SESSION-SURFACE.md` §7.3）。
-   */
+  /** 命令层要的那一张宿主（一行一列都是这一屏此刻的事实） */
   const commandHost = (current: ChatSession): ChatCommandHost => ({
     session: current,
     api: deps.commandApi,
@@ -760,7 +742,6 @@ export function Chat(props: ChatScreenProps) {
       inboxPending: live.inboxPending,
     })),
     dropSession: (sessionId) => deps.sessions.drop(sessionId),
-    expectOwnRemoval: () => () => {},
     setInputText,
     refreshLocale: () => bumpLocale((n) => n + 1),
     showDetail: (title, lines) => pushDetail(title, lines),

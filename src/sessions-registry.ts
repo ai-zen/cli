@@ -83,13 +83,21 @@ export interface EnterSessionRequest {
   readonly remember?: boolean;
 }
 
-/** 屏那一侧读的那五个动作（`tui/screens/chat.tsx` 的 deps 只用到这些） */
+/**
+ * 屏那一侧读的那六个动作（`tui/screens/chat.tsx` 的 deps 只用到这些）。
+ *
+ * `selectWorkspace` 也在这一份里：屏不自己记「下一段开在哪个项目」，它只把 `/ws` 选的那一格递给
+ * 登记表（`nextWorkspaceId`，新会话那一层读的就是它）。屏上再写一个局部接口多要这一格，就是同一件事
+ * 两处形状 —— 谁先写了谁以为自己是判据。
+ */
 export interface SessionHub {
   enter(request: EnterSessionRequest, sink: SessionSink): Promise<ChatSession>;
   detach(sink: SessionSink): void;
   newSegment(): Promise<string>;
   list(): readonly LiveSession[];
   drop(sessionId: string): void;
+  /** `/ws` 选过别的项目之后，下一段新会话开在它里面；这一段会话自己不动（行上那一格建行之后不改） */
+  selectWorkspace(workspaceId: string): void;
 }
 
 /** 一段的听众那一格：可变，因为开局那一次 `ChatSession.open` 要给一个回调而这个对象还没建出来 */
@@ -163,7 +171,6 @@ export class SessionRegistry implements SessionHub {
     return session.id;
   }
 
-  /** `/ws` 选过别的项目之后，下一段新会话开在它里面；这一段会话自己不动（宿主那一行上的项目建行之后不改） */
   selectWorkspace(workspaceId: string): void {
     this.nextWorkspaceId = workspaceId;
   }

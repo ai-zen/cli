@@ -1033,8 +1033,11 @@ export type WorkspaceReload = Awaited<ReturnType<HostHandles["api"]["workspace.r
 const WAIT_RECHECK_MS = 500;
 
 /**
- * 排队区那一条的预览：文字段接起来，图片段写「[图片]」、别的段写「[文件]」，空白折成空格，超过
- * 120 字截断加省略号。截断只在这里做（宿主那边带的是正文原样）。
+ * 排队区那一条的预览：文字段接起来，图片段（`{ type: "image", assetId }`）写「[图片]」、其余非文字段
+ * 写「[文件]」，空白折成空格，超过 120 字截断加省略号。截断只在这里做（宿主那边带的是正文原样）。
+ *
+ * 那两句是字面量、不在词典里：它们只是替一段内容的类型打的一个记号（不成句、不带变量）。真要改措辞，
+ * 得先在 `src/i18n/zh.ts` 里立那两条 —— 那一面今天没有。
  */
 function inboxItemOf(entry: SessionMirrorSnapshot["inbox"][number]): InboxItem {
   const content = entry.content;
@@ -1044,7 +1047,9 @@ function inboxItemOf(entry: SessionMirrorSnapshot["inbox"][number]): InboxItem {
       : content
           .map((section) => {
             if (section.type === "text") return section.text;
-            return section.type === "image_url" ? "[图片]" : "[文件]";
+            // 线上图片段只有 `{ type: "image", assetId }` 这一种形状（`user-content.ts`）：认旧名字
+            // `image_url` 的话带图的条目落到「[文件]」那一支，用户看到的类型是错的
+            return section.type === "image" ? "[图片]" : "[文件]";
           })
           .join(" ");
   const collapsed = text.replace(/\s+/g, " ").trim();

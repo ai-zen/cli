@@ -711,6 +711,38 @@ describe("会话动作层", () => {
       chat.dispose();
     }
   });
+
+  it("带图的排队条目：预览写「[图片]」，摊开来看不到「[文件]」", async () => {
+    const bench = await makeBench(
+      // 闸关着，只会有一次请求（那一条压着不动）
+      [{ role: "assistant", content: LONG_REPLY, usage: { inputTokens: 3, outputTokens: 2 } }],
+      // 切 24 片、每片隔 40ms：第一批关着闸这一段里，它还在吐字，压进去的那一句就排在队里
+      { chunks: 24, chunkDelayMs: 40 },
+    );
+    const host = await openOn(bench);
+    const { sessionId } = await createSession(host, bench.project);
+    const chat = await openChat(bench, await ChatSession.open(host, sessionId, () => {}));
+    try {
+      await chat.send(USER_TEXT);
+      await until(() => chat.state === "working", "等不到这一轮跑起来");
+
+      // 关输出闸，再投一句带图的：`_inbox` 那一片带的是投递那一刻的正文（一段字 + 一张图），
+      // 图那一段线上只有 `{ type: "image", assetId }` 这一种形状
+      await chat.gates({ outputPaused: true });
+      await chat.send(QUEUED_TEXT, {
+        priority: "low",
+        images: [{ mime: "image/png", base64: IMAGE_BYTES.toString("base64") }],
+      });
+      await until(() => chat.inboxPending === 1, "等不到那一条进排队区");
+
+      const item = chat.inbox[0]!;
+      expect(item.preview).toBe(`${QUEUED_TEXT} [图片]`);
+      // 判旧名字 `image_url` 的症状就是这一句：带上来的图被印成「文件」
+      expect(item.preview).not.toContain("文件");
+    } finally {
+      chat.dispose();
+    }
+  });
 });
 
 /** 镜像里最后一条助手消息（委派那一条也在里面，所以不能拿「第一条助手消息」当回话） */
