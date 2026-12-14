@@ -465,6 +465,9 @@ describe("会话动作层", () => {
       expect(chat.totalTokens).toBe(used);
       // 「受理了、等第一个字」那条回话就是这一条
       expect(chat.openedMessageId).toBe(answer?.id);
+      // 片那一路：这一条已经吐出来的那一段。与 `messages` 那一格不是同一件事 —— 那一个整条整条换，
+      // 这一个一片片长（速率那一格数的就是它）
+      expect(chat.streamOf(answer!.id!).text).toBe(REPLY);
     } finally {
       chat.dispose();
     }

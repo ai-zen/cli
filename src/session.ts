@@ -49,7 +49,12 @@ import type {
 import type { HostStreamEnd } from "@ai-zen/agents-sdk/server-client";
 
 import { SessionMirror } from "./server-client/index.js";
-import type { HostHandles, SessionMirrorSnapshot, SubAgentColumn } from "./server-client/index.js";
+import type {
+  HostHandles,
+  MessageStream,
+  SessionMirrorSnapshot,
+  SubAgentColumn,
+} from "./server-client/index.js";
 
 /**
  * 这一格说的是「这一段有没有在执行」：内核那一套三档（`AgentNS.AgentState`）。
@@ -333,6 +338,22 @@ export class ChatSession {
   /** 这一段的消息，按库里的次序（整条整条：正文、推理、工具调用、用量都在消息自己身上） */
   get messages(): readonly AgentNS.Message[] {
     return this.mirror.messages;
+  }
+
+  /**
+   * 某条消息**已经吐出来**的那一段（正文与推理两路，各是 `agent_message_chunk` /
+   * `agent_thought_chunk` 一片片拼起来的）。
+   *
+   * 与 {@link ChatSession.messages} 不是一件事：那一格读的是库里那一条现在长什么样，同一条消息一轮里
+   * 只来几帧（出生、定稿、改判），字是一整段一跳的；这一格是一片一片长出来的。要量「这一刻每秒吐多少
+   * 字」就得读这一格 —— 拿整条那一格去数，两帧之间看着一个字都没动（`session-status.ts` 的速率采样
+   * 就是这么被坑过一次）。
+   *
+   * 一格 getter，直接委派给镜像（{@link SessionMirror.streamOf}）：这里不再攒一份、也不发过程。没有片
+   * 来过的消息是两格空串（「还没有片段」与「片段是空的」在界面上是同一件事）。
+   */
+  streamOf(messageId: string): MessageStream {
+    return this.mirror.streamOf(messageId);
   }
 
   /**

@@ -37,11 +37,29 @@ import type { AgentDefinition, AppConfig } from "./config.js";
 import { acceptsImages, declarationOf } from "./config.js";
 import { findModel } from "./config-editor.js";
 import { levelsOf } from "./reasoning-effort.js";
+import type { MessageStream } from "./server-client/index.js";
 import type { RateSample } from "./session-rate.js";
 import { TokenRateMeter } from "./session-rate.js";
 import type { StatusBlock } from "./status-blocks.js";
 import { statusBlocksOf } from "./status-blocks.js";
 import type { ModelState, ThinkingState } from "./types/session.js";
+
+/**
+ * 速率采样要的那几格：整条那一份消息、正在写的那一条已经吐出来的那一段、以及「手上有没有活」。
+ *
+ * 会话那一面（`ChatSession`）逐格满足它；单独写出来是为了让用例只摆这三格就能把速度钉住。
+ */
+export interface RateReading {
+  /** 这一段的消息（整条整条的）：收口那一手要从 `usage` 上拿这一轮用了多少 */
+  readonly messages: readonly AgentNS.Message[];
+  /** 这一段有没有在执行（`working` / `pending` / `idle`；`null` = 没有活物） */
+  readonly state: AgentNS.AgentState | null;
+  /**
+   * 某条消息**已经吐出来**的那一段（`ChatSession.streamOf`：镜像上片拼起来的那一份，不是整条那一格）。
+   * 速率按它数增量 —— 整条那一格一轮里只来几帧，两帧之间看着一个字都没动。
+   */
+  streamOf(messageId: string): MessageStream;
+}
 
 /**
  * 这一层要的那几格会话读口。
@@ -50,11 +68,7 @@ import type { ModelState, ThinkingState } from "./types/session.js";
  * 界面交派生值），而 `ChatSession` 本来就逐格满足它 —— 主屏把那个对象直接交进来。名字与 `ChatSession`
  * 上那几个 getter 一模一样，那边改了名这里就在调用处编译期红。
  */
-export interface SessionStatusSource {
-  /** 这一段的消息（整条整条的）：速率那一格从它身上数新增的字 */
-  readonly messages: readonly AgentNS.Message[];
-  /** 这一段有没有在执行（`working` / `pending` / `idle`；`null` = 没有活物） */
-  readonly state: AgentNS.AgentState | null;
+export interface SessionStatusSource extends RateReading {
   readonly alive: boolean | null;
   readonly inputPaused: boolean | null;
   readonly outputPaused: boolean | null;
@@ -190,10 +204,15 @@ function thinkingOf(
  * `TokenRateMeter`（`session-rate.ts` 那一份，算法一个字没改）。
  *
  * 它按「状态由假变真」认一轮的开头（不另要一个 `send` 的回调）：那一格是 `working` 就是手上真的有活，
- * 落成 `idle` / `pending` 就是这一轮收口了。所以投递那一条不必通知它，读的一方少一处漏接。
+ * 落成 `idle` / `pending` 就是这一轮收口了。所以投递那一条不必通知它，读的一方少一处漏接 —— 也所以
+ * 「有没有活」读的是 {@link RateReading.state} 那一格，而不是再让调用方传一个布尔进来：同一个事实两个
+ * 来源，迟早有一处说的是上一帧。
  *
- * 数的是**最后一条助手消息**上的字（正文与推理两路）：那一条就是正在写的那一条。正文只认字符串那
- * 一种（段数组是贴进来的素材，不是模型吐出来的字，数它会把「一张图」算成几个 token）。
+ * 数的是**正在写的那一条已经吐出来的那一段**（{@link RateReading.streamOf} 片上拼起来的那一份，正文与
+ * 推理两路）；整条那一格只在它比片那一路更靠前时才算进来（宿主不发片的场合）。只数片那一路是因为整条
+ * 那一格一轮里只来几帧（出生、定稿、改判）：盯着它数，两帧之间速率是 0，而屏幕上明明在冒字。
+ *
+ * 正文只认字符串那一种（段数组是贴进来的素材，不是模型吐出来的字，数它会把「一张图」算成几个 token）。
  */
 export class SessionRateSampler {
   private readonly meter = new TokenRateMeter();
@@ -201,7 +220,7 @@ export class SessionRateSampler {
   private messageKey = "";
   /** 上一次看见那一条的时候它已经有多少字 */
   private seen = { text: 0, reasoning: 0 };
-  /** 手上有一轮在跑没有（由 `working` 那一格认出来的） */
+  /** 手上有一轮在跑没有（由 {@link RateReading.state} 那一格认出来的） */
   private running = false;
   /** 这一轮开始时那一段累计的 completion token：收尾时拿它算「这一轮用了多少」 */
   private baseline = 0;
@@ -211,51 +230,78 @@ export class SessionRateSampler {
    *
    * `now` 是注入的（缺省是 `Date.now()`）：速度是一条时间上的度量，用例要能把它钉住。
    */
-  sample(
-    messages: readonly AgentNS.Message[],
-    busy: boolean,
-    now: number = Date.now(),
-  ): RateSample {
-    if (busy && !this.running) this.begin(messages, now);
-    if (busy || this.running) this.feed(messages, now);
-    if (!busy && this.running) this.end(messages, now);
+  sample(reading: RateReading, now: number = Date.now()): RateSample {
+    const busy = reading.state === "working";
+    if (busy && !this.running) this.begin(reading, now);
+    if (busy || this.running) this.feed(reading, now);
+    if (!busy && this.running) this.end(reading, now);
     return this.meter.snapshot(now);
   }
 
   /** 一轮开头：清计量器、把游标与基线重新落一遍 */
-  private begin(messages: readonly AgentNS.Message[], now: number): void {
+  private begin(reading: RateReading, now: number): void {
     this.running = true;
     this.meter.begin(now);
     this.messageKey = "";
     this.seen = { text: 0, reasoning: 0 };
-    this.baseline = completionTokens(messages);
+    this.baseline = completionTokens(reading.messages);
   }
 
-  /** 这一眼看见的新字喂给计量器；同一条消息变长了才是一只增量 */
-  private feed(messages: readonly AgentNS.Message[], now: number): void {
-    const message = lastAssistant(messages);
-    if (message === undefined) return;
-    const key = message.id ?? "";
-    if (key !== this.messageKey) {
-      this.messageKey = key;
+  /** 这一眼看见的新字喂给计量器；那一条变长了才是一只增量（整条那一格与片那一路一起看） */
+  private feed(reading: RateReading, now: number): void {
+    const writing = progressOf(reading);
+    if (writing === undefined) return;
+    if (writing.id !== this.messageKey) {
+      this.messageKey = writing.id;
       this.seen = { text: 0, reasoning: 0 };
     }
-    const text = typeof message.content === "string" ? message.content : "";
-    const reasoning = message.reasoning?.text ?? "";
     // `Math.min` 那一手：消息被改判（撤回残局）时会变短，`slice` 从 0 数起来会把旧字再算一遍
     const added =
-      text.slice(Math.min(this.seen.text, text.length)) +
-      reasoning.slice(Math.min(this.seen.reasoning, reasoning.length));
+      writing.text.slice(Math.min(this.seen.text, writing.text.length)) +
+      writing.reasoning.slice(Math.min(this.seen.reasoning, writing.reasoning.length));
     if (added !== "") this.meter.addDelta(added, now);
-    this.seen = { text: text.length, reasoning: reasoning.length };
+    this.seen = { text: writing.text.length, reasoning: writing.reasoning.length };
   }
 
   /** 这一轮收口：拿这一轮的 completion token 把估算值钉准，再算平均 */
-  private end(messages: readonly AgentNS.Message[], now: number): void {
+  private end(reading: RateReading, now: number): void {
     this.running = false;
-    this.meter.setExact(completionTokens(messages) - this.baseline);
+    this.meter.setExact(completionTokens(reading.messages) - this.baseline);
     this.meter.finish(now);
   }
+}
+
+/** 正在写的那一条：身份，与它「到此刻一共吐了多少」（正文、推理两路） */
+interface Writing {
+  readonly id: string;
+  readonly text: string;
+  readonly reasoning: string;
+}
+
+/** 没有片来过的消息那两格（`SessionMirror.streamOf` 缺省也是这一份形状：两格空串） */
+const NO_STREAM: MessageStream = { text: "", reasoning: "" };
+
+/**
+ * 正在写的那一条此刻吐到哪儿了：最后一条助手消息，与它两个说法里更靠前的那个。
+ *
+ * 同一条消息有两个说法 —— 整条那一格（`messages`，一轮只来几帧）与片拼起来那一格（`streamOf`，一片
+ * 一片长）。两路**取长的那一份**：它们本来就是同一段话的两个前缀，取长的那个不会把同一段字数两遍；
+ * 反过来只认片那一路的话，宿主不发片的那种消息（只有整条那一格）速率永远是 0。
+ *
+ * 没有 `id` 的消息读不到片（片是按 id 归的）：那一条只按整条那一格数。
+ */
+function progressOf(reading: RateReading): Writing | undefined {
+  const message = lastAssistant(reading.messages);
+  if (message === undefined) return undefined;
+  const id = message.id;
+  const stream = id === undefined ? NO_STREAM : reading.streamOf(id);
+  const text = typeof message.content === "string" ? message.content : "";
+  const reasoning = message.reasoning?.text ?? "";
+  return {
+    id: id ?? "",
+    text: text.length >= stream.text.length ? text : stream.text,
+    reasoning: reasoning.length >= stream.reasoning.length ? reasoning : stream.reasoning,
+  };
 }
 
 /** 最后一条助手消息：正在写的就是它（工具结果在它后面，但那些不是模型吐出来的字） */

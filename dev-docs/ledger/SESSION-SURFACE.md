@@ -25,6 +25,7 @@
 | `handingOff`（旧没有这一格，只有 `handoffSince`） | `handingOff: boolean` | 新增 | 住宿主那一格：`_handoff` 那一片 + 行上那格 |
 | `openedMessageId: string \| null` | `openedMessageId: string \| null` | 不用改 | 镜像 `openRequest`（`_request_open` 那一片）。旧名字来自 `agent.request-open` |
 | `messages` / `subAgents` / `subAgentMessages(id)` | `subAgents: readonly SubAgentColumn[]`、`subAgentMessages(id)` | 改类型 | 见下两行 |
+| —（旧没有这个读口：一片片长的那段字是旧客户端自己攒的） | `streamOf(id): MessageStream`（`{ text, reasoning }`） | 新增 | 直接委派镜像 `SessionMirror.streamOf(id)`：`agent_message_chunk` / `agent_thought_chunk` 拼起来的那一段。**与 `messages` 不是一件事** —— 整条那一格一轮只来几帧（出生、定稿、改判），这一格是一片片长的；速率那一格（`SessionRateSampler`）数的必须是这一格 |
 | `subAgents: readonly SubAgentFact[]` | `subAgents: readonly { toolCallId; name: string \| null; done: boolean; messages }[]` | 要改两处 | 旧 `SubAgentFact` 是 `{ toolCallId, name, state: "working" \| "ended" }`。**`state` 那一格没有了**：今天是 `done`（`_subagent` 那一片直接报「这一栏写完了没有」），旧 `subAgentStatusOf` 的 `fact.state === "working"` 那一行改成 `!fact.done`。`name` 今天由镜像从主那一份消息的 `tool_calls[].function.name` 认（认不出是 `null`），旧那一格是拿它当标签，`null` 时界面自己定显示什么 |
 | `subAgentMessages(toolCallId)` | 同名同形（`readonly`） | 改类型 | 镜像里那一栏；没有这一栏就是空数组 |
 | `inbox: readonly InboxItem[]` | `inbox: readonly InboxItem[]`（形同、两格变了） | 要改两处 | `preview` 由这一层截（宿主带的是正文原样，截断是客户端的事）；`createdAt` 是 epoch 毫秒（旧类型写的是 `string`，实际拿到的也是数）；`source` 缺的时候折成 `{ kind: "user" }`（旧那一处缺的时候填 `{ kind: "system", label: "" }`，那是错的：缺省是**用户本人说的**） |
@@ -32,8 +33,8 @@
 | `forms` | `forms: readonly FormRow[]` | 改类型 | 镜像 `forms`（`form.list` + `_form` 那一片）。旧界面从不读它（表单走 `onForm` 回调），今天读它就是面板那一刻该画哪几张 |
 | `rateSample` | **不在这面** | 删这一格 | 全程没有读点（旧 `blocks` 里带过它）。速率计是界面那一层的活 |
 | `blocks: readonly StatusBlock[]` | **不在这面** | 要改：状态栏那一层自己折 | 它要配置（模型名、思考档、视觉能力）与一条速率计，两样都不在镜像上。折它要的三格（`modelId` / `thinkingLevel` / `state` + 两道闸 + `alive` + `totalTokens` / `lastTokens`）这一面都有 |
-| `model: ModelState` | **不在这面** | 要改 | `name` / `vision` / `source` 都要问配置（`config.get` + `config.agents.get`）；这一段自己的事实只有 `modelId` 那一格，在行上 |
-| `thinking: ThinkingState` | **不在这面** | 要改 | `levels` 要模型的声明（配置那一侧），`selected` 就是行上的 `thinkingLevel`（这一面有） |
+| `model: ModelState` | **不在这面** | 要改 | `name` / `vision` / `source` 都要问配置（`config.get` + `config.agents.get`）；这一段自己的事实只有 `modelId` 那一格，在行上。**与旧版不同（有意的改口）**：旧版 `name` / `vision` 只按行上那一格去配置里找，于是「模型来自定义或全局默认」的那一段是空名字、也不报能不能收图；今天按宿主解析模型的次序（行 > 定义绑的 > 全局默认）找 —— 状态栏要显示的是这一轮真会跑的那一台。`source` 也据此分（旧版拿 `modelId !== null` 当前提，「行没覆盖、模型来自定义」那一段被报成 `session`） |
+| `thinking: ThinkingState` | **不在这面** | 要改 | `levels` 要模型的声明（配置那一侧），`selected` 就是行上的 `thinkingLevel`（这一面有）。**与旧版不同（有意的改口）**：旧版四档只落三档，行上写着的那一档不在模型档位表里时被画成「手动选的」；今天有 `custom` 那一档（用户手改过、或者模型的档位表换过）。`params` 恒 `{}`，理由与待办见第三节 |
 | `view: SessionSnapshot` | `view: SessionView \| null` | 改类型 | 行整份，`null` 是这一行没了（`session.delete` 那一片）。**行上 `state` 那一格不要在流里当「此刻在不在跑」用**：它只在行上真有一格变了时重发（见第三节） |
 | `attachmentLimits` | **不在这面** | 删这一格 | 旧那一格恒为 `null`（`RemoteChatSession` 自己就交 `null`），一处都没读。限额由 `asset.upload` 那一侧的报错说（宿主那一句里有「最多 4MB，这一张多少」） |
 | `sessionId` | `sessionId: string` | 不用改 | 构造时那一个 |
@@ -94,6 +95,12 @@
 | `folder.cwd` / `folder.exists`（这一段挂的那个目录） | 行上没有 cwd（`workspaceId` 才有）；目录在 `workspace.list` 的那一行上 | 不补：项目域那一行就是它的来源 |
 | `status` 里的 `queued` 这一档名 | 内核今天叫 `pending`（`AgentNS.AgentState`） | 不是缺格，是改了名 |
 
+**另外一条要回宿主侧补的债**（这一轮不补，宿主那一路正在做别的）：
+
+| 旧的 | 今天的事实 | 要不要宿主补 |
+|---|---|---|
+| 「这一段自己的模型参数」（`ThinkingState.params`，旧界面拿它显示这一段带着哪些参数） | 宿主**没有读口**：会话行上没有 `modelParams`，`session.setModel` 只收 `modelId` / `thinkingLevel` 两格。旧版 `/think -a` 走的是**助手定义**上的 `modelParams`（那一条今天还在：`reasoning-effort.ts` 的 `agentThinkingOf` / `modelParamsWithLevel`，命令层照旧走 `agentDefinition.update`），但那说的是定义、不是这一段 | **要补**：宿主给一格「这一段自己的模型参数」之后，`sessionStatusOf` 的 `thinking.params` 才有得填。今天恒 `{}`（与旧版同一处一样是空），不拿定义上那份冒充这一段的 |
+
 ## 四、这一面不收的五样：各自归谁
 
 这五样在旧 `ChatSessionLike` 上有、这一面上没有。每一行都是决定，不是待办堆着：
@@ -103,7 +110,7 @@
 | `blocks: StatusBlock[]` | `status-blocks.ts`（工包 B）+ 状态栏那一层拼 | 五块里 `identity` 那一块要 `model` / `thinking`（两样都是配置）；在这一面拼就得把 `config.get` 与 `config.agents.get` 挂进 `open()`、再在 `reload()` 之后刷一遍 —— 那是第二份配置，而这一面的铁律是「读口只读镜像」。这一面已经交出了它要的每一格：`state` / 两道闸 / `alive` / `totalTokens` / `lastTokens` |
 | `model: ModelState` | `config-editor` / `reasoning-effort`（工包 B） | `name` / `vision` 就在配置的模型行上（`ConfigModel.vision`，不用再算 `declarationOf`）；`source` 要 `config.agents.get` 拿定义上的 `modelId`。这一面只给行上那一格 `modelId` |
 | `thinking: ThinkingState` | 同上 | `levels` 在配置的模型行上（`ConfigModel.reasoningLevels`）；`selected` 就是行上的 `thinkingLevel`（这一面有）。`not_adjustable` / `following_default` 那几档是配置×行两边的合成 |
-| `rateSample: RateSample` | `session-rate.ts`（工包 B） | 它是一条**计量器**（拿两条流算速度），不是哪一格快照；今天它要的两路增量这一面都有（`messages` 整条 + 镜像上的 `streamOf`） |
+| `rateSample: RateSample` | `session-rate.ts`（工包 B） | 它是一条**计量器**（拿两条流算速度），不是哪一格快照；两路增量这一面都有：`messages`（整条，收口那一手按 `usage` 定准这一轮用了多少）与 `streamOf(id)`（片上拼起来的那一段，实时速率按它的增量数） |
 | `handoffSince` | **这一面（已经收了）** | 见上表：客户端记的时刻，宿主只有布尔 |
 
 工包 E 那四个「必须先回答」里剩下的三个，答案就落在这一节：`blocks` 由状态栏那一层拼（B 搬 `status-blocks.ts`
