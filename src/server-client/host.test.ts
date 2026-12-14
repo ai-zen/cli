@@ -111,6 +111,44 @@ describe("连接层", () => {
     expect(hostPids(bench.dataRoot)).toEqual(running);
   });
 
+  it("模块表那一组是静态全传的：模块上的过程名在调用口上（`host.upgrade` 从核心表搬进了 upgrades 那一颗）", async () => {
+    const bench = await makeBench();
+    const host = await openOn(bench);
+    // `host.upgrade` 不在核心表里（那一张只有 `host.initialize` / `host.diagnostics` / `host.shutdown`，
+    // 它现在由 `upgrades` 那一颗登记）：这一格在类型上就在，运行期也拿得到调用口 —— 上一版只声明了
+    // handoff 那一张表，这里拿到的是 `undefined`
+    expect(typeof host.api["host.upgrade"].mutate).toBe("function");
+    // 交接那一条一直通着，钉住它别被这次改动碰掉
+    expect(typeof host.api["handoff.start"].mutate).toBe("function");
+  });
+
+  it("握手快照留在交回的那两格上：这一台装了哪几颗、认得哪些名字（传了全集就得看快照）", async () => {
+    const bench = await makeBench();
+    const host = await openOn(bench);
+    // 产品那一份装配把四颗带过程表的模块都装了
+    for (const name of ["handoff", "guard", "mcp", "upgrades"]) {
+      expect(host.modules).toContain(name);
+    }
+    // 快照里那一批名字是宿主真登记的：模块表上那三条各举一个（它们都是「装了那一颗才在」的）
+    expect(host.procedures).toContain("handoff.start");
+    expect(host.procedures).toContain("session.updateThresholds");
+    expect(host.procedures).toContain("config.mcp.list");
+    expect(host.procedures).toContain("host.upgrade");
+    // 核心表那一批也在同一份快照里（它不是一张只报模块的清单）
+    expect(host.procedures).toContain("session.list");
+  });
+
+  it("传多了的代价只是一句 procedure-missing：宿主没有那个名字时是一句明确的失败，不是静默", async () => {
+    const bench = await makeBench();
+    const host = await openOn(bench);
+    // 客户端那一侧的表上没有这个名字，所以绕开过程表直接发（`connection` 交的是折之前的原物）：
+    // 没装那一颗的宿主上，调它那几条过程拿到的就是这一句
+    await expect(host.connection.query("config.mcp.没这一条", {})).rejects.toMatchObject({
+      category: "not-found",
+      hostCode: "procedure-missing",
+    });
+  });
+
   it("说一句话：收到整条 user_message、整条 agent_message（正文就是假端点回的那句），state_update 有 running 与 idle", async () => {
     const bench = await makeBench();
     const host = await openOn(bench);

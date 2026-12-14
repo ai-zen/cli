@@ -10,10 +10,11 @@
  * 2. 拿到那台宿主：`ensureHost` 读发现文件、探活、不在就在后台拉起一台（含按 pin 走 `npx`、
  *    认退出码 75 再拉一次、等新的发现文件写出来）。这一步是**唯一**会起子进程的地方，也是**唯一**
  *    要用「宿主入口」那一格的地方（{@link OpenHostOptions.entry}）。
- * 3. 连上去：`connectHostApi(url, { token })` 一手把连接、传输与调用口接好，并且**每一条失败都已经
- *    折成 `ClientError`**（`category` / `code` / `message` / `details?`，`connection_lost` 那一档自带
- *    一句中文）。所以这一侧不再包一层自己的错误类型，也不再自己折一遍 —— 折第二次会把原句与
- *    `cause` 链一起埋掉。
+ * 3. 连上去：`connectHostApi(url, { token }, HOST_ROUTES)` 一手把连接、传输与调用口接好，并且**每一条
+ *    失败都已经折成 `ClientError`**（`category` / `code` / `message` / `details?`，`connection_lost` 那一档
+ *    自带一句中文）。所以这一侧不再包一层自己的错误类型，也不再自己折一遍 —— 折第二次会把原句与
+ *    `cause` 链一起埋掉。第三样是「这一版认得哪几张模块表」，静态写全（见 `HOST_ROUTES` 那一格）；
+ *    连上之后顺手问一趟 `host.initialize`，把「这一台装了哪几颗」留在 {@link HostHandles.modules} 上。
  *
  * 唯一一句不是 `ClientError` 的是「这一份数据根上根本没有令牌」：那是这一台机器上的一个事实，不是
  * 宿主答回来的哪一帧（那一刻还没有连上），拿一个假的分类去套它只会让调用方去查宿主。
@@ -35,9 +36,34 @@
  */
 import { pathsFor, resolveDataRoot } from "@ai-zen/agents-sdk/host";
 import type { HostPaths } from "@ai-zen/agents-sdk/host";
-import { handoffProcedures } from "@ai-zen/agents-sdk";
+import { handoffProcedures, upgradesProcedures } from "@ai-zen/agents-sdk";
+import type { ProcedureTable } from "@ai-zen/agents-sdk";
 import { connectHostApi, ensureHost, localToken } from "@ai-zen/agents-sdk/server-client";
 import type { HostApiOf, HostConnection } from "@ai-zen/agents-sdk/server-client";
+
+/**
+ * 这一版认得的**每一张模块过程表**：交给 `connectHostApi` 的就是这字面的一组，`HostApiOf` 的类型也从
+ * 这一组派生（`HostApiOf` 按元组逐项折，给一个普通数组字面量会被推成 `T[]`，于是「我认哪几张」这件事
+ * 在类型上就丢了）。
+ *
+ * 为什么不按 `host.initialize` 的 `modules` 挑：`modules` 是**运行期值**，而这一格是**类型参数** ——
+ * 照快照挑，要么每个调用点退化成 `any`、要么在 `HostApiOf` 上打一个断言，两样都把「抄错一个名字就在
+ * 编译期红」这件唯一的好处丢掉。而传多了不改线上行为（`connectHostApi` 头一段就写着）：宿主没装那一颗，
+ * 调用时拿到的是 `procedure-missing`（一句明确的失败，不是静默）；给少了才是坏的那一边 ——
+ * `api["config.mcp.list"]` 取到 `undefined`，报的是一句 `is not a function`，谁也不知道问题在表上。
+ *
+ * **不装的模块：表照传、调用由宿主答 `procedure-missing`、入口按快照（{@link HostHandles.modules}）不
+ * 露出。** 最后那一句是这个决定的一半：传了全集而不看快照，等于把「不装就没有」变成「装了才没有」。
+ *
+ * 今天只到两张：`guardProcedures`（`session.updateThresholds`）与 `mcpProcedures`（`config.mcp.*`）
+ * 还没从 `@ai-zen/agents-sdk` 的根上转出（那一路在飞）。它们落地之后往这里加两行就够，别处一个字不用改；
+ * 在那之前那四条名字客户端仍然调不到 —— D2 的 `tui/config-wizard/mcp-calls.ts` 与 F 的
+ * `commands/handlers.ts` 那两处「按名字问」的绕法，等的就是这两行。
+ */
+const HOST_ROUTES = [
+  handoffProcedures, // handoff 那一颗：交接那四条
+  upgradesProcedures, // upgrades 那一颗：`host.upgrade`（它从核心表搬进了模块表）
+] as const satisfies readonly ProcedureTable[];
 
 /**
  * 一条连着的宿主。
@@ -47,14 +73,33 @@ import type { HostApiOf, HostConnection } from "@ai-zen/agents-sdk/server-client
  * `@ai-zen/agents-sdk/server-client` 上），不要拿这两格去判「宿主还是不是原来那台」。
  */
 export interface HostHandles {
-  /** 按过程表派生的调用口：`api["session.history"].query({ sessionId })` */
-  readonly api: HostApiOf<readonly [typeof handoffProcedures]>;
+  /**
+   * 按过程表派生的调用口：`api["session.history"].query({ sessionId })`。
+   *
+   * 核心表 + 上面 `HOST_ROUTES` 那一组模块表：**这一版认得的每一张都在里面**，静态写全。所以宿主的
+   * 装法不动这一格的类型 —— 「这一台装没装那一颗」是运行期的事实，读 {@link HostHandles.modules}。
+   */
+  readonly api: HostApiOf<typeof HOST_ROUTES>;
   /** 连上的地址（`ws://…`），打开那一刻那一台 */
   readonly url: string;
   /** 那一台自报的版本号 */
   readonly version: string;
   /** 数据根下那几份固定位置：后续几笔要读日志、要报「数据根在哪」时从这里取，不重新拼 */
   readonly paths: HostPaths;
+  /**
+   * 这一台根上装着的**模块名**（`host.initialize` 的 `modules`：`"handoff"` / `"guard"` / `"mcp"` /
+   * `"upgrades"` …）。`TRD.md` §10 说的那条快照，用途只有一件：**界面按它决定露不露那个入口**。
+   *
+   * 它**不**决定调用口上有哪些名字 —— 那几张表是静态全传的（理由写在 `HOST_ROUTES` 那一格）：没装那一颗
+   * 的宿主，调它的过程拿到的是 `procedure-missing`（明确的失败），但界面不该先把入口画出来再让用户撞上
+   * 那句话。
+   */
+  readonly modules: readonly string[];
+  /**
+   * 这一台此刻认得的**过程名**（同一个握手的 `procedures`，含订阅）。`modules` 说「装了哪几颗」，
+   * 这一格说「那几颗各自登记了哪些名字」—— 要按名字问（而不是按模块名判）时读这一格。
+   */
+  readonly procedures: readonly string[];
   /**
    * 底下那一条连接（`connectHostApi` 原样交回的那一个）。
    *
@@ -116,11 +161,6 @@ export async function openHost(options: OpenHostOptions = {}): Promise<HostHandl
   // 这一次是我们拉起来的：放开引用，不然这个 ChildProcess 句柄会替一台不归本进程管的宿主把事件
   // 循环撑着（命令行跑完退不掉，就是这一格漏了）
   at.spawned?.unref();
-  // 客户端声明自己认哪几张模块表（`TRD.md` §10）：交接那三条过程不在核心表里，不声明就调不到它们。
-  // 宿主认不认这三个名字由它自己的清单决定 —— 没装 `handoff` 的那台回 `not-found`，这里不预判
-  // `as const` 是那一格的一部分：`Intersect` 按元组逐项折，给一个普通数组字面量会被推成 `T[]`，
-  // 于是「我认哪几张」这件事在类型上就丢了（运行期照样能调，但编译期少保护）
-  //
   // 令牌在 `ensureHost` 之后才读：本机那一台是拉起时才把那一串写进 `run/` 的，读早了只会读到空。
   // 读到空不能拿空串去连 —— 宿主答 `auth` / `unauthorized`，用户看到的是一句「令牌不对」，而真相是
   // 这个数据根上还没有谁交付过令牌；两件事的下一步完全不同（一个去要新的，一个先起一次宿主）
@@ -131,12 +171,25 @@ export async function openHost(options: OpenHostOptions = {}): Promise<HostHandl
         `本机实例启动时会写它；文件不在，多半是这台机器上还没有谁起过宿主。`,
     );
   }
-  const connected = await connectHostApi(at.info.url, { token }, [handoffProcedures] as const);
+  // 第二格是模块表那一组（`HOST_ROUTES`：静态写全这一版认得的每一张），第三样是令牌
+  const connected = await connectHostApi(at.info.url, { token }, HOST_ROUTES);
+  // 握手那一趟：快照交给界面（`modules` / `procedures`），它不参与选表。放在连上之后、交出去之前 ——
+  // 不读它就把「传了全集」变成「装了才没有」（见 `HOST_ROUTES` 那一格）。这一条在核心表里，答不上来的
+  // 宿主这一版连不上，所以失败不吞；但要把这条连接关掉，不然它连着一个没人拿到的地址
+  let handshake: { modules: readonly string[]; procedures: readonly string[] };
+  try {
+    handshake = await connected.api["host.initialize"].query();
+  } catch (cause) {
+    await connected.close().catch(() => {});
+    throw cause;
+  }
   return {
     api: connected.api,
     url: connected.url,
     version: at.info.version,
     paths,
+    modules: handshake.modules,
+    procedures: handshake.procedures,
     connection: connected.connection,
     close: () => connected.close(),
   };
