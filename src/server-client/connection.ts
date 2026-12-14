@@ -10,10 +10,13 @@
  * 2. 拿到那台宿主：`ensureHost` 读发现文件、探活、不在就在后台拉起一台（含按 pin 走 `npx`、
  *    认退出码 75 再拉一次、等新的发现文件写出来）。这一步是**唯一**会起子进程的地方，也是**唯一**
  *    要用「宿主入口」那一格的地方（{@link OpenHostOptions.entry}）。
- * 3. 连上去：`connectHostApi(url)` 一手把连接、传输与调用口接好，并且**每一条失败都已经折成
- *    `ClientError`**（`category` / `code` / `message` / `details?`，`connection_lost` 那一档自带一句
- *    中文）。所以这一侧不再包一层自己的错误类型，也不再自己折一遍 —— 折第二次会把原句与 `cause` 链
- *    一起埋掉。
+ * 3. 连上去：`connectHostApi(url, { token })` 一手把连接、传输与调用口接好，并且**每一条失败都已经
+ *    折成 `ClientError`**（`category` / `code` / `message` / `details?`，`connection_lost` 那一档自带
+ *    一句中文）。所以这一侧不再包一层自己的错误类型，也不再自己折一遍 —— 折第二次会把原句与
+ *    `cause` 链一起埋掉。
+ *
+ * 唯一一句不是 `ClientError` 的是「这一份数据根上根本没有令牌」：那是这一台机器上的一个事实，不是
+ * 宿主答回来的哪一帧（那一刻还没有连上），拿一个假的分类去套它只会让调用方去查宿主。
  *
  * 为什么先 `ensureHost` 一次、再 `connectHostApi`：`connectHostApi` 只认一个地址，而发现文件上那五格
  *（`pid` / `url` / `version` / `dataRoot` / `startedAt`）不交出来 —— 界面要显示「连的是哪一台」。
@@ -33,7 +36,7 @@
 import { pathsFor, resolveDataRoot } from "@ai-zen/agents-sdk/host";
 import type { HostPaths } from "@ai-zen/agents-sdk/host";
 import { handoffProcedures } from "@ai-zen/agents-sdk";
-import { connectHostApi, ensureHost } from "@ai-zen/agents-sdk/server-client";
+import { connectHostApi, ensureHost, localToken } from "@ai-zen/agents-sdk/server-client";
 import type { HostApiOf, HostConnection } from "@ai-zen/agents-sdk/server-client";
 
 /**
@@ -84,6 +87,17 @@ export interface OpenHostOptions {
    * 走宿主包自己的 `exports`，不拼路径。
    */
   readonly entry?: string;
+  /**
+   * 这条连接要交的那一串令牌（宿主对每一次调用都要它，`connectHost` 那一层的握手）。
+   *
+   * 不给就是**本机**那一串：`<数据根>/run/token.v2`，由本机实例启动时写下来（`ensureLocalToken`），
+   * 读法只有一处（SDK 的 `localToken`）—— 在这一层再拼一次文件名，那一处改名之后就变成「客户端说没令牌，
+   * 而文件明明在」。
+   *
+   * 远端那一台要交什么由调用方给：那一串与本机的数据根无关，在这一层猜就是猜错（`connectHostApi` 的
+   * 注释写着同一句话）。
+   */
+  readonly token?: string;
 }
 
 /**
@@ -91,6 +105,9 @@ export interface OpenHostOptions {
  *
  * 第一次连不上（既没有活的、也拉不起来、或者拉起来的那个地址不接连接）就把 `ClientError` 上抛 ——
  * 调用方那一边没有事情可做，把失败原话带上去比留一条「等着重连」的空连接诚实。
+ *
+ * 拉起来了但这一份数据根上没有令牌时抛一句普通的 `Error`（不是 `ClientError`）：那是一台没把令牌交付
+ * 出来的本机，不是宿主说了什么（见文件头）。
  */
 export async function openHost(options: OpenHostOptions = {}): Promise<HostHandles> {
   const paths = pathsFor(options.dataRoot ?? resolveDataRoot());
@@ -103,7 +120,18 @@ export async function openHost(options: OpenHostOptions = {}): Promise<HostHandl
   // 宿主认不认这三个名字由它自己的清单决定 —— 没装 `handoff` 的那台回 `not-found`，这里不预判
   // `as const` 是那一格的一部分：`Intersect` 按元组逐项折，给一个普通数组字面量会被推成 `T[]`，
   // 于是「我认哪几张」这件事在类型上就丢了（运行期照样能调，但编译期少保护）
-  const connected = await connectHostApi(at.info.url, undefined, [handoffProcedures] as const);
+  //
+  // 令牌在 `ensureHost` 之后才读：本机那一台是拉起时才把那一串写进 `run/` 的，读早了只会读到空。
+  // 读到空不能拿空串去连 —— 宿主答 `auth` / `unauthorized`，用户看到的是一句「令牌不对」，而真相是
+  // 这个数据根上还没有谁交付过令牌；两件事的下一步完全不同（一个去要新的，一个先起一次宿主）
+  const token = options.token ?? localToken(paths.tokenFile);
+  if (token === "") {
+    throw new Error(
+      `连不上宿主：数据根「${paths.dataRoot}」下没有那一串令牌（${paths.tokenFile}）。` +
+        `本机实例启动时会写它；文件不在，多半是这台机器上还没有谁起过宿主。`,
+    );
+  }
+  const connected = await connectHostApi(at.info.url, { token }, [handoffProcedures] as const);
   return {
     api: connected.api,
     url: connected.url,

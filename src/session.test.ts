@@ -1,8 +1,9 @@
 /**
- * 会话动作层的用例：真起一台宿主、真起一台假端点，协议那一层一格都不 mock。
+ * 会话那一面的用例：真起一台宿主、真起一台假端点，协议那一层一格都不 mock。
  *
- * 七条，对的是七个动作（打开 / 投递 / 停 / 两道闸 / 撤回 / 代价与删除 / 交接与起名）。每条都断言到格：
- * 镜像里那一格的取值、回执里那个数、宿主那一侧读回来的那一行 —— 不是「拿到了一个对象」。
+ * 十几条，分两半：一半是读口（一格里是什么、那条流进来之后跟不跟得上），一半是动作（每个按钮落到哪
+ * 一条过程上）。每条都断言到格：镜像里那一格的取值、回执里那个数、宿主那一侧读回来的那一行 —— 不是
+ * 「拿到了一个对象」。
  *
  * ## 宿主是怎么起来的
  *
@@ -18,8 +19,10 @@
  *
  * - 起名那一趟（`session.retitle`）与交接文档那一趟（`summary`）各是一次**额外**请求，而
  *   `autoTitle: false` 关掉了「一轮结束自动起名」那一趟（它是按次数发的剧本里最容易被忽略的一次）。
- * - 取消与两道闸那两条要「跑到一半」，所以正文长一点、`chunks` 多切几片：正文一口气全到的话，`cancel()`
+ * - 取消与两道闸那两条要「跑到一半」，所以正文长一点、`chunks` 多切几片：正文一口气全到的话，`abort()`
  *   到的时候这一轮早就收完了。
+ * - 委派那一条（子代理那一栏）是**三次**请求：主这一轮先回一条带工具调用的、子代理自己再问一次、
+ *   然后主这一轮接着回。
  *
  * ## 收干净
  *
@@ -36,6 +39,7 @@ import { join } from "node:path";
 
 import { startFakeLlm } from "@ai-zen/fake-llm";
 import type { FakeLlm, ScriptTurn } from "@ai-zen/fake-llm";
+import type { AgentNS } from "@ai-zen/agents-core";
 import { pathsFor } from "@ai-zen/agents-sdk/host";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -61,6 +65,14 @@ const DOCUMENT = `# 交接文档\n\n${"这一段做完了什么、接下来该�
 const TITLE = "假会话名";
 /** 用户自己起的名字（验证这一层不改坏名字） */
 const USER_NAME = "用户起的名字";
+/** 排队那一条说的那一句：预览要逐字对它（正文里没有空白要折） */
+const QUEUED_TEXT = "压着的那一句";
+/** 子代理说的那一句（它从不入库，所以主那一份里永远找不到它） */
+const SUB_AGENT_TEXT = "子代理说的一句话";
+/** 头像那一张图的字节：假端点不回图，这里只用它走一遍上传那一格 */
+const IMAGE_BYTES = Buffer.from("假装这是一张图", "utf-8");
+/** 叫醒之后再说的一句 */
+const AGAIN_TEXT = "叫醒之后再说一句";
 
 /** 一轮普通对话的台词 */
 const REPLY_TURN: ScriptTurn = {
@@ -124,7 +136,7 @@ describe("会话动作层", () => {
       expect(chat.snapshot.alive).toBe(true);
 
       // 投一句：投得进去本身就是判据（投递不复活会话，没醒着就是 not-found）
-      const receipt = await chat.push(USER_TEXT);
+      const receipt = await chat.send(USER_TEXT);
       expect(receipt.sessionId).toBe(sessionId);
       await until(
         () => assistantOf(chat)?.status === "completed",
@@ -148,7 +160,7 @@ describe("会话动作层", () => {
     const { sessionId } = await createSession(host, bench.project);
     const chat = await openChat(bench, await ChatSession.open(host, sessionId, () => {}));
     try {
-      const receipt = await chat.push(USER_TEXT);
+      const receipt = await chat.send(USER_TEXT);
       await until(() => assistantOf(chat)?.status === "completed", "等不到那一条定稿的回话");
 
       const history = await host.api["session.history"].query({ sessionId });
@@ -174,30 +186,32 @@ describe("会话动作层", () => {
   it("取消：跑到一半按下停，收尾是 idle + cancelled，那一条消息的 status 是 abort（镜像里读得到）", async () => {
     const bench = await makeBench(
       [{ role: "assistant", content: LONG_REPLY, usage: { inputTokens: 3, outputTokens: 2 } }],
-      // 一次请求的正文切 24 片、每片之间隔 40ms：不然那一轮在 `cancel()` 到达之前就收完了
-      { chunks: 24, chunkDelayMs: 40 },
+      // 一次请求的正文切 40 片、每片之间隔 60ms（约 2.4 秒）：不然那一轮在 `abort()` 到达之前就收完了
+      // —— 机器一忙（同时跑着好几个仓的用例），窗口小到一两百毫秒就够它跑完，那一条会变成间歇性红
+      { chunks: 40, chunkDelayMs: 60 },
     );
     const host = await openOn(bench);
     const { sessionId } = await createSession(host, bench.project);
     const chat = await openChat(bench, await ChatSession.open(host, sessionId, () => {}));
     try {
-      await chat.push("数一数");
-      await until(() => chat.snapshot.status?.state === "running", "等不到这一轮跑起来");
-      await chat.cancel();
-      await until(() => chat.snapshot.status?.state === "idle", "等不到收尾那一片 idle");
+      await chat.send("数一数");
+      await until(() => chat.status?.state === "running", "等不到这一轮跑起来");
+      await chat.abort();
+      await until(() => chat.status?.state === "idle", "等不到收尾那一片 idle");
 
       // 收尾那一片说的是「调用方叫停的」，不是「它自己出错了」
-      expect(chat.snapshot.status).toEqual({ state: "idle", stopReason: "cancelled" });
+      expect(chat.status).toEqual({ state: "idle", stopReason: "cancelled" });
       // 那一条消息自己的判定：被中断
       expect(assistantOf(chat)?.status).toBe("abort");
-      // 中断顺带关掉输出闸（宿主那一侧的口径：掐掉这一轮之后不自动往下取）
-      expect(chat.snapshot.outputPaused).toBe(true);
+      // 中断顺带关掉输出闸（宿主那一侧的口径：掐掉这一轮之后不自动往下取）。闸是另一条出口
+      // （`_paused` 那一片），它与收尾那一片谁先到不一定 —— 所以等它，不假定它已经到了
+      await until(() => chat.outputPaused === true, "等不到输出闸关上那一片");
     } finally {
       chat.dispose();
     }
   });
 
-  it("两道闸：输出闸关着时投进去的那一句不跑，continue 之后它才跑起来", async () => {
+  it("两道闸：输出闸关着时投进去的那一句不跑，resumeInboxOutput 之后它才跑起来", async () => {
     const bench = await makeBench([REPLY_TURN]);
     const host = await openOn(bench);
     const { sessionId } = await createSession(host, bench.project);
@@ -205,10 +219,10 @@ describe("会话动作层", () => {
     try {
       await chat.gates({ outputPaused: true });
       // 回执那一份视图已经折进镜像：不必等 `_paused` 那一片（闸本来关着时它也不会来）
-      expect(chat.snapshot.outputPaused).toBe(true);
-      expect(chat.snapshot.inputPaused).toBe(false);
+      expect(chat.outputPaused).toBe(true);
+      expect(chat.inputPaused).toBe(false);
 
-      await chat.push(USER_TEXT);
+      await chat.send(USER_TEXT);
       // 给它足够长的时间真跑一遍：假端点那一条请求是当场答的，跑起来了几十毫秒内就有回话
       await sleep(900);
       expect(chat.snapshot.messages.some((message) => message.role === "assistant")).toBe(false);
@@ -217,8 +231,8 @@ describe("会话动作层", () => {
       // 一次请求都没发出去：闸关着是不取新活，不是「取走了再拦住」
       expect(bench.fake.requests).toHaveLength(0);
 
-      await chat.continue();
-      expect(chat.snapshot.outputPaused).toBe(false);
+      await chat.resumeInboxOutput();
+      expect(chat.outputPaused).toBe(false);
       await until(() => assistantOf(chat)?.status === "completed", "continue 之后等不到它跑起来");
       expect(assistantOf(chat)?.content).toBe(REPLY);
       expect(chat.snapshot.inbox).toEqual([]);
@@ -234,7 +248,7 @@ describe("会话动作层", () => {
     const { sessionId } = await createSession(host, bench.project);
     const chat = await openChat(bench, await ChatSession.open(host, sessionId, () => {}));
     try {
-      await chat.push(USER_TEXT);
+      await chat.send(USER_TEXT);
       await until(() => assistantOf(chat)?.status === "completed", "等不到那一条定稿的回话");
 
       const before = chat.snapshot.messages;
@@ -247,6 +261,8 @@ describe("会话动作层", () => {
       const rewound = await chat.rewind(userMessage.id);
       expect(rewound.content).toBe(USER_TEXT);
       expect(rewound.removed).toBe(span);
+      // 那一句里没有图：认出来的素材引用是空的（有图时那几张要跟着回填输入框）
+      expect(rewound.assetIds).toEqual([]);
 
       await until(
         () => chat.snapshot.messages.length === before.length - rewound.removed,
@@ -265,7 +281,7 @@ describe("会话动作层", () => {
     const { sessionId } = await createSession(host, bench.project);
     const chat = await openChat(bench, await ChatSession.open(host, sessionId, () => {}));
     try {
-      await chat.push(USER_TEXT);
+      await chat.send(USER_TEXT);
       await until(() => assistantOf(chat)?.status === "completed", "等不到那一条定稿的回话");
 
       const history = await host.api["session.history"].query({ sessionId });
@@ -334,25 +350,36 @@ describe("会话动作层", () => {
     const chat = await openChat(bench, await ChatSession.open(host, sessionId, () => {}));
     try {
       // 交接要有话说：先聊一句，名字的来源于是从 default 走到某一档
-      await chat.push(USER_TEXT);
+      await chat.send(USER_TEXT);
       await until(() => assistantOf(chat)?.status === "completed", "等不到那一条定稿的回话");
 
       expect((await chat.handoffStatus()).handingOff).toBe(false);
+      // 「从什么时候开始交接」这一格是客户端记的：没在交接时是 null
+      expect(chat.handoffSince).toBeNull();
       const started = await chat.handoffStart({ kind: "document", mode: "summary" });
       expect(started.sessionId).toBe(sessionId);
 
       // 交接是一整次模型调用：轮询到「去过 true、又回到 false」，上界给足（假端点是当场答的）
       const seen: boolean[] = [];
+      /** 跑一趟中「从什么时候开始」那一格看过的值 */
+      const since: (number | null)[] = [];
       await until(
         () => {
-          seen.push(chat.snapshot.handingOff);
-          return seen.includes(true) && chat.snapshot.handingOff === false;
+          seen.push(chat.handingOff);
+          since.push(chat.handoffSince);
+          return seen.includes(true) && chat.handingOff === false && chat.handoffSince === null;
         },
         "等不到 handingOff 一去一回",
         30_000,
       );
       expect(seen).toContain(true);
+      expect(chat.handingOff).toBe(false);
       expect(chat.snapshot.handingOff).toBe(false);
+      // 交接中那一格是一个毫秒时刻（就是看见它开始的那一刻），收口之后回到 null
+      const during = since.filter((at): at is number => typeof at === "number");
+      expect(during.length).toBeGreaterThan(0);
+      expect(Math.abs(during[0]! - Date.now())).toBeLessThan(60_000);
+      expect(chat.handoffSince).toBeNull();
       expect((await chat.handoffStatus()).handingOff).toBe(false);
 
       // 失败也会回 false，所以「真写成了」要另看一格：宿主那一条成品通知
@@ -374,7 +401,319 @@ describe("会话动作层", () => {
       chat.dispose();
     }
   });
+
+  it("读口逐格：打开之后每一格都等于宿主那一份，一轮之后状态、用量、那条在等的回话都跟着动", async () => {
+    const bench = await makeBench([REPLY_TURN]);
+    const host = await openOn(bench);
+    const { sessionId, workspaceId } = await createSession(host, bench.project);
+    const chat = await openChat(bench, await ChatSession.open(host, sessionId, () => {}));
+    try {
+      const opened = await host.api["session.open"].query({ sessionId });
+      // 行上那几格：一格一格比宿主那一份，不比「有没有值」
+      expect(chat.view?.id).toBe(sessionId);
+      expect(chat.name).toBe(opened.session.name);
+      expect(chat.nameSource).toBe(opened.session.nameSource);
+      expect(chat.pinned).toBe(opened.session.pinned);
+      expect(chat.modelId).toBe(opened.session.modelId);
+      expect(chat.modelId).toBe("fake-model");
+      expect(chat.thinkingLevel).toBe(opened.session.thinkingLevel);
+      expect(chat.agentId).toBe(opened.session.agentId);
+      expect(chat.workspaceId).toBe(workspaceId);
+      expect(chat.createdAt).toBe(opened.session.createdAt);
+      // 还没人说过话、没有在交接、两道闸开着、排队区空、没有表在等
+      expect(chat.alive).toBe(true);
+      expect(chat.state).toBe("idle");
+      expect(chat.handingOff).toBe(false);
+      expect(chat.inputPaused).toBe(false);
+      expect(chat.outputPaused).toBe(false);
+      expect(chat.inbox).toEqual([]);
+      expect(chat.inboxPending).toBe(0);
+      expect(chat.forms).toEqual([]);
+      expect(chat.subAgents).toEqual([]);
+      expect(chat.totalTokens).toBeNull();
+      expect(chat.lastTokens).toBeNull();
+      expect(chat.openedMessageId).toBeNull();
+
+      // 投一句、等回话落地（`waitForReply` 看的是基线之后那一条，不是「有没有助手消息」）
+      await chat.send(USER_TEXT);
+      await chat.waitForReply();
+      const answer = lastAssistant(chat);
+      expect(answer?.status).toBe("completed");
+      expect(answer?.content).toBe(REPLY);
+
+      // 一条流进来之后：那几格与宿主那一侧读回来的仍是同一份
+      const history = await host.api["session.history"].query({ sessionId });
+      expect(chat.messages.map((message) => message.id)).toEqual(
+        history.messages.map((message) => message.id),
+      );
+      const row = (await host.api["session.list"].query({ workspaceId })).sessions.find(
+        (item) => item.id === sessionId,
+      );
+      expect(chat.name).toBe(row?.name);
+      expect(chat.modelId).toBe(row?.modelId);
+      // 行上 `updatedAt` 由开跑那一次 `touch()` 推上去，而那一格**不在流上重发**（宿主只存行上真的
+      // 有一格变了才发那一片整行）—— 所以镜像里那一格停在打开那一刻，而 `session.list` 那一行是新的
+      expect(chat.updatedAt).toBe(opened.session.updatedAt);
+      expect(row?.updatedAt).toBeGreaterThanOrEqual(opened.session.updatedAt);
+      // 状态：流上那一片说 idle + end_turn，折出来那三档说 idle
+      expect(chat.status).toEqual({ state: "idle", stopReason: "end_turn" });
+      expect(chat.state).toBe("idle");
+      // 用量：这一轮那一条的 `usage`（假端点报 3 + 2），总账与最近一轮是同一个数（只有这一轮）
+      const used = answer?.usage?.total_tokens;
+      expect(typeof used).toBe("number");
+      expect(chat.lastTokens).toBe(used);
+      expect(chat.totalTokens).toBe(used);
+      // 「受理了、等第一个字」那条回话就是这一条
+      expect(chat.openedMessageId).toBe(answer?.id);
+    } finally {
+      chat.dispose();
+    }
+  });
+
+  it("state 三档与排队区：working → pending（队列里还压着一条）→ idle，那一条说清是谁说的", async () => {
+    const bench = await makeBench(
+      [
+        { role: "assistant", content: LONG_REPLY, usage: { inputTokens: 3, outputTokens: 2 } },
+        REPLY_TURN,
+      ],
+      // 一次请求的正文切 24 片、每片之间隔 40ms：第二批关着闸这一段里，第一批还在吐字
+      { chunks: 24, chunkDelayMs: 40 },
+    );
+    const host = await openOn(bench);
+    const { sessionId } = await createSession(host, bench.project);
+    const chat = await openChat(bench, await ChatSession.open(host, sessionId, () => {}));
+    try {
+      expect(chat.state).toBe("idle");
+
+      await chat.send("数一数");
+      await until(() => chat.state === "working", "等不到这一轮跑起来");
+
+      // 关输出闸（从下一批生效），再塞一句缓档：它排在队里，这一批跑完之后压着不取
+      await chat.gates({ outputPaused: true });
+      const queued = await chat.send(QUEUED_TEXT, { priority: "low", source: "background" });
+
+      await until(() => chat.state === "pending", "等不到批尾那一档 pending", 30_000);
+      expect(chat.status?.state).toBe("idle");
+      expect(chat.inboxPending).toBe(1);
+      const item = chat.inbox[0]!;
+      expect(item.messageId).toBe(queued.messageId);
+      expect(item.priority).toBe("low");
+      // 来源是宿主那一份三态对象（后台任务那一档），不是「用户自己说的」
+      expect(item.source).toEqual({ kind: "system", label: "后台任务" });
+      expect(item.preview).toBe(QUEUED_TEXT);
+
+      // 开输出闸：压着的那一条被取走，跑完落成 idle
+      await chat.resumeInboxOutput();
+      await until(
+        () => chat.state === "idle" && chat.inboxPending === 0,
+        "等不到它把那一条取走跑完",
+        30_000,
+      );
+      expect(chat.messages.filter((message) => message.role === "assistant")).toHaveLength(2);
+      expect(chat.inbox).toEqual([]);
+    } finally {
+      chat.dispose();
+    }
+  });
+
+  it("子代理那一栏：按委派那次工具调用的 id 归位，名字从主那一份消息里认得出来", async () => {
+    const bench = await makeBench([
+      {
+        role: "assistant",
+        // 委派：工具名是出厂那份子代理定义上的 `function.name`，id 由剧本显式给（分栏靠它）
+        toolCalls: [
+          { id: "call_delegate", name: "sub_agent_default", arguments: { task: "读一下这两行" } },
+        ],
+      },
+      // 子代理自己那一次请求
+      { role: "assistant", content: SUB_AGENT_TEXT },
+      // 主这一轮接着回
+      REPLY_TURN,
+    ]);
+    const host = await openOn(bench);
+    const { sessionId } = await createSession(host, bench.project);
+    const chat = await openChat(bench, await ChatSession.open(host, sessionId, () => {}));
+    try {
+      await chat.send(USER_TEXT);
+      await until(
+        () => chat.subAgents.length === 1 && chat.subAgents[0]!.done,
+        "等不到子代理那一栏定稿",
+        30_000,
+      );
+
+      const column = chat.subAgents[0]!;
+      expect(column.toolCallId).toBe("call_delegate");
+      // 名字是委派那一次工具调用的（主那一份消息里 `tool_calls[].function.name`）
+      expect(column.name).toBe("sub_agent_default");
+      // 那一栏里那几条就是 `subAgentMessages` 交回的那几条
+      expect(chat.subAgentMessages("call_delegate").map((message) => message.id)).toEqual(
+        column.messages.map((message) => message.id),
+      );
+      expect(column.messages.some((message) => message.content === SUB_AGENT_TEXT)).toBe(true);
+      // 子代理手上那一条从不进这一段的正文（两边没有同一个 id 的消息）：主那一份里只有那一条工具结果
+      // —— 它揾的是子代理的答案，不是子代理那条消息本身
+      expect(
+        column.messages.every((message) => !chat.messages.some((item) => item.id === message.id)),
+      ).toBe(true);
+      // 而委派那一次调用在主那一份里 —— 名字就是从那里认出来的
+      expect(
+        chat.messages.some((message) =>
+          (message.tool_calls ?? []).some((call) => call.id === "call_delegate"),
+        ),
+      ).toBe(true);
+      // 认不出那一次调用就没有名字，不编一个
+      expect(chat.subAgents.length).toBe(1);
+      expect(chat.subAgentMessages("没有这一次委派")).toEqual([]);
+    } finally {
+      chat.dispose();
+    }
+  });
+
+  it("改名、置顶、清排队区：三格都落到过程上，镜像里那一行跟着换", async () => {
+    const bench = await makeBench([REPLY_TURN]);
+    const host = await openOn(bench);
+    const { sessionId } = await createSession(host, bench.project);
+    const chat = await openChat(bench, await ChatSession.open(host, sessionId, () => {}));
+    try {
+      await chat.rename(USER_NAME);
+      expect(chat.name).toBe(USER_NAME);
+      // 用户起的名字：此后自动起名不再碰这一段
+      expect(chat.nameSource).toBe("user");
+      expect((await host.api["session.open"].query({ sessionId })).session.name).toBe(USER_NAME);
+
+      await chat.pin(true);
+      expect(chat.pinned).toBe(true);
+      // 不给那一格就是翻转（宿主那一侧的口径）
+      await chat.pin();
+      expect(chat.pinned).toBe(false);
+
+      // 排队区：关着输出闸塞一句进队，清掉之后镜像里那一条也没了
+      await chat.gates({ outputPaused: true });
+      await chat.send(USER_TEXT, { priority: "low" });
+      await until(() => chat.inboxPending === 1, "等不到那一条进排队区");
+      expect(await chat.clearInbox()).toBe(1);
+      await until(() => chat.inboxPending === 0, "等不到清排队区那一片 `_inbox`");
+      // 库里也没了
+      expect((await host.api["session.inbox"].query({ sessionId })).entries).toEqual([]);
+    } finally {
+      chat.dispose();
+    }
+  });
+
+  it("刷新项目、列文件：两条都不写这一段，回执原样交回；读清单那一条回的是宿主那一份", async () => {
+    const bench = await makeBench([REPLY_TURN]);
+    await writeFile(join(bench.project, "hello.txt"), "只有一行\n", "utf-8");
+    const host = await openOn(bench);
+    const { sessionId, workspaceId } = await createSession(host, bench.project);
+    const chat = await openChat(bench, await ChatSession.open(host, sessionId, () => {}));
+    try {
+      const reloaded = await chat.reload();
+      expect(reloaded.workspaceId).toBe(workspaceId);
+      // 这一段有活物：回执那一格说的是「刷新之前有没有活物」，也就是这一趟要不要重装
+      expect(reloaded.live).toBe(true);
+      expect(Array.isArray(reloaded.changes)).toBe(true);
+      // 刷新项目不动这一段的正文与那一行
+      expect(chat.messages.filter((message) => message.role !== "system")).toEqual([]);
+      expect(chat.alive).toBe(true);
+
+      // 列文件：第一次问可能是 `scanning`（宿主那边走一棵树要一会儿），走完才是 `ready`
+      const files = await listedPaths(chat);
+      expect(files).toContain("hello.txt");
+      // 只有文件，`kind` 一律是 file（目录那一档宿主今天不报）
+      const first = (await chat.listWorkspaceFiles()).entries.find(
+        (entry) => entry.path === "hello.txt",
+      );
+      expect(first?.name).toBe("hello.txt");
+      expect(first?.kind).toBe("file");
+      // 问一句子串：筛在宿主那边做
+      expect(await listedPaths(chat, "hello")).toContain("hello.txt");
+      expect(await listedPaths(chat, "找不到的那一段")).toEqual([]);
+    } finally {
+      chat.dispose();
+    }
+  });
+
+  it("关掉再叫醒：流收场之后那几格是空的，叫醒把行、历史与那一条流一起接回来", async () => {
+    const bench = await makeBench([REPLY_TURN, REPLY_TURN]);
+    const host = await openOn(bench);
+    const { sessionId } = await createSession(host, bench.project);
+    const chat = await openChat(bench, await ChatSession.open(host, sessionId, () => {}));
+    try {
+      await chat.send(USER_TEXT);
+      await until(() => lastAssistant(chat)?.status === "completed", "等不到那一条定稿的回话");
+
+      await chat.close();
+      await until(() => chat.alive === false, "等不到关掉那一片 `_session`");
+      // 关掉之后那两格没有可答的：不是「闲着」
+      expect(chat.state).toBeNull();
+      expect(chat.outputPaused).toBeNull();
+      // 投递不复活会话
+      await expect(chat.send(AGAIN_TEXT)).rejects.toMatchObject({ code: "session-missing" });
+
+      await chat.wake();
+      expect(chat.alive).toBe(true);
+      expect(chat.state).toBe("idle");
+      // 历史还在（close 只是作废活物，行与历史留着）
+      expect(chat.messages.some((message) => message.content === USER_TEXT)).toBe(true);
+      // 叫醒之后这一条流照旧来片：再投一句，回话照样落地
+      await chat.send(AGAIN_TEXT);
+      await until(
+        () => chat.messages.filter((message) => message.role === "assistant").length === 2,
+        "叫醒之后等不到第二条定稿的回话",
+      );
+    } finally {
+      chat.dispose();
+    }
+  });
+
+  it("带图的 send：一点文字加一张图投出去，正文是「文字一段、图一段」，图那一格带的是 assetId", async () => {
+    const bench = await makeBench([REPLY_TURN]);
+    const host = await openOn(bench);
+    const { sessionId } = await createSession(host, bench.project);
+    const chat = await openChat(bench, await ChatSession.open(host, sessionId, () => {}));
+    try {
+      const receipt = await chat.send("看看这张", {
+        images: [{ mime: "image/png", base64: IMAGE_BYTES.toString("base64") }],
+      });
+      expect(receipt.warnings).toEqual([]);
+      // 那一句落在镜像里（那一句的 `user_message` 那一片是异步来的），正文是两段：先文字，随后是刚上去那一张图
+      await until(
+        () => chat.messages.some((message) => message.id === receipt.messageId),
+        "等不到那一句的 `user_message` 那一片",
+      );
+      const sent = chat.messages.find((message) => message.id === receipt.messageId);
+      const sections = sent?.content;
+      expect(Array.isArray(sections)).toBe(true);
+      const list = Array.isArray(sections) ? sections : [];
+      expect(list[0]).toMatchObject({ type: "text", text: "看看这张" });
+      const image = list.find((section) => section.type === "image");
+      expect(image).toMatchObject({ type: "image" });
+      // 那一份素材真在宿主的素材域里（按 id 取得到字节）
+      const assetId = image !== undefined && image.type === "image" ? image.assetId : "";
+      expect(assetId).not.toBe("");
+      const got = await host.api["asset.get"].query({ assetId });
+      expect(got.mime).toBe("image/png");
+    } finally {
+      chat.dispose();
+    }
+  });
 });
+
+/** 镜像里最后一条助手消息（委派那一条也在里面，所以不能拿「第一条助手消息」当回话） */
+function lastAssistant(chat: ChatSession): AgentNS.Message | undefined {
+  const answers = chat.messages.filter((message) => message.role === "assistant");
+  return answers[answers.length - 1];
+}
+
+/** 项目文件清单走完那一趟（第一次问可能还在扫）：回的是路径那几格 */
+async function listedPaths(chat: ChatSession, query?: string): Promise<string[]> {
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    const listed = await chat.listWorkspaceFiles(query);
+    if (listed.state === "ready") return listed.entries.map((entry) => entry.path);
+    await sleep(100);
+  }
+  throw new Error("项目文件清单一直停在 scanning");
+}
 
 /** 这一摊上开一摊：临时根下三样位置 + 一台假端点 + 一份能解析出模型的配置 */
 async function makeBench(
