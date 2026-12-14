@@ -44,7 +44,6 @@ const endpointOf = (over: Partial<EndpointDefinition> = {}): EndpointDefinition 
   baseUrl: "https://api.deepseek.com",
   apiKey: "sk-live-9f3a",
   description: undefined,
-  capabilities: { filesApi: false },
   ...over,
 });
 

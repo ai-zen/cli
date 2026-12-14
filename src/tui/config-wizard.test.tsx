@@ -124,7 +124,6 @@ const makeConfig = (): AppConfig => ({
       baseUrl: "https://api.deepseek.com/v1",
       // 配置里存的是明文（宿主这一版不再掩码），屏上看到的是 `sk-…9f3a`
       apiKey: "sk-live-9f3a",
-      capabilities: { filesApi: false },
     },
     {
       id: "openai",
@@ -132,7 +131,6 @@ const makeConfig = (): AppConfig => ({
       baseUrl: "https://api.openai.com/v1",
       apiKey: "",
       description: "备用",
-      capabilities: { filesApi: true },
     },
     // 自建端点：目录里没有它，它上面的模型归用户，可增删改
     {

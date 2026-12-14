@@ -45,8 +45,6 @@ export interface EndpointDefinition {
   /** 明文存在文件里（权限 600 由用户保证）；本机端点可以是空串 */
   apiKey: string;
   description?: string;
-  /** 端点能力：`filesApi` 是「这家端点认 Files API」（出厂只有 deepseek 打了 true） */
-  capabilities?: Readonly<Record<string, boolean>>;
   /** 用户自己写在端点上的那几格请求头 */
   headers?: Readonly<Record<string, string>>;
   providerSessionHeader?: string;
