@@ -342,7 +342,8 @@ describe("ChatSession.inbox：排队区那一条的预览", () => {
           priority: "low",
           content: [
             { type: "text", text: "看这个" },
-            { type: "image_url", image_url: { url: "" } },
+            // 线上图片段只有 `{ type: "image", assetId }` 这一种形状（`image_url` 那一支已删）
+            { type: "image", assetId: "a-1" },
             { type: "file", file_id: "f-1" },
           ],
         },

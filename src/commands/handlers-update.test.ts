@@ -177,8 +177,6 @@ function createHost(scenario: Scenario = {}) {
     liveSessions: [],
     // 这条命令不删会话，但接口上它是必填的（`/delete` 那一手动登记表的口子）
     dropSession: vi.fn(),
-    // 同上：`/delete` / `/ws delete` 真删之前报个名（这条命令不碰它们）
-    expectOwnRemoval: () => () => {},
     setInputText: vi.fn(),
     refreshLocale: vi.fn(),
     localHost: true,
