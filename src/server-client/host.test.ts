@@ -111,19 +111,16 @@ describe("连接层", () => {
     expect(hostPids(bench.dataRoot)).toEqual(running);
   });
 
-  it("模块表那一组是静态全传的：模块上的过程名在调用口上（`host.upgrade` 从核心表搬进了 upgrades 那一颗）", async () => {
+  it("模块表那一组是静态全传的：四颗模块上的过程名都在调用口上（它们都不在核心表里）", async () => {
     const bench = await makeBench();
     const host = await openOn(bench);
-    // `host.upgrade` 不在核心表里（那一张只有 `host.initialize` / `host.diagnostics` / `host.shutdown`，
-    // 它现在由 `upgrades` 那一颗登记）：这一格在类型上就在，运行期也拿得到调用口 —— 上一版只声明了
-    // handoff 那一张表，这里拿到的是 `undefined`
-    expect(typeof host.api["host.upgrade"].mutate).toBe("function");
-    // 交接那一条一直通着，钉住它别被这次改动碰掉
+    // 这四格分别来自 handoff / guard / mcp / upgrades 那四张模块表，核心表里一条都没有：
+    // 声明少了哪一张，那一格就是 `undefined`，要到调用那一刻才炸成一句 `is not a function`
+    // （上一版只声明了 handoff 一张，后三格正是这样）
     expect(typeof host.api["handoff.start"].mutate).toBe("function");
-    // 还差两张表：`guardProcedures` 与 `mcpProcedures` 今天没从 `@ai-zen/agents-sdk` 的根上转出（那一路
-    // 在飞），所以 `api["session.updateThresholds"]` 与 `api["config.mcp.list"]` 在这里**编译不过** ——
-    // 那不是「宿主没有」：下面那条快照用例断的是宿主真登记了它们（`procedures` 里有那四条名字），
-    // 缺的只是客户端这一侧的表。两张表转出之后，往 `HOST_ROUTES` 加两行、这里再加两条断言。
+    expect(typeof host.api["session.updateThresholds"].mutate).toBe("function");
+    expect(typeof host.api["config.mcp.list"].query).toBe("function");
+    expect(typeof host.api["host.upgrade"].mutate).toBe("function");
   });
 
   it("握手快照留在交回的那两格上：这一台装了哪几颗、认得哪些名字（传了全集就得看快照）", async () => {

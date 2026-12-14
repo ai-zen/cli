@@ -36,7 +36,12 @@
  */
 import { pathsFor, resolveDataRoot } from "@ai-zen/agents-sdk/host";
 import type { HostPaths } from "@ai-zen/agents-sdk/host";
-import { handoffProcedures, upgradesProcedures } from "@ai-zen/agents-sdk";
+import {
+  handoffProcedures,
+  guardProcedures,
+  mcpProcedures,
+  upgradesProcedures,
+} from "@ai-zen/agents-sdk";
 import type { ProcedureTable } from "@ai-zen/agents-sdk";
 import { connectHostApi, ensureHost, localToken } from "@ai-zen/agents-sdk/server-client";
 import type { HostApiOf, HostConnection } from "@ai-zen/agents-sdk/server-client";
@@ -55,13 +60,16 @@ import type { HostApiOf, HostConnection } from "@ai-zen/agents-sdk/server-client
  * **不装的模块：表照传、调用由宿主答 `procedure-missing`、入口按快照（{@link HostHandles.modules}）不
  * 露出。** 最后那一句是这个决定的一半：传了全集而不看快照，等于把「不装就没有」变成「装了才没有」。
  *
- * 今天只到两张：`guardProcedures`（`session.updateThresholds`）与 `mcpProcedures`（`config.mcp.*`）
- * 还没从 `@ai-zen/agents-sdk` 的根上转出（那一路在飞）。它们落地之后往这里加两行就够，别处一个字不用改；
- * 在那之前那四条名字客户端仍然调不到 —— D2 的 `tui/config-wizard/mcp-calls.ts` 与 F 的
- * `commands/handlers.ts` 那两处「按名字问」的绕法，等的就是这两行。
+ * 四张都在这儿了（`TRD.md` §9 那张模块表的四行，与宿主装的那四颗一一对应）：两张表
+ * （`guardProcedures` / `mcpProcedures`）到 `@ai-zen/agents-sdk@6c09d90d` 才从根上转出，那之前
+ * `session.updateThresholds` 与 `config.mcp.*` 这四条名字客户端调不到 —— D2 的
+ * `tui/config-wizard/mcp-calls.ts` 与 F 的 `commands/handlers.ts`（`mcpEntriesOf`）那两处「按名字问」的
+ * 绕法是同一个缺口的创可贴，这一笔之后可以撕了（改走 `api["config.mcp.*"]`）。
  */
 const HOST_ROUTES = [
   handoffProcedures, // handoff 那一颗：交接那四条
+  guardProcedures, // guard 那一颗：`session.updateThresholds`
+  mcpProcedures, // mcp 那一颗：`config.mcp.list` / `.update` / `.delete`
   upgradesProcedures, // upgrades 那一颗：`host.upgrade`（它从核心表搬进了模块表）
 ] as const satisfies readonly ProcedureTable[];
 
