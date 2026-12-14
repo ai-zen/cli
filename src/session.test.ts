@@ -184,18 +184,24 @@ describe("会话动作层", () => {
   });
 
   it("取消：跑到一半按下停，收尾是 idle + cancelled，那一条消息的 status 是 abort（镜像里读得到）", async () => {
-    const bench = await makeBench(
-      [{ role: "assistant", content: LONG_REPLY, usage: { inputTokens: 3, outputTokens: 2 } }],
-      // 一次请求的正文切 40 片、每片之间隔 60ms（约 2.4 秒）：不然那一轮在 `abort()` 到达之前就收完了
-      // —— 机器一忙（同时跑着好几个仓的用例），窗口小到一两百毫秒就够它跑完，那一条会变成间歇性红
-      { chunks: 40, chunkDelayMs: 60 },
-    );
+    const bench = await makeBench([REPLY_TURN]);
+    // **把端点卡住**：这一轮发出去的那条请求会被端点收下、但一个字都不回（`hold` 卡在写响应头之前，
+    // 调用方看到的就是「发出去没动静」）。于是「这一轮还在跑」成了这条用例**自己决定**的事实 ——
+    // 不再靠「正文切成 40 片、每片隔 60ms」那个时间窗。
+    //
+    // 为什么把时间窗换掉：上一版就是那么写的，还加大过一次（20 片 30ms → 40 片 60ms，约 2.4 秒），
+    // 机器一忙照样红 —— 红的时候 `stopReason` 是 `end_turn`：`abort()` 还没到宿主，那一轮自己跑完了。
+    // 那是判据建在时序上的必然结果（这条用例要的是「跑到一半」，而「跑多久」由别人决定），所以改成
+    // 谁先跑完不再由时间说了算：模型那一路没被放开之前，这一轮不可能自己结束。
+    bench.fake.hold(true);
     const host = await openOn(bench);
     const { sessionId } = await createSession(host, bench.project);
     const chat = await openChat(bench, await ChatSession.open(host, sessionId, () => {}));
     try {
       await chat.send("数一数");
+      // 两件事都到了才算真的跑起来了：这一段自己说在跑，且那一条请求真的到了端点（在等模型）
       await until(() => chat.status?.state === "running", "等不到这一轮跑起来");
+      await until(() => bench.fake.requests.length === 1, "等不到那一条请求到端点");
       await chat.abort();
       await until(() => chat.status?.state === "idle", "等不到收尾那一片 idle");
 
@@ -207,6 +213,9 @@ describe("会话动作层", () => {
       // （`_paused` 那一片），它与收尾那一片谁先到不一定 —— 所以等它，不假定它已经到了
       await until(() => chat.outputPaused === true, "等不到输出闸关上那一片");
     } finally {
+      // 放开卡着的那一条：`close()` 也会放开它，但这条用例是故意留一条没被应答的请求，
+      // 收尾时明写一笔，读的人不至于以为 `hold(true)` 忘了配一个 `hold(false)`
+      bench.fake.hold(false);
       chat.dispose();
     }
   });

@@ -120,6 +120,10 @@ describe("连接层", () => {
     expect(typeof host.api["host.upgrade"].mutate).toBe("function");
     // 交接那一条一直通着，钉住它别被这次改动碰掉
     expect(typeof host.api["handoff.start"].mutate).toBe("function");
+    // 还差两张表：`guardProcedures` 与 `mcpProcedures` 今天没从 `@ai-zen/agents-sdk` 的根上转出（那一路
+    // 在飞），所以 `api["session.updateThresholds"]` 与 `api["config.mcp.list"]` 在这里**编译不过** ——
+    // 那不是「宿主没有」：下面那条快照用例断的是宿主真登记了它们（`procedures` 里有那四条名字），
+    // 缺的只是客户端这一侧的表。两张表转出之后，往 `HOST_ROUTES` 加两行、这里再加两条断言。
   });
 
   it("握手快照留在交回的那两格上：这一台装了哪几颗、认得哪些名字（传了全集就得看快照）", async () => {
