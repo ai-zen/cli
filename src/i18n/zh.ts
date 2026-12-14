@@ -123,6 +123,7 @@ export const zh: Record<string, string> = {
   "cmd.rename.done": "已重命名为「{name}」",
   "cmd.title.done": "名字已换成「{name}」",
   "cmd.title.unchanged": "模型没给出可用的名字，名字保持不变",
+  "cmd.title.rowChanged": "名字没换：这一行在写回之前被改过了",
   "cmd.editor.desc": "使用外部编辑器撰写长消息",
   "cmd.clear.desc": "清屏",
   "cmd.free.desc": "清空收信箱",
@@ -175,10 +176,11 @@ export const zh: Record<string, string> = {
   "cmd.agent.unavailable": " · 不可用",
   "cmd.agent.title": "选择主助手并设为默认",
   "cmd.agent.cancelled": "已取消主助手切换",
-  "cmd.reload.done": "已重新加载能力：{total} 个能力容器中已刷新 {refreshed} 个",
-  "cmd.reload.none": "已重新加载能力：当前没有已创建的能力容器，下次使用时按新配置创建",
-  "cmd.reload.doneSome":
-    "已重新加载能力：{total} 个能力容器中已刷新 {refreshed} 个，未刷新 {failed} 个（{cwds}），它们仍按旧配置运行",
+  "cmd.reload.changed": "重新加载完成：{changes}",
+  "cmd.reload.unchanged": "重新加载完成：这一趟什么都没变",
+  "cmd.reload.mcpUnread": "这一趟没有重新读 MCP 服务器清单，仍旧按上一份",
+  "cmd.reload.disconnected": "断开了 {n} 条 MCP 连接：{names}",
+  "cmd.reload.errors": "有几份没读成：{reasons}",
   "cmd.upgrade.newest": "已是最新版本 v{version}，无需升级",
   "cmd.upgrade.found": "发现新版本：v{current} → v{target}",
   "cmd.upgrade.confirmTitle":

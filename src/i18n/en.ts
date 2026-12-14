@@ -129,6 +129,8 @@ export const en: Record<string, string> = {
   "cmd.rename.done": 'Renamed to "{name}"',
   "cmd.title.done": 'The model named it "{name}"',
   "cmd.title.unchanged": "The model offered no usable name; the name is unchanged",
+  "cmd.title.rowChanged":
+    "The name is unchanged: the row was modified before the name could be written back",
   "cmd.editor.desc": "Compose a long message in your editor",
   "cmd.clear.desc": "Clear the screen",
   "cmd.free.desc": "Clear the inbox",
@@ -181,11 +183,12 @@ export const en: Record<string, string> = {
   "cmd.agent.unavailable": " · unavailable",
   "cmd.agent.title": "Pick the primary agent; it also becomes the default",
   "cmd.agent.cancelled": "Agent switch cancelled",
-  "cmd.reload.done": "Rediscovered: {refreshed} of {total} capability scopes refreshed",
-  "cmd.reload.none":
-    "Rediscovered: no capability scopes exist yet; the next one is built from the current config",
-  "cmd.reload.doneSome":
-    "Rediscovered: {refreshed} of {total} capability scopes refreshed, {failed} failed ({cwds}) and still using the old config",
+  "cmd.reload.changed": "Reloaded: {changes}",
+  "cmd.reload.unchanged": "Reloaded: nothing changed",
+  "cmd.reload.mcpUnread":
+    "The MCP server list was not read again; the previous list is still in use",
+  "cmd.reload.disconnected": "{n} MCP server connections were dropped: {names}",
+  "cmd.reload.errors": "Some files could not be read: {reasons}",
   "cmd.upgrade.newest":
     "Already on the newest v{version} — no higher release tag, nothing to move to",
   "cmd.upgrade.found": "New version found: v{current} → v{target}",
