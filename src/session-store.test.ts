@@ -93,7 +93,7 @@ describe("ChatSession.open：三步里的补读与那一格 `state`", () => {
     expect(chat.notices.map((notice) => notice.message)).toEqual(["这一段的事"]);
   });
 
-  it("`state` 只认 `state_update` 那一片：行上那一格不参与折（它不在流上重发）", async () => {
+  it("`state` 只认 `state_update` 那一片（三档都在流上）：行上那一格不参与折", async () => {
     const host = fakeHost();
     const chat = await open(host);
 
@@ -107,13 +107,12 @@ describe("ChatSession.open：三步里的补读与那一格 `state`", () => {
     host.emit(SESSION, { sessionUpdate: "state_update", state: "running" });
     expect(chat.state).toBe("working");
 
-    // 队列里还压着一条、而这一批已经跑完：那一档叫 `pending`
-    host.emit(SESSION, { sessionUpdate: "state_update", state: "idle" });
-    host.emit(SESSION, {
-      sessionUpdate: "_inbox",
-      entries: [{ messageId: "u-9", createdAt: 5, priority: "high", content: "压着的" }],
-    });
+    // `pending`（有活压着没跑）那一档宿主也从同一条流上发（`agents@d234862b` 起）：听那一片，不自己折
+    host.emit(SESSION, { sessionUpdate: "state_update", state: "pending" });
     expect(chat.state).toBe("pending");
+
+    host.emit(SESSION, { sessionUpdate: "state_update", state: "idle" });
+    expect(chat.state).toBe("idle");
     chat.dispose();
   });
 });
