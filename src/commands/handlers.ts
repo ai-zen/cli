@@ -22,9 +22,8 @@
  * 逆动作 `/delete` / `/kill` / `/shutdown` 各自先摆代价再问一次，拒答就一个字节都不写），不把一次
  * 失败画成一条「已生效」的通知。
  *
- * 一处**按名字**读宿主的事实，带着理由（`TRD.md` §9：核心过程里不出现模块名）：`/reload` 的
- * `reread.mcp` 与 `disconnected`（见 {@link reloadLines}）。那一处正在讨签字，签字之前按今天线上的
- * 形状接。
+ * 这里没有一处按名字读宿主的事实（`TRD.md` §9：核心过程里不出现模块名）：`/reload` 的回执里就
+ * 只剩核心自己那两份的账（`reread` / `errors`），某个模块自己的事归它自己说。
  */
 import { AgentNS } from "@ai-zen/agents-core";
 import { ClientError } from "@ai-zen/agents-sdk";
@@ -1017,12 +1016,12 @@ const cmdReload: CommandHandler = async ({ session, push }) => {
  * `/reload` 的回执文案。
  *
  * 与旧版那三个数（`total` / `refreshed` / `failed`）不是同一份：今天这一条只对一个项目，答的是
- * 「这一趟实际看见什么」—— 变了什么、盘上那三份各读成没有、断掉了哪几条连接（`workspace.reload`）。
- * 所以这句文案整段重写：能说的只有回执上真有的那几格。
+ * 「这一趟实际看见什么」—— 变了什么与哪几份没读成（`workspace.reload`）。所以这句文案整段重写：
+ * 能说的只有回执上真有的那几格。
  *
- * 其中两格是按名字读的：`reread.mcp` 与 `disconnected` 的名字里带着模块名，而这是核心过程
- * —— `TRD.md` §9 那条口径说核心过程里不出现模块名。这一处正在讨签字（可能改成「每个模块自己重读
- * 加一个通用数组」），签字之前按今天线上的形状接，不自己先改成通用数组。
+ * 只说两件，因为回执上就只有这两件是给用户看的：变没变（`changed` / `changes`）与没读成的那几份
+ * （`errors`）。没读成的那一份，「哪一份」在 `stage` 里、「为什么」在 `reason` 里 —— 用户要的是
+ * 后者，所以 `stage` 不上屏。
  */
 function reloadLines(report: WorkspaceReload): string[] {
   const lines = [
@@ -1030,15 +1029,6 @@ function reloadLines(report: WorkspaceReload): string[] {
       ? t("cmd.reload.changed", { changes: report.changes.join(t("common.listSeparator")) })
       : t("cmd.reload.unchanged"),
   ];
-  if (!report.reread.mcp) lines.push(t("cmd.reload.mcpUnread"));
-  if (report.disconnected.length > 0) {
-    lines.push(
-      t("cmd.reload.disconnected", {
-        n: report.disconnected.length,
-        names: report.disconnected.join(t("common.listSeparator")),
-      }),
-    );
-  }
   if (report.errors.length > 0) {
     lines.push(
       t("cmd.reload.errors", { reasons: report.errors.map((item) => item.reason).join("；") }),

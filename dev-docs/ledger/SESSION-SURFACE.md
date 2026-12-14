@@ -61,7 +61,7 @@
 | `resumeInboxOutput()` | `resumeInboxOutput(): Promise<void>` | `session.continue` | 名字与宿主那一条过程名不同（`continue` 是后端的叫法），语义一样：开输出闸 + 把压着的按原序取走 |
 | `pauseInboxOutput()` | `gates({ outputPaused: true })` | `session.gates` | 旧那一格**一处都没读**（清点里那一个 `.pauseInboxOutput` 是 0 次）。两道闸今天一条过程翻 |
 | `waitForReply()` | `waitForReply(): Promise<void>` | 无（镜像派生 + `onUpdate` 的通知） | 判据相同：`send` 之后来了新消息、`state !== "working"`、没有还在写的助手消息；每 500ms 重看一眼 |
-| `reload()` | `reload()` | `workspace.reload` | **回执不是旧那个 `{ total, refreshed, failed }`**：今天一条只对一个项目，回 `workspaceId` / `cwd` / `live` / `reread` / `available` / `before` / `changed` / `changes` / `errors` / `disconnected`。`/reload` 那一句的文案要跟着重写 |
+| `reload()` | `reload()` | `workspace.reload` | **回执不是旧那个 `{ total, refreshed, failed }`**：今天一条只对一个项目，回 `workspaceId` / `cwd` / `live` / `reread`（核心自己那两份）/ `errors`（`stage` 与 `reread` 同一套名字）/ `sources` / `available` / `before`（按权限四维的读数）/ `contents` / `changed` / `changes`。`/reload` 那一句的文案跟着改成只有两件（`cmd.reload.changed` / `.unchanged` 二选一 + `cmd.reload.errors`）：模块自己那几份不在回执里（§9 末句），2026-12-15 删了 `cmd.reload.mcpUnread` 与 `cmd.reload.disconnected` 两条词条 |
 | `updateModel(modelId)` | `setModel({ modelId })` | `session.setModel` | 旧那一格传 `null` 会**抛**（旧根本走不通）；今天两格都不给才是入参错，`modelId` 与 `thinkingLevel` 各自可省 |
 | `updateThinkingLevel(level)` | `setModel({ thinkingLevel: level })` | 同上 | `null` 有意义（跟随助手定义），所以这一层只在调用方没给时才省掉那一格 |
 | `pin(pinned: boolean)` | `pin(pinned?: boolean)` | `session.pin` | 不给就是翻转（宿主那一条的口径）；回执那一行折进镜像 |

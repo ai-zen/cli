@@ -93,7 +93,6 @@ function endpointDoc(overrides: Record<string, unknown> = {}) {
     name: "主端点",
     baseUrl: "https://example.test/v1",
     apiKey: "sk-live-1234",
-    capabilities: { filesApi: false },
     ...overrides,
   };
 }
@@ -182,12 +181,11 @@ function reloadReport(overrides: Partial<WorkspaceReload> = {}): WorkspaceReload
     workspaceId: "ws-1",
     cwd: "/tmp/one",
     live: true,
-    reread: { config: true, definitions: true, mcp: true },
+    reread: { config: true, definitions: true },
     errors: [],
     sources: [],
-    available: { skills: 1, userTools: 0, mcps: 2 },
-    before: { skills: 1, userTools: 0, mcps: 2 },
-    disconnected: [],
+    available: { tools: 0, skills: 1, subagents: 0, mcps: 2 },
+    before: { tools: 0, skills: 1, subagents: 0, mcps: 2 },
     contents: { config: false, definitions: { count: 1, changed: false } },
     changed: false,
     changes: [],
@@ -1830,7 +1828,8 @@ describe("/version：客户端内联的那一版 + 宿主那一份读数", () =>
 describe("/reload：让宿主重新读这个项目，再把回执说给人听", () => {
   /**
    * 回执与旧版那三个数（`total` / `refreshed` / `failed`）不是同一份：今天一条只对一个项目，答的是
-   * 「这一趟实际看见什么」—— 变了什么、盘上那三份各读成没有、断掉了哪几条连接。
+   * 「这一趟实际看见什么」—— 变了什么、核心自己那两份各读成没有。模块自己那几份不在回执里
+   * （它自己的事归它自己说），所以这一组只读 `changed` / `changes` / `errors` 三格。
    */
   it("这一趟变了什么：逐条印出宿主报的那几句", async () => {
     const { host, session, notices } = createHost();
@@ -1845,38 +1844,42 @@ describe("/reload：让宿主重新读这个项目，再把回执说给人听", 
     );
   });
 
-  it("盘上那几份都没读成：MCP 那一份与没读成的原因都要说", async () => {
+  it("盘上那一份没读成：说清没读成的那几份与原因（那一趟仍然什么都没变）", async () => {
     const { host, session, notices } = createHost();
+    const reason = "config.json 解不开：Unexpected token";
     session.reload = vi.fn(async () =>
       reloadReport({
-        reread: { config: true, definitions: true, mcp: false },
-        errors: [{ stage: "mcp" as const, reason: "mcp.json 读不了：Unexpected token" }],
+        reread: { config: false, definitions: true },
+        errors: [{ stage: "config" as const, reason }],
       }),
     );
 
     await runCommand("reload", "/reload", host);
 
-    // 两格是按名字读的（`reread.mcp` / `disconnected`）—— 那两句词条还没落进词典，见这一笔的答复
+    // 两句：变没变（没变）与没读成的那一份为什么 —— 一份读不动不是整条失败，所以不上 error 色
     const text = texts(notices);
     expect(text).toContain(t("cmd.reload.unchanged"));
-    expect(text).toContain(t("cmd.reload.mcpUnread"));
-    expect(text).toContain(
-      t("cmd.reload.errors", { reasons: "mcp.json 读不了：Unexpected token" }),
-    );
+    expect(text).toContain(t("cmd.reload.errors", { reasons: reason }));
+    // 没读成的那两份一起，只出那一行、一条原因也不丢
+    expect(text.split("\n")).toHaveLength(2);
   });
 
-  it("断掉了几条连接：把那几个服务器名列出来", async () => {
+  it("两份都没读成：两条原因各说各的，不折成一句", async () => {
     const { host, session, notices } = createHost();
-    session.reload = vi.fn(async () => reloadReport({ disconnected: ["pty", "chrome"] }));
+    const reasons = ["config.json 解不开：Unexpected token", "agents 目录读不了：EACCES"];
+    session.reload = vi.fn(async () =>
+      reloadReport({
+        reread: { config: false, definitions: false },
+        errors: [
+          { stage: "config" as const, reason: reasons[0]! },
+          { stage: "definitions" as const, reason: reasons[1]! },
+        ],
+      }),
+    );
 
     await runCommand("reload", "/reload", host);
 
-    expect(texts(notices)).toContain(
-      t("cmd.reload.disconnected", {
-        n: 2,
-        names: ["pty", "chrome"].join(t("common.listSeparator")),
-      }),
-    );
+    expect(texts(notices)).toContain(t("cmd.reload.errors", { reasons: reasons.join("；") }));
   });
 
   it("刷新本身失败（宿主拒了这条调用）：报失败，不说刷成了", async () => {

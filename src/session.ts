@@ -703,8 +703,8 @@ export class ChatSession {
   }
 
   /**
-   * 刷新这一段挂的那个项目（`/reload`）：按磁盘现状重读配置、定义与 `mcp.json`，交回「这一趟实际看见
-   * 什么」。
+   * 刷新这一段挂的那个项目（`/reload`）：按磁盘现状重读核心自己那两份（配置与定义），交回「这一趟
+   * 实际看见什么」。
    *
    * 回执**与旧版那个 `{ total, refreshed, failed }` 不是同一份**：旧版那一条是整批容器的账
    * （`runtime.scope.reload`），今天这一条只对一个项目，答的是 `changed` / `changes` / `available` /

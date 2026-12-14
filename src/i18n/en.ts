@@ -181,9 +181,6 @@ export const en: Record<string, string> = {
   "cmd.agent.cancelled": "Agent switch cancelled",
   "cmd.reload.changed": "Reloaded: {changes}",
   "cmd.reload.unchanged": "Reloaded: nothing changed",
-  "cmd.reload.mcpUnread":
-    "The MCP server list was not read again; the previous list is still in use",
-  "cmd.reload.disconnected": "{n} MCP server connections were dropped: {names}",
   "cmd.reload.errors": "Some files could not be read: {reasons}",
   "cmd.upgrade.newest":
     "Already on the newest v{version} — no higher release tag, nothing to move to",

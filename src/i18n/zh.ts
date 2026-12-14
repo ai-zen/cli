@@ -174,8 +174,6 @@ export const zh: Record<string, string> = {
   "cmd.agent.cancelled": "已取消主助手切换",
   "cmd.reload.changed": "重新加载完成：{changes}",
   "cmd.reload.unchanged": "重新加载完成：这一趟什么都没变",
-  "cmd.reload.mcpUnread": "这一趟没有重新读 MCP 服务器清单，仍旧按上一份",
-  "cmd.reload.disconnected": "断开了 {n} 条 MCP 连接：{names}",
   "cmd.reload.errors": "有几份没读成：{reasons}",
   "cmd.upgrade.newest": "已是最新版本 v{version}，无需升级",
   "cmd.upgrade.found": "发现新版本：v{current} → v{target}",
