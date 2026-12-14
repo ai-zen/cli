@@ -194,19 +194,29 @@ export interface SessionHub {            // 屏那一侧只用这五个
 | `LiveSession.status`（`working` / `queued` / `idle`） | `state`（`working` / `pending` / `idle`），值照 `ChatSession.state` | 谱系同 第一节：`queued` 改叫 `pending` |
 | `rememberSession` 在 `session.ts` 里 | 在 `workspace.ts` 里（与 `last-workspace.json` 同一处读法） | 两份记忆是同一件事的两种写法，见 `workspace.ts` 文件头 |
 
-### 7.4 离这一面还差什么（要裁的两条）
+### 7.4 已裁的两条（照判词写）
 
-1. **远端那一台整个没有在今天的客户端里。** `--server` 只做了地址形状的校验（`env.ts` 的
-   `serverUrlError`），没有连它的路（`server-client/connection.ts` 只连本机那一台）。所以 `workspace.ts`
-   没有搬 `workspaceHost` / `WorkspaceHost` / `workspaceById`（旧版那一支只服务远端），`enterWorkspace`
-   也从「进哪个项目」变成了「本机这一台用当前目录」、**不再回 `null`**。
-   `last-workspace.json` 的形状照旧（`{ [宿主键]: workspaceId }`，本机写 `local` 那一格），老文件照样读得
-   出来 —— `--server` 有落点那一天不必改形状，键换成那一台的地址；`recallWorkspace` 也才有读者（今天是
-   写的那一半有调用方：`enterWorkspace` 与 `/ws`）。
-2. **`WorkspacePickScreen` 今天没有触发点。** 旧版那一屏只在「远端 + 从没记过」时弹；本机恒有一个结果
-   （cwd 换不出项目就是 `workspace.ensure` 那一句原话上抛）。要保留那一屏，得有位裁：是给 `enterWorkspace`
-   留一个「进不去就问」的回调，还是那一屏等到 `--server` 落地再用。
+1. **`WorkspacePickScreen` 不补触发点。** 旧版那一屏只在「远端 + 从没记过」时弹，而远端那条面整块没有
+   （见 7.5）—— 给 `enterWorkspace` 加一个「进不去就问」的回调，是给一条走不通的路造接口，不做；
+   工包 E 也不建 `workspace-pick.tsx`。**本机不弹那一屏不是丢了行为，旧版本机也不弹**（`--server`
+   没落地才让那句看着像丢了）。`enterWorkspace` 因此恒有一个结果（cwd 换不出项目就是
+   `workspace.ensure` 那一句原话上抛），不回 `null`。
+2. **合帧归屏，不归会话面。** 旧 `ChatSessionNotifier.onChange(immediate)` 那一格今天没有
+   （`ChatSession.open` 只给 `(snapshot) => void`），**这是判词不是缺口**：`ChatSession` 交给界面的是
+   「事实」（每来一片就交一份快照），60ms 缓冲是对渲染节流的意见、不是对会话状态的意见 —— 由屏那一层
+   自己决定什么时候上屏。`ChatSession` 不加 immediate 位，E 那边照这一句写。
 
-另记一处**这一面收不到**的：旧 `ChatSessionNotifier.onChange(immediate)` 那一格（流式内容进合帧缓冲、
-「发生了一件事」立即上屏）今天没有 —— `ChatSession.open` 只给 `(snapshot) => void`。合帧的判据要么落在
-屏那一层自己按片的内容判，要么在 `ChatSession` 上补一个 immediate 位（那是别人的路径，走裁定）。
+### 7.5 远端那一面：不给落点，等 `--server` 那一轮
+
+`--server` 只做了地址形状的校验（`env.ts` 的 `serverUrlError`），没有连它的路
+（`server-client/connection.ts` 只连本机那一台）。跟着缺席的五样，逐样一句：
+
+| 缺的 | 旧版在哪 | 今天的处置 |
+|---|---|---|
+| `workspaceHost` / `WorkspaceHost`（本机还是远端、按地址分开记） | `reference/cli/src/workspace.ts:20-28` | **不给落点**：`workspace.ts` 没有搬这一对。`last-workspace.json` 的形状照旧（`{ [宿主键]: workspaceId }`，本机仍写 `local` 那一格），老文件照样读得出来 —— 远端落地那天不必改形状，键换成那一台的地址 |
+| `workspaceById` | `reference/cli/src/workspace.ts:36-45` | **不给落点**：它只被上面那一支（远端）调用，本机不走 |
+| `workspace-pick` 那一屏（选哪个项目） | `reference/cli/src/tui/screens/workspace-pick.tsx` | **不给落点**：见 7.4 第 1 条，E 不建这一屏 |
+| `--server` 连接管理（连接屏、连远程那一台） | `reference/cli/src/tui/screens/connect.tsx`、旧 `connection.ts` 的 `readConnectPlan` / `saveConnectPlan` | **不给落点**：等 `--server` 那一轮 |
+| 「记住密码」（远端那一台的凭证存哪儿、怎么读） | 旧 `@ai-zen/agents-client` 的 `settings.ts`（那个包已经不在了） | **不给落点**：等 `--server` 那一轮 |
+
+`recallWorkspace` 今天生产侧没有读者（写的那一半有：`enterWorkspace` 与 `/ws`）—— 它等的就是上表第一行。
