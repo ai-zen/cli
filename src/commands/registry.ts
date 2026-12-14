@@ -7,13 +7,24 @@
  * 保证两件：展示条目只有「名字 / 别名 / 说明」，外加「处理中不可用」那一格（只在需要时才出现）；
  * 别名只做归一（`/revert` 与 `/back` 是同一个处理器），展示时仍折回主名那一条。
  *
- * 从不做什么：不把命令名映射成契约方法。命令名归命令名，一条命令要调哪条过程是处理器自己的事 ——
- * 从前那一格 `method` 专为 `/help` 去宿主取句子，今天 `/help` 用本地词条，它跟着删了。
+ * 第三件是**入口露不露**：归了模块的那几条（{@link MODULE_OF}）在宿主没装那一颗时不出现 ——
+ * `modules` 就是 `host.initialize` 那份快照（`HostHandles.modules`）。不装就没有，不能只在调用那一刻
+ * 报一句 `procedure-missing`：那是报错，不是「没有」。
+ *
+ * 从不做什么：不按快照筛名字解析（`canonicalCommandName` / `findCommand` 一个都不筛）。用户手敲
+ * `/handoff` 时它仍然是一条命令，宿主没装那一颗就由宿主答 `procedure-missing` —— 筛的是「露不露
+ * 入口」，不是「这一条算不算命令」。
  */
 import { t } from "../i18n/index.js";
 
-export interface CommandMeta {
-  name: string;
+/**
+ * 一条命令的元数据。
+ *
+ * `Name` 那一格是命令名：表里那几条交的是字面量（`CommandName`），于是「这个名字对不对」在查模块
+ * 归属与时能编译期对上（拿 `string` 去查一张以命令名为键的表，编译器拦不住一个抄错的名字）。
+ */
+export interface CommandMeta<Name extends string = string> {
+  name: Name;
   aliases?: readonly string[];
   descriptionKey: string;
   blocksInput?: boolean;
@@ -55,7 +66,39 @@ const REGISTRY_ENTRIES = [
 
 export type CommandName = (typeof REGISTRY_ENTRIES)[number]["name"];
 
-export const COMMAND_REGISTRY: readonly CommandMeta[] = REGISTRY_ENTRIES;
+/**
+ * 一张命令归哪颗模块（宿主那一侧的模块名，就是 `host.initialize` 的 `modules` 里那几个字符串）。
+ *
+ * 值取自宿主那一侧插件自己的 `id`（`agents/packages/sdk/src/plugins/<那一颗>/index.ts`）：
+ * `"mcp"` / `"handoff"` / `"upgrades"`。不另造一套叫法 —— 两套名字一对，筛的时候总有一边对不上。
+ *
+ * **不在这一张表里的命令不归任何模块**（客户端自己那些：`/help` `/new` `/exit` …），所以宿主上一颗
+ * 模块都没装时它们照样在（空菜单不是一种界面）。几条容易被当成模块的其实不是：`/config` 那一屏的
+ * 内容由向导自己按模块现算，它这个入口本身是客户端的；`/reload` 是 `workspace.reload`（核心表）。
+ * `guard` 那一颗没有对应的命令（阈值在配置向导里改，不走斜杠命令）。
+ */
+const MODULE_OF: Partial<Record<CommandName, string>> = {
+  mcp: "mcp",
+  handoff: "handoff",
+  migrate: "handoff",
+  upgrade: "upgrades",
+};
+
+/**
+ * 这一台宿主上露出来的那几条命令。
+ *
+ * `modules` 不给就是全露（旧调用方、或还没拿到快照）—— 不把它当成空数组：那一瞬间界面上会是一张
+ * 空菜单，而真相是「还没问」。给了就按那一份筛：归了模块、而那一颗不在快照里的，不露。
+ */
+function visibleCommands(modules: readonly string[] | undefined): readonly CommandMeta[] {
+  if (modules === undefined) return COMMAND_REGISTRY;
+  return COMMAND_REGISTRY.filter((command) => {
+    const module = MODULE_OF[command.name];
+    return module === undefined || modules.includes(module);
+  });
+}
+
+export const COMMAND_REGISTRY: readonly CommandMeta<CommandName>[] = REGISTRY_ENTRIES;
 
 export function canonicalCommandName(name: string): CommandName | undefined {
   const normalized = name.trim().toLowerCase();
@@ -100,8 +143,9 @@ export interface CommandHint {
   description: string;
 }
 
-export function getCommandHints(): CommandHint[] {
-  return COMMAND_REGISTRY.map((command) => {
+/** 斜杠菜单与 `/help` 读的那一份；`modules` 是 `host.initialize` 的快照（不给 = 全露，见 {@link visibleCommands}） */
+export function getCommandHints(modules?: readonly string[]): CommandHint[] {
+  return visibleCommands(modules).map((command) => {
     const aliases = command.aliases ?? [];
     return {
       name: command.name,
@@ -113,11 +157,12 @@ export function getCommandHints(): CommandHint[] {
   });
 }
 
-export function matchCommandHints(keyword: string): CommandHint[] {
+export function matchCommandHints(keyword: string, modules?: readonly string[]): CommandHint[] {
   const normalized = keyword.trim().toLowerCase();
-  if (!normalized) return getCommandHints();
+  const visible = getCommandHints(modules);
+  if (!normalized) return visible;
 
-  return getCommandHints().filter((hint) =>
+  return visible.filter((hint) =>
     [hint.name, ...hint.aliases].some((name) => name.startsWith(normalized)),
   );
 }

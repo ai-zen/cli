@@ -321,3 +321,63 @@ describe("命令名解析与元数据", () => {
     }
   });
 });
+
+/**
+ * 入口露不露那一格：`modules` 是 `host.initialize` 那份快照（`HostHandles.modules`）。
+ *
+ * 「不装就没有」若只在调用那一刻以 `procedure-missing` 出现，那是报错，不是「没有」。所以归了模块的
+ * 那几条按快照筛；**客户端自己那几条一条都不挂在那张表上**，宿主上一颗模块都没装时它们照样在 ——
+ * 一张空菜单不是一种界面。
+ */
+describe("按宿主的模块快照露入口", () => {
+  const names = (modules?: readonly string[]) => getCommandHints(modules).map((hint) => hint.name);
+
+  it("不给快照（旧调用方、或还没拿到快照）就是全露 —— 不当成空数组", () => {
+    const all = getCommandHints();
+    expect(names(undefined).length).toBe(all.length);
+    expect(names(undefined)).toEqual(names());
+    // 归了模块的那几条一个都不少
+    for (const name of ["mcp", "handoff", "migrate", "upgrade"]) {
+      expect(names(undefined)).toContain(name);
+    }
+  });
+
+  it('给了快照就按它筛：`modules: ["mcp"]` 时 /mcp 在、/handoff 不在', () => {
+    const visible = names(["mcp"]);
+    expect(visible).toContain("mcp");
+    expect(visible).not.toContain("handoff");
+    // `/migrate` 与 `/handoff` 同一个模块：两颗一起不露
+    expect(visible).not.toContain("migrate");
+    expect(visible).not.toContain("upgrade");
+  });
+
+  it("空快照（宿主上一颗模块都没装）：归模块的都不在，客户端自己的那几条一条都不许少", () => {
+    const visible = names([]);
+    for (const name of ["mcp", "handoff", "migrate", "upgrade"]) {
+      expect(visible, `/${name} 归模块，宿主没装那一颗就不该露`).not.toContain(name);
+    }
+    // `/help` 不许消失：它不是哪颗模块给的，它就是这一张表本身
+    for (const name of ["help", "new", "exit", "config", "reload"]) {
+      expect(visible, `/${name} 是客户端自己的，不该跟着快照走`).toContain(name);
+    }
+  });
+
+  it("前缀匹配过的是同一道筛（菜单里搜得到的那些也按快照）", () => {
+    const withMcp = matchCommandHints("h", ["mcp"]).map((hint) => hint.name);
+    // `/handoff` 那一前缀只剩 `/help`（它不归任何模块）
+    expect(withMcp).toEqual(["help"]);
+    expect(matchCommandHints("h", ["handoff"]).map((hint) => hint.name)).toEqual([
+      "handoff",
+      "help",
+    ]);
+    // 空关键词跟着筛走（菜单在一条都没打的时候看到的那一份）
+    expect(matchCommandHints("", ["mcp"]).map((hint) => hint.name)).toEqual(names(["mcp"]));
+  });
+
+  /** 筛的是「露不露入口」，不是「这一条算不算命令」：手敲的那一条仍然落得到处理器 */
+  it("名字解析一道都不筛（宿主没装那一颗时手敲 /handoff 仍认得出来）", () => {
+    expect(canonicalCommandName("handoff")).toBe("handoff");
+    expect(findCommand("mcp")?.name).toBe("mcp");
+    expect(commandNeedsIdle("handoff")).toBe(true);
+  });
+});

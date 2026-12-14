@@ -351,6 +351,8 @@ function createHost(
     routes?: Routes;
     /** 这次连的是哪台宿主（`/ws` 靠它分辨本机与远端）；缺省本机 */
     localHost?: boolean;
+    /** 这一台装了哪几颗模块（`host.initialize` 的快照）；缺省不给 = 全露 */
+    modules?: readonly string[];
     /** 本进程挂着的会话（`/sessions` 的两处数据之一，缺省一段也没有） */
     liveSessions?: CommandLiveSession[];
   } = {},
@@ -399,6 +401,7 @@ function createHost(
     refreshLocale: vi.fn(),
     localHost: options.localHost ?? true,
     enterWorkspace: vi.fn(async () => {}),
+    ...(options.modules === undefined ? {} : { modules: options.modules }),
   };
   return { host, session, calls, notices, logs };
 }
@@ -1782,6 +1785,24 @@ describe("/help：说明就是命令表里的本地词条", () => {
     // 别名也印出来（`/back /revert` 是一行）
     expect(text).toContain(t("cmd.new.desc"));
     expect(text).toMatch(/\/back \/revert/);
+  });
+
+  /**
+   * `/help` 与斜杠菜单是同一份：两处各筛一次，就会有一处把宿主没装的那几条印出来。
+   * 快照那一格的来源是 `HostHandles.modules`（拼 `ChatCommandHost` 那一处递进来）。
+   */
+  it("按宿主的模块快照印：没装 handoff 那一颗时不印 /handoff，/mcp 照样在", async () => {
+    const { host, notices } = createHost({ modules: ["mcp"] });
+
+    await runCommand("help", "/help", host);
+
+    const text = texts(notices);
+    expect(text).toMatch(/\/mcp/);
+    expect(text).not.toMatch(/\/handoff/);
+    expect(text).not.toMatch(/\/migrate/);
+    // 客户端自己的那几条一条都不少（`/help` 自己也在里面）
+    expect(text).toMatch(/\/help/);
+    expect(text).toMatch(/\/new/);
   });
 });
 

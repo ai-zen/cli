@@ -108,6 +108,14 @@ export interface ChatCommandHost {
    * 另一个项目上去 —— 那一格属于开新会话那一层，不属于这一段。
    */
   enterWorkspace: (workspaceId: string) => Promise<void>;
+  /**
+   * 这一台宿主装了哪几颗模块（`host.initialize` 那份快照，`HostHandles.modules`）：斜杠菜单与
+   * `/help` 按它决定露不露那几条归模块的命令（`registry.ts` 的 `MODULE_OF`）。
+   *
+   * 不给就是全露（与 `getCommandHints()` 同一口径）：菜单与 `/help` 得是同一份，两个入口一个给了
+   * 快照、另一个没给，就会出现「菜单里没有、`/help` 里写着」这种自相矛盾。
+   */
+  modules?: readonly string[];
 }
 
 /**
@@ -1207,9 +1215,11 @@ const cmdError: CommandHandler = async ({ push, args, showDetail }) => {
   await showDetail(t("cmd.error.title", { index, total: failures.length }), failureLines(failure));
 };
 
-const cmdHelp: CommandHandler = async ({ push }) => {
+const cmdHelp: CommandHandler = async ({ push, modules }) => {
   const lines = [t("cmd.help.title")];
-  for (const hint of getCommandHints()) {
+  // 与斜杠菜单同一份（`matchCommandHints` 也过 `getCommandHints(modules)`）：两处各筛一次，
+  // 就会有一处把宿主没装的那几条印出来
+  for (const hint of getCommandHints(modules)) {
     lines.push(`  ${hint.label}  ${hint.description}`);
   }
   push(lines.join("\n"));
