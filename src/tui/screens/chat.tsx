@@ -586,7 +586,15 @@ export function Chat(props: ChatScreenProps) {
   useEffect(() => {
     if (mention == null) return;
     const current = sessionRef.current;
-    if (!current) return;
+    // 还没有项目（这一段没挂到任何项目上）：`@` 补全问不出候选。这一格**要说清原因**，不能空着 ——
+    // 空着与「这个项目里没有文件」在屏幕上长得一样，而两件事的下一步不同（一个先去进项目，一个去建文件）。
+    // 这一句是 PRD `08-client.md` 的 G19，旧版由会话那一面推（今天会话那一面只在「整行没了」时抛，
+    // 所以那句话搬到这一层来说）
+    if (current === null || current.workspaceId == null) {
+      setFileIndex([]);
+      noticeChannel.push(t("notice.mentionNoWorkspace"));
+      return;
+    }
     let alive = true;
     void (async () => {
       for (let attempt = 0; attempt < 20; attempt += 1) {

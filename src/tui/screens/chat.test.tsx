@@ -1735,6 +1735,23 @@ describe("`@` 文件路径补全", () => {
     unmount();
   });
 
+  it("还没有项目：`@` 那一栏说清「尚未进入工作区」，不假装这里没有文件", async () => {
+    // 这一段没有挂到任何项目上（`workspaceId` 那一格空着）：`@` 补全问不出候选
+    const rig = makeRig({
+      sessions: [sessionRow("sess-1", { workspaceId: undefined as unknown as string })],
+    });
+    const { stdin, lastFrame, unmount } = mountChat({ rig });
+    await waitReady(lastFrame);
+
+    stdin.write("@");
+    await waitFor(() => (lastFrame() ?? "").includes(t("notice.mentionNoWorkspace")));
+    // 一次都没去问那个问不出来的清单（那一次会答 `session-missing`，把「还没进项目」说成「这一段没了」）
+    expect(rig.procedures()).not.toContain("workspace.files");
+    // 也没弹一个空菜单假装「这里没有文件」
+    expect(lastFrame() ?? "").not.toContain(t("mention.scanning"));
+    unmount();
+  });
+
   it("敲下 @ 后弹出候选菜单", async () => {
     const { stdin, lastFrame, unmount } = mountChat();
     await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));

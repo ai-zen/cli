@@ -47,8 +47,8 @@ import { disableMouseTracking, enableMouseTracking } from "./mouse.js";
 import { quietCursor } from "./cursor-quiet.js";
 import { disableBracketedPaste, enableBracketedPaste } from "./paste.js";
 import { Chat, RENDER_OPTIONS } from "./screens/index.js";
-import type { CommandApi } from "../commands/types.js";
 import type { ChatExitValue } from "./screens/chat.js";
+import type { CommandApi } from "../commands/types.js";
 
 export { RENDER_OPTIONS };
 
@@ -96,15 +96,6 @@ function mount(
     disableBracketedPaste();
     if (activeInstance === instance) activeInstance = null;
   });
-}
-
-/**
- * 命令层那张调用口就是 `host.api` 本身：连接层那一格今天是「核心表 + 这一版认得的每一张模块表」静态全传
- * （`connection.ts` 的 `HOST_ROUTES`：`handoff` 与 `upgrades` 都在里面），命令层要的那张 `CommandApi` 与
- * 它是同一张。所以这里只做一个类型对齐，不再派生第二张调用口。
- */
-function commandApiOf(host: HostHandles): CommandApi {
-  return host.api;
 }
 
 function CredentialGate({
@@ -367,7 +358,9 @@ export async function runTui(options: RunTuiOptions): Promise<void> {
 
       const outcome = await runChat(
         host,
-        commandApiOf(host),
+        // 命令层那张调用口就是 `host.api` 本身：连接层那一格今天是「核心表 + 这一版认得的每一张模块表」
+        // 静态全传（`connection.ts` 的 `HOST_ROUTES`），所以这里不派生第二张
+        host.api,
         sessions,
         target,
         {
