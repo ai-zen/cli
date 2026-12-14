@@ -287,12 +287,17 @@ describe("E2E: --server-status（只打印状态，不拉起宿主）", () => {
 
   it("这台机器上没有宿主：JSON 说不在跑、退出码 1，也没有谁被拉起来", async () => {
     const scratch = await makeScratchDir();
-    const run = await runCli(["--server-status"], { env: { AI_ZEN_DIR: scratch } });
+    // 语言钉成中文：`reason` 那一格走词典、按环境识别（`LANG` / `LC_ALL`）。改的是这一趟 spawn 的
+    // 入参，不是进程级状态 —— 子进程里那一份语言谁也带不走，没有要还原的东西
+    const run = await runCli(["--server-status"], {
+      env: { AI_ZEN_DIR: scratch, LANG: "zh_CN.UTF-8", LC_ALL: "zh_CN.UTF-8" },
+    });
 
     expect(run.exitCode).toBe(1);
     expect(run.stderr).toBe("");
     const status = JSON.parse(run.stdout) as { running: boolean; reason?: string };
     expect(status.running).toBe(false);
+    // 词条那一句（键即中文原文）
     expect(status.reason).toContain("没有发现文件");
     // 判据：这一档不拉起宿主 —— 拉起一定会写发现文件
     expect(existsSync(join(scratch, "run", "host.v2.json"))).toBe(false);

@@ -188,11 +188,16 @@ describe("server-status：把这一次的事实递下去，退出码按「在不
     expect(await running.app.run()).toBe(0);
   });
 
-  it("输出是 JSON（给脚本吃的，不翻译）", async () => {
+  /**
+   * 输出是 JSON，而且这一层**不**重新拼那一份（`reason` 的措辞由 `host-status.ts` 按当前语言给）。
+   *
+   * 先认语言：`reason` 是人读的句子（走词典），与帮助那一支同一档；`--version` 不认（那一行没有文案）。
+   */
+  it("输出是 JSON（这一层不重新拼那一份）", async () => {
     const { app, out, calls } = makeApp(["--server-status"]);
     await app.run();
     expect(JSON.parse(out())).toEqual({ running: false, reason: "no host file" });
-    expect(calls.locale).toBe(0);
+    expect(calls.locale).toBe(1);
   });
 });
 
@@ -381,6 +386,13 @@ afterAll(() => {
 });
 
 describe("readHostStatus：只问在不在，不拉起宿主", () => {
+  /**
+   * 那三句 `reason` 走词典（键即中文原文）：这一层逐字比的就是中文那一句，而文件顶层把语言钉回了
+   * 默认那一档（英文）—— 不在这一组里换成中文，下面几条断的就成了英文句。跑完由文件顶层的
+   * `afterEach` 还原。
+   */
+  beforeEach(() => setLocale("zh"));
+
   it("这个数据根上没有发现文件 → 不在跑，原因里带上那一份文件的路径", async () => {
     const root = tempRoot();
     const status = await readHostStatus({ aiZenDir: root });
@@ -422,6 +434,48 @@ describe("readHostStatus：只问在不在，不拉起宿主", () => {
     // 两件事两句话：远端那一台要的是「你没带令牌」，本机那一台读不到令牌说的是「这台机器还没交付过」
     expect(reason).toContain("AI_ZEN_SERVER_TOKEN");
     expect(reason).not.toContain("读不到本机令牌");
+  });
+
+  /**
+   * 那三句是词条：语言切成英文，同一处来路交回英文那一句。
+   *
+   * 为什么要单独断一条：键就是中文原文，中文那一档里「命中词条」与「缺词条、回落成 key」交回的是同一
+   * 句话 —— 上面几条逐字比中文的断言分不出这两件事，只有换一个语言才分得出（`Cannot` 只存在英文词条
+   * 里）。
+   */
+  it("语言是英文时：三句各自是英文那一句", async () => {
+    setLocale("en");
+    const root = tempRoot();
+
+    const missing = await readHostStatus({ aiZenDir: root });
+    const noHostFile = missing.running === false ? missing.reason : "";
+    expect(noHostFile).toContain("Cannot");
+    expect(noHostFile).toContain(join(root, "run", "host.v2.json"));
+
+    const remote = await readHostStatus({ aiZenDir: root, serverUrl: "wss://example.com/ai-zen" });
+    const noToken = remote.running === false ? remote.reason : "";
+    expect(noToken).toContain("Cannot");
+    expect(noToken).toContain("AI_ZEN_SERVER_TOKEN");
+    expect(noToken).toContain("wss://example.com/ai-zen");
+
+    // 有发现文件却读不到令牌（与上面那条同一份摆法）
+    const withHostFile = tempRoot();
+    await mkdir(join(withHostFile, "run"), { recursive: true });
+    await writeFile(
+      join(withHostFile, "run", "host.v2.json"),
+      JSON.stringify({
+        pid: process.pid,
+        url: "ws://127.0.0.1:1",
+        version: "0.0.0",
+        dataRoot: withHostFile,
+        startedAt: "2026-12-14T00:00:00.000Z",
+      }),
+      "utf-8",
+    );
+    const unreadable = await readHostStatus({ aiZenDir: withHostFile });
+    const noLocalToken = unreadable.running === false ? unreadable.reason : "";
+    expect(noLocalToken).toContain("Cannot");
+    expect(noLocalToken).toContain(join(withHostFile, "run", "token.v2"));
   });
 });
 

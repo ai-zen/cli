@@ -329,10 +329,15 @@ export const zh: Record<string, string> = {
   "app.unexpected": "✖ 出现未预期的错误：{error}",
   "app.modelSwitchFailed": "✖ 本会话未能切换到所选模型：{error}",
 
-  // 连接门那两句（`tui/connection-gate.ts`）：键就是那两句原文，变量写成 `{url}` / `{tokenFile}` ——
-  // 变量留在词条里面，不拼在词条外面：英文那一句的语序与中文不同，拼出去得到的是两句半成品。
+  // 四句成品句：最上面那句两处共用（`host-status.ts` 的 `remoteTokenReason`，连接门与 `readHostStatus`
+  // 都取它），中间两句只有 `host-status.ts` 用，最后那句只有连接门用。键就是那几句原文，变量写成
+  // `{url}` / `{tokenFile}` / `{hostFile}` —— 变量留在词条里面，不拼在词条外面：英文那一句的语序与中文
+  // 不同，拼出去是半成品。
   "远端宿主「{url}」的令牌要从 AI_ZEN_SERVER_TOKEN 给：它不在本机，本机数据根里那一串（{tokenFile}）与它无关":
     "远端宿主「{url}」的令牌要从 AI_ZEN_SERVER_TOKEN 给：它不在本机，本机数据根里那一串（{tokenFile}）与它无关",
+  "没有发现文件：{hostFile}": "没有发现文件：{hostFile}",
+  "读不到本机令牌：{tokenFile}（这个数据根上还没有谁交付过令牌）":
+    "读不到本机令牌：{tokenFile}（这个数据根上还没有谁交付过令牌）",
   "这一版只连接本机那一台宿主：--server、AI_ZEN_SERVER_URL 指定的地址（{url}）还没有连它的路":
     "这一版只连接本机那一台宿主：--server、AI_ZEN_SERVER_URL 指定的地址（{url}）还没有连它的路",
 

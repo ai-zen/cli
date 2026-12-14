@@ -32,7 +32,7 @@ import { pathsFor } from "@ai-zen/agents-sdk/host";
 
 import type { CliEnv } from "../env.js";
 import { failureText } from "../failure.js";
-import { isLoopbackHost } from "../host-status.js";
+import { isLoopbackHost, remoteTokenReason } from "../host-status.js";
 import { t } from "../i18n/index.js";
 import { openHost, type HostHandles, type OpenHostOptions } from "../server-client/index.js";
 import { hostEntry } from "../stdio.js";
@@ -88,11 +88,7 @@ function unreachableReason(env: CliEnv): string | null {
   const url = env.serverUrl;
   if (url === undefined) return null;
   if (!isLoopbackHost(url) && env.serverToken === undefined) {
-    const tokenFile = pathsFor(env.aiZenDir).tokenFile;
-    return t(
-      "远端宿主「{url}」的令牌要从 AI_ZEN_SERVER_TOKEN 给：它不在本机，本机数据根里那一串（{tokenFile}）与它无关",
-      { url, tokenFile },
-    );
+    return remoteTokenReason(url, pathsFor(env.aiZenDir).tokenFile);
   }
   return t(
     "这一版只连接本机那一台宿主：--server、AI_ZEN_SERVER_URL 指定的地址（{url}）还没有连它的路",

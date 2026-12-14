@@ -130,6 +130,9 @@ export class CliApp {
         return 0;
 
       case "server-status": {
+        // `reason` 那一格是人读的句子（`host-status.ts` 那三句走词典），所以与帮助那一支一样先认语言：
+        // 不认的话它永远落在默认那一档（英文），中文环境里也打英文
+        await this.initLocaleImpl();
         const status = await this.readStatusImpl(this.env);
         this.writeOut(`${JSON.stringify(status, null, 2)}\n`);
         return status.running ? 0 : 1;
