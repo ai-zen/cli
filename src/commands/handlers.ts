@@ -114,10 +114,16 @@ export interface ChatCommandHost {
   enterWorkspace: (workspaceId: string) => Promise<void>;
 }
 
+/**
+ * 一条命令要交回去的东西：换到哪一段、换屏还是回连接屏、输入框里要预填什么。
+ *
+ * 里面**没有**消息表。换屏之后那一段的消息归新屏自己从镜像读（它本来就是订着 `session.update` 的那
+ * 一个）；命令层手上那一份是调用那一刻的镜像，而「撤回」的摘除是随后一片 `_message_removed` 才落到
+ * 镜像上的 —— 把那一份交过去，新屏会先照它画一遍要撤回的那几条，再自己擦。谁的事实归谁。
+ */
 export interface CommandExitValue {
   restart?: boolean;
   load?: { sessionId?: string };
-  messages?: readonly AgentNS.Message[];
   sessionId?: string;
   initialInput?: string;
   initialAssetIds?: string[];
@@ -564,9 +570,9 @@ const cmdBack: CommandHandler = async ({ session, push, exit, pick }) => {
   exit({
     restart: true,
     sessionId: session.sessionId,
-    // 这一格是此刻镜像里那一份：那几条的摘除由宿主的 `_message_removed` 那一片落到镜像上
-    //（`session.rewind` 那一处不自己摘，两处各摘一次迟早不一样），到了之后界面会再画一遍
-    messages: session.messages,
+    // 不递消息表：新屏自己从镜像读（它订着 `session.update`），而这几条的摘除是宿主随后那一片
+    // `_message_removed` 落到镜像上的事 —— 递一份这一句调用那一刻的镜像，新屏就会先照它画一遍
+    // 要撤回的那几条、再自己擦一遍
     initialInput: textOf(restored.content),
     initialAssetIds: [...restored.assetIds],
     notice: t("cmd.back.done", { n: restored.removed }),

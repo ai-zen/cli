@@ -703,7 +703,12 @@ describe("/back：按消息 id 撤回，内容回填输入框", () => {
     expect(seen.labels).toEqual(["第二条", "第一条"]);
   });
 
-  it("撤回后重挂载：带上此刻的会话 id、宿主那份消息、以及被撤回的内容", async () => {
+  /**
+   * 换屏那一格**不带**消息表：撤回的摘除是宿主随后那一片 `_message_removed` 落到镜像上的事，
+   * 这一句调用那一刻的镜像还是旧的 —— 递过去等于让新屏先照它画一遍要撤回的那几条，再自己擦。
+   * 新屏本来就是一个订阅者，照旧自己从镜像读。
+   */
+  it("撤回后重挂载：带上此刻的会话 id 与被撤回的内容，不带一份过时的消息表", async () => {
     const { host, session } = createHost();
     capturePick(host, "u-2");
 
@@ -713,12 +718,12 @@ describe("/back：按消息 id 撤回，内容回填输入框", () => {
     expect(host.exit).toHaveBeenCalledWith({
       restart: true,
       sessionId: "sess-1",
-      messages: session.messages,
       initialInput: "第二条",
       initialAssetIds: [],
       // 条数用回执里那一个（删掉几条是宿主数的）
       notice: t("cmd.back.done", { n: 2 }),
     });
+    // 上面那一比是逐格比的：真的多带一格 `messages` 就会红（不另写一条「没有那一格」）
   });
 
   it("带图的那条：素材按原顺序跟着回填一起交回输入框", async () => {
@@ -756,7 +761,6 @@ describe("/back：按消息 id 撤回，内容回填输入框", () => {
     expect(host.exit).toHaveBeenCalledWith({
       restart: true,
       sessionId: "sess-1",
-      messages: session.messages,
       initialInput: "看这两张",
       initialAssetIds: ["a-1", "a-2"],
       notice: t("cmd.back.done", { n: 1 }),
@@ -1840,7 +1844,12 @@ describe("/reload：让宿主重新读这个项目，再把回执说给人听", 
 
     await runCommand("reload", "/reload", host);
 
-    expect(texts(notices)).toContain(t("cmd.reload.disconnected", { n: 2, names: "pty, chrome" }));
+    expect(texts(notices)).toContain(
+      t("cmd.reload.disconnected", {
+        n: 2,
+        names: ["pty", "chrome"].join(t("common.listSeparator")),
+      }),
+    );
   });
 
   it("刷新本身失败（宿主拒了这条调用）：报失败，不说刷成了", async () => {
