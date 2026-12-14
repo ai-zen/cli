@@ -10,16 +10,25 @@
  * 「哪条路径拿到了哪份事实」与「退出码是什么」。
  */
 
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CliApp, type CliAppDeps } from "./app.js";
 import { applyCliEnv, cliEnv, resolveCliEnv, type CliEnv } from "./env.js";
+import { DEFAULT_LOCALE, setLocale } from "./i18n/index.js";
 import { isLoopbackHost, readHostStatus, type HostStatus } from "./host-status.js";
 import type { RunTuiOptions } from "./tui/index.js";
 import type { StdioDeps } from "./stdio.js";
+
+/**
+ * 语言是模块级状态，而这一册共享一张模块图（`vitest.config.ts` 的 `isolate: false`）：下面那条断的是
+ * 一句英文（`env.badServerUrl` 那句成品句），跑在谁留下的中文档里它就是另一种句子。所以每个用例前
+ * 先钉回默认那一档，跑完还原，不把自己这一档塞给下一个文件。
+ */
+beforeEach(() => setLocale(DEFAULT_LOCALE));
+afterEach(() => setLocale(DEFAULT_LOCALE));
 
 /** 一个假件装配好的根 + 它走过的痕迹 */
 interface Harness {
