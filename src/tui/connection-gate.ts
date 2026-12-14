@@ -25,16 +25,17 @@
  *
  * `--server` 指了一台别人那台、却没给 `AI_ZEN_SERVER_TOKEN`：那一台的令牌不在本机数据根里，本机那一
  * 串与它无关（这一句与 `host-status.ts` 的 `readHostStatus` 同一处判据 `isLoopbackHost`）。给了令牌也
- * 连不上 —— 那是上面第 2 条那一句。两句都是**客户端这一侧的诊断**，不是宿主答回来的一帧。
+ * 连不上 —— 那是上面第 2 条那一句。两句都是**客户端这一侧的诊断**，不是宿主答回来的一帧，所以它们
+ * 走词典（键即那句中文原文，TRD 附录 A.3），按当前语言渲染。
  */
-import { createRequire } from "node:module";
-
 import { pathsFor } from "@ai-zen/agents-sdk/host";
 
 import type { CliEnv } from "../env.js";
 import { failureText } from "../failure.js";
 import { isLoopbackHost } from "../host-status.js";
+import { t } from "../i18n/index.js";
 import { openHost, type HostHandles, type OpenHostOptions } from "../server-client/index.js";
+import { hostEntry } from "../stdio.js";
 
 export type ConnectionGateResult =
   | { readonly ok: true; readonly host: HostHandles }
@@ -67,33 +68,14 @@ export async function settleConnection(deps: ConnectionGateDeps): Promise<Connec
 
 /**
  * 给 `openHost` 的那两格：数据根来自这一趟的事实（`--data-root` / `AI_ZEN_DIR` 由 `CliApp` 定下来，
- * 不在这里重新读环境），宿主入口按包自己的 `exports` 解析。
+ * 不在这里重新读环境），宿主入口按包自己的 `exports` 解析（那一格在 `stdio.ts` 的 `hostEntry`）。
  *
  * 令牌那一格不传：本机那一串由 `openHost` 自己 `localToken` 读（`run/token.v2` 是拉起宿主那一刻才写
  * 下的，传早了传的是空）。
  */
 function openOptionsOf(env: CliEnv): OpenHostOptions {
-  const entry = hostEntryOf();
+  const entry = hostEntry();
   return { dataRoot: env.aiZenDir, ...(entry === undefined ? {} : { entry }) };
-}
-
-/**
- * 宿主那一份可执行入口：`ensureHost` 拉起宿主时跑的就是它（`node <入口> serve …`）。
- *
- * 不靠 `process.argv[1]`：在命令行里那是**命令行自己**（`dist/index.js`），照它去拉会得到一个
- * 「在 `serve` 底下又去连宿主」的进程 —— 真正的宿主一台都没起，现象只是发现文件一直不出现。
- *
- * 这一段与 `src/stdio.ts` 的 `hostEntry()` 是同一件事的两处写法（那一份是私有的，不在这一包的路径
- * 上）：解析的是同一个包名、同一张 `exports`。两处迟早要合成一处 —— 待它导出之后这一份删掉。
- */
-function hostEntryOf(): string | undefined {
-  try {
-    return createRequire(import.meta.url).resolve("@ai-zen/agents-host");
-  } catch {
-    // 正式发布的包里不装宿主（`package.json` 的 `files` 只有 `dist`）：那一档的宿主由升级 pin 走 `npx`
-    // 拉下来，而 `ensureHost` 那一趟用不到 `entry`。硬塞一个猜出来的路径会让它去跑一个不存在的脚本
-    return undefined;
-  }
 }
 
 /**
@@ -107,10 +89,13 @@ function unreachableReason(env: CliEnv): string | null {
   if (url === undefined) return null;
   if (!isLoopbackHost(url) && env.serverToken === undefined) {
     const tokenFile = pathsFor(env.aiZenDir).tokenFile;
-    return (
-      `远端宿主「${url}」的令牌要从 AI_ZEN_SERVER_TOKEN 给：它不在本机，` +
-      `本机数据根里那一串（${tokenFile}）与它无关`
+    return t(
+      "远端宿主「{url}」的令牌要从 AI_ZEN_SERVER_TOKEN 给：它不在本机，本机数据根里那一串（{tokenFile}）与它无关",
+      { url, tokenFile },
     );
   }
-  return `这一版只连接本机那一台宿主：--server、AI_ZEN_SERVER_URL 指定的地址（${url}）还没有连它的路`;
+  return t(
+    "这一版只连接本机那一台宿主：--server、AI_ZEN_SERVER_URL 指定的地址（{url}）还没有连它的路",
+    { url },
+  );
 }

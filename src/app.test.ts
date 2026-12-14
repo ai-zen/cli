@@ -68,6 +68,7 @@ function makeApp(argv: string[], overrides: CliAppDeps = {}): Harness {
     },
     runTui: async (options) => {
       calls.tui.push(options);
+      return 0;
     },
     readStatus: async (env): Promise<HostStatus> => {
       calls.status.push(env);
@@ -302,6 +303,17 @@ describe("tui：把首条消息与这一次的事实一起递下去", () => {
     await app.run();
     expect(calls.tui[0]!.initialPrompt).toBe("git psu");
     expect(calls.tui[0]!.newSession).toBe(true);
+  });
+
+  /**
+   * 连不上宿主（或起不来）时 `runTui` 回 1，这一层把它**原样**交出去。
+   *
+   * 旧版这一支硬写 `return 0`：`runTui` 交不回任何东西，于是「连不上宿主」只在 stderr 上写一句就
+   * 结束，脚本看不出失败。这一条钉的就是那一个码不被这一层换成 0，也不被重新判一次。
+   */
+  it("`runTui` 回 1 → 进程退出码 1（这一层不把它换成 0）", async () => {
+    const { app } = makeApp([], { runTui: async () => 1 });
+    expect(await app.run()).toBe(1);
   });
 });
 

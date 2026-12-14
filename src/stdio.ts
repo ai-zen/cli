@@ -410,6 +410,9 @@ async function defaultAgentId(host: HostHandles): Promise<string> {
 /**
  * 宿主那一份入口：`openHost` 把它交给 `ensureHost`，拉起宿主时跑的就是它。
  *
+ * 两个调用处（这一档的 `runStdio` 与进界面那一档的 `tui/connection-gate.ts`）取同一份：解析错了，两边
+ * 的现象一样 —— 「宿主起不来」，而日志里看不到一句真话。所以一份实现、两处 import，不各写一份。
+ *
  * 为什么不靠 `process.argv[1]`：SDK 那一格是「本进程是从哪个脚本起来的」（`agents` 仓
  * `packages/sdk/src/server-client/ensureHost.ts` 的 `launchPlan`），在命令行里它是**命令行自己**
  * （`dist/index.js`），于是「这台机器上没有活的宿主」会起成「一台 `ai serve …`」—— 那台进程要么把
@@ -425,7 +428,7 @@ async function defaultAgentId(host: HostHandles): Promise<string> {
  * 走 `npx` 拉下来，而那一趟 `launchPlan` 根本用不到 `entry`。这里会出什么错：不判这一格、硬塞一个猜
  * 出来的路径，`ensureHost` 会去跑一个不存在的脚本，症状是「发现文件一直不出现」，而不是一句「没装宿主」。
  */
-function hostEntry(): string | undefined {
+export function hostEntry(): string | undefined {
   try {
     return createRequire(import.meta.url).resolve("@ai-zen/agents-host");
   } catch {

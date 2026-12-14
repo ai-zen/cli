@@ -12,7 +12,8 @@
  *   4. 给了地址（`--server` / `AI_ZEN_SERVER_URL`）就**一次调用都不发**：远端缺令牌是一句、
  *      给了地址这一版连不上是另一句。悄悄改连本机是这一层最坏的失败方式 —— 屏幕上什么错都没有，
  *      人却在别人的项目里说话；
- *   5. 不重试：一次失败就是一次失败（重试会把「宿主起不来」拖成十几秒的无反应）。
+ *   5. 不重试：一次失败就是一次失败（重试会把「宿主起不来」拖成十几秒的无反应）；
+ *   6. 那两句「没落的路」是词条（键即中文原文）：换个语言，同一条来路交回的是另一种语言的那一句。
  */
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -21,22 +22,31 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ClientError } from "@ai-zen/agents-sdk/server-client";
 
 import type { CliEnv } from "../env.js";
+import { DEFAULT_LOCALE, setLocale } from "../i18n/index.js";
 import type { HostHandles, OpenHostOptions } from "../server-client/index.js";
 import { settleConnection } from "./connection-gate.js";
 
 let env: CliEnv;
 let dirs: string[] = [];
 
-/** 每个用例一个临时数据根：这一层只读它一格（数据根），不必落在真的 `~/.ai-zen` 上 */
+/**
+ * 每个用例一个临时数据根：这一层只读它一格（数据根），不必落在真的 `~/.ai-zen` 上。
+ *
+ * 语言钉成中文：那两句诊断的断言逐字比中文原文，而语言是模块级状态（`vitest.config.ts` 的
+ * `isolate: false`）—— 不钉的话这一册的成败取决于谁先跑（默认那一档是英文）。跑完还原，不把自己
+ * 这一档塞给下一个文件。
+ */
 beforeEach(() => {
   const dir = mkdtempSync(join(tmpdir(), "aiz-gate-"));
   dirs.push(dir);
   env = { aiZenDir: dir };
+  setLocale("zh");
 });
 
 afterEach(() => {
   for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
   dirs = [];
+  setLocale(DEFAULT_LOCALE);
 });
 
 /** 一条「连上了」的宿主把手：这一层只把它原样交出去，不读它任何一格 */
@@ -183,5 +193,45 @@ describe("给了地址（`--server` / AI_ZEN_SERVER_URL）", () => {
 
     expect(result.ok).toBe(false);
     expect(seen).toHaveLength(0);
+  });
+});
+
+/**
+ * 那两句走词典，不内联在 `connection-gate.ts` 里。
+ *
+ * 为什么要单独断一条：键就是中文原文，中文那一档里「命中了词条」与「缺词条、回落成 key」交回的是同一句
+ * 话 —— 上面几条逐字比中文的断言分不出这两件事，只有换一个语言才分得出。
+ */
+describe("两句诊断是词条（键即中文原文）", () => {
+  it("语言是英文时，两条来路各自交回英文那一句", async () => {
+    setLocale("en");
+    const { open } = fakeOpen(async () => fakeHost);
+
+    const remote = await settleConnection({
+      env: { ...env, serverUrl: "wss://ai-zen.example.com" },
+      open,
+    });
+    const addressOnly = await settleConnection({
+      env: { ...env, serverUrl: "wss://ai-zen.example.com", serverToken: "t-from-env" },
+      open,
+    });
+
+    // 缺令牌那一句：变量带在里面（url 与数据根里那一串的路径），说的是「令牌得从环境变量给」
+    expect(remote.ok).toBe(false);
+    if (!remote.ok) {
+      expect(remote.reason).toContain("Cannot");
+      expect(remote.reason).toContain("AI_ZEN_SERVER_TOKEN");
+      expect(remote.reason).toContain("wss://ai-zen.example.com");
+      expect(remote.reason).toContain(join(env.aiZenDir, "run", "token.v2"));
+      // TRD 附录 A.4：句末不加句号
+      expect(remote.reason.endsWith(".")).toBe(false);
+    }
+    // 给了地址那一句：说的是这一版只有本机那条路
+    expect(addressOnly.ok).toBe(false);
+    if (!addressOnly.ok) {
+      expect(addressOnly.reason).toContain("Cannot");
+      expect(addressOnly.reason).toContain("wss://ai-zen.example.com");
+      expect(addressOnly.reason.endsWith(".")).toBe(false);
+    }
   });
 });

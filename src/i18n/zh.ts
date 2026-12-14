@@ -329,6 +329,13 @@ export const zh: Record<string, string> = {
   "app.unexpected": "✖ 出现未预期的错误：{error}",
   "app.modelSwitchFailed": "✖ 本会话未能切换到所选模型：{error}",
 
+  // 连接门那两句（`tui/connection-gate.ts`）：键就是那两句原文，变量写成 `{url}` / `{tokenFile}` ——
+  // 变量留在词条里面，不拼在词条外面：英文那一句的语序与中文不同，拼出去得到的是两句半成品。
+  "远端宿主「{url}」的令牌要从 AI_ZEN_SERVER_TOKEN 给：它不在本机，本机数据根里那一串（{tokenFile}）与它无关":
+    "远端宿主「{url}」的令牌要从 AI_ZEN_SERVER_TOKEN 给：它不在本机，本机数据根里那一串（{tokenFile}）与它无关",
+  "这一版只连接本机那一台宿主：--server、AI_ZEN_SERVER_URL 指定的地址（{url}）还没有连它的路":
+    "这一版只连接本机那一台宿主：--server、AI_ZEN_SERVER_URL 指定的地址（{url}）还没有连它的路",
+
   "ws.folderMissing": "（目录已不在）",
 
   "download.stage.resolving": "查询要下载的版本…",

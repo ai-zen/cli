@@ -353,6 +353,13 @@ export const en: Record<string, string> = {
   "app.unexpected": "✖ An unexpected error occurred: {error}",
   "app.modelSwitchFailed": "✖ This session could not switch to the chosen model: {error}",
 
+  // The connection gate's two sentences (`tui/connection-gate.ts`); the key is the Chinese original
+  // with its variables kept inside — see `zh.ts`.
+  "远端宿主「{url}」的令牌要从 AI_ZEN_SERVER_TOKEN 给：它不在本机，本机数据根里那一串（{tokenFile}）与它无关":
+    'Cannot reach the remote host "{url}" without a token: set AI_ZEN_SERVER_TOKEN, since the token in the data root on this machine ({tokenFile}) does not belong to it',
+  "这一版只连接本机那一台宿主：--server、AI_ZEN_SERVER_URL 指定的地址（{url}）还没有连它的路":
+    "Cannot reach the address from --server or AI_ZEN_SERVER_URL ({url}): this version connects only to the host on this machine",
+
   "ws.folderMissing": " (folder is gone)",
 
   "download.stage.resolving": "Looking up the version to download…",

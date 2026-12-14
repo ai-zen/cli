@@ -6,6 +6,9 @@
  * `--server` 地址拼错、纯 stdio 既没有参数也没有管道输入）。`hook` 给了不认识的子命令落在 `1` ——
  * 那一步已经跑起来了，只是没成。
  *
+ * 进界面那一支的码由 `runTui` 交回来（连不上宿主、起不来就是 1）：判两处就会有两处不一样 —— 屏幕
+ * 上已经说完一句，退出码又换成另一个数。
+ *
  * 对 `CliEnv` 只有一个主人：构造时把这一趟的 `aiZenDir` / `serverUrl` / `serverToken` 定下来，一边
  * `applyCliEnv()` 交给 `env.ts`，一边自己拿着它往下传（`cliEnv()` 与 `this.env` 是同一个对象）。接口、
  * 钩子、语言初始化、状态查询、进界面那一档都是构造参数，所以那一册用例既不必起进程，也不必抢终端。
@@ -33,7 +36,7 @@ export interface CliAppDeps {
   writeOut?: (text: string) => void;
   writeErr?: (text: string) => void;
   runStdio?: (instruction: string, deps: StdioDeps) => Promise<number>;
-  runTui?: (options: RunTuiOptions) => Promise<void>;
+  runTui?: (options: RunTuiOptions) => Promise<number>;
   readStatus?: (env: CliEnv) => Promise<HostStatus>;
   installHook?: () => Promise<void>;
   uninstallHook?: () => Promise<void>;
@@ -58,7 +61,7 @@ export class CliApp {
   private readonly writeOut: (text: string) => void;
   private readonly writeErr: (text: string) => void;
   private readonly runStdioImpl: (instruction: string, deps: StdioDeps) => Promise<number>;
-  private readonly runTuiImpl: (options: RunTuiOptions) => Promise<void>;
+  private readonly runTuiImpl: (options: RunTuiOptions) => Promise<number>;
   private readonly readStatusImpl: (env: CliEnv) => Promise<HostStatus>;
   private readonly installHookImpl: () => Promise<void>;
   private readonly uninstallHookImpl: () => Promise<void>;
@@ -89,7 +92,7 @@ export class CliApp {
         // 这一句必须留在动态 import 上：入口的静态 import 图里不许出现 ink / react（`check:imports`
         // 那一门看的正是 `dist/index.js` 的静态边），改成静态 import 就等于把整个界面拖进入口的求值
         const { runTui } = await import("./tui/index.js");
-        await runTui(options);
+        return runTui(options);
       });
     this.readStatusImpl = deps.readStatus ?? readHostStatus;
     this.installHookImpl = deps.installHook ?? installHook;
@@ -157,12 +160,11 @@ export class CliApp {
         });
 
       case "tui":
-        await this.runTuiImpl({
+        return this.runTuiImpl({
           initialPrompt: invocation.initialPrompt,
           newSession: invocation.newSession,
           env: this.env,
         });
-        return 0;
 
       case "tui-rejected":
         this.writeErr(

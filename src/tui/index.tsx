@@ -22,6 +22,15 @@
  * 于是本机那些话（`warn`）直接写 stderr：进界面之前它是唯一说得清的地方，进了界面之后它会划过一帧
  * —— 这一条记在答复里当开口项，不自己造一层「日志转通知」把旧行为糊回来。
  *
+ * ## 退出码
+ *
+ * 这一档交回一个退出码（`app.ts` 把它原样交出去，不自己再判一次）：**连不上宿主、或者起不来（进不了项目、
+ * 认不出助手）是 1**，其余是 0。为什么回码：这一档连不上时屏幕上只有一句 stderr，脚本看不到任何别的
+ * 痕迹 —— 不给码，`ai` 连不上宿主的那一夜，外面看到的是一次成功退出。
+ *
+ * 不计入失败的两件：在配置向导里取消（那是用户的选择）、会话中途被宿主关门（那一句已经是成品句子，见下面
+ * `host-closed`）。
+ *
  * **`await import("./tui/index.js")` 必须留在动态 import 上**（在 `app.ts` 里）：`pnpm check:imports` 量的
  * 就是「入口的静态 import 图里不许出现 `ink` / `react` / `./tui/`」。这个文件自己就是那一条边之后的
  * 世界，它 import ink 是对的。
@@ -295,7 +304,7 @@ async function runChat(
   }
 }
 
-export async function runTui(options: RunTuiOptions): Promise<void> {
+export async function runTui(options: RunTuiOptions): Promise<number> {
   const uninstallSignals = installSignalSafety();
   // 本机那些话的出口：没有日志层（旧版那一个建在已经删掉的包上），失败与「记不住」直接说在 stderr 上
   const warn = (line: string): void => void process.stderr.write(`${line}\n`);
@@ -307,9 +316,10 @@ export async function runTui(options: RunTuiOptions): Promise<void> {
   try {
     const gate = await settleConnection({ env: options.env });
     if (!gate.ok) {
-      // 连不上：那一句成品句子原样写出来（不糊成「连接失败」），也不进界面
+      // 连不上：那一句成品句子原样写出来（不糊成「连接失败」），也不进界面。回 1 —— 这一档的失败
+      // 就只看得见这句 stderr 与这个码
       process.stderr.write(`ai: ${gate.reason}\n`);
-      return;
+      return 1;
     }
     const host = gate.host;
     closeConnection = () => void host.close();
@@ -335,7 +345,7 @@ export async function runTui(options: RunTuiOptions): Promise<void> {
       } catch (error) {
         process.stderr.write(`\n${t("app.bootFailed", { error: failureText(error) })}\n`);
       }
-      if (workspace === null) return;
+      if (workspace === null) return 1;
 
       let target: ChatTarget | null = null;
       try {
@@ -343,7 +353,7 @@ export async function runTui(options: RunTuiOptions): Promise<void> {
       } catch (error) {
         process.stderr.write(`\n${t("app.bootFailed", { error: failureText(error) })}\n`);
       }
-      if (target === null) return;
+      if (target === null) return 1;
       // 不给 `--new` 就续接这个项目上次那一段（`last-session.json`）；续接不上登记表会另开一段并说一句
       if (options.newSession !== true) target = { ...target, resume: true };
 
@@ -352,7 +362,8 @@ export async function runTui(options: RunTuiOptions): Promise<void> {
       if ("bootError" in opened) {
         bootError = opened.bootError;
       } else {
-        if (!(await ensureCredential(host, workspace.id, opened.session))) return;
+        // 用户在配置向导里取消了：不进界面，但那不是失败
+        if (!(await ensureCredential(host, workspace.id, opened.session))) return 0;
         target = { ...target, sessionId: opened.session.sessionId, resume: undefined };
       }
 
@@ -382,6 +393,9 @@ export async function runTui(options: RunTuiOptions): Promise<void> {
     activeInstance = null;
     closeConnection?.();
   }
+
+  // 走到这里就是「进去了、也出来了」；`farewell` 自己会在写完那一句后 exit(0)，这一行只是把码交回
+  return 0;
 }
 
 function installSignalSafety(): () => void {
