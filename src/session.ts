@@ -260,10 +260,11 @@ export class ChatSession {
   }
 
   /**
-   * 流上那个状态：`running` / `idle` / `unknown`。
+   * 流上那个状态：`running` / `pending` / `idle` / `unknown`。
    *
-   * 判「这一轮还在跑没有」读这一格。`unknown` 不是第三档运行态，是「这条路上看不到它了」（挂着的流
-   * 收场了、这一段被删了、宿主没了）—— 把它当运行态画出来，界面上就会出现一个叫「不知道」的状态灯。
+   * 判「这一轮还在跑没有」读这一格（只有 `running` 算在跑；`pending` 是「有活压着但没在跑」）。
+   * `unknown` 不是第四档运行态，是「这条路上看不到它了」（挂着的流收场了、这一段被删了、宿主没了）——
+   * 把它当运行态画出来，界面上就会出现一个叫「不知道」的状态灯。
    *
    * 旧版那一格 `status` 是另一件事（`working` / `queued` / `idle`，内核的三档，这里叫 `state`）：
    * 两个名字今天分给两件事，别再对着 `session.status === "idle"` 判「能不能改模型」。
@@ -279,16 +280,18 @@ export class ChatSession {
    * **这一格是折出来的，不是行上那一格。** 行上那份 `SessionView.state` 今天只在行被写的时候重发
    * （打开、改名、置顶、开跑那一次 `touch()`），批尾落成 `pending` / `idle` 那两下只叫给看整张表的
    * 人（`session.watch`），订了这一段的流上一条片都没有 —— 拿它判「此刻在不在跑」，界面会一直停在
-   * `working`。所以这里拿两格活的现折：{@link ChatSession.status} 说 `running` 就是 `working`，
-   * 否则队列里还压着几条就是 `pending`（旧版那一档叫 `queued`，内核今天叫 `pending`），其余是 `idle`。
+   * `working`。所以这里拿流上那一片现折：{@link ChatSession.status} 报 `running` 就是 `working`、
+   * 报 `pending` 就是 `pending`（旧版那一档叫 `queued`，内核今天叫 `pending`），其余是 `idle`。
    *
-   * 与内核那一格有一处已知的差：输出闸**从一开始就关着**、还没跑过任何一批时，内核报 `idle` 而这里
-   * 报 `pending`（队列里确实压着几条，那才是这一格要回答的问题）。要不要宿主在流上补这一格，记在
-   * `dev-docs/ledger/SESSION-SURFACE.md` 的缺格那一张表里。
+   * 最后那一手兜的是内核与流对不上的那一格：输出闸**从一开始就关着**、还没跑过任何一批时，内核报
+   * `idle`，而队列里确实压着几条 —— 那才是这一格要回答的问题，所以报 `pending`。（宿主已经在流上
+   * 补上 `pending` 这一档了；这一手留着是因为 `idle` 那一档仍然会在「压着但没跑」的场合出现。）
    */
   get state(): SessionState | null {
     if (this.alive !== true) return null;
-    if (this.mirror.status?.state === "running") return "working";
+    const reported = this.mirror.status?.state;
+    if (reported === "running") return "working";
+    if (reported === "pending") return "pending";
     return this.mirror.inbox.length > 0 ? "pending" : "idle";
   }
 

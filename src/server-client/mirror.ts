@@ -43,9 +43,10 @@ type FormRow = Extract<SessionUpdate, { sessionUpdate: "_form" }>["forms"][numbe
 /**
  * 这一段此刻在干什么：`state_update` 那一片去掉变体名之后的那两格。
  *
- * 三档取值里 `unknown` **不是一种运行态**：它是「这条路上看不到它了」（挂着的流收场了、这一段被删了、
- * 宿主没了）。所以这一格按半个联合型照样存着，读的一方要自己分：「`running` / `idle` 是它的事实，
- * `unknown` 是我看不见」—— 把它当第三档画出来，界面上就会出现一个叫「不知道」的状态灯。
+ * 运行态三档（`running` / `pending` / `idle`）之外还有一个 `unknown`，它**不是一种运行态**：它是
+ * 「这条路上看不到它了」（挂着的流收场了、这一段被删了、宿主没了）。所以这一格按半个联合型照样存着，
+ * 读的一方要自己分：「`running` / `pending` / `idle` 是它的事实，`unknown` 是我看不见」—— 把它
+ * 当第四档画出来，界面上就会出现一个叫「不知道」的状态灯。
  */
 export type MirrorState = Omit<
   Extract<SessionUpdate, { sessionUpdate: "state_update" }>,

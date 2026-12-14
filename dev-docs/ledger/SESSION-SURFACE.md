@@ -17,8 +17,8 @@
 | 旧（`ChatSessionLike`） | 今天 | 照抄过来改不改 | 依据 / 那一处该怎么办 |
 |---|---|---|---|
 | `messages: AgentNS.Message[]` | `messages: readonly AgentNS.Message[]` | 改类型（`readonly`），名字不动 | 镜像 `messages`：整条消息按 `id` 覆盖，与 `session.history` 逐条同 id |
-| `status: "working" \| "queued" \| "idle" \| null` | **`state: "working" \| "pending" \| "idle" \| null`** | **要改名字，也要改词** | 旧的第三档 `queued` 今天叫 `pending`。`session.status` 今天留给**流上那一片**（`running` / `idle` / `unknown`），与旧 `status` 不是一件事 —— 判「能不能改模型」（旧 `handlers.ts` 的 `commandNeedsIdle`）读 `state` |
-| `status`（同上那一格） | `status: { state: "running" \| "idle" \| "unknown"; stopReason?; error? } \| null` | 名字在、形状全变了 | `state_update` 那一片。判「这一轮还在跑没有」读 `status.state === "running"`；`unknown` 不是第三档运行态，是「这条路上看不到它了」 |
+| `status: "working" \| "queued" \| "idle" \| null` | **`state: "working" \| "pending" \| "idle" \| null`** | **要改名字，也要改词** | 旧的第三档 `queued` 今天叫 `pending`。`session.status` 今天留给**流上那一片**（`running` / `pending` / `idle` / `unknown`），与旧 `status` 不是一件事 —— 判「能不能改模型」（旧 `handlers.ts` 的 `commandNeedsIdle`）读 `state` |
+| `status`（同上那一格） | `status: { state: "running" \| "pending" \| "idle" \| "unknown"; stopReason?; error? } \| null` | 名字在、形状全变了 | `state_update` 那一片。判「这一轮还在跑没有」读 `status.state === "running"`；`unknown` 不是运行态，是「这条路上看不到它了」 |
 | `alive` | `alive: boolean \| null` | 不用改 | 镜像 `alive`（行上那一格 + 流收场那一下） |
 | `inputPaused` / `outputPaused` | 同名同形 | 不用改 | `_paused` 那一片 + 动作回执折进来的视图 |
 | `handoffSince: string \| null` | `handoffSince: number \| null`（毫秒，**这一面自己记的**） | 名字不动，类型改 | 宿主只报「在不在交接」这个布尔；「什么时候开始」本来也是客户端记的（旧 `session.ts` 收到 `session.handoff` 时写一个 ISO 串），今天照旧记，只是换成毫秒。`!== null` 那两处（`chat.tsx:175`、`sessions-registry.ts`）不用改 |
@@ -82,11 +82,11 @@
 
 ## 三、宿主今天没有的格子 / 动作（要不要回宿主侧补）
 
-这一节是这张账最要人看一眼的地方。**没有一个用默认值糊过**：没有的就不在这面上。
+这一节是这张账最要人看一眼的地方（写下时的判断；后续哪条被宿主补上了，逐行标着）。**没有一个用默认值糊过**：没有的就不在这面上。
 
 | 旧的 | 今天的事实 | 要不要宿主补 |
 |---|---|---|
-| `status`（`working` / `queued` / `idle`，活的） | 行上那格 `state` **只在行上真有一格变了时重发**（`Sessions.patch` 末尾的 `changedCellsOf`；`touch()` 只推 `updatedAt`，不算变了），`idle` / `pending` 那两下只叫给看整张表的人（`Sessions.noteRuntime` → `session.watch`）。订了这一段的流上能看到的只有 `state_update` 的 `running` / `idle` / `unknown` | **建议补**：在 `working` / `pending` / `idle` 那三声上顺带发一片（或者给 `state_update` 加第三档）。今天这一层拿 `status.state === "running"` + `inbox` 条数折（`ChatSession.state`），与内核那一格有一处差：输出闸从一开始就关着、还没跑过任何一批时，内核报 `idle`、这里报 `pending` |
+| `status`（`working` / `queued` / `idle`，活的） | 行上那格 `state` **只在行上真有一格变了时重发**（`Sessions.patch` 末尾的 `changedCellsOf`；`touch()` 只推 `updatedAt`，不算变了），`idle` / `pending` 那两下只叫给看整张表的人（`Sessions.noteRuntime` → `session.watch`）。所以这一档在订了这一段的流上只有 `state_update` 那一片 | **宿主已补**（本笔之后的一拍：`state_update` 的取值域加了 `pending`，`running` / `pending` / `idle` 三档都在流上）。`ChatSession.state` 直接听它；只剩一手兜底：内核报 `idle` 而队列里还压着几条时（输出闸从一开始就关着那种）报 `pending` |
 | `handoffSince`（什么时候开始的） | 宿主只发 `handingOff` 这个布尔（`_handoff` 那一片），没有时刻 | **不劳宿主补**：这一面自己记（`ChatSession.handoffSince`，假变真那一下盖 `Date.now()`）。旧版也是客户端记的，宿主多一格只是把同一个事实再存一份 |
 | `view.updatedAt`（列表排序 / 「最近动过」） | 这一格在 `session.list` 上是准的，在订了这一段的流上是**打开那一刻的旧值**（`touch()` 那一格不触发整行那一片） | 不用补：排序那一处读的是 `session.list` 的行，不是这一面 |
 | `selectWorkspace(workspaceId)` | 宿主今天没有「把一段会话挪到另一个项目」的动作（`session` 那一行的 `workspaceId` 建行之后不改） | 不补：旧那一格本来就只是客户端记的「下一段会话开在哪个项目」（`nextWorkspaceId`），它属于开新会话那一层（`session.create({ workspaceId })`），不属于这一段 |
@@ -130,3 +130,83 @@ __asset_id }`）：
 `config.imageModels.reset`、`removed.sessionId`、`JSON.parse`）—— 一个都不是对 `session` 的读点，这一面不为
 它们留位置。`list` / `open` 那两格的高计数也一样：绝大多数是 `sessions.list()`（多段会话那个 registry）
 与 `api.session.list` / `api.session.open` 这两个过程名，不是这一段会话的属性。
+
+## 七、多会话与「上次打开的是哪一段」（工包 C 交出来的那一面）
+
+上面那六节说的是**一段**会话那一面。这一节是它外面那一层：`sessions-registry.ts`（好几段会话的登记）、
+`workspace.ts` 里的 `last-session.json`、`pending-notices.ts`。三条决定写在这里，工包 E / F 照它写。
+
+### 7.1 那一包要先回答的三件事
+
+| 问的 | 答案 | 依据 |
+|---|---|---|
+| `ChatSession` 要不要把 `snapshot` 之外的镜像口子露出来（R13：`subAgentMessages`） | **不露，也没有要露的**：`subAgentMessages(toolCallId)` 与 `snapshot` 都已经在 `ChatSession` 上（`session.ts` 的 `subAgentMessages` 那个方法）。这一包读完 `list()` 那一行要的每一格在 getter 上（`state` / `messages` / `openedMessageId` / `handingOff` / `inboxPending` / `createdAt` / `name` / `alive`），要「一整份时刻」的调用方读 `snapshot`。再露一个 `mirror` 本体等于给同一件事第二条读法 | `sessions-registry.ts` 的 `list()` 逐格读的就是那几个 getter；`ChatSession` 的文件头第一句「读一格就是读一次内存」 |
+| `ChatSession` 上还缺哪些方法 | **一条都不缺**：`rename` / `pin` / `clearInbox` / `wake` / `reload` / `listWorkspaceFiles` / `retitle` / `rewind` / `setModel` / `gates` / `resumeInboxOutput` / `handoffStart` / `answerForm` / `remove` / `cost` / `close` / `abort` / `dispose` 逐条核过都在。**新开一段不在这一面上**（`session.create` 由登记表直接发：那会儿还没有一段会话可挂）；`selectWorkspace` / `currentWorkspaceId` 也不在（见 7.3） | `sessions-registry.ts` 的 `newSegment()` / `selectWorkspace()` |
+| `last-session.json` 放谁那儿 | **放这一包**，落在 `workspace.ts`（`recallSession(workspaceId, warn)` / `rememberSession(workspaceId, sessionId, warn)`），与 `last-workspace.json` 共用同一份「键 → 值」读写（读不了就不写回那一条只看一处）。「不记」的那一格是登记表入参上的 `remember: false` —— `--save` 那一趟由 `stdio`（A2）传它，行为账 10.8 是客户端自己不写那一份文件 | `workspace.ts` 的 `rememberValue`；`sessions-registry.ts` 的 `createEntry` |
+
+### 7.2 登记表这一面的公开形状（E / F 照它写）
+
+```ts
+export type SessionSink = (snapshot: SessionMirrorSnapshot) => void;   // = ChatSession.open 的第三个参数
+
+export interface LiveSession {
+  readonly sessionId: string;
+  readonly name: string | null;
+  readonly state: SessionState | null;   // working / pending / idle；null = 没活物或这一行没了
+  readonly alive: boolean | null;
+  readonly phaseText: string | null;     // phaseLine 的六阶段
+  readonly inboxPending: number;
+  readonly createdAt: number | null;     // epoch 毫秒（旧版这一格是 ISO 串）
+}
+
+export interface EnterSessionRequest {
+  readonly sessionId?: string;      // 按 id 打开
+  readonly workspaceId?: string;    // 没有 sessionId 时：在哪个项目里开新的
+  readonly agentId?: string;        // 新那一段用哪个助手；不给由宿主取 config.defaultAgent
+  readonly resume?: boolean;        // 先试「这个项目上次打开的那一段」
+  readonly remember?: boolean;      // false = 不挪 last-session.json（--save 那一趟）
+}
+
+export interface SessionHub {            // 屏那一侧只用这五个
+  enter(request: EnterSessionRequest, sink: SessionSink): Promise<ChatSession>;
+  detach(sink: SessionSink): void;
+  newSegment(): Promise<string>;
+  list(): readonly LiveSession[];
+  drop(sessionId: string): void;
+}
+// SessionRegistry 另有：open(request)（启动期先开好、没有听众）、selectWorkspace(workspaceId)、
+// currentWorkspaceId、disposeAll()
+```
+
+`LiveSession.state` 那一格是**这一版最容易画错的地方**：`state_update` 的 `unknown` 在 `ChatSession.state`
+里已经落成 `null`（`alive !== true`）。凡是按「忙 / 待处理 / 闲」三档画的，`null` 不许进 `else` 画成「闲」——
+那是「这条路上看不到它了」。`sessions-registry.test.ts` 里专有一条钉着它。
+
+### 7.3 与旧版不一样的地方（逐条，判据在各文件的文件头）
+
+| 旧的 | 今天 | 为什么 |
+|---|---|---|
+| 连接上那一条**全局事件流**（`session.removed`、`expectOwnRemoval`） | 没有这条流。「这一段被删掉了」= 这一段的流最后一片 `_session { session: null }`；登记表按片摘登记，`expectOwnRemoval` 作废 | 一段会话一条 `session.update`（`agents/packages/sdk/src/session/updates.ts` 的 `_session` 那一格）；本进程自己删与别处删在这一层是同一件事：行没了 |
+| 表单在登记表里作答（每条会话持一个 `onForm` 槽位） | 表在镜像里（`chat.forms`），答走 `chat.answerForm(formId, answer)` | 表单不再走回调（`_form` 那一片整份换） |
+| 通知由登记表攒（`Channel.notices` + `MAX_BACKGROUND_NOTICES = 20`） | 通知在镜像里（`chat.notices`）；`enter` 那一刻把一份当前快照交给屏，后台那些就都在里面了 | 同上，`_notice` 那一片按 id 覆盖 |
+| `newSegment()` 先问 `config.get` 取 `defaultAgent`、问不到就退回当前那一段的助手并说一句 | `session.create({ workspaceId })`，助手由宿主定（`Sessions.agentOf`） | 宿主把 `agentId` 放宽成可选并**一处**决定（`session/Sessions.ts` 那一大段注释：两个客户端各写一份迟早不一致）。「没有默认助手」在宿主那一侧退回占位 id 并记一行，建会话不再失败 |
+| `selectWorkspace` / `currentWorkspaceId` 在会话上 | 在**登记表**上（开新会话那一层） | `session` 那一行的 `workspaceId` 建行之后不改；它是「下一段开在哪个项目」 |
+| `LiveSession.status`（`working` / `queued` / `idle`） | `state`（`working` / `pending` / `idle`），值照 `ChatSession.state` | 谱系同 第一节：`queued` 改叫 `pending` |
+| `rememberSession` 在 `session.ts` 里 | 在 `workspace.ts` 里（与 `last-workspace.json` 同一处读法） | 两份记忆是同一件事的两种写法，见 `workspace.ts` 文件头 |
+
+### 7.4 离这一面还差什么（要裁的两条）
+
+1. **远端那一台整个没有在今天的客户端里。** `--server` 只做了地址形状的校验（`env.ts` 的
+   `serverUrlError`），没有连它的路（`server-client/connection.ts` 只连本机那一台）。所以 `workspace.ts`
+   没有搬 `workspaceHost` / `WorkspaceHost` / `workspaceById`（旧版那一支只服务远端），`enterWorkspace`
+   也从「进哪个项目」变成了「本机这一台用当前目录」、**不再回 `null`**。
+   `last-workspace.json` 的形状照旧（`{ [宿主键]: workspaceId }`，本机写 `local` 那一格），老文件照样读得
+   出来 —— `--server` 有落点那一天不必改形状，键换成那一台的地址；`recallWorkspace` 也才有读者（今天是
+   写的那一半有调用方：`enterWorkspace` 与 `/ws`）。
+2. **`WorkspacePickScreen` 今天没有触发点。** 旧版那一屏只在「远端 + 从没记过」时弹；本机恒有一个结果
+   （cwd 换不出项目就是 `workspace.ensure` 那一句原话上抛）。要保留那一屏，得有位裁：是给 `enterWorkspace`
+   留一个「进不去就问」的回调，还是那一屏等到 `--server` 落地再用。
+
+另记一处**这一面收不到**的：旧 `ChatSessionNotifier.onChange(immediate)` 那一格（流式内容进合帧缓冲、
+「发生了一件事」立即上屏）今天没有 —— `ChatSession.open` 只给 `(snapshot) => void`。合帧的判据要么落在
+屏那一层自己按片的内容判，要么在 `ChatSession` 上补一个 immediate 位（那是别人的路径，走裁定）。

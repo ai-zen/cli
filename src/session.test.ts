@@ -492,8 +492,10 @@ describe("会话动作层", () => {
       await chat.gates({ outputPaused: true });
       const queued = await chat.send(QUEUED_TEXT, { priority: "low", source: "background" });
 
-      await until(() => chat.state === "pending", "等不到批尾那一档 pending", 30_000);
-      expect(chat.status?.state).toBe("idle");
+      // `pending` 这一档今天由流自己报（`state_update` 的第三档）：等那一片，再断言这一层把它翻成了
+      // 界面那个名字（旧版那一档叫 `queued`）
+      await until(() => chat.status?.state === "pending", "等不到流上那一片 pending", 30_000);
+      expect(chat.state).toBe("pending");
       expect(chat.inboxPending).toBe(1);
       const item = chat.inbox[0]!;
       expect(item.messageId).toBe(queued.messageId);
