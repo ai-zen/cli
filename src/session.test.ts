@@ -625,7 +625,7 @@ describe("会话动作层", () => {
       expect(reloaded.workspaceId).toBe(workspaceId);
       // 这一段有活物：回执那一格说的是「刷新之前有没有活物」，也就是这一趟要不要重装
       expect(reloaded.live).toBe(true);
-      expect(Array.isArray(reloaded.changes)).toBe(true);
+      expect(Array.isArray(reloaded.notRefreshed)).toBe(true);
       // 刷新项目不动这一段的正文与那一行
       expect(chat.messages.filter((message) => message.role !== "system")).toEqual([]);
       expect(chat.alive).toBe(true);

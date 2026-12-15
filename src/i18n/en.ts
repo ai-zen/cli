@@ -179,8 +179,12 @@ export const en: Record<string, string> = {
   "cmd.agent.noAgents": "No agent definitions yet",
   "cmd.agent.title": "Pick the primary agent; it also becomes the default",
   "cmd.agent.cancelled": "Agent switch cancelled",
-  "cmd.reload.changed": "Reloaded: {changes}",
-  "cmd.reload.unchanged": "Reloaded: nothing changed",
+  "cmd.reload.done":
+    "Reloaded: this project's tools, skills and MCP servers were read from disk again",
+  "cmd.reload.idle":
+    "Reloaded: nobody is using this project right now; the next use assembles it from the new settings",
+  "cmd.reload.stale":
+    "These projects were not refreshed this round and still run on the old settings: {cwds}",
   "cmd.reload.errors": "Some files could not be read: {reasons}",
   "cmd.upgrade.newest":
     "Already on the newest v{version} — no higher release tag, nothing to move to",

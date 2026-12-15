@@ -707,8 +707,9 @@ export class ChatSession {
    * 实际看见什么」。
    *
    * 回执**与旧版那个 `{ total, refreshed, failed }` 不是同一份**：旧版那一条是整批容器的账
-   * （`runtime.scope.reload`），今天这一条只对一个项目，答的是 `changed` / `changes` / `available` /
-   * `errors` 那几格。宿主那一侧不重建会话、不中断在途那一轮、也不叫醒谁（装配是每次唤醒现算的）。
+   * （`runtime.scope.reload`），今天这一条只对一个项目，答的是 `live` / `reread` / `errors` /
+   * `sources` / `available` 与「这一趟没刷到的别的项目」（`notRefreshed`）那几格。宿主那一侧不重建
+   * 会话、不中断在途那一轮、也不叫醒谁（装配是每次唤醒现算的）。
    *
    * 它一格里一个字都不折进镜像：`workspace.reload` 不写会话行，配置那几格是界面自己从 `config.get`
    * 读的（`ChatSession` 手上只有会话这一格）。

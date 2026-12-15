@@ -185,10 +185,7 @@ function reloadReport(overrides: Partial<WorkspaceReload> = {}): WorkspaceReload
     errors: [],
     sources: [],
     available: { tools: 0, skills: 1, subagents: 0, mcps: 2 },
-    before: { tools: 0, skills: 1, subagents: 0, mcps: 2 },
-    contents: { config: false, definitions: { count: 1, changed: false } },
-    changed: false,
-    changes: [],
+    notRefreshed: [],
     ...overrides,
   };
 }
@@ -1832,23 +1829,47 @@ describe("/version：客户端内联的那一版 + 宿主那一份读数", () =>
 describe("/reload：让宿主重新读这个项目，再把回执说给人听", () => {
   /**
    * 回执与旧版那三个数（`total` / `refreshed` / `failed`）不是同一份：今天一条只对一个项目，答的是
-   * 「这一趟实际看见什么」—— 变了什么、核心自己那两份各读成没有。模块自己那几份不在回执里
-   * （它自己的事归它自己说），所以这一组只读 `changed` / `changes` / `errors` 三格。
+   * 「这一趟实际看见什么」。上屏的是两句成品话：有没有东西被重装（`live`）与核心自己那两份读成了
+   * 没有（`errors`）；模块自己那几份不在回执里（它自己的事归它自己说）。
    */
-  it("这一趟变了什么：逐条印出宿主报的那几句", async () => {
+  it("刷新成了：一句成品话，没有别的行", async () => {
     const { host, session, notices } = createHost();
-    const changes = ["配置多了一条模型", "技能多了一条"];
-    session.reload = vi.fn(async () => reloadReport({ changed: true, changes }));
 
     await runCommand("reload", "/reload", host);
 
     expect(session.reload).toHaveBeenCalledTimes(1);
-    expect(texts(notices)).toBe(
-      t("cmd.reload.changed", { changes: changes.join(t("common.listSeparator")) }),
-    );
+    expect(texts(notices)).toBe(t("cmd.reload.done"));
   });
 
-  it("盘上那一份没读成：说清没读成的那几份与原因（那一趟仍然什么都没变）", async () => {
+  it("这个项目此刻没有活物：说清下次用到时按新配置装配，不让人对着一个空回执猜", async () => {
+    const { host, session, notices } = createHost();
+    session.reload = vi.fn(async () => reloadReport({ live: false }));
+
+    await runCommand("reload", "/reload", host);
+
+    expect(texts(notices)).toBe(t("cmd.reload.idle"));
+  });
+
+  it("别的项目这一趟没刷：有活物的那几个点名出来（仍按旧配置跑），没活物的不提", async () => {
+    const { host, session, notices } = createHost();
+    session.reload = vi.fn(async () =>
+      reloadReport({
+        notRefreshed: [
+          { workspaceId: "ws-2", cwd: "/tmp/two", live: true },
+          { workspaceId: "ws-3", cwd: "/tmp/three", live: false },
+        ],
+      }),
+    );
+
+    await runCommand("reload", "/reload", host);
+
+    const text = texts(notices);
+    expect(text).toContain(t("cmd.reload.done"));
+    expect(text).toContain(t("cmd.reload.stale", { cwds: "/tmp/two" }));
+    expect(text).not.toContain("/tmp/three");
+  });
+
+  it("盘上那一份没读成：说清没读成的那几份与原因", async () => {
     const { host, session, notices } = createHost();
     const reason = "config.json 解不开：Unexpected token";
     session.reload = vi.fn(async () =>
@@ -1860,9 +1881,9 @@ describe("/reload：让宿主重新读这个项目，再把回执说给人听", 
 
     await runCommand("reload", "/reload", host);
 
-    // 两句：变没变（没变）与没读成的那一份为什么 —— 一份读不动不是整条失败，所以不上 error 色
+    // 两句：这一趟刷了（`done`）与没读成的那一份为什么 —— 一份读不动不是整条失败，所以不上 error 色
     const text = texts(notices);
-    expect(text).toContain(t("cmd.reload.unchanged"));
+    expect(text).toContain(t("cmd.reload.done"));
     expect(text).toContain(t("cmd.reload.errors", { reasons: reason }));
     // 没读成的那两份一起，只出那一行、一条原因也不丢
     expect(text.split("\n")).toHaveLength(2);

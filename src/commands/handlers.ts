@@ -1036,20 +1036,20 @@ const cmdReload: CommandHandler = async ({ session, push }) => {
 /**
  * `/reload` 的回执文案。
  *
- * 与旧版那三个数（`total` / `refreshed` / `failed`）不是同一份：今天这一条只对一个项目，答的是
- * 「这一趟实际看见什么」—— 变了什么与哪几份没读成（`workspace.reload`）。所以这句文案整段重写：
- * 能说的只有回执上真有的那几格。
+ * 回执上给用户看的三件：这一趟有没有东西被重装（`live`）、还在按旧配置跑的是哪几个项目
+ * （`notRefreshed` 里 `live` 的那几条 —— 没有活物的项目没人在用，「仍按旧配置跑」无从谈起）、
+ * 与核心那两份读成了没有（`errors`）。
  *
- * 只说两件，因为回执上就只有这两件是给用户看的：变没变（`changed` / `changes`）与没读成的那几份
- * （`errors`）。没读成的那一份，「哪一份」在 `stage` 里、「为什么」在 `reason` 里 —— 用户要的是
- * 后者，所以 `stage` 不上屏。
+ * 「变了什么」不在这张回执里 —— 客户端手里刚拿过 `config.get` 与 `config.agents.list`，前后比对是
+ * 它自己一行的事。没读成的那一份，「哪一份」在 `stage` 里、「为什么」在 `reason` 里 —— 用户要的
+ * 是后者，所以 `stage` 不上屏。
  */
 function reloadLines(report: WorkspaceReload): string[] {
-  const lines = [
-    report.changed
-      ? t("cmd.reload.changed", { changes: report.changes.join(t("common.listSeparator")) })
-      : t("cmd.reload.unchanged"),
-  ];
+  const lines = [report.live ? t("cmd.reload.done") : t("cmd.reload.idle")];
+  const stale = report.notRefreshed.filter((one) => one.live).map((one) => one.cwd);
+  if (stale.length > 0) {
+    lines.push(t("cmd.reload.stale", { cwds: stale.join(t("common.listSeparator")) }));
+  }
   if (report.errors.length > 0) {
     lines.push(
       t("cmd.reload.errors", { reasons: report.errors.map((item) => item.reason).join("；") }),
