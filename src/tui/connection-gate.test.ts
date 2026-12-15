@@ -16,6 +16,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathsFor } from "@ai-zen/agents-sdk/host";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ClientError } from "@ai-zen/agents-sdk/server-client";
 
@@ -215,7 +216,7 @@ describe("连不上：屏上是那一句原话", () => {
   it("本机那一串令牌读不到：那一句原话（它说清了是哪个数据根）", async () => {
     const { open } = fakeOpen(async () => {
       throw new Error(
-        `连不上宿主：数据根「${env.aiZenDir}」下没有那一串令牌（${env.aiZenDir}/run/token.v2）。`,
+        `连不上宿主：数据根「${env.aiZenDir}」下没有那一串令牌（${pathsFor(env.aiZenDir).tokenFile}）。`,
       );
     });
     const screens = fakeScreens();
@@ -393,9 +394,9 @@ function remember(record: {
   rememberToken?: boolean;
   token?: string;
 }): void {
-  mkdirSync(join(env.aiZenDir, "cli"), { recursive: true });
+  mkdirSync(pathsFor(env.aiZenDir).cliDir, { recursive: true });
   writeFileSync(
-    join(env.aiZenDir, "cli", "connection.json"),
+    join(pathsFor(env.aiZenDir).cliDir, "connection.json"),
     JSON.stringify({
       mode: record.mode,
       ...(record.url === undefined ? {} : { url: record.url }),
@@ -411,7 +412,9 @@ function remember(record: {
 /** 读回那份记忆（没有就是 `null`） */
 function readMemory(): Record<string, string> | null {
   try {
-    return JSON.parse(readFileSync(join(env.aiZenDir, "cli", "connection.json"), "utf-8"));
+    return JSON.parse(
+      readFileSync(join(pathsFor(env.aiZenDir).cliDir, "connection.json"), "utf-8"),
+    );
   } catch {
     return null;
   }

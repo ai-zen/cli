@@ -12,13 +12,18 @@
  */
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+
+import { pathsFor } from "@ai-zen/agents-sdk/host";
+
 import { cliEnv } from "../env.js";
 import { failureLogText } from "../failure.js";
 import { readMemoryFile, type MemoryRead } from "../local-memory.js";
 import { detectLocale, setLocale, getLocale, normalizeLocale, type Locale } from "./index.js";
 
 function preferencesFile(): string {
-  return process.env.AIZ_PREFERENCES_FILE || join(cliEnv().aiZenDir, "cli", "preferences.json");
+  return (
+    process.env.AIZ_PREFERENCES_FILE || join(pathsFor(cliEnv().aiZenDir).cliDir, "preferences.json")
+  );
 }
 
 export interface CliPreferences {

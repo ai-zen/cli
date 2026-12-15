@@ -13,6 +13,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { pathsFor } from "@ai-zen/agents-sdk/host";
 
 import { DEFAULT_LOCALE, setLocale } from "./i18n/index.js";
 import { useTempAiZenDir } from "./test-support/temp-dir.js";
@@ -65,7 +66,7 @@ beforeEach(() => {
   setLocale("zh");
   warnings.length = 0;
   // 两份记忆都是落盘的：每条用例从「本机什么都没记过」开始
-  rmSync(join(zen.dir, "cli"), { recursive: true, force: true });
+  rmSync(pathsFor(zen.dir).cliDir, { recursive: true, force: true });
 });
 
 /**
@@ -81,7 +82,7 @@ afterAll(() => {
 /** 上次进的那个项目（`<aiZenDir>/cli/last-workspace.json`） */
 function workspaceMemory(): Record<string, string> {
   try {
-    return JSON.parse(readFileSync(join(zen.dir, "cli", "last-workspace.json"), "utf-8"));
+    return JSON.parse(readFileSync(join(pathsFor(zen.dir).cliDir, "last-workspace.json"), "utf-8"));
   } catch {
     return {};
   }
@@ -90,7 +91,7 @@ function workspaceMemory(): Record<string, string> {
 /** 上次打开的那一段（`<aiZenDir>/cli/last-session.json`） */
 function sessionMemory(): Record<string, string> {
   try {
-    return JSON.parse(readFileSync(join(zen.dir, "cli", "last-session.json"), "utf-8"));
+    return JSON.parse(readFileSync(join(pathsFor(zen.dir).cliDir, "last-session.json"), "utf-8"));
   } catch {
     return {};
   }
@@ -176,8 +177,8 @@ describe("last-workspace.json：一格一份记忆", () => {
   });
 
   it("别的键原样留着（老文件里按宿主分开记的那几格不许被覆盖掉）", async () => {
-    const path = join(zen.dir, "cli", "last-workspace.json");
-    mkdirSync(join(zen.dir, "cli"), { recursive: true });
+    const path = join(pathsFor(zen.dir).cliDir, "last-workspace.json");
+    mkdirSync(pathsFor(zen.dir).cliDir, { recursive: true });
     writeFileSync(path, JSON.stringify({ "ws://10.0.0.5:8790": "ws-remote" }), "utf-8");
 
     await rememberWorkspace(LOCAL, "ws-local", warn);
@@ -192,8 +193,8 @@ describe("last-workspace.json：一格一份记忆", () => {
   });
 
   it("记的不是字符串：按「没记过」处理，下一次进入会写回一条干净的记忆", async () => {
-    const path = join(zen.dir, "cli", "last-workspace.json");
-    mkdirSync(join(zen.dir, "cli"), { recursive: true });
+    const path = join(pathsFor(zen.dir).cliDir, "last-workspace.json");
+    mkdirSync(pathsFor(zen.dir).cliDir, { recursive: true });
     // 表本身读得出来（只是个值不是字符串）：不归 `broken`，所以照常能合并写回
     writeFileSync(path, JSON.stringify({ local: 42 }), "utf-8");
 
@@ -232,8 +233,8 @@ describe("last-session.json：按项目分开记", () => {
 describe("两份记忆：读不出来不是「没记过」", () => {
   /** 记忆文件路径（目录先建好） */
   const memoryPath = (name: "last-workspace.json" | "last-session.json") => {
-    mkdirSync(join(zen.dir, "cli"), { recursive: true });
-    return join(zen.dir, "cli", name);
+    mkdirSync(pathsFor(zen.dir).cliDir, { recursive: true });
+    return join(pathsFor(zen.dir).cliDir, name);
   };
 
   it("报一句，并按「没记过」继续（多选一次项目，而不是拦住启动）", async () => {
@@ -264,7 +265,7 @@ describe("两份记忆：读不出来不是「没记过」", () => {
 
   it("写不进去时说一句（那半句后果由写的那一处给）", async () => {
     // `cli/` 只给读+进：读那份不存在的记忆是 ENOENT（正常的第一次用），而写进去是 EACCES
-    const dir = join(zen.dir, "cli");
+    const dir = pathsFor(zen.dir).cliDir;
     mkdirSync(dir, { recursive: true });
     chmodSync(dir, 0o500);
 

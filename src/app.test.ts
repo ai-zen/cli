@@ -14,7 +14,8 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { pathsFor } from "@ai-zen/agents-sdk/host";
 import { CliApp, type CliAppDeps } from "./app.js";
 import { applyCliEnv, cliEnv, resolveCliEnv, type CliEnv } from "./env.js";
 import { DEFAULT_LOCALE, setLocale } from "./i18n/index.js";
@@ -399,15 +400,15 @@ describe("readHostStatus：只问在不在，不拉起宿主", () => {
     const status = await readHostStatus({ aiZenDir: root });
     expect(status).toEqual({
       running: false,
-      reason: `没有发现文件：${join(root, "run", "host.v2.json")}`,
+      reason: `没有发现文件：${pathsFor(root).hostFile}`,
     });
   });
 
   it("有发现文件却读不到令牌 → 明说读不到令牌，不拿空串去连", async () => {
     const root = tempRoot();
-    await mkdir(join(root, "run"), { recursive: true });
+    await mkdir(dirname(pathsFor(root).hostFile), { recursive: true });
     await writeFile(
-      join(root, "run", "host.v2.json"),
+      pathsFor(root).hostFile,
       JSON.stringify({
         pid: process.pid,
         url: "ws://127.0.0.1:1",
@@ -451,7 +452,7 @@ describe("readHostStatus：只问在不在，不拉起宿主", () => {
     const missing = await readHostStatus({ aiZenDir: root });
     const noHostFile = missing.running === false ? missing.reason : "";
     expect(noHostFile).toContain("Cannot");
-    expect(noHostFile).toContain(join(root, "run", "host.v2.json"));
+    expect(noHostFile).toContain(pathsFor(root).hostFile);
 
     const remote = await readHostStatus({ aiZenDir: root, serverUrl: "wss://example.com/ai-zen" });
     const noToken = remote.running === false ? remote.reason : "";
@@ -463,9 +464,9 @@ describe("readHostStatus：只问在不在，不拉起宿主", () => {
 
     // 有发现文件却读不到令牌（与上面那条同一份摆法）
     const withHostFile = tempRoot();
-    await mkdir(join(withHostFile, "run"), { recursive: true });
+    await mkdir(dirname(pathsFor(withHostFile).hostFile), { recursive: true });
     await writeFile(
-      join(withHostFile, "run", "host.v2.json"),
+      pathsFor(withHostFile).hostFile,
       JSON.stringify({
         pid: process.pid,
         url: "ws://127.0.0.1:1",
@@ -478,7 +479,7 @@ describe("readHostStatus：只问在不在，不拉起宿主", () => {
     const unreadable = await readHostStatus({ aiZenDir: withHostFile });
     const noLocalToken = unreadable.running === false ? unreadable.reason : "";
     expect(noLocalToken).toContain("Cannot");
-    expect(noLocalToken).toContain(join(withHostFile, "run", "token.v2"));
+    expect(noLocalToken).toContain(pathsFor(withHostFile).tokenFile);
   });
 });
 

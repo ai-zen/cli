@@ -31,7 +31,7 @@ import { readFileSync } from "node:fs";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { startFakeLlm } from "@ai-zen/fake-llm";
 import type { FakeLlm } from "@ai-zen/fake-llm";
@@ -91,7 +91,7 @@ describe("连接层", () => {
     const listed = await host.api["session.list"].query({});
     expect(listed.sessions).toEqual([]);
 
-    // 发现文件：`<数据根>/run/host.v2.json`，位置由 SDK 的 `pathsFor` 给（这里不自己拼）
+    // 发现文件：`<数据根>/v2/run/host.json`，位置由 SDK 的 `pathsFor` 给（这里不自己拼）
     const info = JSON.parse(await readFile(pathsFor(bench.dataRoot).hostFile, "utf8")) as {
       pid: number;
       url: string;
@@ -432,7 +432,8 @@ async function makeBench(): Promise<Bench> {
   const root = await mkdtemp(join(tmpdir(), "ai-zen-cli-"));
   const dataRoot = join(root, "data");
   const project = join(root, "project");
-  await mkdir(dataRoot, { recursive: true });
+  // 这一代的东西在 `<数据根>/v2/` 下（`pathsFor` 是唯一出处），那一层要先建出来
+  await mkdir(dirname(pathsFor(dataRoot).configFile), { recursive: true });
   await mkdir(project, { recursive: true });
 
   const fake = await startFakeLlm({
@@ -441,9 +442,11 @@ async function makeBench(): Promise<Bench> {
     script: [{ role: "assistant", content: REPLY, usage: { inputTokens: 3, outputTokens: 2 } }],
   });
   await writeFile(
-    join(dataRoot, "config.json"),
+    pathsFor(dataRoot).configFile,
     JSON.stringify(
       {
+        // 数据根里那一份 config.json：这一代写下的每一份都带 "version": 2（app/generation.ts）
+        version: 2,
         endpoints: [{ id: "fake", name: "假端点", apiKey: "fake-key", baseUrl: fake.baseUrl }],
         models: [{ id: "fake-model", name: "假模型", endpointId: "fake", modelName: "fake-model" }],
         defaultModel: "fake-model",

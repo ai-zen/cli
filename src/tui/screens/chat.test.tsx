@@ -18,6 +18,7 @@
  */
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
+import { pathsFor } from "@ai-zen/agents-sdk/host";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "ink-testing-library";
 import { AgentNS } from "@ai-zen/agents-core";
@@ -1907,7 +1908,7 @@ describe("续接意图透传（resume）", () => {
     // 记忆再写这一条 —— 并发写同一个文件会撕出一份读不回来的 json，而「读不回来」在这里就是
     // 「没记过」（那正是 `local-memory.ts` 的三档之一）
     await flush(60);
-    await rm(join(zen.dir, "cli", "last-session.json"), { force: true });
+    await rm(join(pathsFor(zen.dir).cliDir, "last-session.json"), { force: true });
     await rememberSession("ws-1", "sess-9", () => {});
     expect(await recallSession("ws-1", () => {})).toBe("sess-9");
 

@@ -35,7 +35,7 @@ import { readFileSync } from "node:fs";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { startFakeLlm } from "@ai-zen/fake-llm";
 import type { FakeLlm, ScriptTurn } from "@ai-zen/fake-llm";
@@ -769,7 +769,8 @@ async function makeBench(
   const root = await mkdtemp(join(tmpdir(), "ai-zen-cli-session-"));
   const dataRoot = join(root, "data");
   const project = join(root, "project");
-  await mkdir(dataRoot, { recursive: true });
+  // 这一代的东西在 `<数据根>/v2/` 下（`pathsFor` 是唯一出处），那一层要先建出来
+  await mkdir(dirname(pathsFor(dataRoot).configFile), { recursive: true });
   await mkdir(project, { recursive: true });
 
   const fake = await startFakeLlm({
@@ -782,9 +783,11 @@ async function makeBench(
   // 配置写在起宿主之前：`session.create` 要解析一台模型（行 > 定义 > `defaultModel`），解析不出就不落行。
   // `autoTitle` 关掉：起名那一趟会再向模型要一句，而剧本是按次数发的
   await writeFile(
-    join(dataRoot, "config.json"),
+    pathsFor(dataRoot).configFile,
     JSON.stringify(
       {
+        // 数据根里那一份 config.json：这一代写下的每一份都带 "version": 2（app/generation.ts）
+        version: 2,
         endpoints: [{ id: "fake", name: "假端点", apiKey: "fake-key", baseUrl: fake.baseUrl }],
         models: [
           { id: "fake-model", name: "假模型", endpointId: "fake", modelName: "fake-model" },

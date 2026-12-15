@@ -1,5 +1,6 @@
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { pathsFor } from "@ai-zen/agents-sdk/host";
 import { afterAll, beforeEach, describe, it, expect } from "vitest";
 import { applyCliEnv } from "../env.js";
 import { useTempAiZenDir } from "../test-support/temp-dir.js";
@@ -66,7 +67,7 @@ describe("落点：CLI 那一格，且用的时候才算", () => {
 
   it("缺省落 <数据根>/logs/cli/keys.log（不再写 /tmp 顶层）", () => {
     delete process.env.AIZ_KEYS_FILE;
-    expect(keyDebugFile()).toBe(join(zen.dir, "logs", "cli", "keys.log"));
+    expect(keyDebugFile()).toBe(join(pathsFor(zen.dir).logs, "cli", "keys.log"));
   });
 
   it("AIZ_KEYS_FILE 仍可覆盖缺省落点", () => {
@@ -83,7 +84,9 @@ describe("落点：CLI 那一格，且用的时候才算", () => {
     const first = keyDebugFile();
     applyCliEnv({ aiZenDir: join(zen.dir, "other-root") });
     try {
-      expect(keyDebugFile()).toBe(join(zen.dir, "other-root", "logs", "cli", "keys.log"));
+      expect(keyDebugFile()).toBe(
+        join(pathsFor(join(zen.dir, "other-root")).logs, "cli", "keys.log"),
+      );
     } finally {
       // 钉回本文件的根：换根是这条用例自己造的，不该漏给后面
       zen.pin();

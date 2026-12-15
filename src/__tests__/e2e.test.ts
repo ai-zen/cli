@@ -18,7 +18,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { pathsFor } from "@ai-zen/agents-sdk/host";
 
 import { startFakeLlm } from "@ai-zen/fake-llm";
 import type { FakeLlm } from "@ai-zen/fake-llm";
@@ -98,7 +99,8 @@ afterEach(async () => {
 async function makeBench(): Promise<Bench> {
   const root = await mkdtemp(join(tmpdir(), "ai-zen-cli-e2e-"));
   const dataRoot = join(root, "data");
-  await mkdir(dataRoot, { recursive: true });
+  // 这一代的东西在 `<数据根>/v2/` 下（`pathsFor` 是唯一出处），那一层要先建出来
+  await mkdir(dirname(pathsFor(dataRoot).configFile), { recursive: true });
 
   const fake = await startFakeLlm({
     port: 0,
@@ -106,9 +108,11 @@ async function makeBench(): Promise<Bench> {
     script: [{ role: "assistant", content: REPLY, usage: { inputTokens: 3, outputTokens: 2 } }],
   });
   await writeFile(
-    join(dataRoot, "config.json"),
+    pathsFor(dataRoot).configFile,
     JSON.stringify(
       {
+        // 数据根里那一份 config.json：这一代写下的每一份都带 "version": 2（app/generation.ts）
+        version: 2,
         endpoints: [{ id: "fake", name: "假端点", apiKey: "fake-key", baseUrl: fake.baseUrl }],
         models: [{ id: "fake-model", name: "假模型", endpointId: "fake", modelName: "fake-model" }],
         defaultModel: "fake-model",
@@ -136,7 +140,7 @@ async function startHost(dataRoot: string): Promise<void> {
     stdio: "ignore",
   });
 
-  const hostFile = join(dataRoot, "run", "host.v2.json");
+  const hostFile = pathsFor(dataRoot).hostFile;
   const deadline = Date.now() + 15_000;
   while (Date.now() < deadline) {
     if (existsSync(hostFile)) return;
@@ -267,7 +271,7 @@ describe("E2E: 一次性那一档（-p / --save / 纯 stdio 的错法）", () =>
 });
 
 describe("E2E: --server-status（只打印状态，不拉起宿主）", () => {
-  it("宿主真在跑：打印它的地址与版本、退出码 0（令牌从同一个数据根的 run/token.v2 出来）", async () => {
+  it("宿主真在跑：打印它的地址与版本、退出码 0（令牌从同一个数据根的 v2/run/token 出来）", async () => {
     const bench = await makeBench();
     await startHost(bench.dataRoot);
 
@@ -300,7 +304,7 @@ describe("E2E: --server-status（只打印状态，不拉起宿主）", () => {
     // 词条那一句（键即中文原文）
     expect(status.reason).toContain("没有发现文件");
     // 判据：这一档不拉起宿主 —— 拉起一定会写发现文件
-    expect(existsSync(join(scratch, "run", "host.v2.json"))).toBe(false);
+    expect(existsSync(pathsFor(scratch).hostFile)).toBe(false);
   });
 });
 

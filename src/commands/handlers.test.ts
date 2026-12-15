@@ -17,7 +17,7 @@
  */
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { rmSync } from "node:fs";
-import { join } from "node:path";
+import { pathsFor } from "@ai-zen/agents-sdk/host";
 import { AgentNS } from "@ai-zen/agents-core";
 import { ClientError, type SessionView, type TitleOutcome } from "@ai-zen/agents-sdk";
 import { runCommand, moveAfterGone, type ChatCommandHost } from "./handlers.js";
@@ -2005,7 +2005,7 @@ describe("宿主拒绝：一条通知，不是一条未处理的 rejection", () 
 describe("/ws：列 / 选 / 新建", () => {
   beforeEach(() => {
     // 记忆是落盘的：每条用例从「本机没记过」开始
-    rmSync(join(zen.dir, "cli"), { recursive: true, force: true });
+    rmSync(pathsFor(zen.dir).cliDir, { recursive: true, force: true });
   });
 
   it("无参：列出宿主的工作区（目录来自宿主），选中就交给上层（本机记忆 + 下一段会话的项目）", async () => {

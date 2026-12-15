@@ -139,7 +139,7 @@ export async function settleConnection(deps: ConnectionGateDeps): Promise<Connec
  * 不在这里重新读环境）、宿主入口按包自己的 `exports` 解析（那一格在 `stdio.ts` 的 `hostEntry`）、
  * 远端那一台带地址与令牌。
  *
- * 本机的令牌那一格不传：那一串由 `openHost` 自己 `localToken` 读（`run/token.v2` 是拉起宿主那一刻
+ * 本机的令牌那一格不传：那一串由 `openHost` 自己 `localToken` 读（`v2/run/token` 是拉起宿主那一刻
  * 才写下的，传早了传的是空）。
  */
 function openOptionsOf(

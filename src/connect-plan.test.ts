@@ -14,6 +14,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathsFor } from "@ai-zen/agents-sdk/host";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import {
@@ -43,7 +44,7 @@ afterEach(() => {
 
 /** 直接把一份记忆写进 `cli/connection.json` */
 function write(patch: Record<string, string>): void {
-  mkdirSync(join(env.aiZenDir, "cli"), { recursive: true });
+  mkdirSync(pathsFor(env.aiZenDir).cliDir, { recursive: true });
   writeFileSync(connectionFile(env), JSON.stringify(patch), "utf-8");
 }
 
@@ -102,7 +103,7 @@ describe("读记住的那一台", () => {
       JSON.stringify({ mode: "别的" }),
     ]) {
       warnings.length = 0;
-      mkdirSync(join(env.aiZenDir, "cli"), { recursive: true });
+      mkdirSync(pathsFor(env.aiZenDir).cliDir, { recursive: true });
       writeFileSync(connectionFile(env), content, "utf-8");
 
       expect(await readConnection(env, warn), content).toBeNull();
@@ -171,7 +172,7 @@ describe("写回那一份", () => {
   });
 
   it("文件读不出来就不写回（写下去等于拿一张空表覆盖它）", async () => {
-    mkdirSync(join(env.aiZenDir, "cli"), { recursive: true });
+    mkdirSync(pathsFor(env.aiZenDir).cliDir, { recursive: true });
     writeFileSync(connectionFile(env), "{ 坏掉的 JSON", "utf-8");
 
     await saveConnection(env, { mode: "local" }, false, warn);

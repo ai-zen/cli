@@ -1,6 +1,8 @@
 import { appendFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { pathsFor } from "@ai-zen/agents-sdk/host";
+
 import { cliEnv } from "../env.js";
 
 export const KEY_DEBUG_ENABLED = process.env.AIZ_DEBUG_KEYS === "1";
@@ -10,7 +12,7 @@ const KEY_DEBUG_FILE_ENV = "AIZ_KEYS_FILE";
 export function keyDebugFile(): string {
   const override = process.env[KEY_DEBUG_FILE_ENV];
   if (override) return override;
-  return join(cliEnv().aiZenDir, "logs", "cli", "keys.log");
+  return join(pathsFor(cliEnv().aiZenDir).logs, "cli", "keys.log");
 }
 
 export interface KeyFlags {

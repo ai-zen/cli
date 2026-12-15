@@ -29,6 +29,8 @@
  */
 import { join } from "node:path";
 
+import { pathsFor } from "@ai-zen/agents-sdk/host";
+
 import { cliEnv } from "./env.js";
 import { t } from "./i18n/index.js";
 import { patchMemoryFile, readMemoryValue } from "./local-memory.js";
@@ -205,9 +207,9 @@ export async function rememberSession(
 }
 
 function workspaceMemoryPath(): string {
-  return join(cliEnv().aiZenDir, "cli", "last-workspace.json");
+  return join(pathsFor(cliEnv().aiZenDir).cliDir, "last-workspace.json");
 }
 
 function sessionMemoryPath(): string {
-  return join(cliEnv().aiZenDir, "cli", "last-session.json");
+  return join(pathsFor(cliEnv().aiZenDir).cliDir, "last-session.json");
 }

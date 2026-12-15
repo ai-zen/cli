@@ -15,6 +15,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { pathsFor } from "@ai-zen/agents-sdk/host";
 
 import { AgentNS } from "@ai-zen/agents-core";
 
@@ -42,7 +43,7 @@ beforeEach(() => {
   setLocale("zh");
   warnings.length = 0;
   // 会话记忆是落盘的（`last-session.json`）：每条用例从「本机没记过」开始
-  rmSync(join(zen.dir, "cli"), { recursive: true, force: true });
+  rmSync(pathsFor(zen.dir).cliDir, { recursive: true, force: true });
 });
 
 afterEach(() => setLocale(DEFAULT_LOCALE));
@@ -528,8 +529,8 @@ describe("SessionRegistry：接着上次那一句聊（`last-session.json`）", 
   });
 
   it("记忆读坏了不是「没记过」：报一句、按没记过开一段新的（坏记忆不许把启动卡住）", async () => {
-    mkdirSync(join(zen.dir, "cli"), { recursive: true });
-    writeFileSync(join(zen.dir, "cli", "last-session.json"), "{ 坏了", "utf-8");
+    mkdirSync(pathsFor(zen.dir).cliDir, { recursive: true });
+    writeFileSync(join(pathsFor(zen.dir).cliDir, "last-session.json"), "{ 坏了", "utf-8");
     const host = hostOf();
     const registry = new SessionRegistry(host.handles, warn);
 

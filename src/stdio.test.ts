@@ -33,7 +33,7 @@ import { readFileSync } from "node:fs";
 import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { startFakeLlm } from "@ai-zen/fake-llm";
 import type { FakeLlm, FakeLlmRequest } from "@ai-zen/fake-llm";
@@ -285,7 +285,8 @@ async function makeBench(options: { unreachable?: boolean } = {}): Promise<Bench
   const root = await mkdtemp(join(tmpdir(), "ai-zen-cli-stdio-"));
   const dataRoot = join(root, "data");
   const project = join(root, "project");
-  await mkdir(dataRoot, { recursive: true });
+  // 这一代的东西在 `<数据根>/v2/` 下（`pathsFor` 是唯一出处），那一层要先建出来
+  await mkdir(dirname(pathsFor(dataRoot).configFile), { recursive: true });
   await mkdir(project, { recursive: true });
 
   const fake = await startFakeLlm({
@@ -307,9 +308,11 @@ async function makeBench(options: { unreachable?: boolean } = {}): Promise<Bench
       : []),
   ];
   await writeFile(
-    join(dataRoot, "config.json"),
+    pathsFor(dataRoot).configFile,
     JSON.stringify(
       {
+        // 数据根里那一份 config.json：这一代写下的每一份都带 "version": 2（app/generation.ts）
+        version: 2,
         endpoints,
         models,
         defaultModel: options.unreachable === true ? "dead-model" : "fake-model",

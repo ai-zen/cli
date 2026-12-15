@@ -66,7 +66,8 @@ async function startHost(at: {
   const app = new App({
     store: at.store,
     blobs: at.blobs,
-    config: { read: async () => ({}), write: async () => {} },
+    // 盘上那一份 config.json：这一代写下的每一份都带 "version": 2（app/generation.ts）
+    config: { read: async () => ({ version: 2 }), write: async () => {} },
     paths: at.paths,
     seed: factoryDocuments(),
     versions: { host: at.version, sdk: "test", core: "test" },

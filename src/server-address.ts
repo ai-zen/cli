@@ -68,7 +68,7 @@ export function addressProblem(raw: string): string | null {
 /**
  * 这条地址是不是指向本机。
  *
- * 判据只为一件事：令牌从哪儿来 —— 本机那一串放在同一个数据根的 `run/token.v2`，远端那一串只能由人
+ * 判据只为一件事：令牌从哪儿来 —— 本机那一串放在同一个数据根的 `v2/run/token`，远端那一串只能由人
  * 交进来。读不出来的地址一律算远端：判成本机等于把本机那一串令牌寄给一个没读懂的地方。
  */
 export function isLoopbackHost(address: string): boolean {

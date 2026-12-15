@@ -17,7 +17,7 @@
  *    `AI_ZEN_SERVER_TOKEN` 成对覆盖），记住的那一份此时不参与 —— 否则「我这一趟指定了另一台」会被
  *    上一次的记忆改掉，而屏幕上什么都不会说；
  * 2. **没记过就是 `{ mode: "local" }`**：不给地址、也没有记住的那一份，就是本机那一台（发现文件 +
- *    `run/token.v2`），不需要先跑一遍连接屏。一次都没连过的人敲 `ai` 应当直接进本机，旧版那一格
+ *    `v2/run/token`），不需要先跑一遍连接屏。一次都没连过的人敲 `ai` 应当直接进本机，旧版那一格
  *    「首次启动先进连接屏」建在「本机也可能连不上」上，而本机那一台是拉起就能连的；
  * 3. **写不进去只说一句，不改行为**：记忆文件坏了 / 写不了，`warn` 上说一句，这一次连接照旧 ——
  *    记不住的后果只是「下次要再选一次」。
@@ -26,6 +26,8 @@
  * 凭据写进日志（`userinfo` 那一格没人读，也不写回）。
  */
 import { join } from "node:path";
+
+import { pathsFor } from "@ai-zen/agents-sdk/host";
 
 import type { CliEnv } from "./env.js";
 import { patchMemoryFile, readMemoryFile } from "./local-memory.js";
@@ -57,9 +59,9 @@ export type StoredConnection =
       readonly token?: string;
     };
 
-/** 落点：`<数据根>/cli/connection.json` */
+/** 落点：`<数据根>/v2/cli/connection.json`（位置由 SDK 的 `pathsFor` 给，这一层不自己拼） */
 export function connectionFile(env: CliEnv): string {
-  return join(env.aiZenDir, "cli", "connection.json");
+  return join(pathsFor(env.aiZenDir).cliDir, "connection.json");
 }
 
 /**

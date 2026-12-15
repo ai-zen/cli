@@ -218,7 +218,7 @@ export interface SessionHub {            // 屏那一侧只用这六个
 
 ### 7.5 远端那一面：五样都落了（2026-12-15 那一轮）
 
-`--server` / `AI_ZEN_SERVER_URL` 有了连它的路：本机那一台（发现文件 + `run/token.v2`）与远端那一台
+`--server` / `AI_ZEN_SERVER_URL` 有了连它的路：本机那一台（发现文件 + `v2/run/token`）与远端那一台
 （地址 + 令牌）走**同一条** `openHost`（`server-client/connection.ts`：给 `url` 就按地址连，不发现、
 不拉起），`HostHandles.mode` 说这一条是哪一种来路。上一版逐样写着「不给落点、等 `--server` 那一轮」的
 那五样，逐样一句今天的事实：
