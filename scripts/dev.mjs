@@ -5,6 +5,10 @@
  * 数据根上已经有宿主在跑，就问一句：连接现有宿主（Enter）/ 以本次构建重启（r）/ 退出（q）。
  * 没有就直接启动一台。退出时宿主保留，下一次运行时直接连接。
  *
+ * 起宿主时给 `--port 0`（系统挑一个空闲端口）：写死 8790 会撞上这台机器上别处已经跑着的那一台，而
+ * 「已经有一台在服务」是按 pid 判的（发现文件里那个 pid 还活着），不按端口，所以让系统分配端口不会让
+ * 同一个数据根上出现两台；宿主写进发现文件的 `url` 本来就是实际那一条，CLI 从它读地址。
+ *
  * 参数全部原样转给 CLI（`pnpm dev -- --resume`）。数据根取 `AI_ZEN_DIR`，缺省 `~/.ai-zen`。
  */
 
@@ -85,10 +89,14 @@ async function stopHost() {
 
 /** 起一台宿主，等它写出发现文件；返回那个子进程 */
 async function startHost() {
-  const child = spawn(process.execPath, [HOST_ENTRY, "serve", "--ai-zen-dir", DATA_ROOT], {
-    stdio: "inherit",
-    env: { ...process.env, AI_ZEN_DIR: DATA_ROOT },
-  });
+  const child = spawn(
+    process.execPath,
+    [HOST_ENTRY, "serve", "--ai-zen-dir", DATA_ROOT, "--port", "0"],
+    {
+      stdio: "inherit",
+      env: { ...process.env, AI_ZEN_DIR: DATA_ROOT },
+    },
+  );
 
   const deadline = Date.now() + READY_TIMEOUT_MS;
   while (Date.now() < deadline) {
