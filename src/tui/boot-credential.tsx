@@ -42,6 +42,9 @@ export function missingCredential(
   config: AppConfig,
   agentModelId: string | undefined,
 ): CredentialGap | null {
+  // 这一档真宿主也造得出来：`config.json` 的 `models` 那一格写坏（不是数组）时，托管同步不碰它
+  // （`normalize.ts` 的 `syncedModels`），宿主的配置读出来是空表（`Config.reload` 同一判据）——
+  // 首启落到这里时那一屏得有一条能走的动作，见 `config-wizard/step-onboarding.tsx`
   if (config.models.length === 0) return "no-model";
   const modelId = textOf(agentModelId) ?? textOf(config.defaultModel);
   if (modelId === undefined) return "no-model-chosen";
