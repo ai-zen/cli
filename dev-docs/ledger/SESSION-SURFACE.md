@@ -34,7 +34,7 @@
 | `rateSample` | **不在这面** | 删这一格 | 全程没有读点（旧 `blocks` 里带过它）。速率计是界面那一层的活 |
 | `blocks: readonly StatusBlock[]` | **不在这面** | 要改：状态栏那一层自己折 | 它要配置（模型名、思考档、视觉能力）与一条速率计，两样都不在镜像上。折它要的三格（`modelId` / `thinkingLevel` / `state` + 两道闸 + `alive` + `totalTokens` / `lastTokens`）这一面都有 |
 | `model: ModelState` | **不在这面** | 要改 | `name` / `vision` / `source` 都要问配置（`config.get` + `config.agents.get`）；这一段自己的事实只有 `modelId` 那一格，在行上。**与旧版不同（有意的改口）**：旧版 `name` / `vision` 只按行上那一格去配置里找，于是「模型来自定义或全局默认」的那一段是空名字、也不报能不能收图；今天按宿主解析模型的次序（行 > 定义绑的 > 全局默认）找 —— 状态栏要显示的是这一轮真会跑的那一台。`source` 也据此分（旧版拿 `modelId !== null` 当前提，「行没覆盖、模型来自定义」那一段被报成 `session`） |
-| `thinking: ThinkingState` | **不在这面** | 要改 | `levels` 要模型的声明（配置那一侧），`selected` 就是行上的 `thinkingLevel`（这一面有）。**与旧版不同（有意的改口）**：旧版四档只落三档，行上写着的那一档不在模型档位表里时被画成「手动选的」；今天有 `custom` 那一档（用户手改过、或者模型的档位表换过）。`params` 恒 `{}`，理由与待办见第三节 |
+| `thinking: ThinkingState` | **不在这面** | 要改 | `levels` 要模型的声明（配置那一侧），`selected` 就是行上的 `thinkingLevel`（这一面有）。**与旧版不同（有意的改口）**：旧版四档只落三档，行上写着的那一档不在模型档位表里时被画成「手动选的」；今天有 `custom` 那一档（用户手改过、或者模型的档位表换过）。`params` 恒 `{}`，理由见第三节 |
 | `view: SessionSnapshot` | `view: SessionView \| null` | 改类型 | 行整份，`null` 是这一行没了（`session.delete` 那一片）。**行上 `state` 那一格不要在流里当「此刻在不在跑」用**：它只在行上真有一格变了时重发（见第三节） |
 | `attachmentLimits` | **不在这面** | 删这一格 | 旧那一格恒为 `null`（`RemoteChatSession` 自己就交 `null`），一处都没读。限额由 `asset.upload` 那一侧的报错说（宿主那一句里有「最多 4MB，这一张多少」） |
 | `sessionId` | `sessionId: string` | 不用改 | 构造时那一个 |
@@ -95,11 +95,11 @@
 | `folder.cwd` / `folder.exists`（这一段挂的那个目录） | 行上没有 cwd（`workspaceId` 才有）；目录在 `workspace.list` 的那一行上 | 不补：项目域那一行就是它的来源 |
 | `status` 里的 `queued` 这一档名 | 内核今天叫 `pending`（`AgentNS.AgentState`） | 不是缺格，是改了名 |
 
-**另外一条要回宿主侧补的债**（这一轮不补，宿主那一路正在做别的）：
+**一条判过不补的**（2026-12-15 改口：原先记成「要补，这一轮不补」）：
 
 | 旧的 | 今天的事实 | 要不要宿主补 |
 |---|---|---|
-| 「这一段自己的模型参数」（`ThinkingState.params`，旧界面拿它显示这一段带着哪些参数） | 宿主**没有读口**：会话行上没有 `modelParams`，`session.setModel` 只收 `modelId` / `thinkingLevel` 两格。旧版 `/think -a` 走的是**助手定义**上的 `modelParams`（那一条今天还在：`reasoning-effort.ts` 的 `agentThinkingOf` / `modelParamsWithLevel`，命令层照旧走 `agentDefinition.update`），但那说的是定义、不是这一段 | **要补**：宿主给一格「这一段自己的模型参数」之后，`sessionStatusOf` 的 `thinking.params` 才有得填。今天恒 `{}`（与旧版同一处一样是空），不拿定义上那份冒充这一段的 |
+| 「这一段自己的模型参数」（`ThinkingState.params`，旧界面拿它显示这一段带着哪些参数） | 宿主没有读口：会话行上没有 `modelParams`，`session.setModel` 只收 `modelId` / `thinkingLevel` 两格。旧版 `/think -a` 走的是**助手定义**上的 `modelParams`（那一条今天还在：`reasoning-effort.ts` 的 `agentThinkingOf` / `modelParamsWithLevel`，命令层照旧走 `agentDefinition.update`），但那说的是定义、不是这一段 | **无需求，保持空**（不是欠账，不补）：判据是「有没有用看需求」—— PRD 全册零命中：`grep -rn "modelParams\|这一段自己的\|每一段的参数" agents/dev-docs/prd/*.md` 空。这一格是旧版界面上有的一格，PRD 没有要求它，所以不该补。今天的形状是 `sessionStatusOf` 的 `thinkingOf` 四处分支都填 `params: {}`（恒空对象），也不拿定义上那份冒充这一段的 |
 
 ## 四、这一面不收的五样：各自归谁
 
