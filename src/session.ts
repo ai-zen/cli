@@ -740,6 +740,10 @@ export class ChatSession {
    * JSON，没有二进制类型）。一份太大或者不是那个类型，只会拒它自己；把九份合成一次的话，一份超限就是
    * 九份都没上去，而用户看到的是「图片没发出去」。
    *
+   * `sessionId` 一并交上去（这一格是加法，宿主那一侧可选）：这一段会话的模型指着哪台端点，宿主就
+   * 在素材落地那一步顺手传一次（那台认 Files API 时），之后每一条发给它的请求只带一个 `file_id`
+   * —— 粘贴上来的图因此也享受「能复用就复用」。不交就是不知道端点（不传、不记，出网内联）。
+   *
    * 唯一不接住的那种失败是 `connection_lost`：那不是「这一份没上去」，是这条路断了，剩下的几份一份都
    * 上不去 —— 收成一句 warning 交给调用方，界面会把它画成「图片附上了」，而附件区里什么都没有。
    */
@@ -752,6 +756,7 @@ export class ChatSession {
           name: file.name,
           mime: file.mime,
           base64: Buffer.from(file.bytes).toString("base64"),
+          sessionId: this.sessionId,
         });
         assets.push(asset);
       } catch (cause) {
