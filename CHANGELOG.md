@@ -1,6 +1,10 @@
 ## [Unreleased]
 
-## [1.1.0-alpha.11] - 2026-12-09
+## [2.0.0-alpha.11] - 2026-12-09
+
+> Renumbered: this release went out as `1.1.0-alpha.11` and is `2.0.0-alpha.11` from here on. The
+> client joins the `2.0.0` line that `@ai-zen/agents-sdk` and `@ai-zen/agents-host` are on — the same
+> major version the data generation (`v2`) is named after.
 
 ### Fixed
 
