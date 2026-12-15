@@ -45,6 +45,7 @@ import type { CommandApi } from "../../commands/types.js";
 import type { ClipboardTextResult } from "../../clipboard.js";
 import { Chat, type ChatDeps, type ChatScreenProps } from "./chat.js";
 import { cachedMessageToLines, messageToLines } from "./messages-view.js";
+import { benchClock, until as benchUntil, type BenchClock } from "../../test-support/clock.js";
 
 /** 独立的临时 `AI_ZEN_DIR`：登记表会写 `last-session.json`（`rememberSession`） */
 const zen = useTempAiZenDir("aiz-chat-test-");
@@ -77,16 +78,16 @@ const flush = async (ms = 4) => {
   await new Promise((resolve) => setTimeout(resolve, ms));
 };
 
-/** 轮询到条件成立（上限 `ms`）；合帧是 60ms，拿固定 `flush(20)` 赌就是玄学 */
-const waitFor = async (predicate: () => boolean, ms = 2000) => {
-  const deadline = Date.now() + ms;
-  while (!predicate()) {
-    if (Date.now() > deadline) {
-      throw new Error(`等不到：${predicate.toString()}（上限 ${ms}ms）`);
-    }
-    await flush(8);
-  }
-};
+/**
+ * 轮询到条件成立（上限 `ms`）；合帧是 60ms，拿固定 `flush(20)` 赌就是玄学。
+ *
+ * 环与钟在台面那一份里（`test-support/clock.ts`），这里只把这一册的「等一会儿」钉在 `flush` 那一拍：
+ * 它比台面缺省那一格多扫一拍 `settle`（让 React 把这一帧画完），所以另起一个同一格钟的 `wait`。
+ */
+const chatClock: BenchClock = { now: benchClock.now, wait: (ms) => flush(ms) };
+
+const waitFor = (predicate: () => boolean, ms = 2_000): Promise<void> =>
+  benchUntil(predicate, predicate.toString(), ms, 8, chatClock);
 
 /** 找出包含某片段的行号（-1 = 没渲染） */
 const rowOf = (frame: string, needle: string) =>

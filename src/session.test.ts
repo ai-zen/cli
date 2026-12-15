@@ -46,6 +46,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { openHost } from "./server-client/index.js";
 import type { HostHandles, SessionMirrorSnapshot } from "./server-client/index.js";
 import { ChatSession } from "./session.js";
+import { benchClock, until as benchUntil } from "./test-support/clock.js";
 
 /**
  * 宿主真正的入口：包自己的 `exports` 的 `.` 就指 `dist/cli.js`（`bin` 那一格也是它），所以解析它，
@@ -844,15 +845,14 @@ function assistantOf(chat: ChatSession): SessionMirrorSnapshot["messages"][numbe
   return chat.snapshot.messages.find((message) => message.role === "assistant");
 }
 
-/** 等到 predicate 成立；超时就把「等的是什么」说出来（不然失败的只是那条迟到的断言） */
-async function until(predicate: () => boolean, what: string, timeoutMs = 20_000): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (predicate()) return;
-    await sleep(20);
-  }
-  throw new Error(`${what}（等了 ${timeoutMs}ms）`);
-}
+/**
+ * 等到 predicate 成立；超时就把「等的是什么」说出来（不然失败的只是那条迟到的断言）。
+ *
+ * 环与钟都在台面那一份里（`test-support/clock.ts`）；这一册只是把上限的缺省放宽到 20 秒 —— 它等的
+ * 是真宿主 + 假端点跑完一轮，那一轮本来就比一个界面的重绘长得多。
+ */
+const until = (predicate: () => boolean, what: string, timeoutMs = 20_000): Promise<void> =>
+  benchUntil(predicate, what, timeoutMs, 20);
 
 async function sleep(ms: number): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, ms));
@@ -881,9 +881,9 @@ async function dispose(bench: Bench): Promise<void> {
  * 所以这个环一定会停）。
  */
 async function untilNoHosts(dataRoot: string, timeoutMs = 10_000): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
+  const deadline = benchClock.now() + timeoutMs;
   let quiet = 0;
-  while (Date.now() < deadline) {
+  while (benchClock.now() < deadline) {
     if (hostPids(dataRoot).length === 0) {
       quiet += 1;
       if (quiet >= 4) return;
@@ -891,7 +891,7 @@ async function untilNoHosts(dataRoot: string, timeoutMs = 10_000): Promise<void>
       quiet = 0;
       killHostsAt(dataRoot);
     }
-    await sleep(40);
+    await benchClock.wait(40);
   }
   throw new Error(`这一份数据根上还有宿主没收掉：「${dataRoot}」（等了 ${timeoutMs}ms）`);
 }

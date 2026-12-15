@@ -25,6 +25,8 @@ import { startFakeLlm } from "@ai-zen/fake-llm";
 import type { FakeLlm } from "@ai-zen/fake-llm";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { benchClock } from "../test-support/clock.js";
+
 /** 这一册测的是产物，不是源码 */
 const CLI = join(process.cwd(), "dist", "index.js");
 /**
@@ -141,10 +143,10 @@ async function startHost(dataRoot: string): Promise<void> {
   });
 
   const hostFile = pathsFor(dataRoot).hostFile;
-  const deadline = Date.now() + 15_000;
-  while (Date.now() < deadline) {
+  const deadline = benchClock.now() + 15_000;
+  while (benchClock.now() < deadline) {
     if (existsSync(hostFile)) return;
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await benchClock.wait(50);
   }
   throw new Error(`宿主 15 秒内没写出发现文件：「${hostFile}」`);
 }
@@ -186,9 +188,9 @@ function hostPids(dataRoot: string): number[] {
  * 要连着看见几次才算数，中途又冒出来一台就再杀一次 —— 重新发现一次只拉一回，这个环一定会停。
  */
 async function stopHostsAt(dataRoot: string, timeoutMs = 15_000): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
+  const deadline = benchClock.now() + timeoutMs;
   let quiet = 0;
-  while (Date.now() < deadline) {
+  while (benchClock.now() < deadline) {
     const pids = hostPids(dataRoot);
     if (pids.length === 0) {
       quiet += 1;
@@ -203,7 +205,7 @@ async function stopHostsAt(dataRoot: string, timeoutMs = 15_000): Promise<void> 
         }
       }
     }
-    await new Promise((resolve) => setTimeout(resolve, 40));
+    await benchClock.wait(40);
   }
   throw new Error(`这一份数据根上还有宿主没收掉：「${dataRoot}」（等了 ${timeoutMs}ms）`);
 }

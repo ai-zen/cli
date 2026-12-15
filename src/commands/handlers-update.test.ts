@@ -42,6 +42,7 @@ import type { HostReturn } from "../host-status.js";
 import type { ChatSession } from "../session.js";
 import { runCommand, type ChatCommandHost } from "./handlers.js";
 import type { CommandApi } from "./types.js";
+import { benchClock } from "../test-support/clock.js";
 
 /** 宿主真正的入口：包自己的 `exports` 的 `.` 就是指它，所以解析它，不拼路径 */
 const HOST_CLI = createRequire(import.meta.url).resolve("@ai-zen/agents-host");
@@ -585,9 +586,9 @@ function hostPids(at: string): number[] {
  * 一段里仍认得出它。宿主是 `detached` 起的常驻进程，不收干净 vitest 会跟着它挂着不退。
  */
 async function untilNoHosts(at: string, timeoutMs = 10_000): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
+  const deadline = benchClock.now() + timeoutMs;
   let quiet = 0;
-  while (Date.now() < deadline) {
+  while (benchClock.now() < deadline) {
     const pids = hostPids(at);
     if (pids.length === 0) {
       quiet += 1;
@@ -602,7 +603,7 @@ async function untilNoHosts(at: string, timeoutMs = 10_000): Promise<void> {
         }
       }
     }
-    await new Promise((resolve) => setTimeout(resolve, 40));
+    await benchClock.wait(40);
   }
   throw new Error(`这一份数据根上还有宿主没收掉：「${at}」（等了 ${timeoutMs}ms）`);
 }

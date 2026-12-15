@@ -6,22 +6,7 @@ import { describe, expect, it } from "vitest";
 import { render } from "ink-testing-library";
 import { Text, useInput } from "ink";
 import { useChatOverlays } from "./use-overlays.js";
-
-/**
- * 等到 `check()` 成立就返回；超时抛错，错误里说清等的是什么。
- *
- * 不用「睡够 4ms」代替它：那是赌「够久」，而这里要的是「真的发生了」。上限 1000ms 是
- * 失败上限，不是等待时长。
- */
-const until = async (check: () => boolean, what: string, timeoutMs = 1000) => {
-  const start = Date.now();
-  while (!check()) {
-    if (Date.now() - start > timeoutMs) {
-      throw new Error(`等不到：${what}（上限 ${timeoutMs}ms）`);
-    }
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  }
-};
+import { until } from "../../test-support/clock.js";
 
 /**
  * 让出几拍宏任务 —— 让这一拍里排在后面的活先跑完。让的是执行顺序，不是一个时长。

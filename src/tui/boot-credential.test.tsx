@@ -22,6 +22,7 @@ import type { AgentDefinition, AppConfig } from "../config.js";
 import { DEFAULT_LOCALE, setLocale, t } from "../i18n/index.js";
 import type { HostHandles } from "../server-client/index.js";
 import { ensureBootCredential, missingCredential } from "./boot-credential.js";
+import { until } from "../test-support/clock.js";
 
 beforeEach(() => setLocale("zh"));
 afterEach(() => setLocale(DEFAULT_LOCALE));
@@ -37,15 +38,6 @@ const settle = async (turns = 2) => {
 const tick = async () => {
   await settle(1);
   await new Promise((r) => setTimeout(r, 4));
-};
-
-/** 等到 `check()` 成立；上限 1000ms 是失败上限，不是等待时长 */
-const until = async (check: () => boolean, what: string, timeoutMs = 1000) => {
-  const start = Date.now();
-  while (!check()) {
-    if (Date.now() - start > timeoutMs) throw new Error(`等不到：${what}（上限 ${timeoutMs}ms）`);
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  }
 };
 
 const DOWN = "\u001B[B";

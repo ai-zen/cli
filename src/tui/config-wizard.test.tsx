@@ -12,6 +12,7 @@ import {
   type WizardStep,
 } from "./config-wizard/index.js";
 import { DEFAULT_LOCALE, setLocale, t } from "../i18n/index.js";
+import { until } from "../test-support/clock.js";
 
 // 配置中心文案已 i18n 化：这些用例断言中文，显式锁定语言（不依赖宿主 LANG）
 beforeEach(() => setLocale("zh"));
@@ -37,22 +38,6 @@ const settle = async (turns = 2) => {
 const tick = async () => {
   await settle(1);
   await new Promise((r) => setTimeout(r, 4));
-};
-
-/**
- * 等到 `check()` 成立就返回；超时抛错，错误里说清等的是什么。
- *
- * 凡是等异步结果（`calls` / `onClose` / 屏上那句话）的一律走它；上限 1000ms 是
- * 失败上限，不是等待时长。
- */
-const until = async (check: () => boolean, what: string, timeoutMs = 1000) => {
-  const start = Date.now();
-  while (!check()) {
-    if (Date.now() - start > timeoutMs) {
-      throw new Error(`等不到：${what}（上限 ${timeoutMs}ms）`);
-    }
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  }
 };
 
 const DOWN = "\u001B[B";

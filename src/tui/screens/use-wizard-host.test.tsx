@@ -27,6 +27,7 @@ const { calls } = vi.hoisted(() => {
 // 让它们读到这里的假配置。
 
 import { useWizardHost } from "./use-wizard-host.js";
+import { until } from "../../test-support/clock.js";
 
 /** 一份最小可用配置：模型 gpt-6 绑在端点 e1 上（`config.get` 出参里的 `config`） */
 const fakeConfig = () => ({
@@ -111,22 +112,6 @@ function make(path: string[]): unknown {
     },
   });
 }
-
-/**
- * 等到 `check()` 成立就返回；超时抛错，错误里说清等的是什么。
- *
- * 不用「睡够 4ms」代替它：那是赌「够久」，而这里要的是「真的发生了」。上限 1000ms 是
- * 失败上限，不是等待时长。
- */
-const until = async (check: () => boolean, what: string, timeoutMs = 1000) => {
-  const start = Date.now();
-  while (!check()) {
-    if (Date.now() - start > timeoutMs) {
-      throw new Error(`等不到：${what}（上限 ${timeoutMs}ms）`);
-    }
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  }
-};
 
 /**
  * 让出几拍宏任务 —— 让这一拍里排在后面的活先跑完。让的是执行顺序，不是一个时长。

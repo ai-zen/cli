@@ -13,23 +13,11 @@ import { render } from "ink-testing-library";
 import { DEFAULT_LOCALE, setLocale } from "../../i18n/index.js";
 import type { HostLaunchStage } from "../../server-client/index.js";
 import { HostDownloadScreen, type HostDownloadScreenResult } from "./host-download.js";
+import { until } from "../../test-support/clock.js";
 
 beforeEach(() => setLocale("zh"));
 // 语言是模块级状态（`vitest.config.ts` 的 `isolate: false`）：锁了就要还原
 afterEach(() => setLocale(DEFAULT_LOCALE));
-
-/**
- * 等到 `check()` 成立就返回；超时抛错，错误里说清等的是什么。上限 1000ms 是失败上限，不是等待时长。
- */
-const until = async (check: () => boolean, what: string, timeoutMs = 1000) => {
-  const start = Date.now();
-  while (!check()) {
-    if (Date.now() - start > timeoutMs) {
-      throw new Error(`等不到：${what}（上限 ${timeoutMs}ms）`);
-    }
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  }
-};
 
 /**
  * 让出几拍宏任务 —— 让的是执行顺序，不是时长。

@@ -17,6 +17,7 @@ import type { ConnectPlan } from "../../connect-plan.js";
 import { DEFAULT_LOCALE, setLocale } from "../../i18n/index.js";
 import type { HostHandles } from "../../server-client/index.js";
 import { ConnectScreen, type ConnectAttempt, type ConnectScreenResult } from "./connect.js";
+import { until } from "../../test-support/clock.js";
 
 beforeEach(() => setLocale("zh"));
 // 语言是模块级状态（`vitest.config.ts` 的 `isolate: false`）：锁了就要还原
@@ -26,15 +27,6 @@ afterEach(() => setLocale(DEFAULT_LOCALE));
 const settle = async (turns = 2) => {
   for (let turn = 0; turn < turns; turn += 1) {
     await new Promise((resolve) => setImmediate(resolve));
-  }
-};
-
-/** 等到 `check()` 成立就返回；超时抛错，错误里说清等的是什么 */
-const until = async (check: () => boolean, what: string, timeoutMs = 1000) => {
-  const start = Date.now();
-  while (!check()) {
-    if (Date.now() - start > timeoutMs) throw new Error(`等不到：${what}`);
-    await new Promise((resolve) => setTimeout(resolve, 5));
   }
 };
 

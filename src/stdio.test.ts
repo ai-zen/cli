@@ -43,6 +43,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_LOCALE, setLocale } from "./i18n/index.js";
 import { main } from "./index.js";
 import { openHost } from "./server-client/index.js";
+import { benchClock } from "./test-support/clock.js";
 
 /**
  * 宿主真正的入口：包自己的 `exports` 的 `.` 就指 `dist/cli.js`，所以解析它，不拼路径。
@@ -345,9 +346,9 @@ async function dispose(bench: Bench): Promise<void> {
  * 冒出来一台就再杀一次 —— 重新发现一次只拉一回，这个环一定会停。
  */
 async function untilNoHosts(dataRoot: string, timeoutMs = 10_000): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
+  const deadline = benchClock.now() + timeoutMs;
   let quiet = 0;
-  while (Date.now() < deadline) {
+  while (benchClock.now() < deadline) {
     if (hostPids(dataRoot).length === 0) {
       quiet += 1;
       if (quiet >= 4) return;
@@ -355,7 +356,7 @@ async function untilNoHosts(dataRoot: string, timeoutMs = 10_000): Promise<void>
       quiet = 0;
       killHostsAt(dataRoot);
     }
-    await new Promise((resolve) => setTimeout(resolve, 40));
+    await benchClock.wait(40);
   }
   throw new Error(`这一份数据根上还有宿主没收掉：「${dataRoot}」（等了 ${timeoutMs}ms）`);
 }

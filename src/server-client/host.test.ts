@@ -45,6 +45,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { openHost } from "./connection.js";
 import type { HostHandles } from "./connection.js";
 import { SessionListMirror, SessionMirror } from "./mirror.js";
+import { benchClock, until } from "../test-support/clock.js";
 
 /**
  * 宿主真正的入口：包自己的 `exports` 的 `.` 就指 `dist/cli.js`（`bin` 那一格也是它），所以解析它，
@@ -331,6 +332,34 @@ describe("连接层", () => {
     expect(mirror.status).toEqual({ state: "unknown" });
     expect(mirror.ended?.kind).toBe("lost");
   });
+
+  /**
+   * `OpenHostOptions.now` 那一格往上接通的判据：写下的数是交回的那条连接上的 `lostAt`，而它什么时候
+   * 被写由真宿主说了算（杀掉那一台）。注入的是一格**固定**的钟（一个真时间绝不会取到的值）—— 那一格
+   * 只交给 `openHost`，不交给 `until`：后者的 deadline 走的是台面那一格真时间，所以它不会因为这一格
+   * 不走而死循环。
+   */
+  it("注入的那一格钟一路走到连接那一层：连着时一次都不读，断的那一刻写下的就是它", async () => {
+    const bench = await makeBench();
+    const FIXED = 1_700_000_000_000;
+    let reads = 0;
+    const host = await openOn(bench, () => {
+      reads += 1;
+      return FIXED;
+    });
+    // 连在手上：那一层不读钟（`lostAt` 只在断线那一下写）
+    expect(reads).toBe(0);
+    expect(host.connection.lostAt).toBeUndefined();
+
+    const recorded = JSON.parse(await readFile(pathsFor(bench.dataRoot).hostFile, "utf8")) as {
+      pid: number;
+    };
+    process.kill(recorded.pid, "SIGKILL");
+    await until(() => reads > 0, "连接断的那一刻读一次注入的钟", 20_000);
+
+    // 写进那一格的就是注入的那个数，真时间一格都进不去
+    expect(host.connection.lostAt).toBe(FIXED);
+  }, 30_000);
 });
 
 describe("镜像", () => {
@@ -468,9 +497,11 @@ async function makeBench(): Promise<Bench> {
  *
  * `entry` 显式给：不给的话拉起宿主那一趟读的是本进程的 `argv[1]`，在 vitest 的 fork 里那是 vitest
  * 自己的工作脚本（见文件头）。
+ *
+ * `now` 只给那一条「注入的钟真的落到连接上」的用例：不给就是那一层的缺省。
  */
-async function openOn(bench: Bench): Promise<HostHandles> {
-  const host = await openHost({ dataRoot: bench.dataRoot, entry: HOST_CLI });
+async function openOn(bench: Bench, now?: () => number): Promise<HostHandles> {
+  const host = await openHost({ dataRoot: bench.dataRoot, entry: HOST_CLI, now });
   bench.hosts.push(host);
   return host;
 }
@@ -497,9 +528,9 @@ async function dispose(bench: Bench): Promise<void> {
  * 东西会反复拉起宿主（`openHost` 这一笔不重新发现），所以这个环一定会停。
  */
 async function untilNoHosts(dataRoot: string, timeoutMs = 10_000): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
+  const deadline = benchClock.now() + timeoutMs;
   let quiet = 0;
-  while (Date.now() < deadline) {
+  while (benchClock.now() < deadline) {
     if (hostPids(dataRoot).length === 0) {
       quiet += 1;
       if (quiet >= 4) return;
@@ -507,7 +538,7 @@ async function untilNoHosts(dataRoot: string, timeoutMs = 10_000): Promise<void>
       quiet = 0;
       killHostsAt(dataRoot);
     }
-    await new Promise((resolve) => setTimeout(resolve, 40));
+    await benchClock.wait(40);
   }
   throw new Error(`这一份数据根上还有宿主没收掉：「${dataRoot}」（等了 ${timeoutMs}ms）`);
 }
@@ -602,16 +633,6 @@ function turnSettled(frames: readonly SessionUpdateFrame[]): boolean {
     .some(
       (frame) => frame.update.sessionUpdate === "state_update" && frame.update.state === "idle",
     );
-}
-
-/** 等到 predicate 成立；超时就把「等的是什么」说出来（不然失败的只是那条迟到的断言） */
-async function until(predicate: () => boolean, what: string, timeoutMs: number): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (predicate()) return;
-    await new Promise((resolve) => setTimeout(resolve, 25));
-  }
-  throw new Error(`${what}（等了 ${timeoutMs}ms）`);
 }
 
 /** 只是为了让最后一格注释里的东西不漂：路径全由 `createRequire` 解析，不靠 `import.meta.url` 拼 */

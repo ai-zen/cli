@@ -198,6 +198,14 @@ export interface OpenHostOptions {
    * 注释写着同一句话）。回环地址上不给时仍会读本机那一串 —— 那一条地址指的就是这台机器上的一条连接。
    */
   readonly token?: string;
+  /**
+   * 读此刻的钟（毫秒）：原样交给 `connectHostApi`，本机那一台与按地址连的那一台走的是同一格。不给就是
+   * `Date.now` —— 那是那一层的**默认实现**，不是兜底。
+   *
+   * 这一层自己一次都不读它，也改不了任何判据：它在整条路上只有一个去处，即 `HostConnection.lostAt`
+   * （连接断开那一刻写下的那个数）。「注进去的那一格真的落在连接上」这一条判据靠的就是它。
+   */
+  readonly now?: () => number;
 }
 
 /**
@@ -233,7 +241,15 @@ export async function openHost(options: OpenHostOptions = {}): Promise<HostHandl
         `本机实例启动时会写它；文件不在，多半是这台机器上还没有谁起过宿主。`,
     );
   }
-  return await dial(at.info.url, token, paths, at.info.version, "local", options.onStage);
+  return await dial(
+    at.info.url,
+    token,
+    paths,
+    at.info.version,
+    "local",
+    options.onStage,
+    options.now,
+  );
 }
 
 /**
@@ -248,7 +264,7 @@ async function openRemote(options: OpenHostOptions, paths: HostPaths): Promise<H
   const token = options.token ?? (isLoopbackHost(url) ? localToken(paths.tokenFile) : "");
   if (token === "") throw new Error(remoteTokenReason(url, paths.tokenFile));
   // 远端那一台的版本号只能问出来（发现文件不在本机）：握手那一帧已经是这一条路已经拿到的读数
-  const connected = await connectHostApi(url, { token }, HOST_ROUTES);
+  const connected = await connectHostApi(url, { token, now: options.now }, HOST_ROUTES);
   const handshake = await handshakeOf(connected);
   options.onStage?.("connected");
   return handlesOf({
@@ -269,8 +285,9 @@ async function dial(
   version: string,
   mode: "local" | "remote",
   onStage: ((stage: HostLaunchStage) => void) | undefined,
+  now: (() => number) | undefined,
 ): Promise<HostHandles> {
-  const connected = await connectHostApi(url, { token }, HOST_ROUTES);
+  const connected = await connectHostApi(url, { token, now }, HOST_ROUTES);
   const handshake = await handshakeOf(connected);
   // 「连上」那一步只有这里看得见（`ensureHost` 不连）—— 谁看得见那个边界谁报
   onStage?.("connected");
