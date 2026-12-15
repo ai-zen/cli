@@ -72,13 +72,13 @@ AIZ_DEBUG_KEYS=1 AIZ_KEYS_FILE=/tmp/k aiz # 写到指定文件
 
 ## 日志
 
+两边都不写日志文件：客户端与宿主的诊断都写 stderr（管道模式下 stdout 只留给结果），要落地就重定向它。客户端拉起的那台宿主，它的 stdout 与 stderr 落在数据根里这一份：
+
 | 位置 | 内容 |
 |---|---|
-| `<数据根>/logs/cli/cli.log` | 客户端自己的日志，单份 2MB，保留两份（`cli.log.1`） |
-| `<数据根>/v2/logs/` | 宿主的日志 |
+| `<数据根>/v2/logs/acp-spawn.log` | 客户端拉起的那台宿主的输出（stdout 与 stderr） |
+| `<数据根>/v2/logs/cli/keys.log` | 按键诊断，`AIZ_DEBUG_KEYS=1` 跑的那一趟才写 |
 | `<数据根>/v2/run/host.json` | 宿主的地址与进程号，用于判断「它在不在」 |
-
-管道模式不建文件：日志全部写 stderr，stdout 只留给结果。
 
 ## 升级
 

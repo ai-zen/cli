@@ -72,13 +72,13 @@ The switch is read once at process start; setting it while the process runs has 
 
 ## Logs
 
+Neither side writes a log file: the client and the host both send diagnostics to stderr (in pipeline mode stdout is reserved for the result), so redirect it to keep a copy. The host the client starts has its stdout and stderr redirected into this file under the data root:
+
 | Location | Content |
 |---|---|
-| `<data root>/logs/cli/cli.log` | The client's own log, 2MB per file, two files kept (`cli.log.1`) |
-| `<data root>/v2/logs/` | The host's logs |
+| `<data root>/v2/logs/acp-spawn.log` | The output (stdout and stderr) of the host the client started |
+| `<data root>/v2/logs/cli/keys.log` | Key diagnostics, written only on a run with `AIZ_DEBUG_KEYS=1` |
 | `<data root>/v2/run/host.json` | The host's address and pid, for deciding whether it is alive |
-
-Pipeline mode creates no file: everything goes to stderr and stdout is reserved for the result.
 
 ## Upgrades
 

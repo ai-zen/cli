@@ -37,13 +37,11 @@ Parameters follow the level the model came from: when the session overrides the 
 
 ## Thinking levels
 
-The levels available to `/think` are not hard-coded; they are read from the endpoint's preset table `<data root>/reasoning-presets.json`. Whatever levels the table has are the ones on offer:
+The levels available to `/think` are not hard-coded; they come from `reasoningLevels` on the model row in `config.json`. Whatever levels that row lists are the ones on offer:
 
-- Turning thinking off requires an `off` level in the table. A model that always thinks and has no disabling parameter simply has no off level
-- Choosing "follow model default" clears this layer and falls back to the model definition's `defaultParams`
-- Each level corresponds to a set of request parameter patches. Provider differences (`reasoning_effort` versus `thinking`) stay inside the table; the client only writes the chosen level into the configuration
-
-No level arithmetic happens at runtime: what is written into the configuration is the expanded parameters, and a request only does one shallow merge.
+- Turning thinking off requires `off` (or `none`) in that list. A model that always thinks simply has no such level
+- Choosing "follow model default" clears `modelParams.reasoningLevel` and leaves the other parameters alone
+- What goes into the configuration is the chosen level, not each provider's parameters: the host translates `reasoning_effort` versus `thinking` for the model's own family, and the client does not touch it
 
 ## Handoff thresholds
 

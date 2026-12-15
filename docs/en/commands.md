@@ -56,7 +56,7 @@ Type `/` to open the candidate menu, `/help` to list everything. Commands are a 
 | Agent definition | The definition's `modelId` | Every future session of that agent |
 | Global | `defaultModel` in `config.json` | The fallback for agents with no bound model |
 
-`/think` levels come from the endpoint's reasoning preset table (`reasoning-presets.json`): whatever levels the table has are the levels you can pick. Choosing "follow model default" clears this layer of parameters; a model that always thinks and has no off switch has no off level.
+`/think` levels come from `reasoningLevels` on the effective model's row: whatever levels that row lists are the levels you can pick. Choosing "follow model default" clears `modelParams.reasoningLevel`; a row with no off level (some models always think) has no off level.
 
 `/agent` and the "agent definition" scope of `/model` are not the same thing: the first changes which definition new sessions default to and leaves the current session alone; the second changes the model this session uses.
 
