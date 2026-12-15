@@ -218,7 +218,7 @@ describe("文案口径：禁用词与硬编码", () => {
     ["拿不回来", "无法恢复（`cmd.delete.title` / `cmd.ws.deleteTitle`）"],
     ["白跑", "无谓的往返（内部注释里说，不上屏）"],
     ["顺手", "删除「顺手」，直接说这一步做什么"],
-    ["撑爆", "溢出（`wiz.maxToolOutput.desc`：避免上下文溢出）"],
+    ["撑爆", "溢出（`settings.range.min` 那一带的说明：避免上下文溢出）"],
     ["撤不回来", "不可撤销（`wiz.irreversible`）"],
     ["死的", "未运行 / 已终止（`cmd.kill.alreadyDead`）"],
     ["没找到", "未找到（`notice.clipboardUnavailable`）"],

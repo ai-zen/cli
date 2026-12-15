@@ -1,4 +1,5 @@
 import { useRef, useState, type Dispatch, type SetStateAction } from "react";
+import type { SettingRow } from "@ai-zen/agents-sdk";
 import { agentListOf, findAgent, toDefinition, type AgentList } from "../../agents-store.js";
 import { MCP_SCOPE_OF, parseConfigDocument } from "../../config.js";
 import { failureText } from "../../failure.js";
@@ -15,8 +16,6 @@ import type {
 import type {
   AgentDefinitionInput,
   ConfigWizardProps,
-  DefaultsChange,
-  GlobalChange,
   NewEndpointDraft,
   WizardCloseResult,
   WizardHost,
@@ -30,8 +29,20 @@ import { t } from "../../i18n/index.js";
 export interface WizardWriters extends FieldWriters {
   addEndpoint: (endpoint: EndpointDefinition, message: string) => Promise<string | null>;
   deleteEndpoint: (endpointId: string, message: string) => Promise<string | null>;
-  setDefaults: (change: DefaultsChange, message: string) => Promise<string | null>;
-  setGlobal: (change: GlobalChange, message: string) => Promise<string | null>;
+  /**
+   * 读设置那一张登记表（`settings.get`）：进设置那一屏那一瞬问一次，进屏那一瞬读。
+   *
+   * 读的是**登记那一份**（类型 / 取值集合 / 范围 / 一句人话），不是向导手里那份拼好的 `config` ——
+   * 后者里没有那几格，屏也就画不出来。
+   */
+  readSettings: () => Promise<readonly SettingRow[]>;
+  /**
+   * 写一格（`settings.set`）：`value` 给 `null` 就是恢复默认。
+   *
+   * 与旧那两条（`setDefaults` / `setGlobal`）只差一件事：它们按「一次改五格」那一份入参分派，而新
+   * 形状一格一笔（`{ key, value }`）—— 所以这里就收那一笔。
+   */
+  setSetting: (key: string, value: unknown) => Promise<string | null>;
   createModel: (model: ModelDefinition, message: string) => Promise<string | null>;
   deleteModel: (modelId: string, message: string) => Promise<string | null>;
   resetModel: (modelId: string, message: string) => Promise<string | null>;
@@ -52,6 +63,8 @@ export interface WizardWriters extends FieldWriters {
 
 export interface WizardEngine extends WizardWriters, FieldBuilders {
   config: AppConfig;
+  /** 设置那一张登记表（`settings.get` 交回来的）；还没进过设置那一屏就是 `null` */
+  settings: readonly SettingRow[] | null;
   agents: AgentList;
   servers: McpEntry[];
   sessionsByAgent: Record<string, number> | null;
@@ -90,6 +103,14 @@ export function useWizardEngine(props: ConfigWizardProps): WizardEngine {
   const [config, setConfig] = useState<AppConfig>(props.config);
   const [definitions, setDefinitions] = useState<AgentDefinition[]>(props.agents);
   const [servers, setServers] = useState<McpEntry[]>(props.servers);
+  /**
+   * 设置那一屏用那一张登记表（`settings.get` 交回来的）。
+   *
+   * 配向导手里那一份 `config` 是「清单 + 偏好」拼的，而设置那一屏要的是**登记那一份**（类型 / 取值集合 /
+   * 范围 / 一句人话）：两样不是一件事，屏不能拿拼好的那一份去画。`null` = 还没读（进那一屏那一瞬
+   * 去读一次，写完之后用 `settings.set` 交回的那张）。
+   */
+  const [settings, setSettings] = useState<readonly SettingRow[] | null>(null);
   const [step, setStep] = useState<WizardStep>(props.initialStep ?? { kind: "menu" });
   const [draft, setDraft] = useState<NewEndpointDraft>({ name: "", baseUrl: "", apiKey: "" });
   const [error, setError] = useState<string | null>(null);
@@ -173,27 +194,31 @@ export function useWizardEngine(props: ConfigWizardProps): WizardEngine {
     return null;
   };
 
-  const setDefaults: WizardWriters["setDefaults"] = async (change, message) => {
-    // 偏好那一半走 `settings.set`（一格一笔，`null` 就是恢复默认、那一格从文件里删掉）：旧那一条
-    // `config.defaults.update` 一次能带五格，新形状一格一笔，所以这里按「给出来的那几格」逐格发
-    const keys = Object.entries(change).filter(([, value]) => value !== undefined);
-    for (const [key, value] of keys) {
-      const outcome = await attempt(() => api["settings.set"].mutate({ key, value }));
-      if (!outcome.ok) return outcome.message;
-      setConfig((prev) => ({ ...prev, ...preferencesOf(outcome.result.settings) }));
+  const readSettings = async (): Promise<readonly SettingRow[]> => {
+    const outcome = await attempt(() => api["settings.get"].query());
+    if (!outcome.ok) {
+      setError(outcome.message);
+      return [];
     }
-    record(message);
-    return null;
+    setSettings(outcome.result.settings);
+    return outcome.result.settings;
   };
 
-  const setGlobal: WizardWriters["setGlobal"] = async (change, message) => {
-    const keys = Object.entries(change).filter(([, value]) => value !== undefined);
-    for (const [key, value] of keys) {
-      const outcome = await attempt(() => api["settings.set"].mutate({ key, value }));
-      if (!outcome.ok) return outcome.message;
-      setConfig((prev) => ({ ...prev, ...preferencesOf(outcome.result.settings) }));
-    }
-    record(message);
+  /**
+   * 写一格：回执那一份**整张表**直接坐上来（不自己把一格叠到旧表上 —— 叠法漏一格就安静地留着旧值）。
+   *
+   * 顺手把向导手里那份 `config` 的偏好半边也换成回执里那十格（后面那几屏读的是它）。
+   */
+  const setSetting: WizardWriters["setSetting"] = async (key, value) => {
+    // `value` 给 `null` 就是恢复默认：「必给」由那一层判（过程表上 `undefined` 不算恢复默认）——
+    // 这里把它摊成 `unknown` 交上去，不在此处再判一遍。
+    // 那一格的入参类型是 `{} | null`（线上那一份 schema 认的）：这一层只传，不判
+    const value2 = value as object | null;
+    const outcome = await attempt(() => api["settings.set"].mutate({ key, value: value2 }));
+    if (!outcome.ok) return outcome.message;
+    setSettings(outcome.result.settings);
+    setConfig((prev) => ({ ...prev, ...preferencesOf(outcome.result.settings) }));
+    acc.current.dirty = true;
     return null;
   };
 
@@ -376,11 +401,10 @@ export function useWizardEngine(props: ConfigWizardProps): WizardEngine {
     }
     const modelName = primary.name || primary.id;
     if (apiKey === undefined) {
-      const defaultsFailure = await setDefaults(
-        { defaultModel: primary.id },
-        t("wiz.onboard.primarySet", { model: modelName }),
-      );
-      if (defaultsFailure) return defaultsFailure;
+      // 上手那一条链里“把这一家的首要模型落成默认”那一笔：一格一笔，失败原话交回去
+      const failed = await setSetting("defaultModel", primary.id);
+      if (failed !== null) return failed;
+      record(t("wiz.onboard.primarySet", { model: modelName }));
     } else {
       record(t("wiz.onboard.primarySet", { model: modelName }));
     }
@@ -452,8 +476,8 @@ export function useWizardEngine(props: ConfigWizardProps): WizardEngine {
     addEndpoint,
     updateEndpoint,
     deleteEndpoint,
-    setDefaults,
-    setGlobal,
+    readSettings,
+    setSetting,
     createModel,
     updateModel,
     deleteModel,
@@ -478,6 +502,7 @@ export function useWizardEngine(props: ConfigWizardProps): WizardEngine {
     ...writers,
     ...fields,
     config,
+    settings,
     agents,
     servers,
     sessionsByAgent: props.sessionsByAgent ?? null,

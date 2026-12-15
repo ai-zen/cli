@@ -2,7 +2,7 @@ import { Box, useCursor, useInput } from "ink";
 import { theme } from "../theme.js";
 import { SelectList, KeyHints, SelectItem } from "../components.js";
 import { subAgentList, topLevelAgents, type AgentList } from "../../agents-store.js";
-import { DEFAULT_MAX_TOOL_OUTPUT, summarizeEndpoints } from "../../config-editor.js";
+import { summarizeEndpoints } from "../../config-editor.js";
 import type { AppConfig, McpEntry } from "../../config.js";
 import { mcpEntriesOf } from "../../mcp-command.js";
 import { Header, WizardFrame, Row, textRows } from "./frame.js";
@@ -84,19 +84,11 @@ export function MenuStep({
       }),
     },
     {
-      label: t("wiz.menu.defaults"),
-      value: "defaults",
-      hint: t("wiz.menu.defaultsSummary", {
-        agent: config.defaultAgent ?? t("common.unsetPlain"),
-        model: config.defaultMigrationModel ?? t("common.unsetPlain"),
-      }),
-    },
-    {
-      label: t("wiz.menu.maxToolOutput"),
-      value: "maxToolOutput",
-      hint: t("wiz.menu.maxToolOutputSummary", {
-        n: config.maxToolOutput ?? DEFAULT_MAX_TOOL_OUTPUT,
-      }),
+      // 偏好那几格全在设置那一屏里（行从 `settings.get` 那张登记表长出来）：这一项只是进那一屏，
+      // 这一层不再为某一格画一行、也不再报那一格现在的值（报了就是替那一格说第二遍话）
+      label: t("wiz.menu.settings"),
+      value: "settings",
+      hint: t("wiz.menu.settingsSummary"),
     },
     {
       label: t("wiz.menu.done"),

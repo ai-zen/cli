@@ -8,8 +8,6 @@ import type {
 import { t } from "./i18n/index.js";
 import { failureText } from "./failure.js";
 
-export const DEFAULT_MAX_TOOL_OUTPUT = 32768;
-
 /**
  * 按 id 找一条模型。`modelId` 收 `null`：那一格（默认项 / 定义上那一格）的「没指」就是 `null`
  * （设置那张表里读出来的就是它），而「没指」与「没传」在这里是同一件事 —— 都不算找到一条模型。

@@ -3,7 +3,6 @@ export { PromptScreen, promptLayout } from "./prompt.js";
 export type { PromptLayoutInput, PromptLayout } from "./prompt.js";
 export type {
   EndpointField,
-  DefaultTarget,
   WizardStep,
   NewEndpointDraft,
   WizardCloseResult,

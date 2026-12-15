@@ -29,9 +29,10 @@ export function renderMenuStep(ctx: WizardContext): ReactNode {
           else if (action === "imageModels") go({ kind: "image-models" });
           else if (action === "mcp") go({ kind: "mcp", scope: "user" });
           else if (action === "agents") go({ kind: "agents" });
-          else if (action === "defaults") go({ kind: "defaults" });
-          else if (action === "maxToolOutput") go({ kind: "max-tool-output" });
-          else close();
+          else if (action === "settings") {
+            // 读那一张登记表排在进屏之前：设置那一屏自己是纯的（它不收过程，也不在渲染里发请求）
+            void ctx.readSettings().then(() => go({ kind: "settings" }));
+          } else close();
         }}
       />
     );

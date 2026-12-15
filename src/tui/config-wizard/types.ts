@@ -5,7 +5,6 @@ import type {
   ImageModelDefinition,
   ModelDefinition,
 } from "../../config.js";
-import type { AbortedMessageStrategy, AbortedToolRoundStrategy } from "@ai-zen/agents-core";
 import type { McpEditableScope, McpEntry } from "../../config.js";
 import type { HostHandles } from "../../server-client/connection.js";
 import type { OpenEditor } from "./prompt-editor.js";
@@ -37,43 +36,15 @@ export type ModelChange = Partial<Omit<ModelDefinition, "id">>;
 export type EndpointChange = Partial<Omit<EndpointDefinition, "id">>;
 export type ImageModelChange = Partial<Omit<ImageModelDefinition, "id">>;
 
-export interface DefaultsChange {
-  defaultAgent?: string | null;
-  defaultModel?: string | null;
-  defaultMigrationModel?: string | null;
-  defaultImageModel?: string | null;
-  namingModel?: string | null;
-}
-
-export interface GlobalChange {
-  maxToolOutput?: number;
-  // 这两格是线上认的两档（`config.update` 的入参就是这两个联合），旧版取 `AppConfig[...]` 也是它 ——
-  // 本仓 `AppConfig` 照文件写，那两格是裸字符串，拿去调用口会被类型拒
-  abortedMessageStrategy?: AbortedMessageStrategy;
-  abortedToolRoundStrategy?: AbortedToolRoundStrategy;
-  autoTitle?: boolean;
-}
-
 export type EndpointField = "apiKey" | "baseUrl";
 
 export type AgentTextField = "prompt" | "function-description" | "function-parameters";
-
-export type DefaultTarget =
-  | "defaultAgent"
-  | "defaultModel"
-  | "defaultMigrationModel"
-  | "defaultImageModel"
-  | "namingModel"
-  | "abortedMessageStrategy"
-  | "abortedToolRoundStrategy"
-  | "autoTitle";
 
 export type WizardStep =
   | { kind: "menu" }
   | { kind: "onboarding" }
   | { kind: "onboarding-key"; endpointId: string }
-  | { kind: "defaults" }
-  | { kind: "pick-default"; target: DefaultTarget; endpointId?: string }
+  | { kind: "settings" }
   | { kind: "endpoints" }
   | { kind: "endpoint"; endpointId: string }
   | { kind: "models" }
@@ -81,7 +52,6 @@ export type WizardStep =
   | { kind: "model"; modelId: string }
   | { kind: "image-models" }
   | { kind: "image-model"; modelId: string }
-  | { kind: "max-tool-output" }
   | { kind: "new-endpoint"; field: "name" | "baseUrl" | "apiKey"; draft: NewEndpointDraft }
   | { kind: "new-model"; endpointId: string }
   | { kind: "new-model-family"; endpointId: string; name: string }

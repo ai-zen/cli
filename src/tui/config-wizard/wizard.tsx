@@ -2,12 +2,12 @@ import { useWindowSize } from "ink";
 import { useWizardEngine, type WizardContext } from "./engine.js";
 import type { ConfigWizardProps } from "./types.js";
 import { renderMenuStep } from "./step-menu.js";
-import { renderDefaultsStep } from "./step-defaults.js";
 import { renderEndpointsStep } from "./step-endpoints.js";
 import { renderModelsStep } from "./step-models.js";
 import { renderMcpStep } from "./step-mcp.js";
 import { renderAgentsStep } from "./step-agents.js";
 import { renderSimpleStep } from "./step-simple.js";
+import { renderSettingsStep } from "./step-settings.js";
 import { renderNewEndpointStep } from "./step-new-endpoint.js";
 import { renderOnboardingStep } from "./step-onboarding.js";
 
@@ -22,7 +22,7 @@ export function ConfigWizard(props: ConfigWizardProps) {
   return (
     renderOnboardingStep(ctx) ??
     renderMenuStep(ctx) ??
-    renderDefaultsStep(ctx) ??
+    renderSettingsStep(ctx) ??
     renderEndpointsStep(ctx) ??
     renderModelsStep(ctx) ??
     renderMcpStep(ctx) ??

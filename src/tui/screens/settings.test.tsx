@@ -1,0 +1,236 @@
+/**
+ * 设置那一屏（`settings.tsx`）的用例：**行从 `settings.get` 那张登记表长出来**，一个格名都不写。
+ *
+ * 两件事只能靠用例钉：
+ *
+ * 1. **加一格设置不必改客户端**（判据 2）：造一条这一版不认识的 `SettingRow`（一个全新的键），它照样
+ *    出现在那一屏里 —— 这一屏要是认键名就画不出来（或者画成一堆空白）；这一份用例里可以有假的键名
+ *    （生产码那一份不许有，另有一条用例用 `grep` 式的判据看着）；
+ * 2. **「恢复默认」送 `null`**：那一格从用户的文件里删掉（回落到产品发的默认），不是写一个默认值。
+ *
+ * 四种控件各一条（开关 / 一列里挑一个 / 数 / 文本），再加一条「写失败原话上屏、不换屏」。
+ */
+import { render } from "ink-testing-library";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { SettingRow } from "@ai-zen/agents-sdk";
+
+import { DEFAULT_LOCALE, setLocale, t } from "../../i18n/index.js";
+import { SettingsScreen } from "./settings.js";
+import { until } from "../../test-support/clock.js";
+import { settingRows } from "../../test-support/settings.js";
+
+beforeEach(() => setLocale("zh"));
+afterEach(() => setLocale(DEFAULT_LOCALE));
+
+const SIZE = { columns: 100, rows: 24 };
+const DOWN = "\u001B[B";
+const ENTER = "\r";
+const ESC = "\u001B";
+
+/** 一屏 + 一份记账（每写一格记下 `{ key, value }`） */
+function mount(
+  options: {
+    settings?: readonly SettingRow[];
+    onSet?: (key: string, value: unknown) => Promise<string | null>;
+  } = {},
+) {
+  const written: Array<{ key: string; value: unknown }> = [];
+  const onSet =
+    options.onSet ??
+    (async (key: string, value: unknown) => {
+      written.push({ key, value });
+      return null;
+    });
+  const onBack = vi.fn();
+  const view = render(
+    <SettingsScreen
+      columns={SIZE.columns}
+      rows={SIZE.rows}
+      settings={options.settings ?? settingRows()}
+      onSet={onSet}
+      onBack={onBack}
+    />,
+  );
+  return { ...view, written, onBack };
+}
+
+const settle = async (turns = 2) => {
+  for (let turn = 0; turn < turns; turn += 1) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+};
+const tick = async () => {
+  await settle(1);
+  await new Promise((r) => setTimeout(r, 4));
+};
+
+describe("设置那一屏：一行一格，照登记表长出来", () => {
+  it("十格逐行都在，那一句人话就是行上那个 label", async () => {
+    const { lastFrame, unmount } = mount();
+    await tick();
+    const frame = lastFrame() ?? "";
+    for (const row of settingRows()) expect(frame).toContain(row.label);
+    unmount();
+  });
+
+  /**
+   * 判据 2：宿主那一侧多登记一格，客户端不改一行就能看见它。
+   *
+   * 造的是一个**这一版没见过的键**（`acmeKnob`）而它的 `type` / `values` / `label` 都是新给的那一行 ——
+   * 这一屏要认键名就画不出它（或者只画出一个空白行）。
+   */
+  it("加一格设置（宿主多一行）：客户端不改一行就看得见它", async () => {
+    const extra: SettingRow = {
+      key: "acmeKnob",
+      type: "string",
+      values: ["low", "high"],
+      default: "low",
+      label: "某个新加的那一格（用例里编的）",
+      value: "low",
+    };
+    const { lastFrame, unmount } = mount({ settings: [...settingRows(), extra] });
+    await tick();
+    const frame = lastFrame() ?? "";
+    expect(frame).toContain("某个新加的那一格（用例里编的）");
+    // 它自己那一档也显示出来（`value` 是 low）
+    expect(frame).toContain("low");
+    unmount();
+  });
+
+  it("开关：一下就是另一档（不必再进一层屏）", async () => {
+    const { stdin, written, unmount } = mount({
+      settings: [settingRows().find((row) => row.key === "autoTitle")!],
+    });
+    await tick();
+    stdin.write(ENTER);
+    await until(() => written.length > 0, "写那一格落地");
+    expect(written[0]).toEqual({ key: "autoTitle", value: false });
+    unmount();
+  });
+
+  it("一列里挑一个：候选就是那一行的 values，末尾还有「恢复默认」", async () => {
+    const { stdin, written, lastFrame, unmount } = mount({
+      settings: [settingRows().find((row) => row.key === "abortedMessageStrategy")!],
+    });
+    await tick();
+    stdin.write(ENTER); // 进那一列
+    await until(() => (lastFrame() ?? "").includes("drop"), "那一列画出来了");
+    stdin.write(DOWN); // keep → drop
+    await tick();
+    stdin.write(ENTER);
+    await until(() => written.length > 0, "写那一格落地");
+    expect(written[0]).toEqual({ key: "abortedMessageStrategy", value: "drop" });
+    unmount();
+  });
+
+  it("「恢复默认」送 null（那一格从文件里删掉），不是写一个默认值", async () => {
+    const { stdin, written, lastFrame, unmount } = mount({
+      settings: [settingRows({ language: "zh" }).find((row) => row.key === "language")!],
+    });
+    await tick();
+    stdin.write(ENTER); // 进那一列（en / zh / 恢复默认）
+    await until(() => (lastFrame() ?? "").includes(t("settings.reset")), "「恢复默认」那一项在");
+    stdin.write(DOWN);
+    await tick();
+    stdin.write(DOWN); // 末尾那一项
+    await tick();
+    stdin.write(ENTER);
+    await until(() => written.length > 0, "恢复默认落地");
+    expect(written[0]).toEqual({ key: "language", value: null });
+    unmount();
+  });
+
+  it("数：输入框里那一串是数就交数上去（值域由宿主判，这一层不判）", async () => {
+    const { stdin, written, unmount } = mount({
+      settings: [settingRows().find((row) => row.key === "maxToolOutput")!],
+    });
+    await tick();
+    stdin.write(ENTER); // 进输入屏
+    await tick();
+    stdin.write("\u0015"); // Ctrl+U 清空
+    await tick();
+    stdin.write("4096");
+    await tick();
+    stdin.write(ENTER);
+    await until(() => written.length > 0, "写那一格落地");
+    expect(written[0]).toEqual({ key: "maxToolOutput", value: 4096 });
+    unmount();
+  });
+
+  it("数：填的不是数就不发（那一句在屏上），一个往返都不发", async () => {
+    const { stdin, written, lastFrame, unmount } = mount({
+      settings: [settingRows().find((row) => row.key === "maxToolOutput")!],
+    });
+    await tick();
+    stdin.write(ENTER);
+    await tick();
+    stdin.write("\u0015");
+    await tick();
+    stdin.write("很多");
+    await tick();
+    stdin.write(ENTER);
+    await until(
+      () => (lastFrame() ?? "").includes(t("settings.notANumber")),
+      "「请填写一个数」那一句上屏",
+    );
+    expect(written).toEqual([]);
+    unmount();
+  });
+
+  it("文本（没有 values 的那几行）：把那一串字交上去", async () => {
+    const { stdin, written, lastFrame, unmount } = mount({
+      settings: [settingRows({ defaultModel: null }).find((row) => row.key === "defaultModel")!],
+    });
+    await tick();
+    // 那一行此刻没指：右边印「（未设置）」
+    expect(lastFrame() ?? "").toContain(t("settings.unset"));
+    stdin.write(ENTER);
+    await tick();
+    stdin.write("m-1");
+    await tick();
+    stdin.write(ENTER);
+    await until(() => written.length > 0, "写那一格落地");
+    expect(written[0]).toEqual({ key: "defaultModel", value: "m-1" });
+    unmount();
+  });
+
+  it("宿主拒了：那一句原话留在屏上，不换屏、也不假装写成了", async () => {
+    const { stdin, lastFrame, unmount } = mount({
+      settings: [settingRows().find((row) => row.key === "autoTitle")!],
+      onSet: async () => "设置「autoTitle」收不下：它只能收 true 或 false",
+    });
+    await tick();
+    stdin.write(ENTER);
+    await until(() => (lastFrame() ?? "").includes("只能收 true 或 false"), "宿主那一句原话上屏");
+    unmount();
+  });
+
+  it("Esc 退出去：交回给外面那一层（这一屏自己不猜退到哪儿）", async () => {
+    const { stdin, onBack, unmount } = mount();
+    await tick();
+    stdin.write(ESC);
+    await until(() => onBack.mock.calls.length > 0, "Esc 交回给外面");
+    unmount();
+  });
+});
+
+/**
+ * 判据 1 的机械守卫：**那一屏里不出现任何一个设置的键名**（连注释里也不许）。
+ *
+ * 为什么放在用例里而不是只靠一次 `grep`：这一屏的全部意义是「加一格设置不改客户端一行」—— 键名
+ * 一旦出现在那一份文件里，下一个人就顺着它写 `if (key === …)` 了，而那一刻它就不再是「照登记表
+ * 长出来」的那一屏，回到手写逐格那一套（`TRD.md` §18.4 要拆的正是那个）。
+ *
+ * 键名的取值域从宿主那一侧那张登记里来（`settingRows()` 那十格 + 宿主那一颗模块贡献的那一格）：
+ * 手抄一份在这里就等于两处清单，宿主加一格而这里没加时，那一条守卫看上去还在、其实已经漏了。
+ */
+describe("设置那一屏不认键名（判据 1）", () => {
+  it("生产码那一份里对十一个键名零命中（注释里也不许）", async () => {
+    const { readFile } = await import("node:fs/promises");
+    const source = await readFile(new URL("./settings.tsx", import.meta.url), "utf8");
+    const keys = settingRows().map((row) => row.key);
+    keys.push("autoRefreshTools"); // 宿主那一颗能力贡献的那一格：登记表里那一份用假数据造不出来
+    const hits = keys.filter((key) => new RegExp(`\\b${key}\\b`).test(source));
+    expect(hits).toEqual([]);
+  });
+});

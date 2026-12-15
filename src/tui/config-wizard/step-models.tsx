@@ -73,7 +73,7 @@ export function renderModelsStep(ctx: WizardContext): ReactNode {
             ? t("wiz.models.endpointEmpty")
             : t("wiz.models.endpointHint", {
                 n: models.length,
-                state: endpoint.apiKey ? "" : ` · ${t("wiz.defaults.missingKey")}`,
+                state: endpoint.apiKey ? "" : ` · ${t("wiz.models.keyMissing")}`,
               }),
       };
     });
@@ -116,7 +116,7 @@ export function renderModelsStep(ctx: WizardContext): ReactNode {
           endpoint: name,
           kind: kindLabel(isCatalogEndpoint(model.endpointId)),
           vision: model.vision ? t("wiz.modelKind.visionSuffix") : "",
-          state: endpointKeyState(config, model).ready ? "" : ` · ${t("wiz.defaults.missingKey")}`,
+          state: endpointKeyState(config, model).ready ? "" : ` · ${t("wiz.models.keyMissing")}`,
         }),
       })),
     ];
@@ -150,9 +150,9 @@ export function renderModelsStep(ctx: WizardContext): ReactNode {
     const remaining = config.models.filter((item) => item.id !== model.id);
     const replacement = remaining.find((item) => item.endpointId === model.endpointId);
     const defaultSlots: { label: string; value: string | null }[] = [
-      { label: t("wiz.defaults.fallbackModel"), value: config.defaultModel },
-      { label: t("wiz.defaults.migrationModel"), value: config.defaultMigrationModel },
-      { label: t("wiz.defaults.namingModel"), value: config.namingModel },
+      { label: t("wiz.slot.fallbackModel"), value: config.defaultModel },
+      { label: t("wiz.slot.migrationModel"), value: config.defaultMigrationModel },
+      { label: t("wiz.slot.namingModel"), value: config.namingModel },
     ];
     const affected = defaultSlots.filter((slot) => slot.value === model.id);
     const deleteCost = [
