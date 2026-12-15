@@ -1,0 +1,176 @@
+/**
+ * 偏好那一半的读与写（`src/settings.ts`）：`settings.get` 那张表折成十格、`settings.set` 的调用形状。
+ *
+ * 这一册钉三件事，一件一条：
+ *
+ * - **读的是那一行的 `value`、不是 `default`**（宿主说过什么就是什么，这一侧不补第二份缺省）；
+ * - **十格缺了哪一格、或者某一格的值不是它该有的那种，当场点名**（那是「这一版客户端与这台宿主
+ *   对不上」的装配事实，不是以后会自己好的失败）；
+ * - **写一格只有 `{ key, value }` 一个形状，`value` 给 `null` 就是恢复默认**（不是让客户端自己查
+ *   一份默认再写回去 —— 那会把「从文件里删掉那一格」变成「往文件里写一个默认值」）。
+ */
+import { describe, expect, it } from "vitest";
+import { preferencesOf, readConfig, type ConfigApi } from "./settings.js";
+import { appliedRows, settingRows } from "./test-support/settings.js";
+
+const ROWS = settingRows();
+
+describe("preferencesOf：settings.get 那张表 → 十格", () => {
+  it("读得出一整份十格：每一格取的是那一行的 value", () => {
+    const rows = settingRows({
+      language: "zh",
+      autoTitle: false,
+      maxToolOutput: 4096,
+      abortedMessageStrategy: "drop",
+      abortedToolRoundStrategy: "drop",
+      defaultAgent: "writer",
+      defaultModel: "m1",
+      defaultImageModel: "img-1",
+      defaultMigrationModel: "m2",
+      namingModel: "m3",
+    });
+
+    expect(preferencesOf(rows)).toEqual({
+      language: "zh",
+      autoTitle: false,
+      maxToolOutput: 4096,
+      abortedMessageStrategy: "drop",
+      abortedToolRoundStrategy: "drop",
+      defaultAgent: "writer",
+      defaultModel: "m1",
+      defaultImageModel: "img-1",
+      defaultMigrationModel: "m2",
+      namingModel: "m3",
+    });
+  });
+
+  /**
+   * 全部取的是 `value`：把 `default` 都写成另一档，交回来的仍然跟着 `value` 走 —— 若读成 `default`
+   * 就会是另一份，那正是「两处缺省并存」时用户看到的与实际跑的不是同一个数。
+   */
+  it("取的是 value、不是 default（default 是另一档也照 value 读）", () => {
+    const rows = ROWS.map((row) => ({ ...row, default: row.key === "language" ? "zh" : false }));
+
+    expect(preferencesOf(rows).language).toBe("en");
+    expect(preferencesOf(rows).autoTitle).toBe(true);
+  });
+
+  it("五格默认项的「没指」是 null（正常状态，不是缺格）", () => {
+    const prefs = preferencesOf(settingRows({ defaultAgent: null }));
+
+    expect(prefs.defaultModel).toBeNull();
+    expect(prefs.defaultImageModel).toBeNull();
+    expect(prefs.defaultMigrationModel).toBeNull();
+    expect(prefs.namingModel).toBeNull();
+    expect(prefs.defaultAgent).toBeNull();
+  });
+
+  it("空串按「没指」读（与宿主那一侧同一句判据）", () => {
+    expect(preferencesOf(settingRows({ defaultModel: "" })).defaultModel).toBeNull();
+  });
+
+  it("宿主交回的表里缺了哪一格：点名是哪一格，不兜一个默认", () => {
+    const rows = settingRows().filter((row) => row.key !== "maxToolOutput");
+
+    expect(() => preferencesOf(rows)).toThrow(/maxToolOutput/);
+  });
+
+  it("某一格的值不是它该有的那种：点名是哪一格，不当场取默认", () => {
+    const wrongType = settingRows().map((row) =>
+      row.key === "autoTitle" ? { ...row, value: "true" } : row,
+    );
+
+    expect(() => preferencesOf(wrongType)).toThrow(/autoTitle/);
+  });
+});
+
+describe("readConfig：清单（config.get）与偏好（settings.get）拼一份", () => {
+  /** 一份假调用口：两条过程各给一份回执，并把打过哪一条记下来 */
+  function fakeApi(rows = ROWS): { api: ConfigApi; asked: string[] } {
+    const asked: string[] = [];
+    const api: ConfigApi = {
+      "config.get": {
+        query: async () => {
+          asked.push("config.get");
+          return {
+            config: {
+              endpoints: [{ id: "ep", baseUrl: "https://x.test", apiKey: "sk-1" }],
+              models: [{ id: "m1" }],
+              imageModels: [],
+            },
+          };
+        },
+      },
+      "settings.get": {
+        query: async () => {
+          asked.push("settings.get");
+          return { settings: rows };
+        },
+      },
+    };
+    return { api, asked };
+  }
+
+  it("两条都问，拼出来的一份既有清单又有偏好", async () => {
+    const { api, asked } = fakeApi(settingRows({ language: "zh", defaultModel: "m1" }));
+
+    const config = await readConfig(api);
+
+    expect(asked.sort()).toEqual(["config.get", "settings.get"]);
+    expect(config.models.map((model) => model.id)).toEqual(["m1"]);
+    expect(config.endpoints.map((endpoint) => endpoint.id)).toEqual(["ep"]);
+    expect(config.language).toBe("zh");
+    expect(config.defaultModel).toBe("m1");
+  });
+
+  it("两条都失败时那一次读就失败：不交一份半份配置出去", async () => {
+    const { api } = fakeApi();
+    const failing: ConfigApi = {
+      ...api,
+      "settings.get": {
+        query: async () => {
+          throw new Error("宿主没有这一条过程");
+        },
+      },
+    };
+
+    await expect(readConfig(failing)).rejects.toThrow(/宿主没有这一条过程/);
+  });
+
+  /** 一个只答一条的调用口（演「宿主不答那条过程」那一类）：`config.get` 交得出来、偏好交不出来 */
+  it("清单那条回来了、偏好那条没回来：整份读失败（不拿一份只有清单的半份顶上）", async () => {
+    const { api } = fakeApi();
+    const half: ConfigApi = {
+      ...api,
+      "settings.get": {
+        query: async () => ({ settings: [] as never[] }),
+      },
+    };
+
+    await expect(readConfig(half)).rejects.toThrow(/language/);
+  });
+});
+
+describe("一格的写与恢复默认（台面那一份 helper）", () => {
+  it("写一格：只有那一行的 value 变，default 与别的行不动", () => {
+    const next = appliedRows(ROWS, "language", "zh");
+
+    expect(next.find((row) => row.key === "language")).toMatchObject({
+      key: "language",
+      value: "zh",
+      default: "en",
+    });
+    expect(next.find((row) => row.key === "autoTitle")).toEqual(
+      ROWS.find((row) => row.key === "autoTitle"),
+    );
+  });
+
+  it("给 null = 恢复默认：那一行回到它的 default（不是写一个默认值进去）", () => {
+    const written = appliedRows(ROWS, "language", "zh");
+    const reset = appliedRows(written, "language", null);
+
+    expect(reset.find((row) => row.key === "language")?.value).toBe(
+      ROWS.find((row) => row.key === "language")?.default,
+    );
+  });
+});

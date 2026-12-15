@@ -46,7 +46,16 @@ function configOf(overrides: Partial<AppConfig> = {}): AppConfig {
     endpoints: [ENDPOINT],
     models: [modelOf("m1", "模型一", "ep-main"), modelOf("m2", "模型二", "ep-main")],
     imageModels: [],
+    language: "en",
+    autoTitle: true,
+    maxToolOutput: 32768,
+    abortedMessageStrategy: "keep",
+    abortedToolRoundStrategy: "fill",
     defaultAgent: "default",
+    defaultModel: null,
+    defaultImageModel: null,
+    defaultMigrationModel: null,
+    namingModel: null,
     ...overrides,
   };
 }

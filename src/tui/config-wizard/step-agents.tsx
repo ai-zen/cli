@@ -25,7 +25,7 @@ import { t } from "../../i18n/index.js";
 
 function thresholdsFor(
   config: AppConfig,
-  modelId: string | undefined,
+  modelId: string | null | undefined,
 ): { handoff: number; guard: number } {
   const window = config.models.find((model) => model.id === modelId)?.contextWindow;
   if (window === undefined) return { handoff: 128_000, guard: 256_000 };

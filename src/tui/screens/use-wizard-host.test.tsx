@@ -28,6 +28,7 @@ const { calls } = vi.hoisted(() => {
 
 import { useWizardHost } from "./use-wizard-host.js";
 import { until } from "../../test-support/clock.js";
+import { settingRows } from "../../test-support/settings.js";
 
 /** 一份最小可用配置：模型 gpt-6 绑在端点 e1 上（`config.get` 出参里的 `config`） */
 const fakeConfig = () => ({
@@ -93,6 +94,8 @@ function make(path: string[]): unknown {
           switch (method) {
             case "config.get":
               return await configImpl();
+            case "settings.get":
+              return { settings: settingRows() };
             case "config.agents.list":
               return fakeDefinitions();
             case "config.mcp.list":
@@ -219,6 +222,7 @@ describe("useWizardHost", () => {
       "config.get",
       "config.mcp.list",
       "session.list",
+      "settings.get",
       "workspace.list",
     ]);
     p.unmount();
@@ -323,6 +327,7 @@ describe("useWizardHost", () => {
       "config.agents.list",
       "config.get",
       "config.mcp.list",
+      "settings.get",
     ]);
     p.unmount();
   });

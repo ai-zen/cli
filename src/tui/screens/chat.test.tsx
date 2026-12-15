@@ -46,6 +46,7 @@ import type { ClipboardTextResult } from "../../clipboard.js";
 import { Chat, type ChatDeps, type ChatScreenProps } from "./chat.js";
 import { cachedMessageToLines, messageToLines } from "./messages-view.js";
 import { benchClock, until as benchUntil, type BenchClock } from "../../test-support/clock.js";
+import { settingRows } from "../../test-support/settings.js";
 
 /** 独立的临时 `AI_ZEN_DIR`：登记表会写 `last-session.json`（`rememberSession`） */
 const zen = useTempAiZenDir("aiz-chat-test-");
@@ -201,6 +202,8 @@ interface RigOptions {
   reply?: (procedure: string, params: unknown) => unknown;
   /** `config.get` 交回的那份配置 */
   config?: Record<string, unknown>;
+  /** `settings.get` 那张表上要换的那几格（偏好那一半：不写就是出厂那一份） */
+  settings?: Record<string, unknown>;
 }
 
 interface Rig {
@@ -222,6 +225,8 @@ interface Rig {
 function makeRig(options: RigOptions = {}): Rig {
   const sessions = options.sessions ?? [sessionRow("sess-1", options.row ?? {})];
   const config = options.config ?? configDoc();
+  // 偏好那一半（`settings.get`）：缺省把默认模型/默认助手摆成这一册那一份（与旧那一份逐格相同）
+  const settings = options.settings ?? { defaultModel: MODEL_ID, defaultAgent: "default" };
   const host = fakeHost({
     sessions,
     reply: (procedure, params) => {
@@ -230,6 +235,8 @@ function makeRig(options: RigOptions = {}): Rig {
       switch (procedure) {
         case "config.get":
           return { config };
+        case "settings.get":
+          return { settings: settingRows(settings) };
         case "config.agents.get":
           return {
             definition: definitionDoc((params as { agentId?: string }).agentId ?? "default"),

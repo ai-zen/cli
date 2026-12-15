@@ -29,6 +29,7 @@ import type { AgentDefinition, AppConfig } from "../config.js";
 import type { ChatSession, SessionState, WorkspaceReload } from "../session.js";
 import type { NoticeTone } from "../types/index.js";
 import type { CommandApi, CommandLiveSession } from "./types.js";
+import { appliedRows, settingRows } from "../test-support/settings.js";
 import { useTempAiZenDir } from "../test-support/temp-dir.js";
 
 /** 独立的临时 `AI_ZEN_DIR`：`/lang` 会把语言偏好写盘，`/version` 从那儿的发现文件读宿主 */
@@ -97,15 +98,34 @@ function endpointDoc(overrides: Record<string, unknown> = {}) {
   };
 }
 
-/** `config.get` 交回来的那一格（宿主那一侧的文件形状，不是归一之后那一份） */
+/** `config.get` 交回来的那一格（宿主那一侧的文件形状，不是归一之后那一份）：只有三份清单。
+ *
+ * 定位：这一层已经不再从 `config.get` 那一份里读偏好（它们走 `settings.get`），所以这一份只摆清单；
+ * 下面的 `PREFERENCES()` 是给那些「要一整份 `AppConfig`」的老用例垫的。 */
 function configDoc(overrides: Partial<AppConfig> = {}): AppConfig {
   return {
     endpoints: [endpointDoc()],
     models: [modelDoc("m1", "模型一"), modelDoc("m2", "模型二")],
     imageModels: [],
-    defaultAgent: "default",
+    ...PREFERENCES(),
     ...overrides,
   };
+}
+
+/** 偏好那十格的缺省（一份装一出厂的宿主：`test-support/settings.ts` 那一张表的读数） */
+function PREFERENCES() {
+  return {
+    language: "en",
+    autoTitle: true,
+    maxToolOutput: 32768,
+    abortedMessageStrategy: "keep",
+    abortedToolRoundStrategy: "fill",
+    defaultAgent: "default",
+    defaultModel: null,
+    defaultImageModel: null,
+    defaultMigrationModel: null,
+    namingModel: null,
+  } as const;
 }
 
 /** 一条助手定义的文档（`config.agents.*` 交回来的那一格） */
@@ -313,11 +333,19 @@ function sessionStub(overrides: SessionOverrides = {}): SessionStub {
 
 /**
  * 缺省打桩：一条「哪都能问一句」的路由表，单个用例按需覆盖。
+ *
+ * 偏好那一半是 `settings.get` / `settings.set`（新形状）：一张登记表，写一格之后那张表跟着变
+ * （与真宿主同一个读数：`null` 就是恢复默认、那一行回到它的 `default`）。
  */
 function baseRoutes(): Routes {
+  const rows = settingRows({ defaultAgent: "default" });
   return {
     "config.get": () => ({ config: configDoc() }),
-    "config.defaults.update": (params) => ({ config: configDoc(params as Partial<AppConfig>) }),
+    "settings.get": () => ({ settings: rows }),
+    "settings.set": (params) => {
+      const { key, value } = params as { key: string; value: unknown };
+      return { settings: appliedRows(rows, key, value) };
+    },
     "config.agents.get": () => ({ definition: agentDoc() }),
     "config.agents.list": () => [agentDoc()],
     "config.agents.update": () => ({ definition: agentDoc() }),
@@ -335,8 +363,6 @@ function baseRoutes(): Routes {
     "workspace.ensure": () => ({ workspace: workspaceRow("ws-9", "/tmp/new", "新项目") }),
     "workspace.remove": () => ({ sessions: [], messages: 0, inbox: 0 }),
     "host.shutdown": () => ({ accepted: true }),
-    // 缺省按真宿主的样子回：收到的那几格写进整份配置再交回来
-    "config.update": (params) => ({ config: configDoc(params as Partial<AppConfig>) }),
   };
 }
 
@@ -1110,8 +1136,8 @@ describe("/model：三档作用级别各写各的那一层", () => {
 
     // 两件事今天是一条过程，只给模型那一格（档位那一格不动）
     expect(session.setModel).toHaveBeenCalledWith({ modelId: "m2" });
-    // 只有「读模型表」这一次往返（`config.get` 一次给全），没有另外改 AgentDefinition 或全局兜底
-    expect(methods(calls)).toEqual(["config.get"]);
+    // 读那两条各一次（清单 + 偏好），没有另外改 AgentDefinition 或全局兜底
+    expect(methods(calls).sort()).toEqual(["config.get", "settings.get"]);
     expect(notices.at(-1)).toEqual({
       text: t("cmd.model.done", {
         scope: t("cmd.model.scope.session"),
@@ -1148,11 +1174,11 @@ describe("/model：三档作用级别各写各的那一层", () => {
 
     await runCommand("model", "/model -g m2", host);
 
-    expect(calls.filter((call) => call.method === "config.defaults.update")).toEqual([
+    expect(calls.filter((call) => call.method === "settings.set")).toEqual([
       {
-        method: "config.defaults.update",
+        method: "settings.set",
         verb: "mutate",
-        params: { defaultModel: "m2" },
+        params: { key: "defaultModel", value: "m2" },
       },
     ]);
     expect(session.setModel).not.toHaveBeenCalled();
@@ -1165,7 +1191,7 @@ describe("/model：三档作用级别各写各的那一层", () => {
     await runCommand("model", "/model nope", host);
 
     expect(session.setModel).not.toHaveBeenCalled();
-    expect(methods(calls)).toEqual(["config.get"]);
+    expect(methods(calls).sort()).toEqual(["config.get", "settings.get"]);
     expect(notices.at(-1)).toEqual({
       text: t("cmd.model.unknown", { id: "nope", options: "m1 / m2" }),
       tone: "error",
@@ -1487,8 +1513,8 @@ describe("/agent：选「以后的会话用哪个助手定义」（写默认助�
 
     await runCommand("agent", "/agent", host);
 
-    expect(calls.filter((call) => call.method === "config.defaults.update")).toEqual([
-      { method: "config.defaults.update", verb: "mutate", params: { defaultAgent: "writer" } },
+    expect(calls.filter((call) => call.method === "settings.set")).toEqual([
+      { method: "settings.set", verb: "mutate", params: { key: "defaultAgent", value: "writer" } },
     ]);
   });
 
@@ -1618,13 +1644,13 @@ describe("/lang：语言是用户的属性，不是连接的属性", () => {
     vi.restoreAllMocks();
   });
 
-  it("/lang en：只打一次 config.update，本机偏好取回执里那一格", async () => {
+  it("/lang en：只打一次 settings.set，本机偏好取回执里那一格", async () => {
     const { host, calls } = createHost();
 
     await runCommand("lang", "/lang en", host);
 
     expect(calls).toEqual([
-      { method: "config.update", verb: "mutate", params: { language: "en" } },
+      { method: "settings.set", verb: "mutate", params: { key: "language", value: "en" } },
     ]);
     expect(host.refreshLocale).toHaveBeenCalledTimes(1);
   });
@@ -1635,7 +1661,7 @@ describe("/lang：语言是用户的属性，不是连接的属性", () => {
     await runCommand("lang", "/lang zh", host);
 
     expect(calls).toEqual([
-      { method: "config.update", verb: "mutate", params: { language: "zh" } },
+      { method: "settings.set", verb: "mutate", params: { key: "language", value: "zh" } },
     ]);
   });
 
@@ -1645,13 +1671,13 @@ describe("/lang：语言是用户的属性，不是连接的属性", () => {
     await runCommand("lang", "/lang", host);
 
     expect(calls).toEqual([
-      { method: "config.update", verb: "mutate", params: { language: "en" } },
+      { method: "settings.set", verb: "mutate", params: { key: "language", value: "en" } },
     ]);
   });
 
-  it("回执里没有语言这一格：不拿打算写的那个值顶上", async () => {
+  it("回执里那一格是本版认不出的语言：不拿打算写的那个值顶上", async () => {
     const { host, notices } = createHost({
-      routes: { "config.update": () => ({ config: configDoc({ language: undefined }) }) },
+      routes: { "settings.set": () => ({ settings: settingRows({ language: "fr" }) }) },
     });
 
     await runCommand("lang", "/lang en", host);
@@ -1675,8 +1701,8 @@ describe("/lang：语言是用户的属性，不是连接的属性", () => {
   it("宿主拒绝时把那句话如实上屏，本机偏好不动", async () => {
     const { host, notices } = createHost({
       routes: {
-        "config.update": () => {
-          throw new Error("config.json 写不进去");
+        "settings.set": () => {
+          throw new Error("settings.json 写不进去");
         },
       },
     });
@@ -1684,7 +1710,7 @@ describe("/lang：语言是用户的属性，不是连接的属性", () => {
     await runCommand("lang", "/lang en", host);
 
     expect(notices.at(-1)).toEqual({
-      text: t("cmd.failed", { name: "lang", error: "config.json 写不进去" }),
+      text: t("cmd.failed", { name: "lang", error: "settings.json 写不进去" }),
       tone: "error",
     });
     expect(host.refreshLocale).not.toHaveBeenCalled();

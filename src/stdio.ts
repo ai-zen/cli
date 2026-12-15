@@ -40,6 +40,7 @@ import type { CliEnv } from "./env.js";
 import { openHost } from "./server-client/index.js";
 import type { HostHandles } from "./server-client/index.js";
 import { ChatSession } from "./session.js";
+import { preferencesOf } from "./settings.js";
 
 /** 没有输入时那一句：说清两种给法，不猜用户想干什么 */
 const NO_INPUT =
@@ -410,18 +411,16 @@ function sentenceOf(error: unknown): string {
 }
 
 /**
- * 这一次跑的助手：`runOnce` 的 `agentId` 必填，而这一档不让人在命令行上指名，所以取配置里那条
- * 默认助手（`config.defaultAgent`）。空着就直接说清楚 —— 猜一条「最像默认」的定义，跑出来的模型与
+ * 这一次跑的助手：`runOnce` 的 `agentId` 必填，而这一档不让人在命令行上指名，所以取设置里那条
+ * 默认助手（`defaultAgent`）。空着就直接说清楚 —— 猜一条「最像默认」的定义，跑出来的模型与
  * 权限就是别人的。
  *
- * 那一格在线上是 `Record<string, unknown>`（过程表把整份配置借给文档那一处声明，不在这里抄第二
- * 份），所以这里按运行期判一次「是不是非空字符串」：抄一份形状在这里的代价，是宿主加一格就要改两
- * 处，漏改那处不报错。
+ * 读的是 `settings.get` 那一张表里的 `defaultAgent` 那一格（`settings.ts` 折成十格之后取）：新形状下
+ * 偏好不在 `config.get` 那份清单里，两个各问一半才对得上（`TRD.md` §18.6）。
  */
 async function defaultAgentId(host: HostHandles): Promise<string> {
-  const { config } = await host.api["config.get"].query();
-  const agentId = config["defaultAgent"];
-  if (typeof agentId !== "string" || agentId.length === 0) throw new Error(NO_AGENT);
+  const agentId = preferencesOf((await host.api["settings.get"].query()).settings).defaultAgent;
+  if (agentId === null) throw new Error(NO_AGENT);
   return agentId;
 }
 

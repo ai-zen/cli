@@ -1,35 +1,53 @@
 import { AgentNS, Message } from "@ai-zen/agents-core";
-import type { AgentDefinition, AppConfig, EndpointDefinition, ModelDefinition } from "./config.js";
+import type {
+  AgentDefinition,
+  ConfigDocument,
+  EndpointDefinition,
+  ModelDefinition,
+} from "./config.js";
 import { t } from "./i18n/index.js";
 import { failureText } from "./failure.js";
 
 export const DEFAULT_MAX_TOOL_OUTPUT = 32768;
 
+/**
+ * 按 id 找一条模型。`modelId` 收 `null`：那一格（默认项 / 定义上那一格）的「没指」就是 `null`
+ * （设置那张表里读出来的就是它），而「没指」与「没传」在这里是同一件事 —— 都不算找到一条模型。
+ */
 export function findModel(
-  config: Pick<AppConfig, "models">,
-  modelId: string | undefined,
+  config: Pick<ConfigDocument, "models">,
+  modelId: string | null | undefined,
 ): ModelDefinition | undefined {
   if (!modelId) return undefined;
   return config.models.find((model) => model.id === modelId);
 }
 
 export function findEndpoint(
-  config: AppConfig,
-  endpointId: string | undefined,
+  config: Pick<ConfigDocument, "endpoints">,
+  endpointId: string | null | undefined,
 ): EndpointDefinition | undefined {
   if (!endpointId) return undefined;
   return config.endpoints.find((endpoint) => endpoint.id === endpointId);
 }
 
-export function modelsUsingEndpoint(config: AppConfig, endpointId: string): ModelDefinition[] {
+export function modelsUsingEndpoint(
+  config: Pick<ConfigDocument, "models">,
+  endpointId: string,
+): ModelDefinition[] {
   return config.models.filter((model) => model.endpointId === endpointId);
 }
 
-export function primaryModelOf(config: AppConfig, endpointId: string): ModelDefinition | undefined {
+export function primaryModelOf(
+  config: Pick<ConfigDocument, "models">,
+  endpointId: string,
+): ModelDefinition | undefined {
   return config.models.find((model) => model.endpointId === endpointId && model.primary === true);
 }
 
-export function endpointHasKey(config: AppConfig, endpointId: string): boolean {
+export function endpointHasKey(
+  config: Pick<ConfigDocument, "endpoints">,
+  endpointId: string,
+): boolean {
   return (findEndpoint(config, endpointId)?.apiKey ?? "") !== "";
 }
 
@@ -50,7 +68,7 @@ export interface CredentialInfo {
 }
 
 export function resolveCredential(
-  config: AppConfig,
+  config: Pick<ConfigDocument, "models" | "endpoints">,
   modelId: string | undefined,
 ): CredentialInfo | undefined {
   const model = findModel(config, modelId);
@@ -68,7 +86,7 @@ export function resolveCredential(
   };
 }
 
-export function summarizeEndpoints(config: AppConfig): string {
+export function summarizeEndpoints(config: Pick<ConfigDocument, "endpoints">): string {
   if (config.endpoints.length === 0) return t("common.noEndpoints");
   return config.endpoints
     .map((endpoint) => `${endpoint.name || endpoint.id} ${endpoint.apiKey ? "✓" : "✗"}`)
@@ -80,7 +98,10 @@ export interface EndpointKeyState {
   ready: boolean;
 }
 
-export function endpointKeyState(config: AppConfig, model: ModelDefinition): EndpointKeyState {
+export function endpointKeyState(
+  config: Pick<ConfigDocument, "endpoints">,
+  model: ModelDefinition,
+): EndpointKeyState {
   const endpoint = findEndpoint(config, model.endpointId);
   if (!endpoint) return { endpointName: null, ready: false };
   return { endpointName: endpoint.name || endpoint.id, ready: endpoint.apiKey !== "" };
@@ -133,15 +154,18 @@ function deriveUniqueId(taken: Set<string>, name: string, fallback: string): str
   }
 }
 
-export function uniqueEndpointId(config: AppConfig, name: string): string {
+export function uniqueEndpointId(config: Pick<ConfigDocument, "endpoints">, name: string): string {
   return deriveUniqueId(new Set(config.endpoints.map((endpoint) => endpoint.id)), name, "endpoint");
 }
 
-export function uniqueModelId(config: AppConfig, name: string): string {
+export function uniqueModelId(config: Pick<ConfigDocument, "models">, name: string): string {
   return deriveUniqueId(new Set(config.models.map((model) => model.id)), name, "model");
 }
 
-export function uniqueImageModelId(config: AppConfig, name: string): string {
+export function uniqueImageModelId(
+  config: Pick<ConfigDocument, "imageModels">,
+  name: string,
+): string {
   return deriveUniqueId(
     new Set((config.imageModels ?? []).map((model) => model.id)),
     name,

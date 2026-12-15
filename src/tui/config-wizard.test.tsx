@@ -12,6 +12,7 @@ import {
   type WizardStep,
 } from "./config-wizard/index.js";
 import { DEFAULT_LOCALE, setLocale, t } from "../i18n/index.js";
+import { settingRows } from "../test-support/settings.js";
 import { until } from "../test-support/clock.js";
 
 // 配置中心文案已 i18n 化：这些用例断言中文，显式锁定语言（不依赖宿主 LANG）
@@ -152,7 +153,14 @@ const makeConfig = (): AppConfig => ({
   ],
   defaultAgent: "default",
   defaultImageModel: "cogview-4",
+  defaultModel: null,
+  defaultMigrationModel: null,
+  namingModel: null,
+  language: "en",
+  autoTitle: true,
   maxToolOutput: 32768,
+  abortedMessageStrategy: "keep",
+  abortedToolRoundStrategy: "fill",
 });
 
 const makeAgents = (): AgentDefinition[] => [
@@ -1050,11 +1058,11 @@ describe("默认项", () => {
     unmount();
   });
 
-  it("选默认模型：先端点、再模型，一次改动只发一次 config.defaults.update", async () => {
+  it("选默认模型：先端点、再模型，一次改动只发一次 settings.set", async () => {
     const { stdin, calls, unmount } = mount({
       initialStep: { kind: "pick-default", target: "defaultModel" },
       handlers: {
-        "config.defaults.update": () => ({ config: makeConfig() }),
+        "settings.set": () => ({ settings: settingRows({ defaultModel: "deepseek-v4-flash" }) }),
       },
     });
     await tick();
@@ -1065,8 +1073,8 @@ describe("默认项", () => {
     await until(() => calls.length > 0, "改默认模型的那次写入落地");
     expect(calls).toHaveLength(1);
     expect(calls[0]).toEqual({
-      method: "config.defaults.update",
-      params: { defaultModel: "deepseek-v4-flash" },
+      method: "settings.set",
+      params: { key: "defaultModel", value: "deepseek-v4-flash" },
     });
     unmount();
   });
@@ -1078,7 +1086,7 @@ describe("默认项", () => {
   it("挑模型第二级按 Esc：退回端点那一级，一次写入都没有", async () => {
     const { stdin, calls, lastFrame, unmount } = mount({
       initialStep: { kind: "pick-default", target: "defaultModel" },
-      handlers: { "config.defaults.update": () => ({ config: makeConfig() }) },
+      handlers: { "settings.set": () => ({ settings: settingRows() }) },
     });
     await tick();
     stdin.write(ENTER); // 进第二级
@@ -1104,7 +1112,7 @@ describe("默认项", () => {
     const { stdin, calls, unmount } = mount({
       initialStep: { kind: "pick-default", target: "namingModel" },
       handlers: {
-        "config.defaults.update": () => ({ config: makeConfig() }),
+        "settings.set": () => ({ settings: settingRows({ namingModel: null }) }),
       },
     });
     await tick();
@@ -1116,17 +1124,17 @@ describe("默认项", () => {
     stdin.write(ENTER);
     await until(() => calls.length > 0, "改命名模型的那次写入落地");
     expect(calls[0]).toEqual({
-      method: "config.defaults.update",
-      params: { namingModel: null },
+      method: "settings.set",
+      params: { key: "namingModel", value: null },
     });
     unmount();
   });
 
-  it("中断策略走 config.update", async () => {
+  it("中断策略走 settings.set", async () => {
     const { stdin, calls, unmount } = mount({
       initialStep: { kind: "pick-default", target: "abortedMessageStrategy" },
       handlers: {
-        "config.update": () => ({ config: makeConfig() }),
+        "settings.set": () => ({ settings: settingRows({ abortedMessageStrategy: "drop" }) }),
       },
     });
     await tick();
@@ -1135,8 +1143,8 @@ describe("默认项", () => {
     stdin.write(ENTER);
     await until(() => calls.length > 0, "改中断策略的那次写入落地");
     expect(calls[0]).toEqual({
-      method: "config.update",
-      params: { abortedMessageStrategy: "drop" },
+      method: "settings.set",
+      params: { key: "abortedMessageStrategy", value: "drop" },
     });
     unmount();
   });
@@ -1145,7 +1153,9 @@ describe("默认项", () => {
     // 思考与正文那一格
     const message = mount({
       initialStep: { kind: "pick-default", target: "abortedMessageStrategy" },
-      handlers: { "config.update": () => ({ config: makeConfig() }) },
+      handlers: {
+        "settings.set": () => ({ settings: settingRows({ abortedMessageStrategy: "drop" }) }),
+      },
     });
     await tick();
     message.stdin.write(DOWN);
@@ -1153,15 +1163,17 @@ describe("默认项", () => {
     message.stdin.write(ENTER);
     await until(() => message.calls.length > 0, "消息那一格的写入落地");
     expect(message.calls[0]).toEqual({
-      method: "config.update",
-      params: { abortedMessageStrategy: "drop" },
+      method: "settings.set",
+      params: { key: "abortedMessageStrategy", value: "drop" },
     });
     message.unmount();
 
     // 被中断的那组工具调用那一格：同一个写口，带的是另一个字段
     const toolRound = mount({
       initialStep: { kind: "pick-default", target: "abortedToolRoundStrategy" },
-      handlers: { "config.update": () => ({ config: makeConfig() }) },
+      handlers: {
+        "settings.set": () => ({ settings: settingRows({ abortedToolRoundStrategy: "drop" }) }),
+      },
     });
     await tick();
     toolRound.stdin.write(DOWN);
@@ -1169,8 +1181,8 @@ describe("默认项", () => {
     toolRound.stdin.write(ENTER);
     await until(() => toolRound.calls.length > 0, "工具轮那一格的写入落地");
     expect(toolRound.calls[0]).toEqual({
-      method: "config.update",
-      params: { abortedToolRoundStrategy: "drop" },
+      method: "settings.set",
+      params: { key: "abortedToolRoundStrategy", value: "drop" },
     });
     toolRound.unmount();
   });
@@ -1179,9 +1191,9 @@ describe("默认项", () => {
     const { stdin, lastFrame, calls, unmount } = mount({
       initialStep: { kind: "pick-default", target: "abortedToolRoundStrategy" },
       handlers: {
-        // 真宿主会把刚写的那一格回显在整份配置里；这里故意回另一档，钉住「屏上照回执说」
-        "config.update": () => ({
-          config: { ...makeConfig(), abortedToolRoundStrategy: "drop" },
+        // 真宿主会把刚写的那一格回显在设置那张表里；这里故意回另一档，钉住「屏上照回执说」
+        "settings.set": () => ({
+          settings: settingRows({ abortedToolRoundStrategy: "drop" }),
         }),
       },
     });
@@ -1218,12 +1230,12 @@ describe("默认项", () => {
     off.unmount();
   });
 
-  it("切一次自动命名：config.update 只带 autoTitle，屏上照回执那一格说", async () => {
+  it("切一次自动命名：settings.set 只带 autoTitle，屏上照回执那一格说", async () => {
     const { stdin, lastFrame, calls, unmount } = mount({
       initialStep: { kind: "pick-default", target: "autoTitle" },
       handlers: {
-        // 真宿主会把刚写的那一格回显在整份配置里；这里故意回「开着」，钉住「屏上照回执说」
-        "config.update": () => ({ config: { ...makeConfig(), autoTitle: true } }),
+        // 真宿主会把刚写的那一格回显在设置那张表里；这里故意回「开着」，钉住「屏上照回执说」
+        "settings.set": () => ({ settings: settingRows({ autoTitle: true }) }),
       },
     });
     await tick();
@@ -1233,7 +1245,7 @@ describe("默认项", () => {
     await tick();
     stdin.write(ENTER);
     await until(() => calls.length > 0, "改自动命名的那次写入落地");
-    expect(calls).toEqual([{ method: "config.update", params: { autoTitle: false } }]);
+    expect(calls).toEqual([{ method: "settings.set", params: { key: "autoTitle", value: false } }]);
     // 写成功之后回到默认项那一屏（标题「默认项」；选值那一屏的标题就是「自动命名」）
     await until(() => (lastFrame() ?? "").includes("中断时的工具调用"), "回到默认项那一屏");
     expect(autoTitleLine(lastFrame() ?? "")).toContain("开");
@@ -1244,7 +1256,7 @@ describe("默认项", () => {
     const { stdin, lastFrame, unmount } = mount({
       initialStep: { kind: "pick-default", target: "autoTitle" },
       handlers: {
-        "config.update": () => {
+        "settings.set": () => {
           throw Object.assign(new Error("bad"), {
             code: "invalid_params",
             message: "配置里这一格只收 true 或 false",
@@ -1265,11 +1277,11 @@ describe("默认项", () => {
 });
 
 describe("工具输出上限", () => {
-  it("改上限走 config.update 的那一格", async () => {
+  it("改上限走 settings.set 的那一格", async () => {
     const { stdin, calls, unmount } = mount({
       initialStep: { kind: "max-tool-output" },
       handlers: {
-        "config.update": () => ({ config: makeConfig() }),
+        "settings.set": () => ({ settings: settingRows({ maxToolOutput: 4096 }) }),
       },
     });
     await tick();
@@ -1280,7 +1292,10 @@ describe("工具输出上限", () => {
     stdin.write(ENTER);
     await until(() => calls.length > 0, "改上限的那次写入落地");
     expect(calls).toHaveLength(1);
-    expect(calls[0]).toEqual({ method: "config.update", params: { maxToolOutput: 4096 } });
+    expect(calls[0]).toEqual({
+      method: "settings.set",
+      params: { key: "maxToolOutput", value: 4096 },
+    });
     unmount();
   });
 });
@@ -1835,6 +1850,7 @@ describe("Agent", () => {
       handlers: {
         "config.agents.delete": () => ({ agentId: "reviewer" }),
         "config.get": () => ({ config: makeConfig() }),
+        "settings.get": () => ({ settings: settingRows() }),
       },
     });
     await tick();
@@ -1846,8 +1862,12 @@ describe("Agent", () => {
     stdin.write(ENTER);
     await tick();
     stdin.write(ENTER);
-    await until(() => calls.length === 2, "删助手定义之后的那两次调用都落地了");
-    expect(calls.map((call) => call.method)).toEqual(["config.agents.delete", "config.get"]);
+    await until(() => calls.length === 3, "删助手定义之后的那三次调用都落地了");
+    expect(calls.map((call) => call.method).sort()).toEqual([
+      "config.agents.delete",
+      "config.get",
+      "settings.get",
+    ]);
     expect(calls[0]!.params).toEqual({ agentId: "reviewer" });
     unmount();
   });
@@ -2027,7 +2047,7 @@ describe("首启引导：选服务商 → 填密钥 → 定首要模型", () => 
       initialStep: { kind: "onboarding" },
       closeOnSave: true,
       handlers: {
-        "config.defaults.update": () => ({ config }),
+        "settings.set": () => ({ settings: settingRows({ defaultModel: "deepseek-v4-flash" }) }),
       },
     });
     await tick();
@@ -2037,7 +2057,10 @@ describe("首启引导：选服务商 → 填密钥 → 定首要模型", () => 
 
     // 一个字节都不回写密钥（用户那把还是原来那把）
     expect(calls).toEqual([
-      { method: "config.defaults.update", params: { defaultModel: "deepseek-v4-flash" } },
+      {
+        method: "settings.set",
+        params: { key: "defaultModel", value: "deepseek-v4-flash" },
+      },
     ]);
     expect(onClose.mock.calls[0]![0].onboardedModelId).toBe("deepseek-v4-flash");
     unmount();

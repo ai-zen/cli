@@ -39,7 +39,16 @@ const CONFIG: AppConfig = {
     { id: "m3", endpointId: "e1" },
   ],
   imageModels: [],
+  language: "en",
+  autoTitle: true,
+  maxToolOutput: 32768,
+  abortedMessageStrategy: "keep",
+  abortedToolRoundStrategy: "fill",
+  defaultAgent: "default",
   defaultModel: "m3",
+  defaultImageModel: null,
+  defaultMigrationModel: null,
+  namingModel: null,
 };
 
 const definitionOf = (overrides: Partial<AgentDefinition> = {}): AgentDefinition => ({
@@ -102,7 +111,7 @@ describe("sessionStatusOf（四样派生值）", () => {
     const nothing = sessionStatusOf(
       inputOf({
         definition: undefined,
-        config: { ...CONFIG, defaultModel: undefined },
+        config: { ...CONFIG, defaultModel: null },
         session: sessionOf({ modelId: null }),
       }),
     );

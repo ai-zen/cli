@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AgentNS, Message } from "@ai-zen/agents-core";
-import type { AgentDefinition, AppConfig, EndpointDefinition, ModelDefinition } from "./config.js";
+import type {
+  AgentDefinition,
+  ConfigDocument,
+  EndpointDefinition,
+  ModelDefinition,
+} from "./config.js";
 import {
   agentPromptText,
   apiKeyGuide,
@@ -56,7 +61,7 @@ const modelOf = (over: Partial<ModelDefinition> = {}): ModelDefinition => ({
   ...over,
 });
 
-const configOf = (over: Partial<AppConfig> = {}): AppConfig => ({
+const configOf = (over: Partial<ConfigDocument> = {}): ConfigDocument => ({
   endpoints: [],
   models: [],
   imageModels: [],

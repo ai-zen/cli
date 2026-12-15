@@ -47,6 +47,7 @@ import { openHost } from "./server-client/index.js";
 import type { HostHandles, SessionMirrorSnapshot } from "./server-client/index.js";
 import { ChatSession } from "./session.js";
 import { benchClock, until as benchUntil } from "./test-support/clock.js";
+import { writeSettingsFile } from "./test-support/settings.js";
 
 /**
  * 宿主真正的入口：包自己的 `exports` 的 `.` 就指 `dist/cli.js`（`bin` 那一格也是它），所以解析它，
@@ -795,14 +796,17 @@ async function makeBench(
           // 第二台只为了让换模型那一条有可换的东西（同一个假端点，名字不同）
           { id: "fake-model-2", name: "假模型二号", endpointId: "fake", modelName: "fake-model" },
         ],
-        defaultModel: "fake-model",
-        defaultAgent: "default",
-        autoTitle: false,
       },
       null,
       2,
     ),
   );
+  // 偏好那一半在 settings.json（`TRD.md` §18.3）：写在 config.json 里宿主已经不读了
+  await writeSettingsFile(pathsFor(dataRoot).settingsFile, {
+    defaultModel: "fake-model",
+    defaultAgent: "default",
+    autoTitle: false,
+  });
 
   const bench: Bench = { root, dataRoot, project, fake, hosts: [], chats: [] };
   benches.push(bench);

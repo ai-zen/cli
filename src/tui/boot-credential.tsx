@@ -22,8 +22,8 @@ import { useApp } from "ink";
 import type { ReactElement } from "react";
 import { toDefinition } from "../agents-store.js";
 import type { AgentDefinition, AppConfig, McpEntry } from "../config.js";
-import { parseAppConfig } from "../config.js";
 import { resolveCredential } from "../config-editor.js";
+import { readConfig as readSettingsConfig } from "../settings.js";
 import type { HostHandles } from "../server-client/index.js";
 import { ConfigWizard, type WizardCloseResult } from "./config-wizard/index.js";
 
@@ -59,8 +59,8 @@ export function missingCredential(
 }
 
 /** 那一格写没写：空串与 `undefined` 同一条路（见 {@link missingCredential}） */
-function textOf(value: string | undefined): string | undefined {
-  return value === undefined || value === "" ? undefined : value;
+function textOf(value: string | null | undefined): string | undefined {
+  return value === null || value === undefined || value === "" ? undefined : value;
 }
 
 /**
@@ -114,13 +114,12 @@ export interface BootCredentialInput {
  */
 export async function ensureBootCredential(input: BootCredentialInput): Promise<BootCredential> {
   const { host, workspaceId, agentId, mount } = input;
-  const [{ config }, definitions] = await Promise.all([
-    host.api["config.get"].query(),
+  const [definitions, parsed] = await Promise.all([
     host.api["config.agents.list"].query(),
+    readSettingsConfig(host.api),
   ]);
   const agents = definitions.map(toDefinition);
   const agent = agentId === undefined ? undefined : agents.find((item) => item.id === agentId);
-  const parsed = parseAppConfig(config);
   if (missingCredential(parsed, agent?.modelId) === null) return { kind: "ready" };
 
   // 宿主没装 mcp 那一颗时不去问那三条（会拿到 `procedure-missing`）：判据与向导菜单里那一格同一条
@@ -140,7 +139,7 @@ export async function ensureBootCredential(input: BootCredentialInput): Promise<
 
   if (!result?.dirty) return { kind: "cancelled" };
 
-  const { config: after } = await host.api["config.get"].query();
-  const modelId = result.onboardedModelId ?? parseAppConfig(after).defaultModel;
+  const after = await readSettingsConfig(host.api);
+  const modelId = result.onboardedModelId ?? after.defaultModel ?? undefined;
   return modelId === undefined ? { kind: "onboarded" } : { kind: "onboarded", modelId };
 }

@@ -1,13 +1,19 @@
 /**
- * 客户端读的那一份配置：`config.get` 交回来的文档的形状，外加「这条模型收不收图」那一步派生。
+ * 客户端读的那一份配置：**两半拼起来** —— 清单那一半是 `config.get` 交回来的文档（端点、模型、图片模型），
+ * 偏好那一半是 `settings.get` 折出来的（`src/settings.ts`）。
  *
- * 为什么自己声明：`config.get` 的出参在过程表上是 `{ config: Record<string, unknown> }`
- * （`@ai-zen/agents-sdk` 的 `config/procedures.ts` 里那个 `configResult`），而文件那一份形状只声明在
- * 宿主那一侧（`app/seed.ts` 的 `FactoryConfigDocument`）。旧版从 SDK 取 `AppConfig` /
- * `ModelDefinition` / `EndpointDefinition` / `ImageModelDefinition` 这四个名字，今天的 SDK 只出
- * `ConfigModel` / `ConfigEndpoint` / `ConfigImageModel` —— 那三个是宿主**读完盘、归一之后**的那一份：
- * `primary`、`description`、`custom` 这些格子文件里有、`ConfigModel` 里没有，而编辑器要读写它们。
- * 所以这里的形状照**文件**写，逐格对 `FactoryConfigDocument`（它的三个条目各对自己那一份）。
+ * 为什么分两半：模型 / 端点 / 图片模型是实体（有 id、有 CRUD、有出厂目录），偏好是「改了就生效」的
+ * 那几格 —— 两半各有各的来路（`TRD.md` §18.6）。第二期之前那三样清单还留在配置域里，所以这一侧暂时
+ * 两条过程都得问。
+ *
+ * 为什么偏好那半边也自己声明：`settings.get` 的出参是「登记 + 每一格现在的值」（`SettingRow`），
+ * 而这一侧要的是那十格各自的类型；直接拿 `unknown` 去用，每一处读法都得自己判一次。那份声明在
+ * `config.ts` 里与清单那一半放在一起，折法只有一处（`src/settings.ts` 的 `preferencesOf`）。
+ *
+ * 旧版从 SDK 取 `AppConfig` / `ModelDefinition` / `EndpointDefinition` / `ImageModelDefinition` 这四个名字，
+ * 今天的 SDK 只出 `ConfigModel` / `ConfigEndpoint` / `ConfigImageModel` —— 那三个是宿主**读完盘、归一
+ * 之后**的那一份：`primary`、`description`、`custom` 这些格子文件里有、`ConfigModel` 里没有，而编辑器
+ * 要读写它们。所以这里的形状照**文件**写，逐格对 `FactoryConfigDocument`（它的三个条目各对自己那一份）。
  *
  * 可选性也照文件：手写的 config.json 可以缺 `name`、缺 `vision`、缺 `reasoningLevels`。宿主那一侧
  * 读它的时候按 `?? id` 补（`Config.ts` 的 `readModel` / `readEndpoint` / `readImageModel`），这一层
@@ -24,7 +30,8 @@
  * 这里会出什么错：把归一之后那一份当线上那一份（`name` 一定有值、`vision` 一定是布尔），于是用户
  * 手写的一条模型在界面上显示成 `undefined`。
  *
- * 从不做什么：不写文件、不判两份配置谁新。写只有一个入口，在宿主那一侧的 `Config.patch()`。
+ * 从不做什么：不写文件、不判两份配置谁新。写只有一个入口，在宿主那一侧的 `Settings.write` 与
+ * `Config.patch()`。
  */
 import type { AgentNS, ChatParams } from "@ai-zen/agents-core";
 import type { McpLayer, McpServer } from "@ai-zen/agents-sdk";
@@ -151,42 +158,66 @@ export interface AgentDefinition {
   custom?: boolean;
 }
 
-/** `config.json` 那一整份（`config.get` 与 `config.*` 那组写口交回的 `config` 格） */
-export interface AppConfig {
+/** `config.json` 里那三份清单：`config.get` 与 `config.endpoints|models|imageModels.*` 交回的 `config` 格 */
+export interface ConfigDocument {
   endpoints: readonly EndpointDefinition[];
   models: readonly ModelDefinition[];
   imageModels: readonly ImageModelDefinition[];
-  /** 全局兜底模型（会话覆盖 > 定义 > 这里）；出厂那一份不写这一格 */
-  defaultModel?: string;
-  defaultImageModel?: string;
-  /** 新建会话不指名助手时跑哪一条定义 */
-  defaultAgent?: string;
-  defaultMigrationModel?: string;
-  /** 起名那一趟点名的模型；缺了就按模型解析那一级 */
-  namingModel?: string;
-  /** 宿主那一份语言（`en` / `zh`）：客户端连上来时同步给它，方向只有客户端 → 宿主 */
-  language?: string;
-  autoTitle?: boolean;
-  /** 一次工具调用交回给模型的正文上限（字符数） */
-  maxToolOutput?: number;
-  abortedMessageStrategy?: string;
-  abortedToolRoundStrategy?: string;
-  /** 什么时候自动刷新能力（三档：`inner-loop-start` / `outer-loop-start` / `off`） */
-  autoRefreshTools?: string;
 }
 
 /**
- * 把 `config.get` 交回的那一格读成 {@link AppConfig}。
+ * 偏好那一半：`settings.get` 交回的那张登记表折出来的十格（折法在 `src/settings.ts` 的 `preferencesOf`）。
+ *
+ * **一格都不是可选的**：新形状下宿主读到的永远是覆盖后的值（没配过就是登记里那一个默认），客户端
+ * 这一侧因此不再写「这一格可能没有，读不到就兜一个默认」—— 那种读法每个调用点各一份，且其中一份
+ * 缺了缺省时用户看到的与实际跑的不是同一个数（`prd/14-settings.md` 的「每一格只有一个默认值」）。
+ *
+ * 五格默认项（`defaultAgent` / `defaultModel` / `defaultImageModel` / `defaultMigrationModel` /
+ * `namingModel`）的「没指」是 `null` —— 那是一个正常状态（要指的那台得先有密钥、有模型），
+ * 不是「缺格待补」。
+ */
+export interface Preferences {
+  /** 宿主那一份语言（`en` / `zh`）：客户端连上来时同步给它，方向只有客户端 → 宿主 */
+  language: string;
+  /** 新会话第一次答完之后要不要让模型顺手起个名字 */
+  autoTitle: boolean;
+  /** 一次工具调用交回给模型的正文上限（字符数） */
+  maxToolOutput: number;
+  /** 被打断那一刻模型已经吐出来的思考与正文留不留（`keep` / `drop`） */
+  abortedMessageStrategy: string;
+  /** 被打断的那一组工具调用怎么归（`fill` / `drop`） */
+  abortedToolRoundStrategy: string;
+  /** 新建会话不指名助手时跑哪一条定义 */
+  defaultAgent: string | null;
+  /** 全局兜底模型（会话覆盖 > 定义 > 这里）；`null` = 没指 */
+  defaultModel: string | null;
+  /** 点名画图时用哪一条图片模型 */
+  defaultImageModel: string | null;
+  /** 迁移那一趟用哪一台 */
+  defaultMigrationModel: string | null;
+  /** 起名那一趟点名的模型；`null` = 按模型解析那一级 */
+  namingModel: string | null;
+}
+
+/** 客户端手上那一份配置：清单（`config.get`）与偏好（`settings.get`）两半拼起来（`src/settings.ts`） */
+export type AppConfig = ConfigDocument & Preferences;
+
+/**
+ * 把 `config.get` 交回的那一格读成 {@link ConfigDocument}（只有三份清单）。
  *
  * 只判两件宿主也判的事：最外层不是一份「键 → 值」的表就当读不到（向上抛，由调用方把这一句带出去），
  * 三个列表里的条目缺一个非空 `id` 就跳过（宿主的 `readModel` / `readEndpoint` / `readImageModel` 也是
  * 这么办的：没 `id` 的一行谁也点不到）。
  *
+ * 不读偏好：它们不在这份文档里（新形状下 `config.json` 只剩清单，偏好是 `settings.json` 那一份）。
+ * 旧的那一版从这里把偏好也读出来，于是宿主那一侧的过渡层把设置摊回文档才凑得齐；那一条已经拆了 ——
+ * 偏好的来路只有一处（`src/settings.ts`）。
+ *
  * 为什么不逐格校验条目里那几格：那一条规则在宿主那一侧已经有一份（写盘之前 `Config.patch()` 归一
  * 一次，读盘时再按 `?? id` 补一次）。客户端这份只是一个读口，它对不上时的表现是「这一格显示成空」，
  * 与用户手改坏文件的症状一致，而第二份判据会把「宿主说能跑」的一格在界面上拒成坏文件。
  */
-export function parseAppConfig(value: unknown): AppConfig {
+export function parseConfigDocument(value: unknown): ConfigDocument {
   if (!isRecord(value)) {
     throw new Error(`config.get 交回的不是一份配置文档（读到的是 ${shapeOf(value)}）`);
   }
@@ -194,17 +225,6 @@ export function parseAppConfig(value: unknown): AppConfig {
     endpoints: entriesOf(value["endpoints"]) as EndpointDefinition[],
     models: entriesOf(value["models"]) as ModelDefinition[],
     imageModels: entriesOf(value["imageModels"]) as ImageModelDefinition[],
-    defaultModel: textOf(value["defaultModel"]),
-    defaultImageModel: textOf(value["defaultImageModel"]),
-    defaultAgent: textOf(value["defaultAgent"]),
-    defaultMigrationModel: textOf(value["defaultMigrationModel"]),
-    namingModel: textOf(value["namingModel"]),
-    language: textOf(value["language"]),
-    autoTitle: typeof value["autoTitle"] === "boolean" ? value["autoTitle"] : undefined,
-    maxToolOutput: numberOrUndefined(value["maxToolOutput"]),
-    abortedMessageStrategy: textOf(value["abortedMessageStrategy"]),
-    abortedToolRoundStrategy: textOf(value["abortedToolRoundStrategy"]),
-    autoRefreshTools: textOf(value["autoRefreshTools"]),
   };
 }
 
@@ -266,10 +286,6 @@ function entriesOf(value: unknown): unknown[] {
 
 function textOf(value: unknown): string | undefined {
   return typeof value === "string" ? value : undefined;
-}
-
-function numberOrUndefined(value: unknown): number | undefined {
-  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
 }
 
 /** 抛出去那一句里的「读到的是什么」：一份文档读成别的东西时，用户要看见是哪一种 */

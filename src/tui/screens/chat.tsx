@@ -46,7 +46,9 @@ import {
 import { graphemes, layoutInput, usableFrameRows } from "../text.js";
 import type { NoticeView } from "../../types/index.js";
 import { toDefinition } from "../../agents-store.js";
-import { parseAppConfig, type AgentDefinition, type AppConfig } from "../../config.js";
+import type { AgentDefinition, AppConfig } from "../../config.js";
+import { parseConfigDocument } from "../../config.js";
+import { readConfig as readSettingsConfig } from "../../settings.js";
 import { endpointHasKey } from "../../config-editor.js";
 import { t } from "../../i18n/index.js";
 import { failureText } from "../../failure.js";
@@ -312,8 +314,7 @@ export function Chat(props: ChatScreenProps) {
   const [agentDefinition, setAgentDefinition] = useState<AgentDefinition | undefined>(undefined);
 
   const readConfig = async (agentId: string | null): Promise<AppConfig> => {
-    const { config } = await deps.connection.api["config.get"].query();
-    const parsed = parseAppConfig(config);
+    const parsed = await readSettingsConfig(deps.connection.api);
     setAppConfig(parsed);
     if (agentId !== null) {
       try {
@@ -728,7 +729,7 @@ export function Chat(props: ChatScreenProps) {
       const closed = await openWizard({ kind: "edit", field: "apiKey", endpointId });
       if (!closed?.dirty) return false;
       const { config } = await deps.connection.api["config.get"].query();
-      return endpointHasKey(parseAppConfig(config), endpointId);
+      return endpointHasKey(parseConfigDocument(config), endpointId);
     },
     doExit,
     pick: (title, items) => pushPicker(title, items),

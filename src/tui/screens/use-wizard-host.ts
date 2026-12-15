@@ -1,8 +1,8 @@
 import { useRef, useState } from "react";
 import type { AppConfig, McpEntry } from "../../config.js";
-import { parseAppConfig } from "../../config.js";
 import { agentListOf, type AgentList } from "../../agents-store.js";
 import { resolveCredential } from "../../config-editor.js";
+import { readConfig as readSettingsConfig } from "../../settings.js";
 import { failureText } from "../../failure.js";
 import type { WizardApi, WizardCloseResult, WizardStep } from "../config-wizard/index.js";
 import { t } from "../../i18n/index.js";
@@ -63,9 +63,6 @@ export function useWizardHost({
   };
 
   const readSnapshots = async () => {
-    // `config.get` 的出参在过程表上是 `{ config: Record<string, unknown> }`（形状由宿主那一侧声明）：
-    // 读成客户端那一份 `AppConfig` 只走一个口（`parseAppConfig`），不在这里再逐格拼一遍
-    const { config } = await api["config.get"].query();
     const definitions = await api["config.agents.list"].query();
     // 两件事同时成立才问 MCP 那一份清单，缺一件就不问，也不编一份空的当回答：
     // - 这一台装没装 mcp 那一颗（`modules`）：没装就答 `procedure-missing`，一问就把整条链拉断；
@@ -76,7 +73,7 @@ export function useWizardHost({
       modules.includes("mcp") && workspaceId !== ""
         ? (await api["config.mcp.list"].query({ workspaceId })).servers
         : [];
-    const parsed = parseAppConfig(config);
+    const parsed = await readSettingsConfig(api);
     return { config: parsed, agents: agentListOf(definitions, parsed), servers };
   };
 

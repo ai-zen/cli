@@ -44,6 +44,7 @@ import { DEFAULT_LOCALE, setLocale } from "./i18n/index.js";
 import { main } from "./index.js";
 import { openHost } from "./server-client/index.js";
 import { benchClock } from "./test-support/clock.js";
+import { writeSettingsFile } from "./test-support/settings.js";
 
 /**
  * 宿主真正的入口：包自己的 `exports` 的 `.` 就指 `dist/cli.js`，所以解析它，不拼路径。
@@ -316,14 +317,17 @@ async function makeBench(options: { unreachable?: boolean } = {}): Promise<Bench
         version: 2,
         endpoints,
         models,
-        defaultModel: options.unreachable === true ? "dead-model" : "fake-model",
-        defaultAgent: "default",
-        autoTitle: false,
       },
       null,
       2,
     ),
   );
+  // 偏好那一半在 settings.json（`TRD.md` §18.3）：写在 config.json 里宿主已经不读了
+  await writeSettingsFile(pathsFor(dataRoot).settingsFile, {
+    defaultModel: options.unreachable === true ? "dead-model" : "fake-model",
+    defaultAgent: "default",
+    autoTitle: false,
+  });
 
   const bench: Bench = { root, dataRoot, project, fake };
   benches.push(bench);

@@ -149,7 +149,7 @@ export function renderModelsStep(ctx: WizardContext): ReactNode {
     const key = endpointKeyState(config, model);
     const remaining = config.models.filter((item) => item.id !== model.id);
     const replacement = remaining.find((item) => item.endpointId === model.endpointId);
-    const defaultSlots: { label: string; value: string | undefined }[] = [
+    const defaultSlots: { label: string; value: string | null }[] = [
       { label: t("wiz.defaults.fallbackModel"), value: config.defaultModel },
       { label: t("wiz.defaults.migrationModel"), value: config.defaultMigrationModel },
       { label: t("wiz.defaults.namingModel"), value: config.namingModel },

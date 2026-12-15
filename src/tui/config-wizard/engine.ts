@@ -1,6 +1,6 @@
 import { useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { agentListOf, findAgent, toDefinition, type AgentList } from "../../agents-store.js";
-import { MCP_SCOPE_OF } from "../../config.js";
+import { MCP_SCOPE_OF, parseConfigDocument } from "../../config.js";
 import { failureText } from "../../failure.js";
 import type {
   AgentDefinition,
@@ -24,7 +24,7 @@ import type {
 } from "./types.js";
 import { createFieldBuilders, type FieldBuilders, type FieldWriters } from "./fields.js";
 import { primaryModelOf } from "../../config-editor.js";
-import { parseAppConfig } from "../../config.js";
+import { readConfig as readSettingsConfig, preferencesOf } from "../../settings.js";
 import { t } from "../../i18n/index.js";
 
 export interface WizardWriters extends FieldWriters {
@@ -127,12 +127,21 @@ export function useWizardEngine(props: ConfigWizardProps): WizardEngine {
   };
 
   const refreshConfig = async () => {
-    const outcome = await attempt(() => api["config.get"].query());
+    const outcome = await attempt(() => readSettingsConfig(api));
     if (!outcome.ok) return;
-    // 出参那一格在过程表上是 `Record<string, unknown>`（形状由宿主那一侧声明）：读成客户端那一份只走
-    // 一个口（`parseAppConfig`）。不写成 `as AppConfig` —— 那一句会把「宿主交回的不是一份文档」
-    // （读坏了、形状漂了）变成一个看上去正常的空配置，界面于是安静地少几行
-    setConfig(parseAppConfig(outcome.result.config));
+    setConfig(outcome.result);
+  };
+
+  /**
+   * 端点 / 模型 / 图片模型那几笔的回执只带清单（`config.get` 那一半）：**偏好不跟着换**。
+   *
+   * 为何不整份换成 `parseConfigDocument(...) + 默认`：那几笔过程不碰偏好，回执里也没有偏好；
+   * 那时若把偏好一块换成刚读到的默认，屏上的默认项会先跳回默认、等下一次 `settings.get` 才改回来。
+   * 清单那一半换掉，偏好那一半维持手里的那一份。
+   */
+  const mergeDocument = (document: Record<string, unknown>) => {
+    const parsed = parseConfigDocument(document);
+    setConfig((prev) => ({ ...prev, ...parsed }));
   };
 
   const addEndpoint: WizardWriters["addEndpoint"] = async (endpoint, message) => {
@@ -141,7 +150,7 @@ export function useWizardEngine(props: ConfigWizardProps): WizardEngine {
       api["config.endpoints.create"].mutate({ endpoint: { ...endpoint } }),
     );
     if (!outcome.ok) return outcome.message;
-    setConfig(parseAppConfig(outcome.result.config));
+    mergeDocument(outcome.result.config);
     record(message);
     return null;
   };
@@ -151,7 +160,7 @@ export function useWizardEngine(props: ConfigWizardProps): WizardEngine {
       api["config.endpoints.update"].mutate({ id, change: { ...change } }),
     );
     if (!outcome.ok) return outcome.message;
-    setConfig(parseAppConfig(outcome.result.config));
+    mergeDocument(outcome.result.config);
     record(message);
     return null;
   };
@@ -159,23 +168,31 @@ export function useWizardEngine(props: ConfigWizardProps): WizardEngine {
   const deleteEndpoint: WizardWriters["deleteEndpoint"] = async (endpointId, message) => {
     const outcome = await attempt(() => api["config.endpoints.delete"].mutate({ id: endpointId }));
     if (!outcome.ok) return outcome.message;
-    setConfig(parseAppConfig(outcome.result.config));
+    mergeDocument(outcome.result.config);
     record(message);
     return null;
   };
 
   const setDefaults: WizardWriters["setDefaults"] = async (change, message) => {
-    const outcome = await attempt(() => api["config.defaults.update"].mutate({ ...change }));
-    if (!outcome.ok) return outcome.message;
-    setConfig(parseAppConfig(outcome.result.config));
+    // 偏好那一半走 `settings.set`（一格一笔，`null` 就是恢复默认、那一格从文件里删掉）：旧那一条
+    // `config.defaults.update` 一次能带五格，新形状一格一笔，所以这里按「给出来的那几格」逐格发
+    const keys = Object.entries(change).filter(([, value]) => value !== undefined);
+    for (const [key, value] of keys) {
+      const outcome = await attempt(() => api["settings.set"].mutate({ key, value }));
+      if (!outcome.ok) return outcome.message;
+      setConfig((prev) => ({ ...prev, ...preferencesOf(outcome.result.settings) }));
+    }
     record(message);
     return null;
   };
 
   const setGlobal: WizardWriters["setGlobal"] = async (change, message) => {
-    const outcome = await attempt(() => api["config.update"].mutate({ ...change }));
-    if (!outcome.ok) return outcome.message;
-    setConfig(parseAppConfig(outcome.result.config));
+    const keys = Object.entries(change).filter(([, value]) => value !== undefined);
+    for (const [key, value] of keys) {
+      const outcome = await attempt(() => api["settings.set"].mutate({ key, value }));
+      if (!outcome.ok) return outcome.message;
+      setConfig((prev) => ({ ...prev, ...preferencesOf(outcome.result.settings) }));
+    }
     record(message);
     return null;
   };
@@ -185,7 +202,7 @@ export function useWizardEngine(props: ConfigWizardProps): WizardEngine {
       api["config.models.create"].mutate({ model: { ...model } }),
     );
     if (!outcome.ok) return outcome.message;
-    setConfig(parseAppConfig(outcome.result.config));
+    mergeDocument(outcome.result.config);
     record(message);
     return null;
   };
@@ -195,7 +212,7 @@ export function useWizardEngine(props: ConfigWizardProps): WizardEngine {
       api["config.models.update"].mutate({ id, change: { ...change } }),
     );
     if (!outcome.ok) return outcome.message;
-    setConfig(parseAppConfig(outcome.result.config));
+    mergeDocument(outcome.result.config);
     record(message);
     return null;
   };
@@ -203,7 +220,7 @@ export function useWizardEngine(props: ConfigWizardProps): WizardEngine {
   const deleteModel: WizardWriters["deleteModel"] = async (modelId, message) => {
     const outcome = await attempt(() => api["config.models.delete"].mutate({ id: modelId }));
     if (!outcome.ok) return outcome.message;
-    setConfig(parseAppConfig(outcome.result.config));
+    mergeDocument(outcome.result.config);
     record(message);
     return null;
   };
@@ -211,7 +228,7 @@ export function useWizardEngine(props: ConfigWizardProps): WizardEngine {
   const resetModel: WizardWriters["resetModel"] = async (modelId, message) => {
     const outcome = await attempt(() => api["config.models.reset"].mutate({ id: modelId }));
     if (!outcome.ok) return outcome.message;
-    setConfig(parseAppConfig(outcome.result.config));
+    mergeDocument(outcome.result.config);
     record(message);
     return null;
   };
@@ -219,7 +236,7 @@ export function useWizardEngine(props: ConfigWizardProps): WizardEngine {
   const resetImageModel: WizardWriters["resetImageModel"] = async (modelId, message) => {
     const outcome = await attempt(() => api["config.imageModels.reset"].mutate({ id: modelId }));
     if (!outcome.ok) return outcome.message;
-    setConfig(parseAppConfig(outcome.result.config));
+    mergeDocument(outcome.result.config);
     record(message);
     return null;
   };
@@ -229,7 +246,7 @@ export function useWizardEngine(props: ConfigWizardProps): WizardEngine {
       api["config.imageModels.create"].mutate({ model: { ...model } }),
     );
     if (!outcome.ok) return outcome.message;
-    setConfig(parseAppConfig(outcome.result.config));
+    mergeDocument(outcome.result.config);
     record(message);
     return null;
   };
@@ -239,7 +256,7 @@ export function useWizardEngine(props: ConfigWizardProps): WizardEngine {
       api["config.imageModels.update"].mutate({ id, change: { ...change } }),
     );
     if (!outcome.ok) return outcome.message;
-    setConfig(parseAppConfig(outcome.result.config));
+    mergeDocument(outcome.result.config);
     record(message);
     return null;
   };
@@ -247,7 +264,7 @@ export function useWizardEngine(props: ConfigWizardProps): WizardEngine {
   const deleteImageModel: WizardWriters["deleteImageModel"] = async (modelId, message) => {
     const outcome = await attempt(() => api["config.imageModels.delete"].mutate({ id: modelId }));
     if (!outcome.ok) return outcome.message;
-    setConfig(parseAppConfig(outcome.result.config));
+    mergeDocument(outcome.result.config);
     record(message);
     return null;
   };

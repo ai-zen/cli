@@ -33,12 +33,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { agentListOf, toDefinition } from "../agents-store.js";
 import { checkAgentSwitch, listAgentChoices } from "../agent-switch.js";
-import {
-  parseAppConfig,
-  type AgentDefinition,
-  type AppConfig,
-  type ModelDefinition,
-} from "../config.js";
+import { type AgentDefinition, type AppConfig, type ModelDefinition } from "../config.js";
 import { resolveCredential } from "../config-editor.js";
 import { cliEnv } from "../env.js";
 import { failureLines, failureText } from "../failure.js";
@@ -58,6 +53,7 @@ import {
 } from "../reasoning-effort.js";
 import type { ChatSession, WorkspaceReload } from "../session.js";
 import { openInSystemEditor, systemEditorCommand } from "../system-editor.js";
+import { readConfig as readSettingsConfig, preferencesOf } from "../settings.js";
 import { truncate } from "../text.js";
 import type { FormAnswerView, FormSchemaView, NoticeTone, ThinkingState } from "../types/index.js";
 import { compareVersions, pickNewest } from "../version-compare.js";
@@ -190,9 +186,11 @@ function rowOf(session: ChatSession): SessionView {
   return view;
 }
 
-/** 整份配置：`config.get` 交回来的那一格是文档原样（形状只有宿主那一侧声明） */
+/** 整份配置：清单那一半（`config.get`）与偏好那一半（`settings.get`）两条并发问，拼一份。
+ *
+ * 拼的口只有一处（`settings.ts` 的 `readConfig`）：这一层不自己把两张表拼一遍。 */
 async function readConfig(api: CommandApi): Promise<AppConfig> {
-  return parseAppConfig((await api["config.get"].query()).config);
+  return await readSettingsConfig(api);
 }
 
 const cmdNew: CommandHandler = async ({ newSession, exit }) => {
@@ -865,7 +863,7 @@ const cmdModel: CommandHandler = async ({ session, api, push, args, pick, ensure
     );
     return;
   }
-  await api["config.defaults.update"].mutate({ defaultModel: chosen });
+  await api["settings.set"].mutate({ key: "defaultModel", value: chosen });
   push(t("cmd.model.done", { scope: scopeName, name: targetName, id: chosen }));
 };
 
@@ -1020,7 +1018,7 @@ const cmdAgent: CommandHandler = async ({ session, api, push, args, pick }) => {
     return;
   }
 
-  await api["config.defaults.update"].mutate({ defaultAgent: chosen });
+  await api["settings.set"].mutate({ key: "defaultAgent", value: chosen });
   push(
     chosen === session.agentId
       ? t("cmd.agent.alreadyOn", { summary: check.summary })
@@ -1085,8 +1083,9 @@ const cmdLang: CommandHandler = async ({ push, args, refreshLocale, api, logger 
     return;
   }
   const target = picked ?? (getLocale() === "zh" ? "en" : "zh");
-  const { config } = await api["config.update"].mutate({ language: target });
-  const applied = normalizeLocale(parseAppConfig(config).language);
+  const { settings } = await api["settings.set"].mutate({ key: "language", value: target });
+  // 回执那一张表里读回「现在真生效的那一门」：不拿打算写的那个值顶上（宿主可能把它折成别的一档）
+  const applied = normalizeLocale(preferencesOf(settings).language);
   if (!applied) return;
   await persistLocale(applied, logger);
   refreshLocale();

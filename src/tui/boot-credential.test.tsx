@@ -22,6 +22,7 @@ import type { AgentDefinition, AppConfig } from "../config.js";
 import { DEFAULT_LOCALE, setLocale, t } from "../i18n/index.js";
 import type { HostHandles } from "../server-client/index.js";
 import { ensureBootCredential, missingCredential } from "./boot-credential.js";
+import { appliedRows, settingRows } from "../test-support/settings.js";
 import { until } from "../test-support/clock.js";
 
 beforeEach(() => setLocale("zh"));
@@ -119,12 +120,23 @@ interface RecordedCall {
  * 一台假宿主：按过程名回答，把每一次调用记下来。
  *
  * 没登记的那一条当场抛：「这一趟多调了一条」红在用例里，而不是等在界面上少一行。
+ *
+ * `settings.get` / `settings.set` 是默认就答的那两条（偏好那一半新形状走它们）：缺省给一份出厂
+ * 那张表，用例要演「用户改过哪几格」就传 `rows` 覆盖。
  */
 function fakeHost(
   handlers: Record<string, (params: Record<string, unknown>) => unknown>,
   modules: readonly string[] = ["handoff", "guard", "mcp", "upgrades"],
+  rows = settingRows(),
 ) {
   const calls: RecordedCall[] = [];
+  const routes: Record<string, (params: Record<string, unknown>) => unknown> = {
+    "settings.get": () => ({ settings: rows }),
+    "settings.set": (params) => ({
+      settings: appliedRows(rows, String(params["key"]), params["value"]),
+    }),
+    ...handlers,
+  };
   const make = (path: string[]): unknown =>
     new Proxy(Object.create(null) as object, {
       get(_target, property: string) {
@@ -132,7 +144,7 @@ function fakeHost(
           const method = path.join(".");
           return async (params: Record<string, unknown> = {}) => {
             calls.push({ method, params });
-            const handler = handlers[method];
+            const handler = routes[method];
             if (!handler) throw new Error(`用例没预料到的 procedure：${method}`);
             return handler(params);
           };
@@ -166,11 +178,39 @@ const factoryConfig = (): AppConfig => ({
   ],
   imageModels: [],
   defaultAgent: "default",
+  ...DEFAULTS(),
 });
+
+/** 偏好那十格的默认（一份装一出厂的宿主：`test-support/settings.ts` 那一张表的读数） */
+function DEFAULTS() {
+  return {
+    language: "en",
+    autoTitle: true,
+    maxToolOutput: 32768,
+    abortedMessageStrategy: "keep",
+    abortedToolRoundStrategy: "fill",
+    defaultModel: null,
+    defaultImageModel: null,
+    defaultMigrationModel: null,
+    namingModel: null,
+  } as const;
+}
+
+/** 一份只有三份清单的文档（`config.get` 交回的那一半；偏好那一半走 `settings.get`） */
+const DOC = (overrides: Record<string, unknown> = {}) => ({
+  endpoints: [],
+  models: [],
+  imageModels: [],
+  ...overrides,
+});
+
+/** 把一份 `AppConfig` 的清单那一半抽出来（假宿主交回的那一格不该带偏好） */
+const documentOf = (config: AppConfig) =>
+  DOC({ endpoints: config.endpoints, models: config.models, imageModels: config.imageModels });
 
 describe("missingCredential：什么时候算「还没配好」", () => {
   it("配置里一台模型都没有：没配好", () => {
-    const config: AppConfig = { endpoints: [], models: [], imageModels: [] };
+    const config: AppConfig = { ...DOC(), ...DEFAULTS(), defaultAgent: "default" };
     expect(missingCredential(config, undefined)).toBe("no-model");
   });
 
@@ -215,7 +255,7 @@ describe("missingCredential：什么时候算「还没配好」", () => {
 
 describe("ensureBootCredential：开会话之前那一趟", () => {
   it("一台模型都没有：摆的是配置向导的上手那一屏（不是一句 bootError 红字）", async () => {
-    const config: AppConfig = { endpoints: [], models: [], imageModels: [] };
+    const config = DOC();
     const { host } = fakeHost({
       "config.get": () => ({ config }),
       "config.agents.list": () => [definition()],
@@ -243,7 +283,7 @@ describe("ensureBootCredential：开会话之前那一趟", () => {
 
   it("一台模型都没有：从那一行进场能走通 —— 建端点 → 建那一条模型 → 回清单选它 → onboarded", async () => {
     // 假宿主手里那一份文档：三笔写（建端点 / 建模型 / 默认项）逐笔落到它上面，返回的也是它
-    let doc: Record<string, unknown> = { endpoints: [], models: [], imageModels: [] };
+    let doc: Record<string, unknown> = DOC();
     const { host, calls } = fakeHost({
       "config.get": () => ({ config: doc }),
       "config.agents.list": () => [definition()],
@@ -257,10 +297,6 @@ describe("ensureBootCredential：开会话之前那一趟", () => {
       },
       "config.models.create": (params) => {
         doc = { ...doc, models: [...(doc.models as unknown[]), params["model"]] };
-        return { config: doc };
-      },
-      "config.defaults.update": (params) => {
-        doc = { ...doc, defaultModel: params["defaultModel"] };
         return { config: doc };
       },
     });
@@ -327,12 +363,10 @@ describe("ensureBootCredential：开会话之前那一趟", () => {
     // 新那一屏的键是在 passive effect 里订上的（排在画帧之后）：敲键前先让一拍
     await tick();
     screen.stdin.write(ENTER);
-    await until(
-      () => calls.some((call) => call.method === "config.defaults.update"),
-      "默认项那一笔落地",
-    );
-    expect(calls.find((call) => call.method === "config.defaults.update")?.params).toEqual({
-      defaultModel: "model",
+    await until(() => calls.some((call) => call.method === "settings.set"), "默认项那一笔落地");
+    expect(calls.find((call) => call.method === "settings.set")?.params).toEqual({
+      key: "defaultModel",
+      value: "model",
     });
     // 走通的那一条路交回的是 onboarded（不是 cancelled）
     await expect(pending).resolves.toEqual({ kind: "onboarded", modelId: "model" });
@@ -388,7 +422,8 @@ describe("ensureBootCredential：开会话之前那一趟", () => {
       method: "config.endpoints.update",
       params: { id: "deepseek", change: { apiKey: "sk-live" } },
     });
-    expect(calls.some((call) => call.method === "config.defaults.update")).toBe(false);
+    // 默认模型由宿主顺手落，这一侧不写第二遍：偏好那一半一笔 `settings.set` 都没发
+    expect(calls.some((call) => call.method === "settings.set")).toBe(false);
     // 配完回来：这一台新会话跑向导里选中的那一台
     await expect(pending).resolves.toEqual({ kind: "onboarded", modelId: "deepseek-flash" });
   });
@@ -427,7 +462,7 @@ describe("ensureBootCredential：开会话之前那一趟", () => {
     await expect(pending).resolves.toEqual({ kind: "cancelled" });
   });
 
-  it("配好了就不摆屏：config.get 与助手清单各读一次就往下走", async () => {
+  it("配好了就不摆屏：清单与偏好各读一次、助手清单一次就往下走", async () => {
     const config: AppConfig = {
       ...factoryConfig(),
       endpoints: [
@@ -441,16 +476,25 @@ describe("ensureBootCredential：开会话之前那一趟", () => {
       ],
       defaultModel: "deepseek-flash",
     };
-    const { host, calls } = fakeHost({
-      "config.get": () => ({ config }),
-      "config.agents.list": () => [definition()],
-    });
+    const { host, calls } = fakeHost(
+      {
+        "config.get": () => ({ config: documentOf(config) }),
+        "config.agents.list": () => [definition()],
+      },
+      ["handoff", "guard", "mcp", "upgrades"],
+      settingRows({ defaultModel: "deepseek-flash" }),
+    );
     const { mount, screens } = harness();
 
     await expect(
       ensureBootCredential({ host, workspaceId: "ws-1", agentId: "default", mount }),
     ).resolves.toEqual({ kind: "ready" });
     expect(screens).toHaveLength(0);
-    expect(calls.map((call) => call.method)).toEqual(["config.get", "config.agents.list"]);
+    // 清单与偏好那两半各问一条（并发），加上那一份助手清单：三条，不多不少
+    expect(calls.map((call) => call.method).sort()).toEqual([
+      "config.agents.list",
+      "config.get",
+      "settings.get",
+    ]);
   });
 });

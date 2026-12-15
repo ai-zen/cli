@@ -46,6 +46,7 @@ import { openHost } from "./connection.js";
 import type { HostHandles } from "./connection.js";
 import { SessionListMirror, SessionMirror } from "./mirror.js";
 import { benchClock, until } from "../test-support/clock.js";
+import { writeSettingsFile } from "../test-support/settings.js";
 
 /**
  * 宿主真正的入口：包自己的 `exports` 的 `.` 就指 `dist/cli.js`（`bin` 那一格也是它），所以解析它，
@@ -478,14 +479,17 @@ async function makeBench(): Promise<Bench> {
         version: 2,
         endpoints: [{ id: "fake", name: "假端点", apiKey: "fake-key", baseUrl: fake.baseUrl }],
         models: [{ id: "fake-model", name: "假模型", endpointId: "fake", modelName: "fake-model" }],
-        defaultModel: "fake-model",
-        defaultAgent: "default",
-        autoTitle: false,
       },
       null,
       2,
     ),
   );
+  // 偏好那一半在 settings.json（`TRD.md` §18.3）：写在 config.json 里宿主已经不读了
+  await writeSettingsFile(pathsFor(dataRoot).settingsFile, {
+    defaultModel: "fake-model",
+    defaultAgent: "default",
+    autoTitle: false,
+  });
 
   const bench: Bench = { root, dataRoot, project, fake, hosts: [] };
   benches.push(bench);

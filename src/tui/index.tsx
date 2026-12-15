@@ -39,7 +39,7 @@
 import { render, type Instance } from "ink";
 
 import { agentListOf, topLevelAgents } from "../agents-store.js";
-import { parseAppConfig } from "../config.js";
+import { preferencesOf, readConfig as readSettingsConfig } from "../settings.js";
 import type { CliEnv } from "../env.js";
 import { failureText } from "../failure.js";
 import { initLocale, syncLocaleToHost } from "../i18n/preferences.js";
@@ -128,11 +128,11 @@ interface ChatTarget {
  * 的下一步不一样 —— 前者要新建，后者只要挑一条。旧版是从定义清单那一侧算的，这里照旧。
  */
 async function resolveTarget(host: HostHandles, workspaceId: string): Promise<ChatTarget> {
-  const [{ config }, definitions] = await Promise.all([
-    host.api["config.get"].query(),
+  const [config, definitions] = await Promise.all([
+    readSettingsConfig(host.api),
     host.api["config.agents.list"].query(),
   ]);
-  const list = agentListOf(definitions, parseAppConfig(config));
+  const list = agentListOf(definitions, config);
   const agentId = list.defaultAgentId;
   if (agentId === null) {
     throw new Error(
@@ -300,12 +300,9 @@ export async function runTui(options: RunTuiOptions): Promise<number> {
 
     await syncLocaleToHost(
       {
-        read: async () => {
-          const { config } = await host.api["config.get"].query();
-          return parseAppConfig(config).language;
-        },
+        read: async () => preferencesOf((await host.api["settings.get"].query()).settings).language,
         write: async (locale) => {
-          await host.api["config.update"].mutate({ language: locale });
+          await host.api["settings.set"].mutate({ key: "language", value: locale });
         },
       },
       warn,

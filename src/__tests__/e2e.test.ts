@@ -26,6 +26,7 @@ import type { FakeLlm } from "@ai-zen/fake-llm";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { benchClock } from "../test-support/clock.js";
+import { writeSettingsFile } from "../test-support/settings.js";
 
 /** 这一册测的是产物，不是源码 */
 const CLI = join(process.cwd(), "dist", "index.js");
@@ -117,14 +118,17 @@ async function makeBench(): Promise<Bench> {
         version: 2,
         endpoints: [{ id: "fake", name: "假端点", apiKey: "fake-key", baseUrl: fake.baseUrl }],
         models: [{ id: "fake-model", name: "假模型", endpointId: "fake", modelName: "fake-model" }],
-        defaultModel: "fake-model",
-        defaultAgent: "default",
-        autoTitle: false,
       },
       null,
       2,
     ),
   );
+  // 偏好那一半在 settings.json（`TRD.md` §18.3）：写在 config.json 里宿主已经不读了
+  await writeSettingsFile(pathsFor(dataRoot).settingsFile, {
+    defaultModel: "fake-model",
+    defaultAgent: "default",
+    autoTitle: false,
+  });
 
   const bench: Bench = { root, dataRoot, fake };
   benches.push(bench);
