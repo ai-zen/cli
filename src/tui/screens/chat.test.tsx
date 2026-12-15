@@ -44,6 +44,7 @@ import { getCommandHints } from "../../commands/registry.js";
 import type { CommandApi } from "../../commands/types.js";
 import type { ClipboardTextResult } from "../../clipboard.js";
 import { Chat, type ChatDeps, type ChatScreenProps } from "./chat.js";
+import { cachedMessageToLines, messageToLines } from "./messages-view.js";
 
 /** 独立的临时 `AI_ZEN_DIR`：登记表会写 `last-session.json`（`rememberSession`） */
 const zen = useTempAiZenDir("aiz-chat-test-");
@@ -2254,5 +2255,159 @@ describe("转录：滚动态与显示起点", () => {
     await flush(20);
     expect(highlightedCommand(lastFrame() ?? "")).toBe(name(0));
     unmount();
+  });
+});
+
+// ═══════════════════════════════ 流式增量 ═══════════════════════════════
+
+describe("流式增量：正在写的那一条读增量，定稿之后读整条", () => {
+  /**
+   * 宿主出生那一帧的那条 assistant 占位：还没有正文，`status` 是 `pending`。
+   *
+   * 纯文本流式期间宿主只发 `agent_message_chunk`（整条只在带得动工具调用、停因、用量、状态那几格
+   * 时才发），所以客户端手上这一条从头到尾都停在出生那一帧的样子上 —— 这一册的四条用例都按这个
+   * 线上形状来，不另造一条「客户端会收到还在写的整条」的假路径。
+   */
+  const placeholder = (id = "a-1"): AgentNS.Message =>
+    ({
+      id,
+      createdAt: 1,
+      role: AgentNS.Role.Assistant,
+      status: AgentNS.MessageStatus.Pending,
+    }) as AgentNS.Message;
+
+  const say = (rig: Rig, text: string, id = "a-1") =>
+    rig.emit({
+      sessionUpdate: "agent_message_chunk",
+      messageId: id,
+      content: { type: "text", text },
+    });
+
+  const think = (rig: Rig, text: string, id = "a-1") =>
+    rig.emit({
+      sessionUpdate: "agent_thought_chunk",
+      messageId: id,
+      content: { type: "text", text },
+    });
+
+  it("流式期间屏幕逐片长出来：每一片之后那一行都变了", async () => {
+    const rig = makeRig();
+    const { lastFrame, unmount } = mountChat({ rig });
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+
+    rig.emit({ sessionUpdate: "agent_message", message: placeholder() });
+    await flush();
+
+    say(rig, "Hel");
+    await waitFor(() => (lastFrame() ?? "").includes("Hel"));
+    const first = lastFrame() ?? "";
+    expect(first).not.toContain("Hello");
+    expect(countOf(first, "✦ AI")).toBe(1);
+
+    say(rig, "lo,");
+    await waitFor(() => (lastFrame() ?? "").includes("Hello,"));
+    const second = lastFrame() ?? "";
+    expect(second).not.toContain("world");
+
+    say(rig, " world");
+    await waitFor(() => (lastFrame() ?? "").includes("Hello, world"));
+    const third = lastFrame() ?? "";
+
+    // 每一片之后屏幕都不相等，而且长在同一行上（不是又开了一段）
+    expect(second).not.toBe(first);
+    expect(third).not.toBe(second);
+    expect(countOf(third, "✦ AI")).toBe(1);
+    unmount();
+  });
+
+  it("推理增量进推理那一段：与正文各占各的段，不并成一行", async () => {
+    const rig = makeRig();
+    const { lastFrame, unmount } = mountChat({ rig });
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+
+    rig.emit({ sessionUpdate: "agent_message", message: placeholder() });
+    think(rig, "先想");
+    await waitFor(() => (lastFrame() ?? "").includes("先想"));
+    think(rig, "一步");
+    await waitFor(() => (lastFrame() ?? "").includes("先想一步"));
+
+    say(rig, "结论在这里");
+    await waitFor(() => (lastFrame() ?? "").includes("结论在这里"));
+
+    const frame = lastFrame() ?? "";
+    // 推理那一行在正文那一行之前，且两段各自成行（并成一行就分不出「想完了开始说」）
+    expect(rowOf(frame, "先想一步")).toBeGreaterThanOrEqual(0);
+    expect(rowOf(frame, "先想一步")).toBeLessThan(rowOf(frame, "结论在这里"));
+    expect(countOf(frame, "✦ AI")).toBe(1);
+    unmount();
+  });
+
+  it("定稿那一条到了以后读整条：不留重复，也不把增量残片留在屏上", async () => {
+    const rig = makeRig();
+    const { lastFrame, unmount } = mountChat({ rig });
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+
+    rig.emit({ sessionUpdate: "agent_message", message: placeholder() });
+    say(rig, "半句");
+    await waitFor(() => (lastFrame() ?? "").includes("半句"));
+
+    const finished = {
+      ...placeholder(),
+      status: AgentNS.MessageStatus.Completed,
+      content: "半句说完的整段话",
+      finish_reason: AgentNS.FinishReason.Stop,
+      usage: { prompt_tokens: 3, completion_tokens: 4, total_tokens: 7 },
+    } as unknown as AgentNS.Message;
+    rig.emit({ sessionUpdate: "agent_message", message: finished });
+    await waitFor(() => (lastFrame() ?? "").includes("半句说完的整段话"));
+
+    // 整条那一份里「半句」只出现一次：增量那一段没有与它并排留在屏上
+    const frame = lastFrame() ?? "";
+    expect(countOf(frame, "半句")).toBe(1);
+    expect(countOf(frame, "✦ AI")).toBe(1);
+
+    // 那一行就是整条那一行：增量传进去也不改结果
+    expect(messageToLines(finished, 80, { text: "半句", reasoning: "想过" })).toEqual(
+      messageToLines(finished, 80),
+    );
+    unmount();
+  });
+
+  it("打开会话时已经在写的那一条：前截在整条里、后截在增量里，两截接上不长丢字", async () => {
+    const rig = makeRig();
+    // `session.open` 交回的就是内核手上那一条：那一轮已经在写，正文到了「前半段」
+    const { lastFrame, unmount } = mountChat({ rig });
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+
+    const live = {
+      ...placeholder(),
+      status: AgentNS.MessageStatus.Writing,
+      content: "前半段",
+    } as unknown as AgentNS.Message;
+    rig.emit({ sessionUpdate: "agent_message", message: live });
+    await waitFor(() => (lastFrame() ?? "").includes("前半段"));
+
+    // 订上这一条流之后来的片只带后那一截
+    say(rig, "尾巴");
+    await waitFor(() => (lastFrame() ?? "").includes("前半段尾巴"));
+    expect(countOf(lastFrame() ?? "", "前半段尾巴")).toBe(1);
+    unmount();
+  });
+
+  it("缓存失效：同一 message 对象、增量变了，`cachedMessageToLines` 必须重算", () => {
+    const message = placeholder();
+    const first = cachedMessageToLines(message, 80, { text: "一", reasoning: "" });
+    expect(first.map((line) => line.text).join("")).toContain("一");
+
+    const second = cachedMessageToLines(message, 80, { text: "一二", reasoning: "" });
+    expect(second).not.toBe(first);
+    expect(second.map((line) => line.text).join("")).toContain("一二");
+
+    const third = cachedMessageToLines(message, 80, { text: "一二", reasoning: "想" });
+    expect(third).not.toBe(second);
+    expect(third.map((line) => line.text).join("")).toContain("想");
+
+    // 同一份增量（同样两格长度）再来一次：命中缓存，还是同一个引用
+    expect(cachedMessageToLines(message, 80, { text: "一二", reasoning: "想" })).toBe(third);
   });
 });

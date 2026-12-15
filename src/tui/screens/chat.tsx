@@ -1222,6 +1222,10 @@ export function Chat(props: ChatScreenProps) {
   const transcript = transcriptLines(
     [...(activeSub ? subTranscript : messages.slice(transcriptStart))],
     cols,
+    // 正在写的那一条的字在镜像的增量那一格上，不在消息对象上（`messages-view.ts` 文件头写着
+    // 为什么那一条读增量、定稿之后读整条）。子代理那一栏不读：那几栏的消息是整条整条来的，
+    // 这条流上没有它们的片。
+    activeSub || session === null ? undefined : (id: string) => session.streamOf(id),
   );
   const showWelcome = !activeSub && !showPending && messages.length === 0;
   if (showWelcome) transcript.unshift(...welcomeLines({ columns: cols }));
