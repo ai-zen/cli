@@ -9,7 +9,7 @@
  */
 
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
@@ -29,17 +29,12 @@ function fail(message) {
   process.exit(1);
 }
 
+/** 发现文件的位置与读法：由 SDK 给，`build()` 之后才装得上（那个脚本自己就是构建入口） */
+let discovery;
+
 function runningHost() {
-  const path = join(DATA_ROOT, "run/host.json");
-  if (!existsSync(path)) return undefined;
-  try {
-    const found = JSON.parse(readFileSync(path, "utf8"));
-    if (typeof found?.pid !== "number") return undefined;
-    process.kill(found.pid, 0);
-    return found;
-  } catch {
-    return undefined;
-  }
+  const found = discovery.readHostFile(discovery.hostFile);
+  return found !== undefined && discovery.isProcessAlive(found.pid) ? found : undefined;
 }
 
 async function ask(question) {
@@ -110,9 +105,7 @@ async function startHost() {
 async function chooseHost(existing) {
   if (existing === undefined) return await startHost();
 
-  process.stdout.write(
-    `本地宿主已在运行：${existing.host}:${existing.port}（pid ${existing.pid}）\n`,
-  );
+  process.stdout.write(`本地宿主已在运行：${existing.url}（pid ${existing.pid}）\n`);
   // 没有人能回答时不替人停进程：连接现有宿主
   if (!process.stdin.isTTY) return undefined;
 
@@ -128,6 +121,15 @@ try {
   await build();
   if (!existsSync(HOST_ENTRY)) fail(`找不到宿主入口：${HOST_ENTRY}`);
   if (!existsSync(CLI_ENTRY)) fail(`找不到 CLI 入口：${CLI_ENTRY}`);
+
+  // 发现文件在哪儿不在这里拼：它是数据根布局的一部分，宿主写它、CLI 读它用的都是 `pathsFor` 那一格，
+  // 这里再拼一次 `v2` 就是给同一份布局留两处。读法与探活也取 SDK 那两个函数，不自己认发现文件那五格。
+  // 两个子路径都指向 `dist/`，而这个脚本自己就是构建入口，所以 import 放在 `build()` 之后。
+  const [{ pathsFor }, { isProcessAlive, readHostFile }] = await Promise.all([
+    import("@ai-zen/agents-sdk/host"),
+    import("@ai-zen/agents-sdk/server-client"),
+  ]);
+  discovery = { hostFile: pathsFor(DATA_ROOT).hostFile, isProcessAlive, readHostFile };
 
   const host = await chooseHost(runningHost());
 
