@@ -11,9 +11,10 @@
  * 5. **进项目**（`enterWorkspace`：本机这一台用当前目录，登记过就复用）与**两份记忆**里那一份
  *    （`last-workspace.json` 由 `enterWorkspace` 自己记）；
  * 6. **认助手**（`resolveTarget`：配置里的默认助手；一条都没有、或者没有默认，两句话不同）；
- * 7. **开那一段**（`sessions.open`：`session.open` 一次给整行 + 消息 + 排队区，不叫醒）；
- * 8. **API Key 那一格**（`ensureCredential`）：这一条模型用的端点还没配密钥就摆出配置向导的
- *    上手那一屏；用户取消（没改动）就退出，不进界面；
+ * 7. **配没配好**（`ensureBootCredential`）：没有模型、或者这一条模型用的端点没有密钥，就摆出配置
+ *    向导的上手那一屏；保存后重读配置再往下走，用户取消（没改动）就退出，不进界面。这一判据排在
+ *    开会话之前 —— 模型是装配期解析的，排在它之后的话首启那一下先抛的是宿主那一句；
+ * 8. **开那一段**（`sessions.open`：`session.open` 一次给整行 + 消息 + 排队区，不叫醒）；
  * 9. **上屏**（`runChat`）：一次 mount 一屏，退出值决定下一屏还是收摊。
  *
  * 三件旧版有、今天没有的东西：`readConnectPlan` / `saveConnectPlan` 那一份（`<数据根>/cli/connection.json`）
@@ -35,12 +36,10 @@
  * 就是「入口的静态 import 图里不许出现 `ink` / `react` / `./tui/`」。这个文件自己就是那一条边之后的
  * 世界，它 import ink 是对的。
  */
-import { render, useApp, type Instance } from "ink";
+import { render, type Instance } from "ink";
 
-import { agentListOf, toDefinition, topLevelAgents } from "../agents-store.js";
-import type { AgentDefinition } from "../config.js";
+import { agentListOf, topLevelAgents } from "../agents-store.js";
 import { parseAppConfig } from "../config.js";
-import { resolveCredential } from "../config-editor.js";
 import type { CliEnv } from "../env.js";
 import { failureText } from "../failure.js";
 import { initLocale, syncLocaleToHost } from "../i18n/preferences.js";
@@ -50,7 +49,7 @@ import { enterWorkspace, rememberWorkspace, workspaceHost } from "../workspace.j
 import type { WorkspaceHost, WorkspaceSnapshot } from "../workspace.js";
 import type { HostHandles } from "../server-client/index.js";
 import type { AgentNS } from "@ai-zen/agents-core";
-import { ConfigWizard, type WizardCloseResult } from "./config-wizard/index.js";
+import { ensureBootCredential, type BootCredential } from "./boot-credential.js";
 import { settleConnection } from "./connection-gate.js";
 import { keyDebugStart } from "./key-debug.js";
 import { disableMouseTracking, enableMouseTracking } from "./mouse.js";
@@ -112,80 +111,6 @@ function mount(
     disableBracketedPaste();
     if (activeInstance === instance) activeInstance = null;
   });
-}
-
-function CredentialGate({
-  host,
-  workspaceId,
-  config,
-  agents,
-  servers,
-}: {
-  host: HostHandles;
-  workspaceId: string;
-  config: Parameters<typeof ConfigWizard>[0]["config"];
-  agents: AgentDefinition[];
-  servers: Parameters<typeof ConfigWizard>[0]["servers"];
-}) {
-  const { exit } = useApp();
-  return (
-    <ConfigWizard
-      host={{ api: host.api, modules: host.modules }}
-      workspaceId={workspaceId}
-      config={config}
-      agents={agents}
-      servers={servers}
-      onboarding
-      closeOnSave
-      initialStep={{ kind: "onboarding" }}
-      onClose={(result) => exit(result)}
-    />
-  );
-}
-
-/**
- * 这一条模型用的端点还没配密钥：摆出配置向导的上手那一屏，让人把密钥填进去。
- *
- * 回的是「配没配过」（`dirty`）：没改动说明用户取消了，那就不进界面 —— 进去也只会在第一次投递时
- * 收到宿主那句「这个端点没有密钥」。
- *
- * 只有「读不到密钥该填谁的」那两格（`resolveCredential` 认不出这一条模型、或者它指的端点不在配置里）
- * 才直接放行：那时不是「没有密钥」，是「这一条模型指不到端点」，而那一件事宿主会在启动时自己说。
- */
-async function ensureCredential(
-  host: HostHandles,
-  workspaceId: string,
-  session: { modelId: string | null; setModel(request: { modelId?: string }): Promise<void> },
-): Promise<boolean> {
-  const { config } = await host.api["config.get"].query();
-  const parsed = parseAppConfig(config);
-  const credential = resolveCredential(parsed, session.modelId ?? undefined);
-  if (!credential || credential.configured) return true;
-
-  const [definitions, { servers }] = await Promise.all([
-    host.api["config.agents.list"].query(),
-    host.api["config.mcp.list"].query({ workspaceId }),
-  ]);
-
-  const result = (await mount(
-    <CredentialGate
-      host={host}
-      workspaceId={workspaceId}
-      config={parsed}
-      agents={definitions.map(toDefinition)}
-      servers={servers}
-    />,
-  )) as WizardCloseResult | undefined;
-
-  const onboarded = result?.onboardedModelId;
-  if (onboarded !== undefined && onboarded !== session.modelId) {
-    try {
-      await session.setModel({ modelId: onboarded });
-    } catch (error) {
-      process.stderr.write(`\n${t("app.modelSwitchFailed", { error: failureText(error) })}\n`);
-    }
-  }
-  return Boolean(result?.dirty);
 }
 
 interface ChatTarget {
@@ -420,13 +345,43 @@ export async function runTui(options: RunTuiOptions): Promise<number> {
       // 不给 `--new` 就续接这个项目上次那一段（`last-session.json`）；续接不上登记表会另开一段并说一句
       if (options.newSession !== true) target = { ...target, resume: true };
 
+      // 「还没配好」不是失败，也不该等到 open 才说：模型是装配期解析的，空数据根首启那一下
+      // 开会话必抛，判据排在它之后就永远轮不到上手那一屏（`boot-credential.tsx`）。读配置读不出来
+      // 仍是真失败：与 `resolveTarget` 那一句同一条路（stderr 一句 + 回 1）
+      let credential: BootCredential;
+      try {
+        credential = await ensureBootCredential({
+          host,
+          workspaceId: workspace.id,
+          ...(target.agentId === undefined ? {} : { agentId: target.agentId }),
+          mount,
+        });
+      } catch (error) {
+        process.stderr.write(`\n${t("app.bootFailed", { error: failureText(error) })}\n`);
+        return 1;
+      }
+      if (credential.kind === "cancelled") {
+        // 用户在向导里放弃了：不进界面，但那不是失败
+        farewell();
+        return 0;
+      }
+
       const opened = await openTargetSession(sessions, target);
       let bootError: string | undefined;
       if ("bootError" in opened) {
         bootError = opened.bootError;
       } else {
-        // 用户在配置向导里取消了：不进界面，但那不是失败
-        if (!(await ensureCredential(host, workspace.id, opened.session))) return 0;
+        const onboarded = credential.kind === "onboarded" ? credential.modelId : undefined;
+        if (onboarded !== undefined && onboarded !== opened.session.modelId) {
+          // 向导里选的那一台压过三级解析：这个助手定义可能还绑着另一台（它的端点也许没有密钥）
+          try {
+            await opened.session.setModel({ modelId: onboarded });
+          } catch (error) {
+            process.stderr.write(
+              `\n${t("app.modelSwitchFailed", { error: failureText(error) })}\n`,
+            );
+          }
+        }
         target = { ...target, sessionId: opened.session.sessionId, resume: undefined };
       }
 

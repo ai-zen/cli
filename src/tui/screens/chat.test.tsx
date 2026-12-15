@@ -23,6 +23,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { render } from "ink-testing-library";
 import { AgentNS } from "@ai-zen/agents-core";
 import type { SessionUpdate } from "@ai-zen/agents-sdk";
+import { ClientError } from "@ai-zen/agents-sdk/server-client";
 import type { HostConnection } from "@ai-zen/agents-sdk/server-client";
 import type { HostHandles } from "../../server-client/index.js";
 import {
@@ -417,6 +418,26 @@ describe("就绪与渲染", () => {
     expect(frame).toContain("这个助手定义没有可用的模型");
     // 改配置的入口就在屏上（不是启动期报一句然后退出）
     expect(frame).toContain("按 k 打开配置中心");
+    unmount();
+  });
+
+  it("宿主拒了开会话（真失败）：仍是那两行红字，提示与按键行为一致（Enter / Esc 退出）", async () => {
+    // 「还没配好」不在这里：它由开会话之前那一趟（`tui/boot-credential.tsx`）接住，摆的是上手
+    // 那一屏。能走到这一屏的只有真失败 —— 这一段是「真失败仍然报错」那一半
+    const rig = makeRig({
+      reply: (procedure) =>
+        procedure === "session.open"
+          ? new ClientError("not-found", "session-missing", "会话「sess-1」不在库里")
+          : undefined,
+    });
+    const { lastFrame, unmount } = mountChat({ rig });
+    await waitFor(() => (lastFrame() ?? "").includes("无法启动会话"));
+    const frame = lastFrame() ?? "";
+
+    expect(frame).toContain("会话「sess-1」不在库里");
+    // 那一支的按键是 `key.return || key.escape → exit("done")`：提示说的是退出，不是「返回」
+    expect(frame).toContain("Enter 或 Esc 退出");
+    expect(frame).not.toContain("Enter 返回");
     unmount();
   });
 

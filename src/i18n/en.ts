@@ -330,8 +330,8 @@ export const en: Record<string, string> = {
   "chat.sessionReloadFailed": "Could not apply the new settings: {error}",
   "chat.bootFailed": "✖ Cannot start the session: {error}",
   "chat.sessionRemoved": "This session was deleted elsewhere",
-  "chat.bootHint":
-    "Press k to open the configuration center (set the API key and endpoint URL) · Enter to go back",
+  "按 k 打开配置中心（设置 API Key 与端点地址）· Enter 或 Esc 退出":
+    "Press k to open the configuration center (set the API key and endpoint URL) · Enter or Esc quits",
   "welcome.tagline": "The AI collaboration desk in your terminal",
   "msg.imageAssetHeader":
     "[image {n}] the asset lives in the host; not expanded in the terminal (Ctrl+O opens it)",

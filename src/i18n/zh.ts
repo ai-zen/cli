@@ -306,7 +306,8 @@ export const zh: Record<string, string> = {
   "chat.sessionReloadFailed": "无法应用新配置：{error}",
   "chat.bootFailed": "✖ 无法启动会话：{error}",
   "chat.sessionRemoved": "本会话已被删除",
-  "chat.bootHint": "按 k 打开配置中心（设置 API Key 与端点地址）· Enter 返回",
+  "按 k 打开配置中心（设置 API Key 与端点地址）· Enter 或 Esc 退出":
+    "按 k 打开配置中心（设置 API Key 与端点地址）· Enter 或 Esc 退出",
   "welcome.tagline": "终端 AI 协作台",
   "msg.imageAssetHeader": "[图片 {n}] 素材位于宿主，终端不展开（Ctrl+O 打开）",
   "msg.imageSize": "尺寸：{width} × {height}",
