@@ -41,7 +41,6 @@ import type {
 import type { PermissionDimension } from "../../config-editor.js";
 import { scopeLabel } from "./mcp-helpers.js";
 import { isCatalogEndpoint } from "./factory.js";
-import { DEFAULT_THRESHOLDS } from "@ai-zen/agents-sdk";
 
 const PERMISSION_DIMENSION_LABEL_KEY: Record<PermissionDimension, string> = {
   tools: "perm.tools",
@@ -456,8 +455,9 @@ export function createFieldBuilders(deps: FieldBuilderDeps): FieldBuilders {
       ["handoffTokens", "field.handoffThreshold", "handoff"],
       ["guardTokens", "field.guardThreshold", "guard"],
     ] as const) {
-      // 手写的定义可以缺 `tokenThresholds`（读的时候宿主按 `thresholdsOf` 补出厂值）：屏上写「未设置」，
-      // 不把宿主会补的那两个数写上去 —— 那会让人以为文件里本来就写着
+      // 这一格在宿主那一侧是模块的扩展格（`TRD.md` §4.2）：手写的定义可以没写它，装了那颗模块的
+      // 宿主读的是模块自己的缺省。屏上就写「未设置」—— 不把任何缺省数写上去，那会让人以为文件里
+      // 本来就写着那个数
       const shown = agent.tokenThresholds?.[pick];
       fields.push({
         key,
@@ -471,14 +471,10 @@ export function createFieldBuilders(deps: FieldBuilderDeps): FieldBuilders {
           if (!raw.trim()) return null;
           const n = Math.floor(Number(raw.trim()));
           if (!Number.isFinite(n)) return t("err.positiveInteger");
-          // 两条线是一套策略，宿主那一侧整格收、少一条就拒（`definition/edits.ts` 的校验）：所以补上的
-          // 那一条用宿主读它时用的同一个出厂值（`DEFAULT_THRESHOLDS`），行为一格不变，只是文件里从
-          // 「缺」变成「写着那个数」
-          const pair = {
-            handoff: agent.tokenThresholds?.handoff ?? DEFAULT_THRESHOLDS.handoff,
-            guard: agent.tokenThresholds?.guard ?? DEFAULT_THRESHOLDS.guard,
-          };
-          return save({ tokenThresholds: { ...pair, [pick]: n } }, t(label));
+          // 只写这一格：另一条线写没写是另一回事 —— 装那里一颗模块才要求那里一个数，本屏不知道
+          // 这台宿主装了哪几颗，也就不代它补一个数（补了就是替一个可能没装的模块写它的格，
+          // 而宿主那一侧真缺的时候会自己报那一句，屏上照旧看得见）
+          return save({ tokenThresholds: { ...agent.tokenThresholds, [pick]: n } }, t(label));
         },
       });
     }

@@ -784,7 +784,7 @@ describe("模型", () => {
       method: "config.agents.update",
       params: {
         agentId: "default",
-        // `tokenThresholds` 整格替换（宿主按它判两条线的大小关系），所以两条一起给
+        // 只写这一格，另一条线照旧带着（文件里本来就在的那两格不掉：`{ ...agent.tokenThresholds }`）
         change: { tokenThresholds: { handoff: 120_000, guard: 200_000 } },
       },
     });

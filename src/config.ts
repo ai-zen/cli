@@ -15,8 +15,8 @@
  * 抄一份的代价是同一个规则两处实现，改一处而另一处不动时不报错，只让界面上少一格。
  *
  * 与 SDK 撞名的两处，别对着名字导出：
- * - SDK 的 `AgentDefinition` 是宿主折出来给运行期用的四格（`id` / `modelId` / `permissions` /
- *   `tokenThresholds`），线上不出门；客户端拿到的是 `config.agents.list` 交回的那一份**文档**
+ * - SDK 的 `AgentDefinition` 是宿主折出来给运行期用的那几格（`id` / `modelId` / `permissions`与
+ *   模块认领的扩展格），线上不出门；客户端拿到的是 `config.agents.list` 交回的那一份**文档**
  *   （`definition/procedures.ts` 的 `definitionDocument`），下面这一份才是它。
  * - SDK 的 `McpEntry` 是「服务器 + 它写在哪一层 + 那个文件的路径」（`plugins/mcp/records.ts`）；
  *   线上 `config.mcp.list` 交回的是 `{ scope, server }`（`serversResult`），下面这一份是后者。
@@ -27,9 +27,19 @@
  * 从不做什么：不写文件、不判两份配置谁新。写只有一个入口，在宿主那一侧的 `Config.patch()`。
  */
 import type { AgentNS, ChatParams } from "@ai-zen/agents-core";
-import type { McpLayer, McpServer, TokenThresholds } from "@ai-zen/agents-sdk";
+import type { McpLayer, McpServer } from "@ai-zen/agents-sdk";
 
-export type { TokenThresholds };
+/**
+ * 助手定义里那两条线（`tokenThresholds` 那一格）：交接线（软）与防护线（硬），单位是 token 的绝对值。
+ *
+ * 自己声明而不从 SDK 取：那一格在宿主那一侧已经不是核心格（它是 `handoff` / `guard` 两颗模块认领的
+ * 扩展格，`TRD.md` §4.2），SDK 里不再有一个叫这个名字的导出；这一份是**文件**的形状，而文件里那一格
+ * 仍在原地。两条线各自缺失是可能的（装哪一颗才要求哪一个数），所以两格都可选。
+ */
+export interface ThresholdLines {
+  handoff?: number;
+  guard?: number;
+}
 
 /**
  * 一条端点（`config.json` 的 `endpoints` 那一格）。
@@ -120,8 +130,8 @@ export interface AgentDefinition {
   messages?: AgentNS.Message[];
   /** 绑定模型 id；缺了这一条定义落到全局默认那一级 */
   modelId?: string;
-  /** 交接线（软）与守卫线（硬），单位 token */
-  tokenThresholds?: TokenThresholds;
+  /** 交接线（软）与防护线（硬），单位 token；缺哪一格就是那一颗模块没装、或者人手写的文件没写 */
+  tokenThresholds?: ThresholdLines;
   /** 这一条定义自己的模型参数覆盖，盖在模型的 `defaultParams` 上 */
   modelParams?: ChatParams;
   permissions?: AgentPermissions;
