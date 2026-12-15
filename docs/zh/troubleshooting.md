@@ -6,15 +6,15 @@
 
 1. `--server <url>` 给的地址
 2. 环境变量 `AI_ZEN_SERVER_URL`
-3. `<数据根>/run/host.json` 里的地址 + `<数据根>/run/token` 里的凭证
+3. `<数据根>/v2/run/host.json` 里的地址 + `<数据根>/v2/run/token` 里的凭证
 4. 以上都没有或连不上：拉起一个宿主（本机实例），等它开始监听
 
 三步诊断：
 
 ```bash
-ai --server-status          # 打印宿主状态；不拉起、不进界面
-cat <数据根>/run/host.json  # 此刻谁在服务：地址、端口、pid
-ls -l <数据根>/run/token    # 本机凭证是否存在
+ai --server-status             # 打印宿主状态；不拉起、不进界面
+cat <数据根>/v2/run/host.json  # 此刻谁在服务：地址、端口、pid
+ls -l <数据根>/v2/run/token    # 本机凭证是否存在
 ```
 
 `--server-status` 在跑返回 0、没在跑返回 1，可以直接写进脚本。`host.json` 里的进程如果已经不在了（被 `kill -9`、机器重启过），文件可能残留：删掉它，或者直接启动宿主，它会覆盖。
@@ -56,7 +56,7 @@ ls -l <数据根>/run/token    # 本机凭证是否存在
 不同终端的按键编码差异很大（尤其 macOS 的 Option 与 `PgUp`/`PgDn`）。打开按键诊断：
 
 ```bash
-AIZ_DEBUG_KEYS=1 ai                       # 追加写到 <数据根>/logs/cli/keys.log
+AIZ_DEBUG_KEYS=1 ai                       # 追加写到 <数据根>/v2/logs/cli/keys.log
 AIZ_DEBUG_KEYS=1 AIZ_KEYS_FILE=/tmp/k aiz # 写到指定文件
 ```
 
@@ -75,8 +75,8 @@ AIZ_DEBUG_KEYS=1 AIZ_KEYS_FILE=/tmp/k aiz # 写到指定文件
 | 位置 | 内容 |
 |---|---|
 | `<数据根>/logs/cli/cli.log` | 客户端自己的日志，单份 2MB，保留两份（`cli.log.1`） |
-| `<数据根>/logs/` | 宿主的日志 |
-| `<数据根>/run/host.json` | 宿主的地址与进程号，用于判断「它在不在」 |
+| `<数据根>/v2/logs/` | 宿主的日志 |
+| `<数据根>/v2/run/host.json` | 宿主的地址与进程号，用于判断「它在不在」 |
 
 管道模式不建文件：日志全部写 stderr，stdout 只留给结果。
 

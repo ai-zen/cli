@@ -4,8 +4,8 @@ Configuration lives in two places, and the boundary is who needs to read it:
 
 | File | Content | Written by |
 |---|---|---|
-| `<data root>/config.json` | Endpoints, models, image models, agent definitions, sub-agents, MCP server references | The client, through the host's procedures |
-| `<data root>/cli/preferences.json` | Interface language | The CLI alone |
+| `<data root>/v2/config.json` | Endpoints, models, image models, agent definitions, sub-agents, MCP server references | The client, through the host's procedures |
+| `<data root>/v2/cli/preferences.json` | Interface language | The CLI alone |
 
 The interface language does not go into `config.json`: that file's shape is shared across clients, so putting a CLI preference in it gives the desktop app something it cannot interpret and may drop on write-back.
 
@@ -67,7 +67,7 @@ The factory values are 40% and 80% of the window. Both are absolute numbers.
 | Layer | File | Editable from here |
 |---|---|---|
 | Project host directory | `<project>/.ai-zen/mcp.json` | Yes |
-| User level | `<data root>/mcp.json` | Yes |
+| User level | `<data root>/v2/mcp.json` | Yes |
 | Project root, project shared directory, home shared directory | the respective `mcp.json` | Read-only: those files belong to someone else |
 
 Renaming, changing the transport and disabling all happen here. Disabling writes `disabled` on that entry rather than removing it — removing it would let a farther definition of the same name come back to life, which is not what you asked for.
@@ -76,7 +76,7 @@ No restart is needed after editing: use `/reload`, or wait for the host's `autoR
 
 ## Language
 
-`/lang` switches the interface language and writes `<data root>/cli/preferences.json`. The host's language is a separate setting: it lives in `language` in `config.json` and affects text the host produces (notices, forms, error messages). The client syncs its own language to the host once it connects, so the two normally agree.
+`/lang` switches the interface language and writes `<data root>/v2/cli/preferences.json`. The host's language is a separate setting: it lives in `language` in `config.json` and affects text the host produces (notices, forms, error messages). The client syncs its own language to the host once it connects, so the two normally agree.
 
 ## Default agent
 

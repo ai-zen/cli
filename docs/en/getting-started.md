@@ -24,7 +24,7 @@ Startup lands on the connect screen:
 | Local | Start a host on this machine and connect to it. If the host is not installed it is downloaded first, and started if necessary; the interface shows download and startup progress |
 | Remote | Enter a host address and an access token |
 
-`↑↓` selects, `Enter` confirms, `Esc` exits. The address may be `wss://example.com/ai-zen` or `10.0.0.5:8790`; with no scheme it is treated as `ws://`. An empty token means the local host's token, which is generated when the host starts and written to `<data root>/run/token`.
+`↑↓` selects, `Enter` confirms, `Esc` exits. The address may be `wss://example.com/ai-zen` or `10.0.0.5:8790`; with no scheme it is treated as `ws://`. An empty token means the local host's token, which is generated when the host starts and written to `<data root>/v2/run/token`.
 
 An explicit target skips this screen:
 

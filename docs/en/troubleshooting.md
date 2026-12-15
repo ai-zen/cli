@@ -6,15 +6,15 @@ The client looks for a host in a fixed order. Check how far it gets:
 
 1. The address given by `--server <url>`
 2. The `AI_ZEN_SERVER_URL` environment variable
-3. The address in `<data root>/run/host.json` plus the credential in `<data root>/run/token`
+3. The address in `<data root>/v2/run/host.json` plus the credential in `<data root>/v2/run/token`
 4. None of the above, or unreachable: start a host (local instance) and wait for it to listen
 
 Three diagnostics:
 
 ```bash
-ai --server-status          # print host status; does not start one, does not open the interface
-cat <data root>/run/host.json   # who is serving: address, port, pid
-ls -l <data root>/run/token     # whether the local credential exists
+ai --server-status                 # print host status; does not start one, does not open the interface
+cat <data root>/v2/run/host.json   # who is serving: address, port, pid
+ls -l <data root>/v2/run/token     # whether the local credential exists
 ```
 
 `--server-status` returns 0 when a host is running and 1 when not, which makes it usable in scripts. If the process recorded in `host.json` is gone (killed with `-9`, machine rebooted), the file may be stale: delete it, or just start the host and it will overwrite it.
@@ -56,7 +56,7 @@ Check three things, in order:
 Terminals encode keys very differently, especially macOS `Option` and `PgUp`/`PgDn`. Turn on key diagnostics:
 
 ```bash
-AIZ_DEBUG_KEYS=1 ai                       # appends to <data root>/logs/cli/keys.log
+AIZ_DEBUG_KEYS=1 ai                       # appends to <data root>/v2/logs/cli/keys.log
 AIZ_DEBUG_KEYS=1 AIZ_KEYS_FILE=/tmp/k aiz # writes to a specific file
 ```
 
@@ -75,8 +75,8 @@ The switch is read once at process start; setting it while the process runs has 
 | Location | Content |
 |---|---|
 | `<data root>/logs/cli/cli.log` | The client's own log, 2MB per file, two files kept (`cli.log.1`) |
-| `<data root>/logs/` | The host's logs |
-| `<data root>/run/host.json` | The host's address and pid, for deciding whether it is alive |
+| `<data root>/v2/logs/` | The host's logs |
+| `<data root>/v2/run/host.json` | The host's address and pid, for deciding whether it is alive |
 
 Pipeline mode creates no file: everything goes to stderr and stdout is reserved for the result.
 

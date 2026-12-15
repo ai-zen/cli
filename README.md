@@ -26,7 +26,7 @@ $ ai --version
 npx -y @ai-zen/cli@alpha
 ```
 
-Startup lands on the connect screen. Choosing "local" starts a host on this machine and connects to it, downloading the host first if it is missing; choosing "remote" asks for an address and a token. The address may be `wss://example.com/ai-zen` or `10.0.0.5:8790`, and a value with no scheme is treated as `ws://`. An empty token means the local host's token, which is written to `<data root>/run/token` when that host starts.
+Startup lands on the connect screen. Choosing "local" starts a host on this machine and connects to it, downloading the host first if it is missing; choosing "remote" asks for an address and a token. The address may be `wss://example.com/ai-zen` or `10.0.0.5:8790`, and a value with no scheme is treated as `ws://`. An empty token means the local host's token, which is written to `<data root>/v2/run/token` when that host starts.
 
 An explicit target skips the screen, and scripts can pass the same two facts through the environment:
 
@@ -79,7 +79,7 @@ Type `/` for candidates and `/help` for the whole list. The common ones:
 
 ## Configuration
 
-Two places, with two owners. `<data root>/config.json` holds endpoints, models and agent definitions, and it belongs to the host, together with sessions and history; `<data root>/cli/preferences.json` holds only this machine's interface language. `<data root>` comes from `AI_ZEN_DIR` and defaults to `~/.ai-zen`.
+Two places, with two owners. `<data root>/v2/config.json` holds endpoints, models and agent definitions, and it belongs to the host, together with sessions and history; `<data root>/v2/cli/preferences.json` holds only this machine's interface language. `<data root>` comes from `AI_ZEN_DIR` and defaults to `~/.ai-zen`.
 
 The model is resolved in three levels: a session override, then the agent definition, then the global fallback. When all three are empty the command fails and names the definition with no bound model, rather than quietly picking a factory model.
 
@@ -98,7 +98,7 @@ It runs `ai --tui --new -- "$@"`: the interface opens, a new session starts, and
 
 - It is not a host. There is no local inference and no local session store: without a reachable host the client has nothing to talk to. Start one on this machine with `npx -y @ai-zen/agents-host@alpha serve`, or connect to one that runs elsewhere.
 - It does not manage provider keys. Endpoints and their `apiKey` fields belong to the host's configuration, not to the client; the configuration centre edits them through the host. An installation that must keep keys off client machines points the CLI at a remote host.
-- It does not mint credentials. It uses the local token at `<data root>/run/token` or the one given to it; minting is `agents-host token create` on the host side, documented in the [host README](https://github.com/ai-zen/agents/blob/main/packages/host/README.md).
+- It does not mint credentials. It uses the local token at `<data root>/v2/run/token` or the one given to it; minting is `agents-host token create` on the host side, documented in the [host README](https://github.com/ai-zen/agents/blob/main/packages/host/README.md).
 - It does not serve other shells. The command-not-found hook is installed for `zsh` and `bash` only; for anything else, define the equivalent yourself with `ai --tui --new --`.
 
 ## Build this repository
