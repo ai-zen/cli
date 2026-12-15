@@ -52,6 +52,7 @@ import { connectHostApi, ensureHost, localToken } from "@ai-zen/agents-sdk/serve
 import type { HostApiOf, HostConnection, HostLaunchStage } from "@ai-zen/agents-sdk/server-client";
 
 import { isLoopbackHost, normalizeAddress, remoteTokenReason } from "../server-address.js";
+import { AGENTS_HOST_RANGE } from "../version.js";
 
 /**
  * 这一版认得的**每一张模块过程表**：交给 `connectHostApi` 的就是这字面的一组，`HostApiOf` 的类型也从
@@ -91,11 +92,19 @@ export interface HostHandles {
   /**
    * 这一条是**怎么连上的**：本机那一台（发现文件 + 拉起）还是按地址连的那一台。
    *
-   * 这一格不是进制：它管两件事。① 「上次进的是哪个项目」那份记忆的键（本机那一格是 `local`）；
-   * ② 有没有「替它装包再拉起」的那条路 —— 只有本机那一台有（`ensureHost` 就在这条路上），
-   * 按地址连的那一台没有：装包只能发生在它那台机器上，而那边有没有启动方式我们不知道。
+   * 这一格不是进制：它管「上次进的是哪个项目」那份记忆的键（本机那一格是 `local`），也管客户端能从
+   * 这条路上做哪些事（拉起那一趟 `ensureHost` 只在本机那一台上有）。**它不回答「那一台升得了吗」** ——
+   * 那一格是 {@link HostHandles.launcher}：按地址连的那一台也可能有人替它装包再拉起。
    */
   readonly mode: "local" | "remote";
+  /**
+   * 那一台自报的 `host.initialize.launcher`：**这台机器上有没有人能在装完包之后把它重新拉起来**。
+   *
+   * 三态：`true`（有）、`false`（没有）、`undefined`（旧宿主没有这一格 —— 不知道）。只有 `true` 才说明
+   * 远端 `/upgrade` 走得通；`false` 与「不知道」按同一条路收场（明说做不了），因为升级会让宿主写下 pin
+   * 然后退出，而没人拉它的话屏幕上就是「已经关掉了、界面还在转圈」（PRD 4.5）。
+   */
+  readonly launcher: boolean | undefined;
   /**
    * 按过程表派生的调用口：`api["session.history"].query({ sessionId })`。
    *
@@ -174,6 +183,11 @@ export interface OpenHostOptions {
    */
   readonly entry?: string;
   /**
+   * 宿主那一版的版本范围（{@link AGENTS_HOST_RANGE}）：本地没有那一份宿主时用它去
+   * `npx -y @ai-zen/agents-host@<range>`。不给就用构建期烘进来的那一格（`version.ts`）。
+   */
+  readonly range?: string;
+  /**
    * 这条连接要交的那一串令牌（宿主对每一次调用都要它，`connectHost` 那一层的握手）。
    *
    * 不给就是**本机**那一串：`<数据根>/run/token.v2`，由本机实例启动时写下来（`ensureLocalToken`），
@@ -202,8 +216,10 @@ export async function openHost(options: OpenHostOptions = {}): Promise<HostHandl
   if (options.url !== undefined) return await openRemote(options, paths);
 
   const entry = options.entry;
+  const range = options.range ?? AGENTS_HOST_RANGE;
   const at = await ensureHost(paths, {
     ...(entry === undefined ? {} : { entry }),
+    ...(range === "" ? {} : { range }),
     ...(options.onStage === undefined ? {} : { onStage: options.onStage }),
     ...(options.signal === undefined ? {} : { signal: options.signal }),
   });
@@ -271,13 +287,19 @@ async function dial(
 async function handshakeOf(connected: {
   api: HostHandles["api"];
   close(): Promise<void>;
-}): Promise<{ modules: readonly string[]; procedures: readonly string[]; version: string }> {
+}): Promise<{
+  modules: readonly string[];
+  procedures: readonly string[];
+  version: string;
+  launcher: boolean | undefined;
+}> {
   try {
     const handshake = await connected.api["host.initialize"].query();
     return {
       modules: handshake.modules,
       procedures: handshake.procedures,
       version: handshake.version,
+      launcher: handshake.launcher,
     };
   } catch (cause) {
     await connected.close().catch(() => {});
@@ -292,7 +314,12 @@ function handlesOf(input: {
     connection: HostConnection;
     close(): Promise<void>;
   };
-  handshake: { modules: readonly string[]; procedures: readonly string[]; version: string };
+  handshake: {
+    modules: readonly string[];
+    procedures: readonly string[];
+    version: string;
+    launcher: boolean | undefined;
+  };
   url: string;
   version: string;
   paths: HostPaths;
@@ -306,6 +333,7 @@ function handlesOf(input: {
     paths: input.paths,
     modules: input.handshake.modules,
     procedures: input.handshake.procedures,
+    launcher: input.handshake.launcher,
     connection: input.connected.connection,
     close: () => input.connected.close(),
   };

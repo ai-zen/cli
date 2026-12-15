@@ -750,6 +750,7 @@ export function Chat(props: ChatScreenProps) {
     // 本机那一台（含回环地址上那一条）才拿本进程的目录去登记项目：判据在 `workspaceHost` 一处
     localHost: hostKey.local,
     hostMode: deps.connection.mode,
+    ...(deps.connection.launcher === undefined ? {} : { hostLauncher: deps.connection.launcher }),
     enterWorkspace: async (workspaceId) => {
       deps.sessions.selectWorkspace(workspaceId);
       await rememberWorkspace(hostKey, workspaceId, deps.logger);

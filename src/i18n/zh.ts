@@ -188,6 +188,12 @@ export const zh: Record<string, string> = {
     "已通知宿主升级到 v{version}：宿主先确认该版本可用并记录下次启动的版本，随后以升级为由退出",
   "cmd.upgrade.rejected": "宿主未能升级到 v{version}：{error}（仍在运行 v{current}）",
   "cmd.upgrade.backToConnect": "宿主正在以 v{version} 重新启动，就绪后再连接",
+  "cmd.upgrade.waiting": "宿主正在以 v{version} 重新起来，等待那一台的启动方式把它拉回来…",
+  "cmd.upgrade.remoteDone": "宿主已升级到 v{version}：重新连接后就是这一版",
+  "cmd.upgrade.remoteNotBack":
+    "宿主以 v{version} 退出后没有在 {seconds} 秒内回来：它那台机器上的启动方式没有把它拉起来（装不上包，或者没有这条启动方式）",
+  "cmd.upgrade.remoteWrongVersion":
+    "宿主回来了，但它是 v{actual}，不是升级目标的 v{version}：那一台的启动方式拉起的是另一版",
   "cmd.think.followDefault": "跟随模型默认",
   "cmd.think.clearHintSession": "清除本会话的思考参数",
   "cmd.think.clearHintAgent": "清除助手定义上的思考参数",

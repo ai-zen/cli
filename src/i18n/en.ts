@@ -198,6 +198,13 @@ export const en: Record<string, string> = {
     "The host did not move to v{version}: {error} (it is still running v{current})",
   "cmd.upgrade.backToConnect":
     "The host is being relaunched as v{version}; reconnect once it is back",
+  "cmd.upgrade.waiting":
+    "The host is coming back as v{version}; waiting for the launcher on that machine to bring it up…",
+  "cmd.upgrade.remoteDone": "The host is now v{version}: reconnect to use it",
+  "cmd.upgrade.remoteNotBack":
+    "The host exited for v{version} and did not come back within {seconds}s: nothing on that machine relaunched it (the package could not be installed, or there is no launcher)",
+  "cmd.upgrade.remoteWrongVersion":
+    "The host came back as v{actual}, not the v{version} it was upgraded to: the launcher on that machine brought up a different version",
   "cmd.think.followDefault": "Follow the model default",
   "cmd.think.clearHintSession": "Remove this session's reasoning params",
   "cmd.think.clearHintAgent": "Remove the agent's reasoning params",

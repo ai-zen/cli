@@ -43,7 +43,7 @@ import { resolveCredential } from "../config-editor.js";
 import { cliEnv } from "../env.js";
 import { failureLines, failureText } from "../failure.js";
 import { recentFailures } from "../failure-ledger.js";
-import { readHostStatus } from "../host-status.js";
+import { readHostStatus, waitForHostReturn, type HostReturn } from "../host-status.js";
 import { SUPPORTED_LOCALES, getLocale, normalizeLocale, t } from "../i18n/index.js";
 import { persistLocale } from "../i18n/preferences.js";
 import { parseMcpScope, pickStartScope } from "../mcp-command.js";
@@ -102,12 +102,24 @@ export interface ChatCommandHost {
   /**
    * 这一条连接是怎么连上的：本机那一台（发现文件 + 拉起）还是按地址连的那一台。
    *
-   * 命令层用它判一件具体的事：**这一台有没有「替它装包再拉起」的路**。只有本机那一台有 ——
-   * `ensureHost` 就在那条路上；按地址连的那一台没有（装包只能发生在它那台机器上，而那边有没有
-   * 启动方式我们不知道），所以 `/upgrade` 在那一台上要明说做不了，不能把 `host.upgrade` 发过去 ——
-   * 那会让它写下 pin 然后退出，而没人会把它拉起来。
+   * 命令层用它判一件具体的事：**这一台有没有「替它装包再拉起」的路**。本机那一台一定有（`ensureHost`
+   * 就在那条路上）；按地址连的那一台要看它自报的那一格（{@link ChatCommandHost.hostLauncher}）——
+   * 装包只能发生在它那台机器上。
    */
   hostMode: "local" | "remote";
+  /**
+   * 那一台自报的「这台机器上有没有人能在装完包之后把它重新拉起来」（`host.initialize.launcher`）。
+   *
+   * 只有 `true` 时远端那一台也走得完一趟真升级（挑版本 → `host.upgrade` → 等它按新版本回来）；
+   * `false` 与缺省（旧宿主没这一格，不知道）都按「没有」收场。本机那一台不读它。
+   */
+  hostLauncher?: boolean;
+  /**
+   * 「宿主退出之后等它按新那一版回来」那一步。缺省是 `host-status.ts` 的 `waitForHostReturn`：
+   * 拿 `cliEnv()` 一遍遍问宿主在不在、是哪一版。用例换掉它 —— 一条等满上界的失败要真等三分钟，
+   * 而这里只需要验「三种结果各上哪一句」。
+   */
+  waitHost?: (target: string) => Promise<HostReturn>;
   /**
    * 把「下一段会话开在哪个项目」交给上层（本机那一份记忆 + 新会话那一条的 `workspaceId`）。
    *
@@ -1083,13 +1095,23 @@ const cmdLang: CommandHandler = async ({ push, args, refreshLocale, api, logger 
 
 const HOST_PACKAGE = "@ai-zen/agents-host";
 
-const cmdUpgrade: CommandHandler = async ({ api, push, exit, runNpm, pick, hostMode }) => {
+const cmdUpgrade: CommandHandler = async ({
+  api,
+  push,
+  exit,
+  runNpm,
+  pick,
+  hostMode,
+  hostLauncher,
+  waitHost,
+}) => {
   const npm = runNpm ?? defaultRunNpm;
 
-  // 远端那一台没有「替它装包」的路：装包只能发生在它那台机器上，而那边的启动方式我们既不知道、
-  // 也指挥不动。发一条 `host.upgrade` 过去的结果是它写下 pin 然后退出 —— 那一台就此没了，界面还在
-  // 转圈。所以这一支在这里明说做不了，一个字节都不发（PRD 4.5：不许静默，也不许留成转圈）
-  if (hostMode !== "local") {
+  // 远端那一台只有它自报「这台机器上有人能在装完包之后把它重新拉起来」时才升得动：装包只能发生在它那台
+  // 机器上，宿主自己既不装包、也不 exec 回自己（PRD 4.5）。它说没有、或者旧宿主没报这一格（不知道），
+  // 都按今天这一句收场、一个字节都不发 —— 发了的结果是它写下 pin 然后退出，那一台就此没了，界面还在
+  // 转圈。判据只能是 `true`：缺省值按「没有」读才是保守的那一边
+  if (hostMode !== "local" && hostLauncher !== true) {
     push(t("这一台是远端按地址连的：它那台机器上没有替我装包的路，升级这一步做不了"), "error");
     return;
   }
@@ -1143,7 +1165,35 @@ const cmdUpgrade: CommandHandler = async ({ api, push, exit, runNpm, pick, hostM
     );
     return;
   }
-  exit({ backToConnect: t("cmd.upgrade.backToConnect", { version: accepted.version }) });
+  // 本机那一台：这一版随后由这一侧按 pin 用 npx 拉起来，那一刻不在界面上 —— 回连接屏，不再探
+  if (hostMode === "local") {
+    exit({ backToConnect: t("cmd.upgrade.backToConnect", { version: accepted.version }) });
+    return;
+  }
+  // 远端那一台：这条连接马上断，等那一台的启动方式按 pin 把它拉回来。三种结果各一句：
+  // 回来的就是这一版 / 起来的是另一版 / 等满上界也没回来
+  push(t("cmd.upgrade.waiting", { version: accepted.version }));
+  const wait = waitHost ?? ((wanted: string) => waitForHostReturn(cliEnv(), wanted));
+  const outcome = await wait(accepted.version);
+  if (outcome.kind === "returned") {
+    exit({ backToConnect: t("cmd.upgrade.remoteDone", { version: outcome.version }) });
+    return;
+  }
+  if (outcome.kind === "wrong-version") {
+    exit({
+      backToConnect: t("cmd.upgrade.remoteWrongVersion", {
+        version: accepted.version,
+        actual: outcome.version,
+      }),
+    });
+    return;
+  }
+  exit({
+    backToConnect: t("cmd.upgrade.remoteNotBack", {
+      version: accepted.version,
+      seconds: Math.max(1, Math.round(outcome.waitedMs / 1000)),
+    }),
+  });
 };
 
 const cmdKey: CommandHandler = async ({ openKeyEditor }) => {

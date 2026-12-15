@@ -14,6 +14,8 @@
  * | 逐步骤报进度 | 「逐步骤报进度」那条 |
  * | 调宿主之前问一次，三件事说清（目标版本 / 宿主做哪一半 / 会踢掉谁） | 「调宿主之前先问一句」那三条 |
  * | 选「否」时一次 `host.upgrade` 都没有 | 「选「否」」那条 |
+ * | 远端那一台自报了启动方式：走完一趟真升级，等它按目标那一版回来 | 「远端有启动方式」那三条 |
+ * | 远端那一台没有启动方式（自报没有 / 旧宿主没报）：明说做不了、不发 `host.upgrade` | 「远端没有启动方式」那两条 |
  *
  * npm 一次都不真跑：`ChatCommandHost.runNpm` 是注入口（与 `notice` / `api` 同一个路子），这里的假
  * 实现只按 argv 回答，于是「查发布标签」在 CI 里不连 registry。
@@ -36,6 +38,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { applyCliEnv, resolveCliEnv } from "../env.js";
 import { DEFAULT_LOCALE, setLocale, t } from "../i18n/index.js";
 import type { NpmCli, RunNpm } from "../npm.js";
+import type { HostReturn } from "../host-status.js";
 import type { ChatSession } from "../session.js";
 import { runCommand, type ChatCommandHost } from "./handlers.js";
 import type { CommandApi } from "./types.js";
@@ -107,8 +110,12 @@ interface Scenario {
   upgradedVersion?: string;
   /** `host.upgrade` 的拒绝原话（宿主渲染好的人话）；给了就当它报错 */
   upgradeError?: string;
-  /** 这一条连接是怎么连上的（缺省本机那一台）：远端按地址连的那一台没有替它装包的路 */
+  /** 这一条连接是怎么连上的（缺省本机那一台）：远端按地址连的那一台要看它自报的启动方式 */
   hostMode?: "local" | "remote";
+  /** 那一台自报的 `host.initialize.launcher`：缺省不给 = 旧宿主没这一格（不知道） */
+  hostLauncher?: boolean;
+  /** 「等它按新那一版回来」那一步的替身：缺省是 `waitForHostReturn`，这一组用例不真等三分钟 */
+  waitHost?: (target: string) => Promise<HostReturn>;
 }
 
 /** 假的 npm：只回答 `npm view`，别的命令行一次都不跑 */
@@ -182,9 +189,10 @@ function createHost(scenario: Scenario = {}) {
     setInputText: vi.fn(),
     refreshLocale: vi.fn(),
     localHost: true,
-    // 这一台是本机那一台（发现文件 + 拉起）：`/upgrade` 只在这一台上做得了 —— 按地址连的那一台要
-    // 明说做不了（见下面那一组用例）
+    // 这一台是本机那一台（发现文件 + 拉起）还是按地址连的那一台；远端那一台另外看它自报的启动方式
     hostMode: scenario.hostMode ?? "local",
+    ...(scenario.hostLauncher === undefined ? {} : { hostLauncher: scenario.hostLauncher }),
+    ...(scenario.waitHost === undefined ? {} : { waitHost: scenario.waitHost }),
     enterWorkspace: vi.fn(async () => {}),
     runNpm: fakeNpm(scenario, npmCalls),
   };
@@ -392,14 +400,15 @@ describe("/upgrade：两个失败各有各的人话（不静默、不假装成�
 });
 
 /**
- * 远端那一台（按地址连的）：这一台机器上没有替它装包的路。
+ * 远端那一台（按地址连的）：它自报的那一格说了算。
  *
  * 判据是 PRD 4.5 那一句「装包只能发生在宿主那台机器上」：`host.upgrade` 发过去的结果是它写下 pin
- * 然后退出，而它那台机器上有没有启动方式我们既不知道、也指挥不动 —— 于是「已经关掉了、没人拉、
- * 界面还在转圈」。所以这一支一个字节都不发，明说做不了。
+ * 然后退出 —— 那一台机器上有启动方式时，那一句启动方式会把它按新版本拉起来（走完真升级）；没有时
+ * 就是「已经关掉了、没人拉、界面还在转圈」。`false` 与旧宿主缺这一格（不知道）都按「没有」收场，
+ * 一个字节都不发。
  */
-describe("/upgrade：远端按地址连的那一台明说做不了", () => {
-  it("一句明说（不是静默、不是转圈），一次 npm 都不问、一次 `host.upgrade` 都不发", async () => {
+describe("/upgrade：远端没有启动方式：明说做不了", () => {
+  it("旧宿主没报这一格（不知道）：一句明说（不是静默、不是转圈），一次 npm 都不问、一次 `host.upgrade` 都不发", async () => {
     const { host, notices, calls, npmCalls, text } = createHost({ hostMode: "remote" });
 
     await runCommand("upgrade", "/upgrade", host);
@@ -411,6 +420,146 @@ describe("/upgrade：远端按地址连的那一台明说做不了", () => {
     expect(notices[0]!.tone).toBe("error");
     expect(text()).toContain("没有替我装包的路");
     expect(text()).toContain("做不了");
+    expect(host.exit).not.toHaveBeenCalled();
+  });
+
+  it("宿主自报没有（launcher: false）：同一句照旧，`host.upgrade` 一次都没发", async () => {
+    const { host, notices, calls, npmCalls, text } = createHost({
+      hostMode: "remote",
+      hostLauncher: false,
+    });
+
+    await runCommand("upgrade", "/upgrade", host);
+
+    expect(calls).toEqual([]);
+    expect(npmCalls).toEqual([]);
+    expect(notices).toEqual([
+      {
+        text: "这一台是远端按地址连的：它那台机器上没有替我装包的路，升级这一步做不了",
+        tone: "error",
+      },
+    ]);
+    expect(text()).toContain("没有替我装包的路");
+    expect(host.exit).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * 远端那一台自报了启动方式（`host.initialize.launcher: true`）：这一趟走完真升级。
+ *
+ * 客户端那一侧的动作与「本机由客户端 npx 拉起」是同一串（挑版本 → 告诉宿主 → 等它回来），
+ * 区别只在「等它回来」这一环：本机那一台由这一侧按 pin 拉起，远端那一台由那一台机器上的启动方式拉起。
+ * 三种失败各有一句：拿不到这一版（宿主拒）/ 那台机器没起来 / 起来了但不是那一版。
+ */
+describe("/upgrade：远端有启动方式 → 走完一趟真升级", () => {
+  it("告诉宿主之后等它按目标那一版回来：报一句「已升级」，再回连接屏", async () => {
+    const waited: string[] = [];
+    const { host, calls, notices } = createHost({
+      hostMode: "remote",
+      hostLauncher: true,
+      waitHost: async (target) => {
+        waited.push(target);
+        return { kind: "returned", version: target };
+      },
+    });
+
+    await runCommand("upgrade", "/upgrade", host);
+
+    expect(calls).toEqual([{ method: "host.upgrade", verb: "mutate", params: { version: NEWER } }]);
+    expect(waited).toEqual([NEWER]);
+    expect(notices.map((notice) => notice.text)).toEqual([
+      t("download.stage.resolving"),
+      t("cmd.upgrade.found", { current: CURRENT, target: NEWER }),
+      t("cmd.upgrade.handoff", { version: NEWER }),
+      t("cmd.upgrade.waiting", { version: NEWER }),
+    ]);
+    expect(host.exit).toHaveBeenCalledWith({
+      backToConnect: t("cmd.upgrade.remoteDone", { version: NEWER }),
+    });
+  });
+
+  it("已经是最新的（G55）：远端也明说无需升级，不问宿主也不等它回来", async () => {
+    const waited: string[] = [];
+    const { host, calls, notices, errors } = createHost({
+      hostMode: "remote",
+      hostLauncher: true,
+      // 两个 tag 都不比正在跑的那一版新
+      distTags: { latest: OLDER, alpha: CURRENT },
+      waitHost: async (target) => {
+        waited.push(target);
+        return { kind: "never-returned", waitedMs: 1 };
+      },
+    });
+
+    await runCommand("upgrade", "/upgrade", host);
+
+    expect(calls).toEqual([]);
+    expect(waited).toEqual([]);
+    expect(errors()).toEqual([]);
+    expect(host.exit).not.toHaveBeenCalled();
+    expect(notices.at(-1)).toEqual({
+      text: t("cmd.upgrade.newest", { version: CURRENT }),
+      tone: "info",
+    });
+  });
+
+  it("那台机器没起来（等满上界）：一句说清等了多少秒，不回连接屏装成功", async () => {
+    const { host, calls } = createHost({
+      hostMode: "remote",
+      hostLauncher: true,
+      waitHost: async () => ({ kind: "never-returned", waitedMs: 6000 }),
+    });
+
+    await runCommand("upgrade", "/upgrade", host);
+
+    expect(calls).toEqual([{ method: "host.upgrade", verb: "mutate", params: { version: NEWER } }]);
+    expect(host.exit).toHaveBeenCalledWith({
+      backToConnect: t("cmd.upgrade.remoteNotBack", { version: NEWER, seconds: 6 }),
+    });
+  });
+
+  it("它起来了但不是那一版：说的是两个版本号，不折成「没起来」", async () => {
+    const { host, calls } = createHost({
+      hostMode: "remote",
+      hostLauncher: true,
+      waitHost: async () => ({ kind: "wrong-version", version: OLDER }),
+    });
+
+    await runCommand("upgrade", "/upgrade", host);
+
+    expect(calls).toEqual([{ method: "host.upgrade", verb: "mutate", params: { version: NEWER } }]);
+    expect(host.exit).toHaveBeenCalledWith({
+      backToConnect: t("cmd.upgrade.remoteWrongVersion", { version: NEWER, actual: OLDER }),
+    });
+  });
+
+  it("拉不下来（宿主说 registry 上没有这一版）：原话上屏，不等它回来", async () => {
+    const rejection = `「${NEWER}」升不了：registry 上没有它，磁盘上也不是这一版`;
+    const waited: string[] = [];
+    const { host, calls, errors } = createHost({
+      hostMode: "remote",
+      hostLauncher: true,
+      upgradeError: rejection,
+      waitHost: async (target) => {
+        waited.push(target);
+        return { kind: "returned", version: target };
+      },
+    });
+
+    await runCommand("upgrade", "/upgrade", host);
+
+    expect(calls).toEqual([{ method: "host.upgrade", verb: "mutate", params: { version: NEWER } }]);
+    expect(waited).toEqual([]);
+    expect(errors()).toEqual([
+      {
+        text: t("cmd.upgrade.rejected", {
+          version: NEWER,
+          error: rejection,
+          current: CURRENT,
+        }),
+        tone: "error",
+      },
+    ]);
     expect(host.exit).not.toHaveBeenCalled();
   });
 });

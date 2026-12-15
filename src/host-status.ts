@@ -106,6 +106,64 @@ export async function readHostStatus(env: CliEnv): Promise<HostStatus> {
   }
 }
 
+/**
+ * 「宿主退出之后等它按新那一版回来」的结果，三档各对应一句不同的话。
+ *
+ * - `returned`：那一版回来了（`version` 就是它报的那一格）；
+ * - `wrong-version`：它先不在过、之后又在了，但报的是另一版 —— 那一台的启动方式拉起的是别的；
+ * - `never-returned`：等满上界也没看到目标那一版（没回来，或者一直还是旧那一版没退）。
+ */
+export type HostReturn =
+  | { readonly kind: "returned"; readonly version: string }
+  | { readonly kind: "wrong-version"; readonly version: string }
+  | { readonly kind: "never-returned"; readonly waitedMs: number };
+
+/** 等它回来的缺省上界：`npx` 首次要下包，慢网几分钟（与 `npm.ts` 那条 120s 是同量级的下一格） */
+export const HOST_RETURN_TIMEOUT_MS = 180_000;
+/** 隔多久问一次：一次探活就是一条 ws 连接，密了会把那一台淹在握手帧里 */
+const HOST_RETURN_POLL_MS = 500;
+
+export interface HostReturnOptions {
+  /** 多久没等到算「没起来」。缺省 {@link HOST_RETURN_TIMEOUT_MS} */
+  readonly timeoutMs?: number;
+  /** 隔多久问一次。缺省 500ms */
+  readonly pollMs?: number;
+}
+
+/**
+ * 等宿主按目标版本回来：一遍遍问 {@link readHostStatus}，直到三档里的一档成立。
+ *
+ * 读的是同一个读数（`--server-status` 与 `/version` 也是它）：另写一份探活，就会出现「状态那边说
+ * 在跑、这里说没回来」。
+ *
+ * `host.upgrade` 的退出排在答复之后（`host/lifecycle.ts` 的 `setImmediate`），所以刚拿到回执那一拍
+ * 旧宿主还在、报的正是旧版本 —— 「连得上但版本不对」在它真的下去过之前不算「回来了但版本不对」，
+ * 否则一次正常的升级会被报成拉起了另一版。
+ */
+export async function waitForHostReturn(
+  env: CliEnv,
+  target: string,
+  options: HostReturnOptions = {},
+): Promise<HostReturn> {
+  const timeoutMs = options.timeoutMs ?? HOST_RETURN_TIMEOUT_MS;
+  const pollMs = options.pollMs ?? HOST_RETURN_POLL_MS;
+  const startedAt = Date.now();
+  const deadline = startedAt + timeoutMs;
+  let sawDown = false;
+  for (;;) {
+    const status = await readHostStatus(env);
+    if (status.running) {
+      if (status.host.version === target) return { kind: "returned", version: status.host.version };
+      if (sawDown) return { kind: "wrong-version", version: status.host.version };
+    } else {
+      sawDown = true;
+    }
+    const now = Date.now();
+    if (now >= deadline) return { kind: "never-returned", waitedMs: now - startedAt };
+    await new Promise((resolve) => setTimeout(resolve, Math.min(pollMs, deadline - now)));
+  }
+}
+
 /** 失败那一句：`Error` 取原话，别的来路（抛了个字符串）也说得出来 */
 function sentenceOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
