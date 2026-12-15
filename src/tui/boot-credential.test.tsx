@@ -239,12 +239,111 @@ describe("ensureBootCredential：开会话之前那一趟", () => {
     expect(frame).toContain(t("wiz.onboard.title"));
     // 那一屏不是失败屏：宿主那一句「无法启动会话」一个字都不该出现
     expect(frame).not.toContain("无法启动会话");
-    // 这台还没有一家能选的端点：清单那一行说的是「空」，不是一句错
-    expect(frame).toContain(t("wiz.listEmpty"));
+    // 一家带模型的端点都没有：清单不是一句「空」+ 只剩 Esc（那是一条出不去也进不来的路），
+    // 而是一个能走的入口
+    expect(frame).toContain(t("wiz.endpoints.newItem"));
+    expect(frame).not.toContain(t("wiz.listEmpty"));
 
     // 向导里放弃（Esc）：不进界面，也不是失败
     screens[0]!.stdin.write(ESC);
     await expect(pending).resolves.toEqual({ kind: "cancelled" });
+  });
+
+  it("一台模型都没有：从那一行进场能走通 —— 建端点 → 建那一条模型 → 回清单选它 → onboarded", async () => {
+    // 假宿主手里那一份文档：三笔写（建端点 / 建模型 / 默认项）逐笔落到它上面，返回的也是它
+    let doc: Record<string, unknown> = { endpoints: [], models: [], imageModels: [] };
+    const { host, calls } = fakeHost({
+      "config.get": () => ({ config: doc }),
+      "config.agents.list": () => [definition()],
+      "config.mcp.list": () => ({ servers: [] }),
+      "config.endpoints.create": (params) => {
+        doc = {
+          ...doc,
+          endpoints: [...(doc.endpoints as unknown[]), params["endpoint"]],
+        };
+        return { config: doc };
+      },
+      "config.models.create": (params) => {
+        doc = { ...doc, models: [...(doc.models as unknown[]), params["model"]] };
+        return { config: doc };
+      },
+      "config.defaults.update": (params) => {
+        doc = { ...doc, defaultModel: params["defaultModel"] };
+        return { config: doc };
+      },
+    });
+    const { mount, screens } = harness();
+
+    const pending = ensureBootCredential({ host, workspaceId: "ws-1", agentId: "default", mount });
+    await until(() => screens.length === 1, "上手那一屏挂上来");
+    await tick();
+    const screen = screens[0]!;
+
+    // 第一下：那一个入口（不是 Esc）
+    screen.stdin.write(ENTER);
+    await tick();
+    expect(screen.stdout.lastFrame() ?? "").toContain(t("wiz.newEndpoint.nameTitle"));
+
+    screen.stdin.write("网关");
+    await tick();
+    screen.stdin.write(ENTER);
+    await tick();
+    expect(screen.stdout.lastFrame() ?? "").toContain(t("wiz.newEndpoint.baseUrlTitle"));
+
+    screen.stdin.write("https://gw.example.com/v1");
+    await tick();
+    screen.stdin.write(ENTER);
+    await tick();
+    screen.stdin.write("sk-gw");
+    await tick();
+    screen.stdin.write(ENTER);
+    await until(
+      () => calls.some((call) => call.method === "config.endpoints.create"),
+      "建端点那一笔落地",
+    );
+
+    // 端点建完不停：这一家还没有模型，接着问那一条
+    await until(
+      () => (screen.stdout.lastFrame() ?? "").includes(t("wiz.models.createTitle")),
+      "接着问那一条模型",
+    );
+    await tick();
+    screen.stdin.write("我的模型");
+    await tick();
+    screen.stdin.write(ENTER);
+    await tick();
+    expect(screen.stdout.lastFrame() ?? "").toContain(t("wiz.models.familyTitle"));
+
+    screen.stdin.write("openai-chat");
+    await tick();
+    screen.stdin.write(ENTER);
+    await until(
+      () => calls.some((call) => call.method === "config.models.create"),
+      "建模型那一笔落地",
+    );
+
+    // 那一笔就是那家的第一台：标成首要模型，回到清单选它那一下才落得下默认项
+    expect(calls.find((call) => call.method === "config.models.create")?.params).toMatchObject({
+      model: { id: "model", endpointId: "endpoint", primary: true },
+    });
+
+    // 回到上手那一屏：那一家有模型了，选它 → 它带着钥匙 → 直接把默认项落下并关屏
+    await until(
+      () => (screen.stdout.lastFrame() ?? "").includes(t("wiz.onboard.title")),
+      "回到上手那一屏",
+    );
+    // 新那一屏的键是在 passive effect 里订上的（排在画帧之后）：敲键前先让一拍
+    await tick();
+    screen.stdin.write(ENTER);
+    await until(
+      () => calls.some((call) => call.method === "config.defaults.update"),
+      "默认项那一笔落地",
+    );
+    expect(calls.find((call) => call.method === "config.defaults.update")?.params).toEqual({
+      defaultModel: "model",
+    });
+    // 走通的那一条路交回的是 onboarded（不是 cancelled）
+    await expect(pending).resolves.toEqual({ kind: "onboarded", modelId: "model" });
   });
 
   it("有模型但这台端点没有密钥：同样是那一屏，填完密钥那一下就把这一趟收尾", async () => {

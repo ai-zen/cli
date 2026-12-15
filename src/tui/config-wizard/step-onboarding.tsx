@@ -9,6 +9,7 @@ import {
 import { WizardContext } from "./engine.js";
 import { ListStep } from "./list.js";
 import { PromptScreen } from "./prompt.js";
+import { NEW_ENDPOINT } from "./types.js";
 import { t } from "../../i18n/index.js";
 
 export function renderOnboardingStep(ctx: WizardContext): ReactNode {
@@ -41,8 +42,29 @@ export function renderOnboardingStep(ctx: WizardContext): ReactNode {
         rows={rows}
         title={t("wiz.onboard.title")}
         subtitle={t("wiz.onboard.desc")}
-        items={items}
+        // 一台带模型的端点都没有（配置里 `models` 是空的）：这一屏就只剩 Esc，而配置中心那扇门
+        // （按 k）在会话屏上才有 —— 那是一条出不去也进不来的路。给一个入口：建端点 → 建它那一条
+        // 模型 → 回到这一屏选它
+        items={
+          items.length > 0
+            ? items
+            : [
+                {
+                  label: t("wiz.endpoints.newItem"),
+                  value: NEW_ENDPOINT,
+                  hint: t("wiz.endpoints.newItemHint"),
+                },
+              ]
+        }
         onPick={(endpointId) => {
+          if (endpointId === NEW_ENDPOINT) {
+            go({
+              kind: "new-endpoint",
+              field: "name",
+              draft: { name: "", baseUrl: "", apiKey: "" },
+            });
+            return;
+          }
           if (endpointHasKey(config, endpointId)) {
             void runWrite(() => saveOnboardingKey(endpointId, undefined));
             return;

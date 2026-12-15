@@ -2,6 +2,7 @@ import { ReactNode } from "react";
 import { apiKeyGuide, uniqueEndpointId } from "../../config-editor.js";
 import { WizardContext } from "./engine.js";
 import { PromptScreen } from "./prompt.js";
+import type { WizardStep } from "./types.js";
 import { t } from "../../i18n/index.js";
 
 export function renderNewEndpointStep(ctx: WizardContext): ReactNode {
@@ -18,6 +19,7 @@ export function renderNewEndpointStep(ctx: WizardContext): ReactNode {
     setStep,
     cols,
     rows,
+    props,
   } = ctx;
   if (activeStep.kind !== "new-endpoint") return null;
   const field = activeStep.field;
@@ -107,6 +109,10 @@ export function renderNewEndpointStep(ctx: WizardContext): ReactNode {
       onSubmit={(value) => {
         const apiKey = value.trim();
         const id = uniqueEndpointId(config, draft.name);
+        // 上手那一条链（`onboarding`）不能停在这一笔上：这一家还没有模型，回到清单仍是空的。
+        // 接着问那一条模型，问完再回清单；这两笔之间不关屏（`engine.ts` 的 `runWrite`）
+        const after: WizardStep =
+          props.onboarding === true ? { kind: "new-model", endpointId: id } : { kind: "endpoints" };
         void runWrite(
           () =>
             addEndpoint(
@@ -122,7 +128,7 @@ export function renderNewEndpointStep(ctx: WizardContext): ReactNode {
                 suffix: apiKey ? "" : t("wiz.newEndpoint.keyPending"),
               }),
             ),
-          { kind: "endpoints" },
+          after,
         );
       }}
       onCancel={() => {

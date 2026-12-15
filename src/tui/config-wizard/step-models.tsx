@@ -57,6 +57,7 @@ export function renderModelsStep(ctx: WizardContext): ReactNode {
     imageModelFields,
     cols,
     rows,
+    props,
   } = ctx;
   const imageModels = config.imageModels ?? [];
 
@@ -385,6 +386,9 @@ export function renderModelsStep(ctx: WizardContext): ReactNode {
                 name: activeStep.name,
                 endpointId: activeStep.endpointId,
                 family,
+                // 上手那一条链里这一条就是那家的第一台：标成首要模型，回到清单选它那一下才落得
+                // 下默认项（`primaryModelOf` 看的就是这一位）
+                ...(props.onboarding === true ? { primary: true } : {}),
               },
               t("wiz.models.created", { name: activeStep.name, id }),
             );
@@ -392,7 +396,8 @@ export function renderModelsStep(ctx: WizardContext): ReactNode {
               setError(failure);
               return;
             }
-            go({ kind: "model", modelId: id });
+            // 上手那一条链回清单（那一家现在有模型了，清单上才看得见它）；配置中心照旧进详情屏
+            go(props.onboarding === true ? { kind: "onboarding" } : { kind: "model", modelId: id });
           })();
         }}
         onCancel={() => go({ kind: "models-of-endpoint", endpointId: activeStep.endpointId })}

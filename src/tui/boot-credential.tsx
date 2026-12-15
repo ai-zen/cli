@@ -10,6 +10,11 @@
  * 选中、选中的那一台用的端点没有密钥。指不到模型的情形（那台模型不在配置里、或者它指的端点不在
  * 配置里）不算「没配好」—— 那是「这一条模型用不了」，宿主在建会话时会自己说，这里放行。
  *
+ * **只有 open 之前这一判，没有 open 之后的第二判。** 续接那一段的行上写着哪个模型 id，客户端在
+ * 开会话之前不知道（行是 `session.open` 才交回来的）；那一台要是没密钥，进去之后第一次投递会收到
+ * 宿主那句「这个端点没有密钥」—— 那句话是真的、也是清楚的，不是静默。为了接住它再在 open 之后
+ * 摆一次同一屏，代价是同一次启动可能连摆两回向导，换不来多少。
+ *
  * 从不：替用户挑模型（那一格由向导里那一下确认写进配置，或者由宿主在第一次写密钥时顺手落下）、
  * 把读配置的失败折成「还没配」（读不出来是真失败，原样交给调用方）。
  */
@@ -41,7 +46,12 @@ export function missingCredential(
   const modelId = textOf(agentModelId) ?? textOf(config.defaultModel);
   if (modelId === undefined) return "no-model-chosen";
   const credential = resolveCredential(config, modelId);
+  // 认不出这一条模型（模型不在配置里、它指的端点不在配置里）：不是「没有密钥」，放行给宿主
   if (credential === undefined) return null;
+  // 这里只看「这一条模型有没有密钥」，不问「它是不是首选」：端点没标首要模型时向导会记一句
+  // `wiz.onboard.noPrimary` 并只存密钥、不动默认项 —— 那之后仍是这一档，刻意不拦：出厂的四个端点
+  // 都有首要模型，首启走不到那里；落到那一档的人手里已经是自建端点，`/model` 与 `/config` 是他的
+  // 去处，不在首启屏上替他多摆一步
   return credential.configured ? null : "no-key";
 }
 

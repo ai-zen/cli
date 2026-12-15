@@ -381,7 +381,10 @@ export function useWizardEngine(props: ConfigWizardProps): WizardEngine {
       setError(failure);
       return false;
     }
-    if (props.closeOnSave) {
+    // 上手那一条链得连着写几笔（建端点 → 建那一条模型 → 回清单选它）：`closeOnSave` 在那条链上
+    // 只在收笔那一下关屏（`after === "stay"`）。其余各处（配置中心，`onboarding` 不在）照旧：
+    // 写一笔就关，`after` 不看
+    if (props.closeOnSave && !(props.onboarding === true && after !== "stay")) {
       props.onClose(snapshot());
       return true;
     }
