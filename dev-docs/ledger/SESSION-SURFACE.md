@@ -205,27 +205,33 @@ export interface SessionHub {            // 屏那一侧只用这六个
 
 ### 7.4 已裁的两条（照判词写）
 
-1. **`WorkspacePickScreen` 不补触发点。** 旧版那一屏只在「远端 + 从没记过」时弹，而远端那条面整块没有
-   （见 7.5）—— 给 `enterWorkspace` 加一个「进不去就问」的回调，是给一条走不通的路造接口，不做；
-   工包 E 也不建 `workspace-pick.tsx`。**本机不弹那一屏不是丢了行为，旧版本机也不弹**（`--server`
-   没落地才让那句看着像丢了）。`enterWorkspace` 因此恒有一个结果（cwd 换不出项目就是
-   `workspace.ensure` 那一句原话上抛），不回 `null`。
+1. ~~**`WorkspacePickScreen` 不补触发点。**~~ **已改口（2026-12-15）**：那一条的前提是「远端那条面整块
+   没有」，而远端这一轮通了（见 7.5），那一屏也就有了来路 —— 现在它是 `tui/screens/workspace-pick.tsx`，
+   摆出来的判据是「远端那一台 + 从没在这台记过项目（或者记着的那个已经不在了）」，由 `workspace.ts` 的
+   `enterWorkspace` 回 `null` 触发（`tui/index.tsx` 的 `pickWorkspace`）。**本机那一台仍然不弹**（旧版本机
+   也不弹，这一点没变）：它拿当前目录换项目，`enterWorkspace` 在这一支上仍恒有一个结果，换不出就是
+   `workspace.ensure` 那一句原话上抛。
 2. **合帧归屏，不归会话面。** 旧 `ChatSessionNotifier.onChange(immediate)` 那一格今天没有
    （`ChatSession.open` 只给 `(snapshot) => void`），**这是判词不是缺口**：`ChatSession` 交给界面的是
    「事实」（每来一片就交一份快照），60ms 缓冲是对渲染节流的意见、不是对会话状态的意见 —— 由屏那一层
    自己决定什么时候上屏。`ChatSession` 不加 immediate 位，E 那边照这一句写。
 
-### 7.5 远端那一面：不给落点，等 `--server` 那一轮
+### 7.5 远端那一面：五样都落了（2026-12-15 那一轮）
 
-`--server` 只做了地址形状的校验（`env.ts` 的 `serverUrlError`），没有连它的路
-（`server-client/connection.ts` 只连本机那一台）。跟着缺席的五样，逐样一句：
+`--server` / `AI_ZEN_SERVER_URL` 有了连它的路：本机那一台（发现文件 + `run/token.v2`）与远端那一台
+（地址 + 令牌）走**同一条** `openHost`（`server-client/connection.ts`：给 `url` 就按地址连，不发现、
+不拉起），`HostHandles.mode` 说这一条是哪一种来路。上一版逐样写着「不给落点、等 `--server` 那一轮」的
+那五样，逐样一句今天的事实：
 
-| 缺的 | 旧版在哪 | 今天的处置 |
+| 那一样 | 旧版在哪 | 今天落在哪儿 |
 |---|---|---|
-| `workspaceHost` / `WorkspaceHost`（本机还是远端、按地址分开记） | `reference/cli/src/workspace.ts:20-28` | **不给落点**：`workspace.ts` 没有搬这一对。`last-workspace.json` 的形状照旧（`{ [宿主键]: workspaceId }`，本机仍写 `local` 那一格），老文件照样读得出来 —— 远端落地那天不必改形状，键换成那一台的地址 |
-| `workspaceById` | `reference/cli/src/workspace.ts:36-45` | **不给落点**：它只被上面那一支（远端）调用，本机不走 |
-| `workspace-pick` 那一屏（选哪个项目） | `reference/cli/src/tui/screens/workspace-pick.tsx` | **不给落点**：见 7.4 第 1 条，E 不建这一屏 |
-| `--server` 连接管理（连接屏、连远程那一台） | `reference/cli/src/tui/screens/connect.tsx`、旧 `connection.ts` 的 `readConnectPlan` / `saveConnectPlan` | **不给落点**：等 `--server` 那一轮 |
-| 「记住密码」（远端那一台的凭证存哪儿、怎么读） | 旧 `@ai-zen/agents-client` 的 `settings.ts`（那个包已经不在了） | **不给落点**：等 `--server` 那一轮 |
+| `workspaceHost` / `WorkspaceHost`（本机还是远端、按地址分开记） | `reference/cli/src/workspace.ts:20-28` | **已落**：`workspace.ts` 的 `workspaceHost(host)` —— 本机那一台与**回环地址**上那一条都算 `local`（键仍是老文件里那个 `local`），别的地址按它归一化过的那一串记（`wss://…`）。`last-workspace.json` 的形状没变（`{ [宿主键]: workspaceId }`），老文件照样读得出来；两台远端宿主各记各的。判据只有 `isLoopbackHost` 一处（`server-address.ts`） |
+| `workspaceById` | `reference/cli/src/workspace.ts:36-45` | **已落**：`workspace.ts` 的 `workspaceById`（在 `workspace.list` 里按 id 找，找不到 `null`；**失败不吞成 `null`** —— 连不上那一台与「这个项目不在」是两件事）。远端那一支的 `enterWorkspace` 用它：记着的那一个还在就进它，不在（或从没记过）回 `null` |
+| `workspace-pick` 那一屏（选哪个项目） | `reference/cli/src/tui/screens/workspace-pick.tsx` | **已落**：`tui/screens/workspace-pick.tsx`（`WorkspacePickScreen`：`workspace.list` 一屏挑一个，或填一个**宿主上的**路径走 `workspace.ensure`；一个项目都没有时直接进填路径那一屏）。摆出来的判据见 7.4 第 1 条；本机那一台不摆（拿当前目录换项目） |
+| `--server` 连接管理（连接屏、连远程那一台） | `reference/cli/src/tui/screens/connect.tsx`、旧 `connection.ts` 的 `readConnectPlan` / `saveConnectPlan` | **已落**：连哪儿的次序在 `connect-plan.ts`（`resolveConnectPlan`：显式地址 > 记住的那一台 > 本机）；连接屏是 `tui/screens/connect.tsx`（本机 / 远端地址 + 令牌 / 记住密码 / 重试 / 退出）；本机那一台的进度屏是 `tui/screens/host-download.tsx`（五档、不报百分比、真原因 + `R` 重试 + Esc 折回连接屏）；这一串次序在 `tui/connection-gate.ts` 的 `settleConnection`。**两边走同一条 `openHost`**，不为远端另写一套连接；**远端连不上绝不悄悄改连本机**（摆连接屏写它为什么连不上） |
+| 「记住密码」（远端那一台的凭证存哪儿、怎么读） | 旧 `@ai-zen/agents-client` 的 `settings.ts`（那个包已经不在了） | **已落**：`<数据根>/cli/connection.json`（`connect-plan.ts` 的 `readConnection` / `saveConnection`，读法与前两份记忆同一份 `local-memory.ts`）。记的是 `mode` / 地址 / `rememberToken` / 令牌；**要不要落盘由用户答**（连接屏最后一问，默认高亮「不记」），答「不记」时记着的那一串**从文件里删掉** —— 只改旗标的话明文还躺在那儿。令牌来处三档：`AI_ZEN_SERVER_TOKEN`、记住的那一份、连接屏上填的 |
 
-`recallWorkspace` 今天生产侧没有读者（写的那一半有：`enterWorkspace` 与 `/ws`）—— 它等的就是上表第一行。
+顺带两件同一轮的事：`recallWorkspace` 今天有人读了（远端那一支的 `enterWorkspace`）—— 上表第一行等的
+就是它；本来只写不读的那一格因此闭环。以及**远端那一台没有「替它装包」的路**：`/upgrade` 在按地址连的
+那一台上第一道判断就明说做不了（`commands/handlers.ts` 的 `cmdUpgrade` 看 `hostMode`），一个
+`host.upgrade` 都不发 —— 发了它只会写下 pin 然后退出，而没人会把它拉起来（PRD 4.5 那一条）。
