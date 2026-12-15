@@ -55,6 +55,14 @@ export interface EndpointDefinition {
   /** 明文存在文件里（权限 600 由用户保证）；本机端点可以是空串 */
   apiKey: string;
   description?: string;
+  /**
+   * 端点能力（`capabilities.filesApi`）：这家端点认不认 Files API。
+   *
+   * 缺省 `false` 是缺省值（那一格是「认」的肯定话，没写就是不认），不是兜底 —— 宿主那一侧
+   * `readEndpoint` 就按这个口径读（`raw.capabilities.filesApi === true`）。客户端这一边只声明
+   * 形状：读写配置时它原样带过，一个字都不改，也不拿它做任何判断（上传在宿主那一侧）。
+   */
+  capabilities?: { readonly filesApi: boolean };
   /** 用户自己写在端点上的那几格请求头 */
   headers?: Readonly<Record<string, string>>;
   providerSessionHeader?: string;
