@@ -36,6 +36,7 @@ import { join } from "node:path";
 import { startFakeLlm } from "@ai-zen/fake-llm";
 import type { FakeLlm } from "@ai-zen/fake-llm";
 import { pathsFor } from "@ai-zen/agents-sdk/host";
+import { localToken } from "@ai-zen/agents-sdk/server-client";
 import type { HostApi, HostStreamEnd } from "@ai-zen/agents-sdk/server-client";
 import { ClientError } from "@ai-zen/agents-sdk";
 import type { SessionUpdateFrame, SessionWatchFrame } from "@ai-zen/agents-sdk";
@@ -67,9 +68,20 @@ interface Bench {
 
 const benches: Bench[] = [];
 
+/** 只为「连不上之前就拒了」那一类用例建的空数据根（不摆假端点、不起宿主），收尾一并删掉 */
+const empties: string[] = [];
+
 afterEach(async () => {
   for (const bench of benches.splice(0).reverse()) await dispose(bench);
+  for (const dir of empties.splice(0)) await rm(dir, { recursive: true, force: true });
 });
+
+/** 一个空的临时数据根：这一格只用来接住「还没连就拒了」那一类用例 */
+async function freshDir(): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), "ai-zen-cli-empty-"));
+  empties.push(dir);
+  return dir;
+}
 
 describe("连接层", () => {
   it("冷启动：空的数据根里 openHost 拉起一台宿主，session.list 交回空表，发现文件写了、pid 活着", async () => {
@@ -181,6 +193,81 @@ describe("连接层", () => {
       (update) => update.sessionUpdate === "state_update" && update.state === "idle",
     );
     expect(idle?.sessionUpdate === "state_update" ? idle.stopReason : undefined).toBe("end_turn");
+  });
+
+  it("`--server` 那条路：给地址就是按地址连那一台（不发现、不拉第二台），`mode` 是 `remote`", async () => {
+    const bench = await makeBench();
+    const local = await openOn(bench);
+    const running = hostPids(bench.dataRoot);
+
+    // 同一条 `openHost`：远端那一台只多了地址与令牌两格，别的都不变
+    const remote = await openHost({
+      dataRoot: bench.dataRoot,
+      entry: HOST_CLI,
+      url: local.url,
+      token: localToken(pathsFor(bench.dataRoot).tokenFile),
+    });
+    bench.hosts.push(remote);
+
+    expect(remote.mode).toBe("remote");
+    expect(remote.url).toBe(local.url);
+    // 连上是真的连上了：过程表那一格能用，握手快照也在
+    expect((await remote.api["session.list"].query({})).sessions).toEqual([]);
+    expect(remote.procedures).toContain("host.initialize");
+    // 按地址连那一趟不拉起任何东西：这台机器上还是只有原来那一台
+    expect(hostPids(bench.dataRoot)).toEqual(running);
+  });
+
+  /**
+   * 远端那一台缺令牌：一句说清（AI_ZEN_SERVER_TOKEN 或者连接屏），而且**一个字节都不发** ——
+   * 拿空串去连得到的是宿主那句「令牌无效」，那句话说错了对象。
+   */
+  it("远端缺令牌：一句「要一串访问令牌」，一次都不连（不拿空串去撞）", async () => {
+    await expect(
+      openHost({ dataRoot: await freshDir(), url: "wss://10.0.0.5:8790" }),
+    ).rejects.toThrow("AI_ZEN_SERVER_TOKEN");
+  });
+
+  it("回环地址上没给令牌：读同一个数据根里本机那一串（`--server 127.0.0.1:8790` 就是这一条）", async () => {
+    const bench = await makeBench();
+    const local = await openOn(bench);
+
+    const remote = await openHost({ dataRoot: bench.dataRoot, url: local.url });
+    bench.hosts.push(remote);
+
+    expect(remote.mode).toBe("remote");
+    expect((await remote.api["session.list"].query({})).sessions).toEqual([]);
+  });
+
+  it("地址读不出形状：当场说（`ftp://` 不是「以后会支持」）", async () => {
+    await expect(
+      openHost({ dataRoot: await freshDir(), url: "ftp://example.com", token: "tok" }),
+    ).rejects.toThrow("Not a valid host address");
+  });
+
+  /**
+   * 进度那一格：本机那一趟是「阶段」几档（拉起 → 连上），`connected` 由这一层在握完手之后报；
+   * 宿主本来就在跑时 `ensureHost` 一档都不报，所以只有 `connected`。
+   */
+  it("onStage：冷启动报 resolving → starting → connected；已经在跑的宿主只报 connected", async () => {
+    const bench = await makeBench();
+    const stages: string[] = [];
+    const first = await openHost({
+      dataRoot: bench.dataRoot,
+      entry: HOST_CLI,
+      onStage: (stage) => stages.push(stage),
+    });
+    bench.hosts.push(first);
+    expect(stages).toEqual(["resolving", "starting", "connected"]);
+
+    const again: string[] = [];
+    const second = await openHost({
+      dataRoot: bench.dataRoot,
+      entry: HOST_CLI,
+      onStage: (stage) => again.push(stage),
+    });
+    bench.hosts.push(second);
+    expect(again).toEqual(["connected"]);
   });
 
   it("宿主被杀之后：流以 lost 收场，这之后叫不动它（connection_lost），镜像不再说它活着", async () => {

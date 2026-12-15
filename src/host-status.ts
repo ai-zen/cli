@@ -23,6 +23,9 @@
  * `--server-status` 打出去的是一份 JSON，但 `reason` 那一格不是纯供脚本分支的码 —— 它是人读的话（界面里
  * `/upgrade` 就把它原样推给人），所以不按「命令行输出一律英文」办，按当前语言渲染：默认那一档英文，中文
  * 环境中文。认语言是调用方的事（`app.ts` 那一档进这一支之前先 `initLocale`，界面那一档已经认过）。
+ *
+ * 地址的两条判据（是不是回环、远端没带令牌那一句）都不在这里：`server-address.ts` 一处，
+ * `openHost` 与连接屏读的是同一份。
  */
 import { pathsFor } from "@ai-zen/agents-sdk/host";
 import {
@@ -34,6 +37,7 @@ import {
 
 import type { CliEnv } from "./env.js";
 import { t } from "./i18n/index.js";
+import { isLoopbackHost, remoteTokenReason } from "./server-address.js";
 
 /**
  * 宿主状态：在跑就是它的地址、它自报的版本与那两层库，不在跑就是一句原因。
@@ -100,41 +104,6 @@ export async function readHostStatus(env: CliEnv): Promise<HostStatus> {
   } finally {
     await connected.close();
   }
-}
-
-/**
- * 这条地址是不是指向本机。
- *
- * 判据只为一件事：令牌从哪儿来 —— 本机那一串放在同一个数据根的 `run/token.v2`，远端那一串只能由人
- * 交进来。**只此一处**：判据散在两处，某天多认一种写法就只剩一边认它。
- *
- * 没写 scheme 的地址按 `ws://` 读（`--server 127.0.0.1:8790` 是终端里最自然的写法）。读不出来的地址
- * 一律算远端：判成本机等于把本机那一串令牌寄给一个没读懂的地方。
- */
-export function isLoopbackHost(address: string): boolean {
-  const text = address.trim();
-  let hostname: string;
-  try {
-    hostname = new URL(text.includes("://") ? text : `ws://${text}`).hostname;
-  } catch {
-    return false;
-  }
-  const host = hostname.replace(/^\[|\]$/g, "");
-  return host === "localhost" || host === "::1" || host.startsWith("127.");
-}
-
-/**
- * 「远端那一台、这一趟没带令牌」那一句。
- *
- * 两个调用处（这一册的 `readHostStatus` 与进界面那一档的连接门 `tui/connection-gate.ts`）取同一份：
- * 同一件事两个地方各拼一次，下次改措辞就只会改到一边 —— 而屏幕上两处说的本来是同一件事。词条也只有
- * 一条（键即中文原文，那句里带标点与变量，两处各写一遍字面量时改一边漏一边不会报错）。
- */
-export function remoteTokenReason(url: string, tokenFile: string): string {
-  return t(
-    "远端宿主「{url}」的令牌要从 AI_ZEN_SERVER_TOKEN 给：它不在本机，本机数据根里那一串（{tokenFile}）与它无关",
-    { url, tokenFile },
-  );
 }
 
 /** 失败那一句：`Error` 取原话，别的来路（抛了个字符串）也说得出来 */

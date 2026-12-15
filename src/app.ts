@@ -187,6 +187,8 @@ export class CliApp {
       dataRoot: this.env.aiZenDir,
       cwd: this.cwd,
       readStdin: this.readStdin,
+      // `--server` / `AI_ZEN_SERVER_TOKEN` 与「记住的那一台」都在这一份上：一次性那条路也连得上远端
+      env: this.env,
     };
   }
 }

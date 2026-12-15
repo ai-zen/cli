@@ -12,6 +12,12 @@ const versionOf = (spec) => JSON.parse(readFileSync(require.resolve(spec), "utf-
  * `../package.json` 不再指向包根；而 `@ai-zen/agents-sdk` / `-core` 打包后根本不在
  * 消费者机器上。构建时读一次、替换成字面量，比运行期解析更准也更简单。
  *
+ * `__HOST_VERSION__` 是 SDK 那一侧 `hostVersion()` 读的那一格（`packages/sdk/src/host/version.ts`
+ * 只 `declare const` 之后直接读，没有 `typeof` 兜底）：不定义它，运行期会抛一句
+ * `__HOST_VERSION__ is not defined`，而那一句会整句上屏（拉起那一屏把它当「真原因」写出来）。
+ * 它只在「盘上有升级 pin」那一支被叫（`ensureHost` 的 `launchPlan` 拿 pin 上那一版与本地这一版
+ * 比），所以没有 pin 的时候看不出漏了这一格。
+ *
  * `__AGENTS_HOST_RANGE__` 是**宿主那一版**的 semver range（PRD L14）：CLI **声明**宿主的
  * semver range、**不装**它，运行期把这个 range 交给 `npx`，由 npx 解析成「满足范围的最新版」
  * （升级因此是「重新拉起一次」就够，F-E3）。
@@ -44,6 +50,7 @@ const define = {
   __CLI_VERSION__: JSON.stringify(pkg.version),
   __SDK_VERSION__: JSON.stringify(versionOf("@ai-zen/agents-sdk/package.json")),
   __CORE_VERSION__: JSON.stringify(versionOf("@ai-zen/agents-core/package.json")),
+  __HOST_VERSION__: JSON.stringify(versionOf("@ai-zen/agents-host/package.json")),
   __AGENTS_HOST_RANGE__: JSON.stringify(
     hostRangeOf(pkg.devDependencies["@ai-zen/agents-host"], "@ai-zen/agents-host"),
   ),

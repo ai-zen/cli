@@ -327,23 +327,70 @@ export const zh: Record<string, string> = {
   "app.unexpected": "✖ 出现未预期的错误：{error}",
   "app.modelSwitchFailed": "✖ 本会话未能切换到所选模型：{error}",
 
-  // 四句成品句：最上面那句两处共用（`host-status.ts` 的 `remoteTokenReason`，连接门与 `readHostStatus`
-  // 都取它），中间两句只有 `host-status.ts` 用，最后那句只有连接门用。键就是那几句原文，变量写成
+  // 三句成品句：最上面那句三处共用（`server-address.ts` 的 `remoteTokenReason`，`readHostStatus`、
+  // `openHost` 与连接屏都取它），下面两句只有 `host-status.ts` 用。键就是那几句原文，变量写成
   // `{url}` / `{tokenFile}` / `{hostFile}` —— 变量留在词条里面，不拼在词条外面：英文那一句的语序与中文
   // 不同，拼出去是半成品。
-  "远端宿主「{url}」的令牌要从 AI_ZEN_SERVER_TOKEN 给：它不在本机，本机数据根里那一串（{tokenFile}）与它无关":
-    "远端宿主「{url}」的令牌要从 AI_ZEN_SERVER_TOKEN 给：它不在本机，本机数据根里那一串（{tokenFile}）与它无关",
+  "远端宿主「{url}」要一串访问令牌：用 AI_ZEN_SERVER_TOKEN 给，或者在连接屏上填（本机数据根里那一串（{tokenFile}）与它无关）":
+    "远端宿主「{url}」要一串访问令牌：用 AI_ZEN_SERVER_TOKEN 给，或者在连接屏上填（本机数据根里那一串（{tokenFile}）与它无关）",
   "没有发现文件：{hostFile}": "没有发现文件：{hostFile}",
   "读不到本机令牌：{tokenFile}（这个数据根上还没有谁交付过令牌）":
     "读不到本机令牌：{tokenFile}（这个数据根上还没有谁交付过令牌）",
-  "这一版只连接本机那一台宿主：--server、AI_ZEN_SERVER_URL 指定的地址（{url}）还没有连它的路":
-    "这一版只连接本机那一台宿主：--server、AI_ZEN_SERVER_URL 指定的地址（{url}）还没有连它的路",
+  // `/upgrade` 在按地址连的那一台上要说的那一句（PRD 4.5：升级失败必须说清，不许静默）
+  "这一台是远端按地址连的：它那台机器上没有替我装包的路，升级这一步做不了":
+    "这一台是远端按地址连的：它那台机器上没有替我装包的路，升级这一步做不了",
 
+  // 连接屏（`tui/screens/connect.tsx`）：`connect.*` 这一组与旧版同一个键名，文案照旧搬回来
+  "connect.title": "连接宿主",
+  "connect.firstRunHint": "请选择要连哪一台宿主（本机或远端）",
+  "connect.local": "本机",
+  "connect.localHint": "在本机拉起宿主（必要时先下载）",
+  "connect.remote": "远端",
+  "connect.remoteHint": "填写地址与令牌",
+  "connect.retry": "重试",
+  "connect.exit": "退出",
+  "connect.exitHint": "暂不连接",
+  "connect.keys": "↑↓ 选择 · Enter 确认 · Esc 退出",
+  "connect.connecting": "正在连接…",
+  "connect.addressTitle": "宿主地址",
+  "connect.addressHelp": "例：wss://example.com/ai-zen、10.0.0.5:8790（不写协议前缀就当 ws://）",
+  "connect.tokenTitle": "访问令牌",
+  "connect.tokenHelp": "留空表示用本机宿主的令牌（只对回环地址有效；启动宿主时自动生成）",
+  "connect.continue": "继续",
+  "connect.back": "返回",
+  "connect.connect": "连接",
+  "connect.rememberTitle": "记住这一串令牌吗？",
+  "connect.rememberHelp":
+    "记住 = 写进这台机器上的 cli/connection.json；不记 = 下次再填一遍。令牌是这一台宿主唯一的凭据，写不写进盘由你定",
+  "connect.rememberYes": "记住",
+  "connect.rememberYesHint": "下次不用再填",
+  "connect.rememberNo": "不记",
+  "connect.rememberNoHint": "只在这一次用，下次再填",
+
+  // 选项目那一屏（`tui/screens/workspace-pick.tsx`）：只在远端那一台上、且从没记过时摆出来。
+  // 一处叫项目、处处叫项目（PRD 4.5「同一个东西只有一个名字」）
   "ws.folderMissing": "（目录已不在）",
+  "ws.title": "选择一个项目",
+  "ws.hint": "宿主在另一台机器上：下面这些项目与你要填的路径都在那一台机器上",
+  "ws.newLabel": "新建项目…",
+  "ws.loading": "正在读取项目…",
+  "ws.pathTitle": "项目目录（宿主上的路径）",
+  "ws.pathHelp":
+    "例：/srv/repos/api，或以 ~ 开头（宿主上的家目录）。这一条路径在宿主那台机器上，不是你本机的",
+  "ws.pathEmpty": "请填写宿主上的路径",
+  "ws.pathSubmit": "使用这个目录",
+  "ws.back": "返回列表",
+  "ws.keys": "↑↓ 选择 · Enter 确认 · Esc 退出",
 
+  // 拉起本机宿主那一屏（`tui/screens/host-download.tsx`）：只有阶段、没有百分比（进度不确定）
+  "download.title": "准备本机宿主",
   "download.stage.resolving": "查询要下载的版本…",
+  "download.stage.downloading": "下载宿主…",
   "download.stage.installing": "下载并安装宿主（首次较慢）…",
   "download.stage.starting": "启动宿主…",
+  "download.cancelled": "已取消，本机宿主未启动",
+  "download.keysRunning": "Esc / Ctrl+C 取消，回连接屏改连远端",
+  "download.keysFailed": "R 重试 · Esc 回连接屏改连远端",
 
   "cli.help.title": "ai — AI-Zen CLI v{version}",
   "cli.help.usage":

@@ -35,6 +35,8 @@ import { createRequire } from "node:module";
 
 import { AgentNS } from "@ai-zen/agents-core";
 
+import { resolveConnectPlan } from "./connect-plan.js";
+import type { CliEnv } from "./env.js";
 import { openHost } from "./server-client/index.js";
 import type { HostHandles } from "./server-client/index.js";
 import { ChatSession } from "./session.js";
@@ -170,6 +172,12 @@ export interface StdioDeps extends Partial<StdioIo> {
    * `runtime.agent.runOnce`，不建会话行、不建项目行，跑完就散。
    */
   readonly save?: boolean;
+  /**
+   * 这一趟的事实（数据根、`--server` / `AI_ZEN_SERVER_URL`、`AI_ZEN_SERVER_TOKEN`）。给了就按它读
+   * 「上次连的是哪一台」（`connect-plan.ts`）；不给就是本机那一台 —— 用例与「换一份数据根看看」那类
+   * 命令都不传它。
+   */
+  readonly env?: CliEnv;
 }
 
 /**
@@ -235,11 +243,21 @@ export async function runStdio(instruction: string, deps: StdioDeps = {}): Promi
   };
 
   try {
+    // 这一趟连哪儿：显式地址（`--server` / 环境变量）> 记住的那一台（`connection.json`）> 本机。
+    // 一次性那条路**不摆屏、也不问**：连不上就把那一句原话写到 stderr 上、退出码 1（PRD 4.5 那一条
+    // 「失败与取消就地处理」的例外正是这条路：它没有可交互的界面）
+    const plan =
+      deps.env === undefined
+        ? ({ mode: "local" } as const)
+        : await resolveConnectPlan(deps.env, io.writeErr);
     // 宿主入口显式交给 `openHost`：拉起那一趟要跑的是宿主那一份，不是命令行自己（见 `hostEntry`）
     const entry = hostEntry();
     host = await openHost({
       ...(deps.dataRoot === undefined ? {} : { dataRoot: deps.dataRoot }),
       ...(entry === undefined ? {} : { entry }),
+      ...(plan.mode === "remote"
+        ? { url: plan.url, ...(plan.token === undefined ? {} : { token: plan.token }) }
+        : {}),
     });
     const early = stopCode();
     if (early !== undefined) return early;

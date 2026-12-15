@@ -100,6 +100,15 @@ export interface ChatCommandHost {
   /** 这一条连接连的是本机那一台吗：只有本机能拿本进程的目录去登记项目 */
   localHost: boolean;
   /**
+   * 这一条连接是怎么连上的：本机那一台（发现文件 + 拉起）还是按地址连的那一台。
+   *
+   * 命令层用它判一件具体的事：**这一台有没有「替它装包再拉起」的路**。只有本机那一台有 ——
+   * `ensureHost` 就在那条路上；按地址连的那一台没有（装包只能发生在它那台机器上，而那边有没有
+   * 启动方式我们不知道），所以 `/upgrade` 在那一台上要明说做不了，不能把 `host.upgrade` 发过去 ——
+   * 那会让它写下 pin 然后退出，而没人会把它拉起来。
+   */
+  hostMode: "local" | "remote";
+  /**
    * 把「下一段会话开在哪个项目」交给上层（本机那一份记忆 + 新会话那一条的 `workspaceId`）。
    *
    * 为什么它不是这一层的事：项目是会话那一行上的事实（建行之后不改），而这一段会话自己挪不到
@@ -1074,8 +1083,16 @@ const cmdLang: CommandHandler = async ({ push, args, refreshLocale, api, logger 
 
 const HOST_PACKAGE = "@ai-zen/agents-host";
 
-const cmdUpgrade: CommandHandler = async ({ api, push, exit, runNpm, pick }) => {
+const cmdUpgrade: CommandHandler = async ({ api, push, exit, runNpm, pick, hostMode }) => {
   const npm = runNpm ?? defaultRunNpm;
+
+  // 远端那一台没有「替它装包」的路：装包只能发生在它那台机器上，而那边的启动方式我们既不知道、
+  // 也指挥不动。发一条 `host.upgrade` 过去的结果是它写下 pin 然后退出 —— 那一台就此没了，界面还在
+  // 转圈。所以这一支在这里明说做不了，一个字节都不发（PRD 4.5：不许静默，也不许留成转圈）
+  if (hostMode !== "local") {
+    push(t("这一台是远端按地址连的：它那台机器上没有替我装包的路，升级这一步做不了"), "error");
+    return;
+  }
 
   push(t("download.stage.resolving"));
   const tags = await readDistTags(npm, HOST_PACKAGE);

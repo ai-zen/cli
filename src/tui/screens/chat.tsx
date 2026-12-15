@@ -50,7 +50,6 @@ import { parseAppConfig, type AgentDefinition, type AppConfig } from "../../conf
 import { endpointHasKey } from "../../config-editor.js";
 import { t } from "../../i18n/index.js";
 import { failureText } from "../../failure.js";
-import { isLoopbackHost } from "../../host-status.js";
 import { clearSessionNotices } from "../../pending-notices.js";
 import { phaseLine, type PhaseFacts } from "../../session-phase.js";
 import { SessionRateSampler, sessionStatusOf } from "../../session-status.js";
@@ -61,7 +60,7 @@ import {
   subAgentEndingOf,
   subAgentStatusOf,
 } from "../../subagent-status.js";
-import { rememberWorkspace } from "../../workspace.js";
+import { rememberWorkspace, workspaceHost } from "../../workspace.js";
 import type { HostHandles, SessionMirrorSnapshot } from "../../server-client/index.js";
 import {
   CommandHint,
@@ -708,6 +707,9 @@ export function Chat(props: ChatScreenProps) {
     exit("done");
   };
 
+  // 「上次进的是哪个项目」记在哪一格、以及能不能拿本进程的目录去登记项目：都在这一份上
+  const hostKey = workspaceHost(deps.connection);
+
   /** 命令层要的那一张宿主（一行一列都是这一屏此刻的事实） */
   const commandHost = (current: ChatSession): ChatCommandHost => ({
     session: current,
@@ -745,11 +747,12 @@ export function Chat(props: ChatScreenProps) {
     setInputText,
     refreshLocale: () => bumpLocale((n) => n + 1),
     showDetail: (title, lines) => pushDetail(title, lines),
-    // 本机那一台才拿本进程的目录去登记项目：判据只有 `isLoopbackHost` 一处
-    localHost: isLoopbackHost(deps.connection.url),
+    // 本机那一台（含回环地址上那一条）才拿本进程的目录去登记项目：判据在 `workspaceHost` 一处
+    localHost: hostKey.local,
+    hostMode: deps.connection.mode,
     enterWorkspace: async (workspaceId) => {
       deps.sessions.selectWorkspace(workspaceId);
-      await rememberWorkspace(workspaceId, deps.logger);
+      await rememberWorkspace(hostKey, workspaceId, deps.logger);
     },
   });
 

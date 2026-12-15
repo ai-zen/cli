@@ -1,6 +1,7 @@
 /**
- * 进哪个项目：本机这一台用当前目录（已经登记过就复用、没有就登记），并记住「上次进的是哪个」；
- * 另外这一层还管「这个项目上次打开的是哪一段会话」（`last-session.json`，行为账 1.21 与 10.10）。
+ * 进哪个项目：本机那一台用当前目录（已经登记过就复用、没有就登记），远端那一台按它自己记住的那一个
+ * （从没记过就问 —— 由界面摆出选择那一屏）；另外这一层还管「这个项目上次打开的是哪一段会话」
+ * （`last-session.json`，行为账 1.21 与 10.10）。
  *
  * 为什么这两份记忆放在一起：它们是同一件事的两种写法（一份「键 → 值」的 json，落在
  * `<数据根>/cli/` 下面），读法也是同一份（`local-memory.ts` 的三档：不在 / 读不了 / 读成一张表）。
@@ -10,31 +11,28 @@
  *
  * 1. `workspace.list` / `workspace.ensure` 的回执原样折成界面要的那几格（`id` / `name` / 目录），
  *    路径一个字符都不动 —— 远端宿主上的绝对路径在本机可能压根不存在；
- * 2. 记忆文件里**别的键原样留着**：合并写回，读不出来就不写回（见 {@link rememberValue}）；
+ * 2. 记忆文件里**别的键原样留着**：合并写回，读不出来就不写回（`local-memory.ts` 的 `patchMemoryFile`）；
  * 3. 一道过程都不发地回「没有」：记忆不在、键不在、那一格不是字符串，都是 `null` —— 不是异常。
  *
  * 从不：猜路径（`workspace.list` 那一行的 `cwd` 就是它的来源）、自己 stat 目录（`folder.exists` 恒为
- * `null`：问宿主那一边的盘要在客户端 stat 本机的盘，那两件事不是同一件）。
+ * `null`：问宿主那一边的盘要在客户端 stat 本机的盘，那两件事不是同一件）、替远端那一台挑一个项目
+ * （本机的当前目录在它那台机器上可能压根不存在，替他挑了等于在一个别人的目录里说话）。
  *
- * ## 今天只有本机那一台
+ * ## 两份记忆按「哪一台宿主」分开（{@link WorkspaceHost}）
  *
- * 旧版这一层还管「远端宿主上按地址记住上次进的项目」（`workspaceHost` 判本机 / 远端，键是那一台的
- * 地址）。今天的客户端只连本机那一台（`server-client/connection.ts`：数据根 + 本机令牌；`--server`
- * 那一格只做了地址形状的校验，没有连它的路），所以：
+ * `last-workspace.json` 的形状是 `{ [宿主键]: workspaceId }`：本机那一格是 `local`（旧版就留下的名字，
+ * 换了它老文件就读不出来），远端那一格是**那一台的地址**（归一化过的 `ws://…`）。同一台机器连着两台
+ * 远端宿主时，各自的「上次进的是哪个项目」互不相干。
  *
- * - 没有「本机还是远端」这一问，也没有按地址分开的那几个键；
- * - `last-workspace.json` 的形状**照旧**（`{ [宿主键]: workspaceId }`），本机那一格仍写旧版那个键
- *   `local` —— 老文件照样读得出来，`--server` 有落点那一天也不必改形状（键换成那一台的地址）。
- *
- * 这两条记在 `dev-docs/ledger/SESSION-SURFACE.md` 的「离这一面还差什么」那一节里。
+ * 回环地址上的那一台也算本机（`local` 那一格）：`--server 127.0.0.1:8790` 指的是这台机器上的一条连接，
+ * 拿本进程的当前目录去登记它是说得通的 —— 而真正远端的那一台不行。判据只有 `isLoopbackHost` 一处。
  */
-import { promises as fs } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 
 import { cliEnv } from "./env.js";
-import { failureLogText } from "./failure.js";
 import { t } from "./i18n/index.js";
-import { readMemoryFile } from "./local-memory.js";
+import { patchMemoryFile, readMemoryValue } from "./local-memory.js";
+import { isLoopbackHost } from "./server-address.js";
 import type { HostHandles } from "./server-client/index.js";
 
 /**
@@ -61,6 +59,29 @@ export type Warn = (line: string) => void;
  * 不报错，谁也查不出为什么突然要重选）。
  */
 const LOCAL_HOST_KEY = "local";
+
+/**
+ * 「上次进的是哪个项目」按哪一台记：本机（含回环地址上的那一台）算 `local`，别的地址按它自己那一串。
+ *
+ * `local` 那一格要的不只是键：本机那一台进项目靠的是当前目录（`workspace.ensure`），远端那一台只能
+ * 从记着的那一个里挑 —— 这一格因此既是键、也是「这一台能不能拿本进程的目录去登记」的判据。
+ */
+export interface WorkspaceHost {
+  readonly local: boolean;
+  readonly key: string;
+}
+
+export function workspaceHost(host: {
+  readonly mode: "local" | "remote";
+  readonly url: string;
+}): WorkspaceHost {
+  if (host.mode !== "remote") return { local: true, key: LOCAL_HOST_KEY };
+  // 归一化过的地址就是那一台的键（`server-address.ts` 一处保证同一台只有一种写法）；
+  // 回环地址算本机，见文件头
+  return isLoopbackHost(host.url)
+    ? { local: true, key: LOCAL_HOST_KEY }
+    : { local: false, key: host.url };
+}
 
 export async function listWorkspaces(host: WorkspaceCaller): Promise<WorkspaceSnapshot[]> {
   const workspaces = await host.api["workspace.list"].query();
@@ -89,21 +110,49 @@ export async function useOrRegisterWorkspace(
 
 export interface EnterWorkspaceInput {
   host: WorkspaceCaller;
-  /** 进哪个目录（启动那一趟是 `process.cwd()`） */
+  /** 这一趟连的是哪一台（决定「上次进的是哪个项目」记在哪一格，以及要不要拿本机目录去登记） */
+  workspaceHost: WorkspaceHost;
+  /** 进哪个目录（启动那一趟是 `process.cwd()`）；远端那一台不用它 */
   cwd: string;
   warn: Warn;
 }
 
 /**
- * 启动时进一个项目：本机这一台用当前目录，并把它记成「上次进的那个」。
+ * 启动时进一个项目。
  *
- * 不回 `null`（旧版那个返回值是「远端 + 从没记过 ⇒ 进选择环节」那一支的）—— 今天没有远端那一支，
- * 进这一步一定有一个结果；拿目录换不出项目就是一次真失败（`workspace.ensure` 的那一句原话上抛）。
+ * 本机那一台：用当前目录（登记过就复用、没有就登记），并把它记成「上次进的那个」。
+ * 远端那一台：只认记着的那一个 —— 从没记过（`null`）、或者那个项目已经不在（`workspaceById` 也是
+ * `null`）就把这一问交回上层，由它摆出选择那一屏。**不拿本进程的当前目录顶上**：那是这台机器上的
+ * 路径，在远端那台机器上多半压根不存在，替他挑了等于在一个别人的目录里说话。
+ *
+ * 本机这一路不回 `null`：拿目录换不出项目就是一次真失败（`workspace.ensure` 的那一句原话上抛）。
  */
-export async function enterWorkspace(input: EnterWorkspaceInput): Promise<WorkspaceSnapshot> {
-  const workspace = await useOrRegisterWorkspace(input.host, input.cwd);
-  await rememberWorkspace(workspace.id, input.warn);
-  return workspace;
+export async function enterWorkspace(
+  input: EnterWorkspaceInput,
+): Promise<WorkspaceSnapshot | null> {
+  if (input.workspaceHost.local) {
+    const workspace = await useOrRegisterWorkspace(input.host, input.cwd);
+    await rememberWorkspace(input.workspaceHost, workspace.id, input.warn);
+    return workspace;
+  }
+  const remembered = await recallWorkspace(input.workspaceHost, input.warn);
+  if (remembered === null) return null;
+  return await workspaceById(input.host, remembered);
+}
+
+/**
+ * 按 id 认一个项目：在 `workspace.list` 里找到就是它，找不到（那一段已经不在了、或者它本来就不在
+ * 这一台上）回 `null`。
+ *
+ * 拿列表找而不是另开一条「按 id 查」的过程：远端那一台的项目清单本来就不大，而多一条过程就多一条
+ * 线上形状要维护。失败**不吞掉成 `null`** —— 连不上那一台与「这个项目不在」是两件事，压成一句会让
+ * 界面把一次断线说成「选一个项目吧」，用户选完才发现还是连不上。
+ */
+export async function workspaceById(
+  host: WorkspaceCaller,
+  workspaceId: string,
+): Promise<WorkspaceSnapshot | null> {
+  return (await listWorkspaces(host)).find((workspace) => workspace.id === workspaceId) ?? null;
 }
 
 /** 一个项目摆给人看的那一行：目录，加上「这个目录在不在」这一格（`exists` 是 `null` 时不补话） */
@@ -114,16 +163,19 @@ export function workspaceHint(workspace: WorkspaceSnapshot): string {
 
 // ─────────────────────────────── 两份记忆 ───────────────────────────────
 
-/** 上次进的那个项目（按宿主分开记） */
-export async function recallWorkspace(warn: Warn): Promise<string | null> {
-  return await recallValue(workspaceMemoryPath(), LOCAL_HOST_KEY, warn);
+/** 上次进的那个项目（按宿主分开记，见 {@link WorkspaceHost}） */
+export async function recallWorkspace(host: WorkspaceHost, warn: Warn): Promise<string | null> {
+  return await readMemoryValue(workspaceMemoryPath(), host.key, warn);
 }
 
-export async function rememberWorkspace(workspaceId: string, warn: Warn): Promise<void> {
-  await rememberValue(
+export async function rememberWorkspace(
+  host: WorkspaceHost,
+  workspaceId: string,
+  warn: Warn,
+): Promise<void> {
+  await patchMemoryFile(
     workspaceMemoryPath(),
-    LOCAL_HOST_KEY,
-    workspaceId,
+    { [host.key]: workspaceId },
     warn,
     "下次进这台宿主时要重新选一次工作区",
   );
@@ -136,7 +188,7 @@ export async function rememberWorkspace(workspaceId: string, warn: Warn): Promis
  * 「上次在 /b 聊到哪儿」各记各的。
  */
 export async function recallSession(workspaceId: string, warn: Warn): Promise<string | null> {
-  return await recallValue(sessionMemoryPath(), workspaceId, warn);
+  return await readMemoryValue(sessionMemoryPath(), workspaceId, warn);
 }
 
 export async function rememberSession(
@@ -144,10 +196,9 @@ export async function rememberSession(
   sessionId: string,
   warn: Warn,
 ): Promise<void> {
-  await rememberValue(
+  await patchMemoryFile(
     sessionMemoryPath(),
-    workspaceId,
-    sessionId,
+    { [workspaceId]: sessionId },
     warn,
     "下次在这个项目里不续接那一段",
   );
@@ -159,45 +210,4 @@ function workspaceMemoryPath(): string {
 
 function sessionMemoryPath(): string {
   return join(cliEnv().aiZenDir, "cli", "last-session.json");
-}
-
-/**
- * 读一格。
- *
- * 三档都不是异常：文件不在（第一次用）、文件读不了（内容坏了 / 权限 / 顶层不是一张表）、那一格不在
- * 或者不是非空字符串 —— 一样按「没记过」处置。读不了那一种还会往 `warn` 上说一句（`local-memory.ts`
- * 那一档 `broken` 已经说过一次，那是在读的那一处），这一层不再重复说。
- */
-async function recallValue(path: string, key: string, warn: Warn): Promise<string | null> {
-  const read = await readMemoryFile(path, warn);
-  if (read.kind !== "value") return null;
-  const value = read.entries[key];
-  return typeof value === "string" && value.length > 0 ? value : null;
-}
-
-/**
- * 写一格（合并写回）。
- *
- * 读不出来（`broken`）就**不写**：合并的底子是空的，写下去等于拿 `{}` 覆盖掉那一份文件 —— 别的
- * 项目 / 别的宿主记着的那几格当场没了，而用户看不出是怎么没的。宁可这一次不记。
- *
- * `forgotten` 是失败那句话的尾巴：「记不住」这件事的后果各是各的（记不住项目 ⇒ 下次要重选一次；
- * 记不住会话 ⇒ 下次不续接那一段），调用方给的那半句才是用户要听的那半句。
- */
-async function rememberValue(
-  path: string,
-  key: string,
-  value: string,
-  warn: Warn,
-  forgotten: string,
-): Promise<void> {
-  const read = await readMemoryFile(path, warn);
-  if (read.kind === "broken") return;
-  const entries = read.kind === "value" ? read.entries : {};
-  try {
-    await fs.mkdir(dirname(path), { recursive: true });
-    await fs.writeFile(path, JSON.stringify({ ...entries, [key]: value }, null, 2));
-  } catch (error) {
-    warn(`记不住 ${path}：${failureLogText(error)}（${forgotten}）`);
-  }
 }

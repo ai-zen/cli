@@ -8,6 +8,12 @@
  */
 export { openHost } from "./connection.js";
 export type { HostHandles, OpenHostOptions } from "./connection.js";
+/**
+ * 拉起的阶段名从这一格转出：那一格的类型是 SDK 的 `HostLaunchStage`（`ensureHost` 的 `onStage`），
+ * 客户端这一侧凡是要按阶段画字的（`host-stage.ts` 的 `STAGE_TEXT`）都从这一份取，不各自从 SDK 引 ——
+ * 那样「阶段名」这件事就在两处有了两个名字。
+ */
+export type { HostLaunchStage } from "@ai-zen/agents-sdk/server-client";
 export { SessionListMirror, SessionMirror } from "./mirror.js";
 export type {
   MessageStream,

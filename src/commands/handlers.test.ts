@@ -349,6 +349,8 @@ function createHost(
     routes?: Routes;
     /** 这次连的是哪台宿主（`/ws` 靠它分辨本机与远端）；缺省本机 */
     localHost?: boolean;
+    /** 这一条连接是怎么连上的（`/upgrade` 只在本机那一台上做得了）；缺省本机 */
+    hostMode?: "local" | "remote";
     /** 这一台装了哪几颗模块（`host.initialize` 的快照）；缺省不给 = 全露 */
     modules?: readonly string[];
     /** 本进程挂着的会话（`/sessions` 的两处数据之一，缺省一段也没有） */
@@ -396,6 +398,8 @@ function createHost(
     setInputText: vi.fn(),
     refreshLocale: vi.fn(),
     localHost: options.localHost ?? true,
+    // 这一组用例连的是本机那一台（发现文件 + 拉起）：`/upgrade` 那一支只在它上面做得了
+    hostMode: options.hostMode ?? "local",
     enterWorkspace: vi.fn(async () => {}),
     ...(options.modules === undefined ? {} : { modules: options.modules }),
   };

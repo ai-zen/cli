@@ -1,5 +1,9 @@
 /**
- * 一条能连上本机那台常驻宿主的连接：发现它、连上它，此后这条连接自己按同一个地址重连。
+ * 一条能连上宿主的连接：发现它（或按地址找到它）、连上它，此后这条连接自己按同一个地址重连。
+ *
+ * 两台来路走**同一个口**（{@link openHost}）：本机那一台（发现文件 + `run/token.v2`）与远端那一台
+ * （地址 + 令牌，`--server` / `AI_ZEN_SERVER_URL` / 连接屏）。为远端再写一套连接是这一层最不应做的事 ——
+ * 两套的差别只有「地址与令牌从哪儿来」，连上之后的握手、过程表、错误折叠、判死都是一模一样。
  *
  * 这一层**自己只做三件事**，其余全交给 `@ai-zen/agents-sdk/server-client`：
  *
@@ -7,16 +11,17 @@
  *    （`pathsFor`）。路径不在这里拼：发现文件叫 `run/host.v2.json`、库叫 `ai-zen.v2.db` 这些名字
  *    写在 SDK 的 `host/paths.ts` 一处，客户端与宿主读的是同一份 —— 这里再拼一遍，某一版改了名字
  *    就会变成「客户端说没有宿主，而宿主明明在跑」。
- * 2. 拿到那台宿主：`ensureHost` 读发现文件、探活、不在就在后台拉起一台（含按 pin 走 `npx`、
- *    认退出码 75 再拉一次、等新的发现文件写出来）。这一步是**唯一**会起子进程的地方，也是**唯一**
- *    要用「宿主入口」那一格的地方（{@link OpenHostOptions.entry}）。
+ * 2. 拿到那台宿主：本机那一台走 `ensureHost` 读发现文件、探活、不在就在后台拉起一台（含按 pin 走 `npx`、
+ *    认退出码 75 再拉一次、等新的发现文件写出来）；按地址连的那一台不读发现文件、不拉起任何东西。
+ *    拉起是**唯一**会起子进程的地方，也是**唯一**要用「宿主入口」那一格的地方
+ *    （{@link OpenHostOptions.entry}）。
  * 3. 连上去：`connectHostApi(url, { token }, HOST_ROUTES)` 一手把连接、传输与调用口接好，并且**每一条
  *    失败都已经折成 `ClientError`**（`category` / `code` / `message` / `details?`，`connection_lost` 那一档
  *    自带一句中文）。所以这一侧不再包一层自己的错误类型，也不再自己折一遍 —— 折第二次会把原句与
  *    `cause` 链一起埋掉。第三样是「这一版认得哪几张模块表」，静态写全（见 `HOST_ROUTES` 那一格）；
  *    连上之后顺手问一趟 `host.initialize`，把「这一台装了哪几颗」留在 {@link HostHandles.modules} 上。
  *
- * 唯一一句不是 `ClientError` 的是「这一份数据根上根本没有令牌」：那是这一台机器上的一个事实，不是
+ * 唯一一句不是 `ClientError` 的是「这一串令牌读不到 / 没给」：那是本机上或命令行上的一个事实，不是
  * 宿主答回来的哪一帧（那一刻还没有连上），拿一个假的分类去套它只会让调用方去查宿主。
  *
  * 为什么先 `ensureHost` 一次、再 `connectHostApi`：`connectHostApi` 只认一个地址，而发现文件上那五格
@@ -44,7 +49,9 @@ import {
 } from "@ai-zen/agents-sdk";
 import type { ProcedureTable } from "@ai-zen/agents-sdk";
 import { connectHostApi, ensureHost, localToken } from "@ai-zen/agents-sdk/server-client";
-import type { HostApiOf, HostConnection } from "@ai-zen/agents-sdk/server-client";
+import type { HostApiOf, HostConnection, HostLaunchStage } from "@ai-zen/agents-sdk/server-client";
+
+import { isLoopbackHost, normalizeAddress, remoteTokenReason } from "../server-address.js";
 
 /**
  * 这一版认得的**每一张模块过程表**：交给 `connectHostApi` 的就是这字面的一组，`HostApiOf` 的类型也从
@@ -81,6 +88,14 @@ const HOST_ROUTES = [
  * `@ai-zen/agents-sdk/server-client` 上），不要拿这两格去判「宿主还是不是原来那台」。
  */
 export interface HostHandles {
+  /**
+   * 这一条是**怎么连上的**：本机那一台（发现文件 + 拉起）还是按地址连的那一台。
+   *
+   * 这一格不是进制：它管两件事。① 「上次进的是哪个项目」那份记忆的键（本机那一格是 `local`）；
+   * ② 有没有「替它装包再拉起」的那条路 —— 只有本机那一台有（`ensureHost` 就在这条路上），
+   * 按地址连的那一台没有：装包只能发生在它那台机器上，而那边有没有启动方式我们不知道。
+   */
+  readonly mode: "local" | "remote";
   /**
    * 按过程表派生的调用口：`api["session.history"].query({ sessionId })`。
    *
@@ -129,6 +144,24 @@ export interface OpenHostOptions {
    */
   readonly dataRoot?: string;
   /**
+   * 按地址连那一台（`--server` / `AI_ZEN_SERVER_URL` / 连接屏上填的 / 上次记住的那一台）。
+   *
+   * 给了它就不读发现文件、也不拉起任何东西：这是「连那一台」，不是「本机那一台」。地址的归一化在
+   * `server-address.ts` 一处，这里接到手上时再归一一次也是那一个函数 —— 调用方可能直接把命令行上那
+   * 一串递进来。
+   */
+  readonly url?: string;
+  /**
+   * 拉起的进度（只有本机那一台有：`ensureHost` 的阶段，外加这一层在握完手之后报的 `connected`）。
+   *
+   * 按地址连的那一路只会报 `connected`（没有拉起这回事）—— 屏幕上因此不会为一次直连闪一行假的进度。
+   */
+  readonly onStage?: (stage: HostLaunchStage) => void;
+  /**
+   * 取消拉起（用户在进度屏上按了 Esc）。只影响「拉起」那一段：已经起来的宿主不跟着走。
+   */
+  readonly signal?: AbortSignal;
+  /**
    * 宿主那一份可执行入口：`ensureHost` 拉起宿主时再跑一遍的就是它（`node <入口> serve …`）。
    *
    * **这是宿主入口，不是本进程的入口。** 命令行自己的 `argv[1]` 是 `dist/index.js`，照那一格去拉会得到
@@ -148,30 +181,35 @@ export interface OpenHostOptions {
    * 而文件明明在」。
    *
    * 远端那一台要交什么由调用方给：那一串与本机的数据根无关，在这一层猜就是猜错（`connectHostApi` 的
-   * 注释写着同一句话）。
+   * 注释写着同一句话）。回环地址上不给时仍会读本机那一串 —— 那一条地址指的就是这台机器上的一条连接。
    */
   readonly token?: string;
 }
 
 /**
- * 连上一台宿主：活着就直连，不在就拉起一台再连。
+ * 连上一台宿主：活着就直连，不在就拉起一台再连；给了 `url` 就是按地址连那一台（不发现、不拉起）。
  *
- * 第一次连不上（既没有活的、也拉不起来、或者拉起来的那个地址不接连接）就把 `ClientError` 上抛 ——
- * 调用方那一边没有事情可做，把失败原话带上去比留一条「等着重连」的空连接诚实。
+ * 第一次连不上（既没有活的、也拉不起来、或者拉起来的那个地址不接连接、或者按地址那一台不应）就把
+ * `ClientError` 上抛 —— 调用方那一边没有事情可做，把失败原话带上去比留一条「等着重连」的空连接诚实。
  *
- * 拉起来了但这一份数据根上没有令牌时抛一句普通的 `Error`（不是 `ClientError`）：那是一台没把令牌交付
+ * 本机那一份数据根上没有令牌时抛一句普通的 `Error`（不是 `ClientError`）：那是一台没把令牌交付
  * 出来的本机，不是宿主说了什么（见文件头）。
  */
 export async function openHost(options: OpenHostOptions = {}): Promise<HostHandles> {
   const paths = pathsFor(options.dataRoot ?? resolveDataRoot());
+  // 按地址连那一台：不读发现文件、不拉起任何东西。本条路的令牌只认显式给的（或者回环地址上本机
+  // 那一串 —— `--server 127.0.0.1:8790` 是同一个数据根上的另一条连接），其余情形一句就说清
+  if (options.url !== undefined) return await openRemote(options, paths);
+
   const entry = options.entry;
-  const at = await ensureHost(paths, entry === undefined ? {} : { entry });
+  const at = await ensureHost(paths, {
+    ...(entry === undefined ? {} : { entry }),
+    ...(options.onStage === undefined ? {} : { onStage: options.onStage }),
+    ...(options.signal === undefined ? {} : { signal: options.signal }),
+  });
   // 这一次是我们拉起来的：放开引用，不然这个 ChildProcess 句柄会替一台不归本进程管的宿主把事件
   // 循环撑着（命令行跑完退不掉，就是这一格漏了）
   at.spawned?.unref();
-  // 令牌在 `ensureHost` 之后才读：本机那一台是拉起时才把那一串写进 `run/` 的，读早了只会读到空。
-  // 读到空不能拿空串去连 —— 宿主答 `auth` / `unauthorized`，用户看到的是一句「令牌不对」，而真相是
-  // 这个数据根上还没有谁交付过令牌；两件事的下一步完全不同（一个去要新的，一个先起一次宿主）
   const token = options.token ?? localToken(paths.tokenFile);
   if (token === "") {
     throw new Error(
@@ -179,26 +217,96 @@ export async function openHost(options: OpenHostOptions = {}): Promise<HostHandl
         `本机实例启动时会写它；文件不在，多半是这台机器上还没有谁起过宿主。`,
     );
   }
-  // 第二格是模块表那一组（`HOST_ROUTES`：静态写全这一版认得的每一张），第三样是令牌
-  const connected = await connectHostApi(at.info.url, { token }, HOST_ROUTES);
-  // 握手那一趟：快照交给界面（`modules` / `procedures`），它不参与选表。放在连上之后、交出去之前 ——
-  // 不读它就把「传了全集」变成「装了才没有」（见 `HOST_ROUTES` 那一格）。这一条在核心表里，答不上来的
-  // 宿主这一版连不上，所以失败不吞；但要把这条连接关掉，不然它连着一个没人拿到的地址
-  let handshake: { modules: readonly string[]; procedures: readonly string[] };
+  return await dial(at.info.url, token, paths, at.info.version, "local", options.onStage);
+}
+
+/**
+ * 按地址连那一台。
+ *
+ * 回环地址上没给令牌时读本机那一串：`--server 127.0.0.1:8790` 指的是这台机器上的一条连接，那一串
+ * 就在同一个数据根里。别的地址一律要显式给 —— 拿本机那一串去试一台别人的宿主，得到的是「令牌无效」，
+ * 而那句话说错了对象（真正的事实是「你没带令牌」）。
+ */
+async function openRemote(options: OpenHostOptions, paths: HostPaths): Promise<HostHandles> {
+  const url = normalizeAddress(options.url ?? "");
+  const token = options.token ?? (isLoopbackHost(url) ? localToken(paths.tokenFile) : "");
+  if (token === "") throw new Error(remoteTokenReason(url, paths.tokenFile));
+  // 远端那一台的版本号只能问出来（发现文件不在本机）：握手那一帧已经是这一条路已经拿到的读数
+  const connected = await connectHostApi(url, { token }, HOST_ROUTES);
+  const handshake = await handshakeOf(connected);
+  options.onStage?.("connected");
+  return handlesOf({
+    connected,
+    handshake,
+    url,
+    version: handshake.version,
+    paths,
+    mode: "remote",
+  });
+}
+
+/** 连上之后的同一段尾巴：本机与远端一字不差（握手、进度、交回的那张把手） */
+async function dial(
+  url: string,
+  token: string,
+  paths: HostPaths,
+  version: string,
+  mode: "local" | "remote",
+  onStage: ((stage: HostLaunchStage) => void) | undefined,
+): Promise<HostHandles> {
+  const connected = await connectHostApi(url, { token }, HOST_ROUTES);
+  const handshake = await handshakeOf(connected);
+  // 「连上」那一步只有这里看得见（`ensureHost` 不连）—— 谁看得见那个边界谁报
+  onStage?.("connected");
+  return handlesOf({ connected, handshake, url, version, paths, mode });
+}
+
+/**
+ * 握手那一趟：快照交给界面（`modules` / `procedures`），它不参与选表。
+ *
+ * 放在连上之后、交出去之前 —— 不读它就把「传了全集」变成「装了才没有」（见 `HOST_ROUTES` 那一格）。
+ * 这一条在核心表里，答不上来的宿主这一版连不上，所以失败不吞；但要把这条连接关掉，不然它连着一个
+ * 没人拿到的地址。
+ */
+async function handshakeOf(connected: {
+  api: HostHandles["api"];
+  close(): Promise<void>;
+}): Promise<{ modules: readonly string[]; procedures: readonly string[]; version: string }> {
   try {
-    handshake = await connected.api["host.initialize"].query();
+    const handshake = await connected.api["host.initialize"].query();
+    return {
+      modules: handshake.modules,
+      procedures: handshake.procedures,
+      version: handshake.version,
+    };
   } catch (cause) {
     await connected.close().catch(() => {});
     throw cause;
   }
+}
+
+function handlesOf(input: {
+  connected: {
+    api: HostHandles["api"];
+    url: string;
+    connection: HostConnection;
+    close(): Promise<void>;
+  };
+  handshake: { modules: readonly string[]; procedures: readonly string[]; version: string };
+  url: string;
+  version: string;
+  paths: HostPaths;
+  mode: "local" | "remote";
+}): HostHandles {
   return {
-    api: connected.api,
-    url: connected.url,
-    version: at.info.version,
-    paths,
-    modules: handshake.modules,
-    procedures: handshake.procedures,
-    connection: connected.connection,
-    close: () => connected.close(),
+    mode: input.mode,
+    api: input.connected.api,
+    url: input.url,
+    version: input.version,
+    paths: input.paths,
+    modules: input.handshake.modules,
+    procedures: input.handshake.procedures,
+    connection: input.connected.connection,
+    close: () => input.connected.close(),
   };
 }

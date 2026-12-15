@@ -18,7 +18,8 @@ import { join } from "node:path";
 import { CliApp, type CliAppDeps } from "./app.js";
 import { applyCliEnv, cliEnv, resolveCliEnv, type CliEnv } from "./env.js";
 import { DEFAULT_LOCALE, setLocale } from "./i18n/index.js";
-import { isLoopbackHost, readHostStatus, type HostStatus } from "./host-status.js";
+import { readHostStatus, type HostStatus } from "./host-status.js";
+import { isLoopbackHost } from "./server-address.js";
 import type { RunTuiOptions } from "./tui/index.js";
 import type { StdioDeps } from "./stdio.js";
 
@@ -454,7 +455,9 @@ describe("readHostStatus：只问在不在，不拉起宿主", () => {
 
     const remote = await readHostStatus({ aiZenDir: root, serverUrl: "wss://example.com/ai-zen" });
     const noToken = remote.running === false ? remote.reason : "";
-    expect(noToken).toContain("Cannot");
+    // 这一句的英文那一档以 `The remote host` 开头（`Cannot` 是另外两句）：换一个语言分得出「命中词条」
+    // 与「缺词条、回落成中文 key」
+    expect(noToken).toContain("The remote host");
     expect(noToken).toContain("AI_ZEN_SERVER_TOKEN");
     expect(noToken).toContain("wss://example.com/ai-zen");
 

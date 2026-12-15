@@ -107,6 +107,8 @@ interface Scenario {
   upgradedVersion?: string;
   /** `host.upgrade` 的拒绝原话（宿主渲染好的人话）；给了就当它报错 */
   upgradeError?: string;
+  /** 这一条连接是怎么连上的（缺省本机那一台）：远端按地址连的那一台没有替它装包的路 */
+  hostMode?: "local" | "remote";
 }
 
 /** 假的 npm：只回答 `npm view`，别的命令行一次都不跑 */
@@ -180,6 +182,9 @@ function createHost(scenario: Scenario = {}) {
     setInputText: vi.fn(),
     refreshLocale: vi.fn(),
     localHost: true,
+    // 这一台是本机那一台（发现文件 + 拉起）：`/upgrade` 只在这一台上做得了 —— 按地址连的那一台要
+    // 明说做不了（见下面那一组用例）
+    hostMode: scenario.hostMode ?? "local",
     enterWorkspace: vi.fn(async () => {}),
     runNpm: fakeNpm(scenario, npmCalls),
   };
@@ -382,6 +387,30 @@ describe("/upgrade：两个失败各有各的人话（不静默、不假装成�
       },
     ]);
     // 宿主把「这一版不存在」挡在了弄死服务之前：它还在跑，这一屏也还连得上
+    expect(host.exit).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * 远端那一台（按地址连的）：这一台机器上没有替它装包的路。
+ *
+ * 判据是 PRD 4.5 那一句「装包只能发生在宿主那台机器上」：`host.upgrade` 发过去的结果是它写下 pin
+ * 然后退出，而它那台机器上有没有启动方式我们既不知道、也指挥不动 —— 于是「已经关掉了、没人拉、
+ * 界面还在转圈」。所以这一支一个字节都不发，明说做不了。
+ */
+describe("/upgrade：远端按地址连的那一台明说做不了", () => {
+  it("一句明说（不是静默、不是转圈），一次 npm 都不问、一次 `host.upgrade` 都不发", async () => {
+    const { host, notices, calls, npmCalls, text } = createHost({ hostMode: "remote" });
+
+    await runCommand("upgrade", "/upgrade", host);
+
+    expect(calls).toEqual([]);
+    // 连 registry 都不问：那一趟查的是「有没有新版」，而这一步根本做不了
+    expect(npmCalls).toEqual([]);
+    expect(notices).toHaveLength(1);
+    expect(notices[0]!.tone).toBe("error");
+    expect(text()).toContain("没有替我装包的路");
+    expect(text()).toContain("做不了");
     expect(host.exit).not.toHaveBeenCalled();
   });
 });

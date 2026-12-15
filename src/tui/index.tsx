@@ -46,7 +46,8 @@ import { failureText } from "../failure.js";
 import { initLocale, syncLocaleToHost } from "../i18n/preferences.js";
 import { t } from "../i18n/index.js";
 import { SessionRegistry } from "../sessions-registry.js";
-import { enterWorkspace } from "../workspace.js";
+import { enterWorkspace, rememberWorkspace, workspaceHost } from "../workspace.js";
+import type { WorkspaceHost, WorkspaceSnapshot } from "../workspace.js";
 import type { HostHandles } from "../server-client/index.js";
 import type { AgentNS } from "@ai-zen/agents-core";
 import { ConfigWizard, type WizardCloseResult } from "./config-wizard/index.js";
@@ -57,6 +58,12 @@ import { quietCursor } from "./cursor-quiet.js";
 import { disableBracketedPaste, enableBracketedPaste } from "./paste.js";
 import { Chat, RENDER_OPTIONS } from "./screens/index.js";
 import type { ChatExitValue } from "./screens/chat.js";
+import { ConnectScreen } from "./screens/connect.js";
+import type { ConnectScreenResult } from "./screens/connect.js";
+import { HostDownloadScreen } from "./screens/host-download.js";
+import type { HostDownloadScreenResult } from "./screens/host-download.js";
+import { WorkspacePickScreen } from "./screens/workspace-pick.js";
+import type { WorkspacePickResult } from "./screens/workspace-pick.js";
 import type { CommandApi } from "../commands/types.js";
 
 export { RENDER_OPTIONS };
@@ -304,6 +311,24 @@ async function runChat(
   }
 }
 
+/**
+ * 摆出「选一个项目」那一屏（只在远端那一台上用得到）。
+ *
+ * 选完了就把「这一台上次进的是哪个项目」记下（`last-workspace.json`，键是那一台的地址）；
+ * 用户在那一屏上退出就是 `null` —— 那一次没有失败，也进不了界面。
+ */
+async function pickWorkspace(
+  host: HostHandles,
+  hostKey: WorkspaceHost,
+  warn: (line: string) => void,
+): Promise<WorkspaceSnapshot | null> {
+  const result = (await mount(<WorkspacePickScreen connection={host} />)) as
+    WorkspacePickResult | undefined;
+  if (result === undefined || result.kind !== "chosen") return null;
+  await rememberWorkspace(hostKey, result.workspace.id, warn);
+  return result.workspace;
+}
+
 export async function runTui(options: RunTuiOptions): Promise<number> {
   const uninstallSignals = installSignalSafety();
   // 本机那些话的出口：没有日志层（旧版那一个建在已经删掉的包上），失败与「记不住」直接说在 stderr 上
@@ -314,10 +339,34 @@ export async function runTui(options: RunTuiOptions): Promise<number> {
   let closeConnection: (() => void) | null = null;
 
   try {
-    const gate = await settleConnection({ env: options.env });
-    if (!gate.ok) {
-      // 连不上：那一句成品句子原样写出来（不糊成「连接失败」），也不进界面。回 1 —— 这一档的失败
-      // 就只看得见这句 stderr 与这个码
+    const gate = await settleConnection({
+      env: options.env,
+      warn,
+      showConnect: (input) =>
+        mount(
+          <ConnectScreen
+            initial={input.initial}
+            {...(input.reason === undefined ? {} : { reason: input.reason })}
+            connect={input.connect}
+          />,
+        ).then((result) => (result as ConnectScreenResult | undefined) ?? { kind: "exit" }),
+      showHostDownload: (input) =>
+        mount(<HostDownloadScreen connect={input.connect} />, { clear: false }).then(
+          (result) =>
+            (result as HostDownloadScreenResult | undefined) ?? {
+              kind: "fallback",
+              reason: t("download.cancelled"),
+            },
+        ),
+    });
+    if (gate.kind === "exited") {
+      // 用户在连接屏上选了退出：不是失败（不进界面、也不打一句错），把终端还回去就收摊
+      farewell();
+      return 0;
+    }
+    if (gate.kind === "failed") {
+      // 连不上且不再问（没有屏可摆）：那一句成品句子原样写出来（不糊成「连接失败」），也不进界面。
+      // 回 1 —— 这一档的失败就只看得见这句 stderr 与这个码
       process.stderr.write(`ai: ${gate.reason}\n`);
       return 1;
     }
@@ -339,13 +388,27 @@ export async function runTui(options: RunTuiOptions): Promise<number> {
 
     const sessions = new SessionRegistry(host, warn);
     try {
-      let workspace: Awaited<ReturnType<typeof enterWorkspace>> | null = null;
+      const hostKey = workspaceHost(host);
+      let workspace: WorkspaceSnapshot | null = null;
       try {
-        workspace = await enterWorkspace({ host, cwd: process.cwd(), warn });
+        workspace = await enterWorkspace({
+          host,
+          workspaceHost: hostKey,
+          cwd: process.cwd(),
+          warn,
+        });
       } catch (error) {
         process.stderr.write(`\n${t("app.bootFailed", { error: failureText(error) })}\n`);
       }
-      if (workspace === null) return 1;
+      if (workspace === null) {
+        // 远端那一台 + 从没在这台上记过项目（或者记着的那个已经不在了）：摆选择那一屏。
+        // 本机那一台走不到这里 —— 它拿当前目录换项目，换不出就是上面那句真失败
+        workspace = await pickWorkspace(host, hostKey, warn);
+        if (workspace === null) {
+          farewell();
+          return 0;
+        }
+      }
 
       let target: ChatTarget | null = null;
       try {

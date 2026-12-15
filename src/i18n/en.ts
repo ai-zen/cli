@@ -350,23 +350,73 @@ export const en: Record<string, string> = {
   "app.unexpected": "✖ An unexpected error occurred: {error}",
   "app.modelSwitchFailed": "✖ This session could not switch to the chosen model: {error}",
 
-  // Four finished sentences: the remote-token one shared by the connection gate and `host-status.ts`
-  // (`remoteTokenReason`), two that only `host-status.ts` uses, and the connection gate's own
-  // "address given, no remote route in this version". The keys are the Chinese originals with their
-  // variables kept inside — see `zh.ts`.
-  "远端宿主「{url}」的令牌要从 AI_ZEN_SERVER_TOKEN 给：它不在本机，本机数据根里那一串（{tokenFile}）与它无关":
-    'Cannot reach the remote host "{url}" without a token: set AI_ZEN_SERVER_TOKEN, since the token in the data root on this machine ({tokenFile}) does not belong to it',
+  // Three finished sentences: the remote-token one shared by `readHostStatus`, `openHost` and the
+  // connect screen (`remoteTokenReason`), two that only `host-status.ts` uses, plus the one
+  // `/upgrade` says when the host was reached by address. The keys are the Chinese originals with
+  // their variables kept inside — see `zh.ts`.
+  "远端宿主「{url}」要一串访问令牌：用 AI_ZEN_SERVER_TOKEN 给，或者在连接屏上填（本机数据根里那一串（{tokenFile}）与它无关）":
+    'The remote host "{url}" needs an access token: set AI_ZEN_SERVER_TOKEN, or enter it on the connect screen (the token in the data root on this machine, {tokenFile}, does not belong to it)',
   "没有发现文件：{hostFile}": "Cannot find the host file: {hostFile}",
   "读不到本机令牌：{tokenFile}（这个数据根上还没有谁交付过令牌）":
     "Cannot read the local token: {tokenFile} (no token has been delivered under this data root yet)",
-  "这一版只连接本机那一台宿主：--server、AI_ZEN_SERVER_URL 指定的地址（{url}）还没有连它的路":
-    "Cannot reach the address from --server or AI_ZEN_SERVER_URL ({url}): this version connects only to the host on this machine",
+  "这一台是远端按地址连的：它那台机器上没有替我装包的路，升级这一步做不了":
+    "This host was reached by address: nothing on that machine installs packages for it, so this upgrade cannot be done",
 
+  // The connect screen (`tui/screens/connect.tsx`): same key names as the old client, wording carried
+  // over from `reference/cli/src/i18n/en.ts`.
+  "connect.title": "Connect to a host",
+  "connect.firstRunHint": "Pick which host to connect to (local or remote)",
+  "connect.local": "Local",
+  "connect.localHint": "Start the host on this machine (downloading it first if needed)",
+  "connect.remote": "Remote",
+  "connect.remoteHint": "Enter an address and a token",
+  "connect.retry": "Retry",
+  "connect.exit": "Exit",
+  "connect.exitHint": "Do not connect for now",
+  "connect.keys": "↑↓ select · Enter confirm · Esc exit",
+  "connect.connecting": "Connecting…",
+  "connect.addressTitle": "Host address",
+  "connect.addressHelp":
+    "e.g. wss://example.com/ai-zen, 10.0.0.5:8790 (no scheme prefix is read as ws://)",
+  "connect.tokenTitle": "Access token",
+  "connect.tokenHelp":
+    "Leave empty to use the local host's token (loopback addresses only; it is generated when the host starts)",
+  "connect.continue": "Continue",
+  "connect.back": "Back",
+  "connect.connect": "Connect",
+  "connect.rememberTitle": "Remember this token?",
+  "connect.rememberHelp":
+    "Remember = write it to cli/connection.json on this machine; do not = type it again next time. The token is the only credential for that host, so whether it lands on disk is your call",
+  "connect.rememberYes": "Remember",
+  "connect.rememberYesHint": "No need to retype it",
+  "connect.rememberNo": "Do not remember",
+  "connect.rememberNoHint": "Use it this time only",
+
+  // The project picker (`tui/screens/workspace-pick.tsx`): only shown for a remote host with nothing
+  // remembered yet. One name for the thing everywhere: a project.
   "ws.folderMissing": " (folder is gone)",
+  "ws.title": "Pick a project",
+  "ws.hint":
+    "The host runs on another machine: the projects below and any path you type live on that machine",
+  "ws.newLabel": "New project…",
+  "ws.loading": "Reading projects…",
+  "ws.pathTitle": "Project folder (a path on the host)",
+  "ws.pathHelp":
+    "e.g. /srv/repos/api, or ~/repos (the home directory on the host). This path is on the host's machine, not yours",
+  "ws.pathEmpty": "Enter a path on the host",
+  "ws.pathSubmit": "Use this folder",
+  "ws.back": "Back to the list",
+  "ws.keys": "↑↓ select · Enter confirm · Esc exit",
 
+  // The local-host launch screen (`tui/screens/host-download.tsx`): stages only, no percentage.
+  "download.title": "Preparing the local host",
   "download.stage.resolving": "Looking up the version to download…",
+  "download.stage.downloading": "Downloading the host…",
   "download.stage.installing": "Downloading and installing the host (slow the first time)…",
   "download.stage.starting": "Starting the host…",
+  "download.cancelled": "Cancelled — the local host was not started",
+  "download.keysRunning": "Esc / Ctrl+C to cancel and go back to the connect screen",
+  "download.keysFailed": "R to retry · Esc to go back to the connect screen",
 
   "cli.help.title": "ai — AI-Zen CLI v{version}",
   "cli.help.usage":
