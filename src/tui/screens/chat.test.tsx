@@ -233,8 +233,13 @@ function makeRig(options: RigOptions = {}): Rig {
       const fromTest = options.reply?.(procedure, params);
       if (fromTest !== undefined) return fromTest;
       switch (procedure) {
-        case "config.get":
-          return { config };
+        // 三条列表读口：台面手里那一份 `config` 文档折成三份（各交自己那一份，与真宿主同形）
+        case "models.endpoints.list":
+          return { endpoints: config.endpoints };
+        case "models.text.list":
+          return { models: config.models };
+        case "models.image.list":
+          return { imageModels: config.imageModels };
         case "settings.get":
           return { settings: settingRows(settings) };
         case "config.agents.get":
@@ -460,7 +465,7 @@ describe("就绪与渲染", () => {
     stdin.write("k");
     await flush(20);
     // 配置向导整屏接管：读的是这条连接上的那三份快照
-    await waitFor(() => rig.procedures().includes("config.get"), 4000);
+    await waitFor(() => rig.procedures().includes("models.text.list"), 4000);
     expect(rig.procedures()).toContain("config.agents.list");
     expect(lastFrame() ?? "").not.toContain("无法启动会话");
     unmount();
@@ -488,7 +493,7 @@ describe("就绪与渲染", () => {
   it("取不到那两样配置时说一句（不拿一个猜出来的值把状态栏填满）", async () => {
     const rig = makeRig({
       reply: (procedure) => {
-        if (procedure === "config.get") throw new Error("宿主没给配置");
+        if (procedure === "models.text.list") throw new Error("宿主没给配置");
         return undefined;
       },
     });
@@ -1161,7 +1166,9 @@ describe("命令层：接到会话那一面与宿主的过程表上", () => {
     await flush();
     stdin.write("\r");
     await waitFor(() => rig.procedures().includes("config.mcp.list"), 6000);
-    expect(rig.procedures()).toContain("config.get");
+    expect(rig.procedures()).toContain("models.endpoints.list");
+    expect(rig.procedures()).toContain("models.text.list");
+    expect(rig.procedures()).toContain("models.image.list");
     expect(rig.procedures()).toContain("config.agents.list");
     unmount();
   }, 20_000);

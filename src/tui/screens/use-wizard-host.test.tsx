@@ -92,8 +92,20 @@ function make(path: string[]): unknown {
         return async (params: unknown = {}) => {
           calls.methods.push({ method, params });
           switch (method) {
-            case "config.get":
-              return await configImpl();
+            // 三条列表读口：台面手里那一份文档折成三份（各交自己那一份，与真宿主同形）。
+            // 用例仍改 `configImpl`（一份文档到处当夹具），不必每处写三遍。
+            case "models.endpoints.list": {
+              const doc = (await configImpl()) as { config?: Record<string, unknown> };
+              return { endpoints: doc.config?.["endpoints"] ?? [] };
+            }
+            case "models.text.list": {
+              const doc = (await configImpl()) as { config?: Record<string, unknown> };
+              return { models: doc.config?.["models"] ?? [] };
+            }
+            case "models.image.list": {
+              const doc = (await configImpl()) as { config?: Record<string, unknown> };
+              return { imageModels: doc.config?.["imageModels"] ?? [] };
+            }
             case "settings.get":
               return { settings: settingRows() };
             case "config.agents.list":
@@ -219,8 +231,10 @@ describe("useWizardHost", () => {
     // 读的正是那几条 procedure，一条不多（顺序不定：会话计数与三份快照并行读）
     expect(calls.methods.map((item) => item.method).sort()).toEqual([
       "config.agents.list",
-      "config.get",
       "config.mcp.list",
+      "models.endpoints.list",
+      "models.image.list",
+      "models.text.list",
       "session.list",
       "settings.get",
       "workspace.list",
@@ -325,8 +339,10 @@ describe("useWizardHost", () => {
     // 快照读法只有一份：直达与整屏接管读的是同样那几份（少一份就渲染不出整块屏）
     expect(calls.methods.map((item) => item.method).sort()).toEqual([
       "config.agents.list",
-      "config.get",
       "config.mcp.list",
+      "models.endpoints.list",
+      "models.image.list",
+      "models.text.list",
       "settings.get",
     ]);
     p.unmount();

@@ -30,7 +30,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, readdir, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -44,6 +44,7 @@ import { DEFAULT_LOCALE, setLocale } from "./i18n/index.js";
 import { main } from "./index.js";
 import { openHost } from "./server-client/index.js";
 import { benchClock } from "./test-support/clock.js";
+import { seedEntities } from "./test-support/entities.js";
 import { writeSettingsFile } from "./test-support/settings.js";
 
 /**
@@ -309,19 +310,9 @@ async function makeBench(options: { unreachable?: boolean } = {}): Promise<Bench
       ? [{ id: "dead-model", name: "连不上的模型", endpointId: "dead", modelName: "dead-model" }]
       : []),
   ];
-  await writeFile(
-    pathsFor(dataRoot).configFile,
-    JSON.stringify(
-      {
-        // 数据根里那一份 config.json：这一代写下的每一份都带 "version": 2（app/generation.ts）
-        version: 2,
-        endpoints,
-        models,
-      },
-      null,
-      2,
-    ),
-  );
+  // 三份实体住在库里（第二期 2a 之后它们在 `Store` 的三组，`TRD.md` §18.6）：写在 `config.json`
+  // 那三个数组里宿主已经不读了
+  seedEntities(pathsFor(dataRoot).databaseFile, { endpoints, models });
   // 偏好那一半在 settings.json（`TRD.md` §18.3）：写在 config.json 里宿主已经不读了
   await writeSettingsFile(pathsFor(dataRoot).settingsFile, {
     defaultModel: options.unreachable === true ? "dead-model" : "fake-model",

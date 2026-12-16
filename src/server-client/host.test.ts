@@ -28,7 +28,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -46,6 +46,7 @@ import { openHost } from "./connection.js";
 import type { HostHandles } from "./connection.js";
 import { SessionListMirror, SessionMirror } from "./mirror.js";
 import { benchClock, until } from "../test-support/clock.js";
+import { seedEntities } from "../test-support/entities.js";
 import { writeSettingsFile } from "../test-support/settings.js";
 
 /**
@@ -471,19 +472,12 @@ async function makeBench(): Promise<Bench> {
     verify: false,
     script: [{ role: "assistant", content: REPLY, usage: { inputTokens: 3, outputTokens: 2 } }],
   });
-  await writeFile(
-    pathsFor(dataRoot).configFile,
-    JSON.stringify(
-      {
-        // 数据根里那一份 config.json：这一代写下的每一份都带 "version": 2（app/generation.ts）
-        version: 2,
-        endpoints: [{ id: "fake", name: "假端点", apiKey: "fake-key", baseUrl: fake.baseUrl }],
-        models: [{ id: "fake-model", name: "假模型", endpointId: "fake", modelName: "fake-model" }],
-      },
-      null,
-      2,
-    ),
-  );
+  // 三份实体住在库里（第二期 2a 之后它们在 `Store` 的三组，`TRD.md` §18.6）：写在 `config.json`
+  // 那三个数组里宿主已经不读了
+  seedEntities(pathsFor(dataRoot).databaseFile, {
+    endpoints: [{ id: "fake", name: "假端点", apiKey: "fake-key", baseUrl: fake.baseUrl }],
+    models: [{ id: "fake-model", name: "假模型", endpointId: "fake", modelName: "fake-model" }],
+  });
   // 偏好那一半在 settings.json（`TRD.md` §18.3）：写在 config.json 里宿主已经不读了
   await writeSettingsFile(pathsFor(dataRoot).settingsFile, {
     defaultModel: "fake-model",

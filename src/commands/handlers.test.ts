@@ -59,10 +59,37 @@ type Routes = Record<string, (params: Record<string, unknown>) => unknown>;
  * 界面上少一行。两个动词都摆出来，于是「这一条该是查还是改」由断言看入参，不靠这张假件替它分。
  */
 function fakeApi(routes: Routes, calls: CallRecord[]): CommandApi {
+  /**
+   * 三条列表读口（`models.endpoints.list` / `models.text.list` / `models.image.list`）的桩从
+   * `config.get` 那一份文档折出来：台面手里本来就是一份 `AppConfig`（`configDoc()`），拆成三条只是
+   * 把那一份的 `endpoints` / `models` / `imageModels` 各交一次（与真宿主那三条同形）。
+   *
+   * 为什么不把每个用例的 `config.get` 桩改成三条：那一份文档到处当夹具用（`configDoc({ models: [] })`
+   * 那样），拆三次会把同一件事写三遍、漏一处就是「模型空着端点满着」这种半份答案。
+   */
+  const listRouteOf = (
+    method: string,
+  ): ((params: Record<string, unknown>) => unknown) | undefined => {
+    const key =
+      method === "models.endpoints.list"
+        ? "endpoints"
+        : method === "models.text.list"
+          ? "models"
+          : method === "models.image.list"
+            ? "imageModels"
+            : undefined;
+    if (key === undefined) return undefined;
+    const document = routes["config.get"];
+    if (document === undefined) return undefined;
+    return () => {
+      const doc = document({}) as { config?: Record<string, unknown> };
+      return { [key]: doc.config?.[key] ?? [] };
+    };
+  };
   const send = async (method: string, verb: "query" | "mutate", input: unknown) => {
     const params = { ...((input ?? {}) as Record<string, unknown>) };
     calls.push({ method, verb, params });
-    const route = routes[method];
+    const route = routes[method] ?? listRouteOf(method);
     if (!route) throw new Error(`用例没给 ${method} 打桩`);
     return route(params);
   };
@@ -1136,8 +1163,13 @@ describe("/model：三档作用级别各写各的那一层", () => {
 
     // 两件事今天是一条过程，只给模型那一格（档位那一格不动）
     expect(session.setModel).toHaveBeenCalledWith({ modelId: "m2" });
-    // 读那两条各一次（清单 + 偏好），没有另外改 AgentDefinition 或全局兜底
-    expect(methods(calls).sort()).toEqual(["config.get", "settings.get"]);
+    // 读那四条各一次（三份清单各一条 + 偏好那条），没有另外改 AgentDefinition 或全局兜底
+    expect(methods(calls).sort()).toEqual([
+      "models.endpoints.list",
+      "models.image.list",
+      "models.text.list",
+      "settings.get",
+    ]);
     expect(notices.at(-1)).toEqual({
       text: t("cmd.model.done", {
         scope: t("cmd.model.scope.session"),
@@ -1191,7 +1223,12 @@ describe("/model：三档作用级别各写各的那一层", () => {
     await runCommand("model", "/model nope", host);
 
     expect(session.setModel).not.toHaveBeenCalled();
-    expect(methods(calls).sort()).toEqual(["config.get", "settings.get"]);
+    expect(methods(calls).sort()).toEqual([
+      "models.endpoints.list",
+      "models.image.list",
+      "models.text.list",
+      "settings.get",
+    ]);
     expect(notices.at(-1)).toEqual({
       text: t("cmd.model.unknown", { id: "nope", options: "m1 / m2" }),
       tone: "error",

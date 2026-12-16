@@ -47,6 +47,7 @@ import { openHost } from "./server-client/index.js";
 import type { HostHandles, SessionMirrorSnapshot } from "./server-client/index.js";
 import { ChatSession } from "./session.js";
 import { benchClock, until as benchUntil } from "./test-support/clock.js";
+import { seedEntities } from "./test-support/entities.js";
 import { writeSettingsFile } from "./test-support/settings.js";
 
 /**
@@ -784,23 +785,16 @@ async function makeBench(
   });
   // 配置写在起宿主之前：`session.create` 要解析一台模型（行 > 定义 > `defaultModel`），解析不出就不落行。
   // `autoTitle` 关掉：起名那一趟会再向模型要一句，而剧本是按次数发的
-  await writeFile(
-    pathsFor(dataRoot).configFile,
-    JSON.stringify(
-      {
-        // 数据根里那一份 config.json：这一代写下的每一份都带 "version": 2（app/generation.ts）
-        version: 2,
-        endpoints: [{ id: "fake", name: "假端点", apiKey: "fake-key", baseUrl: fake.baseUrl }],
-        models: [
-          { id: "fake-model", name: "假模型", endpointId: "fake", modelName: "fake-model" },
-          // 第二台只为了让换模型那一条有可换的东西（同一个假端点，名字不同）
-          { id: "fake-model-2", name: "假模型二号", endpointId: "fake", modelName: "fake-model" },
-        ],
-      },
-      null,
-      2,
-    ),
-  );
+  // 三份实体住在库里（第二期 2a 之后它们在 `Store` 的三组，`TRD.md` §18.6）：写在 `config.json`
+  // 那三个数组里宿主已经不读了
+  seedEntities(pathsFor(dataRoot).databaseFile, {
+    endpoints: [{ id: "fake", name: "假端点", apiKey: "fake-key", baseUrl: fake.baseUrl }],
+    models: [
+      { id: "fake-model", name: "假模型", endpointId: "fake", modelName: "fake-model" },
+      // 第二台只为了让换模型那一条有可换的东西（同一个假端点，名字不同）
+      { id: "fake-model-2", name: "假模型二号", endpointId: "fake", modelName: "fake-model" },
+    ],
+  });
   // 偏好那一半在 settings.json（`TRD.md` §18.3）：写在 config.json 里宿主已经不读了
   await writeSettingsFile(pathsFor(dataRoot).settingsFile, {
     defaultModel: "fake-model",

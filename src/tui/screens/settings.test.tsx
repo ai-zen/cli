@@ -16,6 +16,7 @@ import type { SettingRow } from "@ai-zen/agents-sdk";
 
 import { DEFAULT_LOCALE, setLocale, t } from "../../i18n/index.js";
 import { SettingsScreen } from "./settings.js";
+import type { SelectItem } from "../components.js";
 import { until } from "../../test-support/clock.js";
 import { settingRows } from "../../test-support/settings.js";
 
@@ -31,6 +32,9 @@ const ESC = "\u001B";
 function mount(
   options: {
     settings?: readonly SettingRow[];
+    choiceLists?: Partial<
+      Record<NonNullable<SettingRow["choices"]>, readonly SelectItem<string>[]>
+    >;
     onSet?: (key: string, value: unknown) => Promise<string | null>;
   } = {},
 ) {
@@ -47,6 +51,7 @@ function mount(
       columns={SIZE.columns}
       rows={SIZE.rows}
       settings={options.settings ?? settingRows()}
+      choiceLists={options.choiceLists}
       onSet={onSet}
       onBack={onBack}
     />,
@@ -232,5 +237,93 @@ describe("设置那一屏不认键名（判据 1）", () => {
     keys.push("autoRefreshTools"); // 宿主那一颗能力贡献的那一格：登记表里那一份用假数据造不出来
     const hits = keys.filter((key) => new RegExp(`\\b${key}\\b`).test(source));
     expect(hits).toEqual([]);
+  });
+});
+
+/**
+ * `choices` 那一格（`TRD.md` §18.4 的第二期）：默认项那五格的候选不在登记里 —— 它是这一台宿主上
+ * 此刻真有的那几样（定义 / 模型 / 图片模型）。那一行只说**指哪一张清单**（`agents` / `models` /
+ * `imageModels`），候选由外面交进来。
+ *
+ * 这一册钉的就是那一档：**有 `choices` 就画成一列**（不是打字），而这一屏照 `choices` 那个值查表、
+ * 不照键名 —— 所以这里用的也是**假键名**（`acmePick`）配一个 `choices: "models"`。
+ */
+describe("choices：那一行有候选清单时画成一列", () => {
+  const models: SelectItem<string>[] = [
+    { label: "DeepSeek-V4-Flash", value: "deepseek-v4-flash" },
+    { label: "GPT-6.1 Sol", value: "gpt-6.1-sol" },
+  ];
+
+  /** 一条带 `choices` 的假行：键名是这一版没见过的（这一屏不认键名，只认 `choices` 那个值） */
+  const pickRow = (over: Partial<SettingRow> = {}): SettingRow => ({
+    key: "acmePick",
+    type: "string",
+    choices: "models",
+    default: null,
+    label: "挑一台（用例里编的那一格）",
+    value: null,
+    ...over,
+  });
+
+  it("有 choices：进去那一屏就是一列候选（名字 + id），不是打字框", async () => {
+    const { stdin, lastFrame, unmount } = mount({
+      settings: [pickRow()],
+      choiceLists: { models },
+    });
+    await tick();
+    stdin.write(ENTER);
+    await until(() => (lastFrame() ?? "").includes("DeepSeek-V4-Flash"), "那一列候选画出来了");
+    const frame = lastFrame() ?? "";
+    expect(frame).toContain("GPT-6.1 Sol");
+    // 末尾那一项仍是「恢复默认」
+    expect(frame).toContain(t("settings.reset"));
+    unmount();
+  });
+
+  it("挑一个：交的是那一项的 id，不是它的名字", async () => {
+    const { stdin, written, lastFrame, unmount } = mount({
+      settings: [pickRow()],
+      choiceLists: { models },
+    });
+    await tick();
+    stdin.write(ENTER);
+    await until(() => (lastFrame() ?? "").includes("DeepSeek-V4-Flash"), "那一列候选画出来了");
+    stdin.write(DOWN); // 第一项 → 第二项
+    await tick();
+    stdin.write(ENTER);
+    await until(() => written.length > 0, "写那一格落地");
+    expect(written[0]).toEqual({ key: "acmePick", value: "gpt-6.1-sol" });
+    unmount();
+  });
+
+  it("那一格这回指的是另一张清单（agents）：就换那一张的候选 —— 与键名无关", async () => {
+    const { stdin, lastFrame, unmount } = mount({
+      settings: [pickRow({ choices: "agents" })],
+      choiceLists: {
+        agents: [{ label: "默认助手定义", value: "default" }],
+        models,
+      },
+    });
+    await tick();
+    stdin.write(ENTER);
+    await until(() => (lastFrame() ?? "").includes("默认助手定义"), "那一列问的是 agents 那一张");
+    expect(lastFrame() ?? "").not.toContain("DeepSeek-V4-Flash");
+    unmount();
+  });
+
+  it("没给那一张清单（宿主那条读不回来）：一列空着，不糊一份候选上去", async () => {
+    const { stdin, lastFrame, unmount } = mount({
+      settings: [pickRow()],
+      choiceLists: { agents: [] },
+    });
+    await tick();
+    stdin.write(ENTER);
+    await until(
+      () => (lastFrame() ?? "").includes(t("settings.reset")),
+      "那一列还开着（只有恢复默认）",
+    );
+    const frame = lastFrame() ?? "";
+    expect(frame).not.toContain("DeepSeek-V4-Flash");
+    unmount();
   });
 });

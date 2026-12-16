@@ -16,7 +16,7 @@ import { SettingsScreen } from "../screens/settings.js";
 import { t } from "../../i18n/index.js";
 
 export function renderSettingsStep(ctx: WizardContext): ReactNode {
-  const { activeStep, settings, setSetting, error, go, cols, rows } = ctx;
+  const { activeStep, settings, settingChoiceLists, setSetting, error, go, cols, rows } = ctx;
   if (activeStep.kind !== "settings") return null;
   if (settings === null) {
     // 那一张表还没读到（进屏那一下没成）：照一句说清，不让用户对着一个空屏猜
@@ -36,6 +36,7 @@ export function renderSettingsStep(ctx: WizardContext): ReactNode {
       columns={cols}
       rows={rows}
       settings={settings}
+      choiceLists={settingChoiceLists ?? undefined}
       notice={error ?? undefined}
       onSet={setSetting}
       onBack={() => go({ kind: "menu" })}

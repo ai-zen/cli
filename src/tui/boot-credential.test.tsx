@@ -117,6 +117,18 @@ interface RecordedCall {
 }
 
 /**
+ * 那一份台面文档：从 `config.get` 那个桩取（它交回的 `{ config }` 里那一份）。
+ *
+ * 三条列表读口从这一份折出来 —— 用例的台面写的是一份文档（`configDoc()` 那一份），拆三遍是把同一件
+ * 事写三遍、漏一处就是「模型空着端点满着」那种半份答案。
+ */
+function docOf(
+  routes: Record<string, (params: Record<string, unknown>) => unknown>,
+): Record<string, unknown> | undefined {
+  return (routes["config.get"]?.({}) as { config?: Record<string, unknown> } | undefined)?.config;
+}
+
+/**
  * 一台假宿主：按过程名回答，把每一次调用记下来。
  *
  * 没登记的那一条当场抛：「这一趟多调了一条」红在用例里，而不是等在界面上少一行。
@@ -131,6 +143,11 @@ function fakeHost(
 ) {
   const calls: RecordedCall[] = [];
   const routes: Record<string, (params: Record<string, unknown>) => unknown> = {
+    // 三条列表读口：台面手里那一份 `config` 文档（`config.get` 那个桩）折成三份 —— 与真宿主那三条
+    // 列表读口同形。用例那边仍写一份 `config.get` 桩（一份文档到处当夹具），不必每处写三遍。
+    "models.endpoints.list": () => ({ endpoints: (docOf(routes) ?? {}).endpoints ?? [] }),
+    "models.text.list": () => ({ models: (docOf(routes) ?? {}).models ?? [] }),
+    "models.image.list": () => ({ imageModels: (docOf(routes) ?? {}).imageModels ?? [] }),
     "settings.get": () => ({ settings: rows }),
     "settings.set": (params) => ({
       settings: appliedRows(rows, String(params["key"]), params["value"]),
@@ -288,16 +305,17 @@ describe("ensureBootCredential：开会话之前那一趟", () => {
       "config.get": () => ({ config: doc }),
       "config.agents.list": () => [definition()],
       "config.mcp.list": () => ({ servers: [] }),
-      "config.endpoints.create": (params) => {
+      "models.endpoints.create": (params) => {
         doc = {
           ...doc,
           endpoints: [...(doc.endpoints as unknown[]), params["endpoint"]],
         };
-        return { config: doc };
+        // 新过程各交自己那一份清单（`{ endpoints }` / `{ models }`），不是旧那一份文档
+        return { endpoints: doc["endpoints"] };
       },
-      "config.models.create": (params) => {
+      "models.text.create": (params) => {
         doc = { ...doc, models: [...(doc.models as unknown[]), params["model"]] };
-        return { config: doc };
+        return { models: doc["models"] };
       },
     });
     const { mount, screens } = harness();
@@ -326,7 +344,7 @@ describe("ensureBootCredential：开会话之前那一趟", () => {
     await tick();
     screen.stdin.write(ENTER);
     await until(
-      () => calls.some((call) => call.method === "config.endpoints.create"),
+      () => calls.some((call) => call.method === "models.endpoints.create"),
       "建端点那一笔落地",
     );
 
@@ -346,12 +364,12 @@ describe("ensureBootCredential：开会话之前那一趟", () => {
     await tick();
     screen.stdin.write(ENTER);
     await until(
-      () => calls.some((call) => call.method === "config.models.create"),
+      () => calls.some((call) => call.method === "models.text.create"),
       "建模型那一笔落地",
     );
 
     // 那一笔就是那家的第一台：标成首要模型，回到清单选它那一下才落得下默认项
-    expect(calls.find((call) => call.method === "config.models.create")?.params).toMatchObject({
+    expect(calls.find((call) => call.method === "models.text.create")?.params).toMatchObject({
       model: { id: "model", endpointId: "endpoint", primary: true },
     });
 
@@ -379,11 +397,11 @@ describe("ensureBootCredential：开会话之前那一趟", () => {
     const after: AppConfig = { ...before, defaultModel: "deepseek-flash" };
     const { host, calls } = fakeHost({
       "config.get": () => ({
-        config: calls.some((call) => call.method === "config.endpoints.update") ? after : before,
+        config: calls.some((call) => call.method === "models.endpoints.update") ? after : before,
       }),
       "config.agents.list": () => [definition()],
       "config.mcp.list": () => ({ servers: [] }),
-      "config.endpoints.update": () => ({ config: after }),
+      "models.endpoints.update": () => ({ endpoints: after.endpoints }),
     });
     const { mount, screens } = harness();
 
@@ -413,13 +431,13 @@ describe("ensureBootCredential：开会话之前那一趟", () => {
     await tick();
     screen.stdin.write(ENTER);
     await until(
-      () => calls.some((call) => call.method === "config.endpoints.update"),
+      () => calls.some((call) => call.method === "models.endpoints.update"),
       "写密钥那一次落地",
     );
 
     // 写的是那一家的密钥（默认模型由宿主顺手落下，客户端不写第二遍）
-    expect(calls.find((call) => call.method === "config.endpoints.update")).toEqual({
-      method: "config.endpoints.update",
+    expect(calls.find((call) => call.method === "models.endpoints.update")).toEqual({
+      method: "models.endpoints.update",
       params: { id: "deepseek", change: { apiKey: "sk-live" } },
     });
     // 默认模型由宿主顺手落，这一侧不写第二遍：偏好那一半一笔 `settings.set` 都没发
@@ -493,7 +511,9 @@ describe("ensureBootCredential：开会话之前那一趟", () => {
     // 清单与偏好那两半各问一条（并发），加上那一份助手清单：三条，不多不少
     expect(calls.map((call) => call.method).sort()).toEqual([
       "config.agents.list",
-      "config.get",
+      "models.endpoints.list",
+      "models.image.list",
+      "models.text.list",
       "settings.get",
     ]);
   });

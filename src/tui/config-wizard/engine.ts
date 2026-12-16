@@ -22,9 +22,33 @@ import type {
   WizardStep,
 } from "./types.js";
 import { createFieldBuilders, type FieldBuilders, type FieldWriters } from "./fields.js";
+import type { SelectItem } from "../components.js";
 import { primaryModelOf } from "../../config-editor.js";
 import { readConfig as readSettingsConfig, preferencesOf } from "../../settings.js";
 import { t } from "../../i18n/index.js";
+
+/**
+ * 设置那一屏的候选清单（那三张）：那一行的 `choices` 说它是哪一张，这一份就是那一张此刻的样子。
+ *
+ * 形状就是 `SelectItem` 那一列（名字 + id），与旧的挑模型 / 挑定义那一档同一个口径；
+ * `Partial<Record<…>>` 而不是三格都有：结构上允许「某一张没问到」（那会儿那一格画出一列空的）。
+ */
+export type SettingChoiceLists = Partial<
+  Record<NonNullable<SettingRow["choices"]>, readonly SelectItem<string>[]>
+>;
+
+/**
+ * 一条清单行 → 一个候选。
+ *
+ * 名字那一格可以是 `undefined`（手写的文件里可能缺它，宿主按 `?? id` 补，这一侧照同一句读）：
+ * `name || id` —— 与本仓几处挑模型 / 挑定义的口径一致。
+ */
+function choiceOf(row: unknown): SelectItem<string> {
+  const one = row as { id?: unknown; name?: unknown };
+  const id = typeof one.id === "string" ? one.id : "";
+  const name = typeof one.name === "string" && one.name !== "" ? one.name : id;
+  return { label: name, value: id };
+}
 
 export interface WizardWriters extends FieldWriters {
   addEndpoint: (endpoint: EndpointDefinition, message: string) => Promise<string | null>;
@@ -65,6 +89,8 @@ export interface WizardEngine extends WizardWriters, FieldBuilders {
   config: AppConfig;
   /** 设置那一张登记表（`settings.get` 交回来的）；还没进过设置那一屏就是 `null` */
   settings: readonly SettingRow[] | null;
+  /** 那三张候选清单（`choices` 指向哪一张，就是哪一张此刻的样子）；`null` = 还没问 */
+  settingChoiceLists: SettingChoiceLists | null;
   agents: AgentList;
   servers: McpEntry[];
   sessionsByAgent: Record<string, number> | null;
@@ -111,6 +137,15 @@ export function useWizardEngine(props: ConfigWizardProps): WizardEngine {
    * 去读一次，写完之后用 `settings.set` 交回的那张）。
    */
   const [settings, setSettings] = useState<readonly SettingRow[] | null>(null);
+  /**
+   * 「带候选的那几格能挑哪几样」：那一行 `choices` 说它是哪一张清单，这里就是那一张此刻的样子
+   * （`SettingChoices` → `{ label, value }` 那一列）。
+   *
+   * 为什么要另存一份：那张清单不是登记（`settings.get` 交回的是登记 + 现在的值），它是**这一台宿主上
+   * 此刻真有的那几样**（定义 / 模型 / 图片模型）—— 所以得另外问（三张里哪一张问了就用哪一张）。
+   * `null` = 还没读（进设置那一屏那一瞬跟上 `settings.get` 一起问）。
+   */
+  const [settingChoiceLists, setSettingChoiceLists] = useState<SettingChoiceLists | null>(null);
   const [step, setStep] = useState<WizardStep>(props.initialStep ?? { kind: "menu" });
   const [draft, setDraft] = useState<NewEndpointDraft>({ name: "", baseUrl: "", apiKey: "" });
   const [error, setError] = useState<string | null>(null);
@@ -154,54 +189,77 @@ export function useWizardEngine(props: ConfigWizardProps): WizardEngine {
   };
 
   /**
-   * 端点 / 模型 / 图片模型那几笔的回执只带清单（`config.get` 那一半）：**偏好不跟着换**。
+   * 端点 / 模型 / 图片模型那几条写口的回执：**只交自己那一份清单**（`models.*` 那一组，`TRD.md` §10）。
    *
-   * 为何不整份换成 `parseConfigDocument(...) + 默认`：那几笔过程不碰偏好，回执里也没有偏好；
-   * 那时若把偏好一块换成刚读到的默认，屏上的默认项会先跳回默认、等下一次 `settings.get` 才改回来。
-   * 清单那一半换掉，偏好那一半维持手里的那一份。
+   * 两种做法都错，所以只换一组：
+   * - 把回执当整份文档读（旧那一条 `config.get` 交回的是 `{ config: {...三份...} }`）：新形状里没有
+   *   「一下子交回三份」的那一条，读别的两组会读成空表，屏上另外两组的东西就没了；
+   * - 顺带把偏好也换掉：那几条过程不碰偏好，回执里也没有偏好 —— 换了屏上的默认项会先跳回默认，
+   *   等下一次 `settings.get` 才改回来。
+   *
+   * 所以：那一组换掉，其余两组与偏好维持手里的那一份。
    */
-  const mergeDocument = (document: Record<string, unknown>) => {
-    const parsed = parseConfigDocument(document);
-    setConfig((prev) => ({ ...prev, ...parsed }));
+  const mergeGroup = (group: "endpoints" | "models" | "imageModels", rows: readonly unknown[]) => {
+    setConfig((prev) => ({ ...prev, ...parseConfigDocument({ ...prev, [group]: rows }) }));
   };
 
   const addEndpoint: WizardWriters["addEndpoint"] = async (endpoint, message) => {
     // 展一份再交：过程表那一格收的是「一条形如文档的普通记录」，而这里手里是接口形状的值
     const outcome = await attempt(() =>
-      api["config.endpoints.create"].mutate({ endpoint: { ...endpoint } }),
+      api["models.endpoints.create"].mutate({ endpoint: { ...endpoint } }),
     );
     if (!outcome.ok) return outcome.message;
-    mergeDocument(outcome.result.config);
+    mergeGroup("endpoints", outcome.result.endpoints);
     record(message);
     return null;
   };
 
   const updateEndpoint: FieldWriters["updateEndpoint"] = async (id, change, message) => {
     const outcome = await attempt(() =>
-      api["config.endpoints.update"].mutate({ id, change: { ...change } }),
+      api["models.endpoints.update"].mutate({ id, change: { ...change } }),
     );
     if (!outcome.ok) return outcome.message;
-    mergeDocument(outcome.result.config);
+    mergeGroup("endpoints", outcome.result.endpoints);
     record(message);
     return null;
   };
 
   const deleteEndpoint: WizardWriters["deleteEndpoint"] = async (endpointId, message) => {
-    const outcome = await attempt(() => api["config.endpoints.delete"].mutate({ id: endpointId }));
+    const outcome = await attempt(() => api["models.endpoints.delete"].mutate({ id: endpointId }));
     if (!outcome.ok) return outcome.message;
-    mergeDocument(outcome.result.config);
+    mergeGroup("endpoints", outcome.result.endpoints);
     record(message);
     return null;
   };
 
+  /**
+   * 读设置那一屏要的两样：登记 + 每一格现在的值（`settings.get`）与那三张候选清单（各一条列表读口）。
+   * 两样**并发**问（同一次进屏那一瞬的那一屏要用它们一起画）。
+   *
+   * 三张清单每次都问（不问「这一版认不认得哪一张」）：那一格 `choices` 是宿主那一侧说的，客户端这一
+   * 侧没有一张「我认哪几张」的名单 —— 有那一张就是两处清单，宿主添一张而这里没添时那一格画不出候选。
+   *
+   * 「候选是什么形状」在这一处折定：`{ label, value }`，名字没有就印 id（与旧的挑模型那一档同一句
+   * 口径：`model.name || model.id`；定义那一份没有名字就印它的 id）。
+   */
   const readSettings = async (): Promise<readonly SettingRow[]> => {
-    const outcome = await attempt(() => api["settings.get"].query());
-    if (!outcome.ok) {
-      setError(outcome.message);
+    const [rows, agents, models, imageModels] = await Promise.all([
+      attempt(() => api["settings.get"].query()),
+      attempt(() => api["config.agents.list"].query()),
+      attempt(() => api["models.text.list"].query()),
+      attempt(() => api["models.image.list"].query()),
+    ]);
+    if (!rows.ok) {
+      setError(rows.message);
       return [];
     }
-    setSettings(outcome.result.settings);
-    return outcome.result.settings;
+    setSettings(rows.result.settings);
+    setSettingChoiceLists({
+      agents: agents.ok ? agents.result.map(choiceOf) : [],
+      models: models.ok ? models.result.models.map(choiceOf) : [],
+      imageModels: imageModels.ok ? imageModels.result.imageModels.map(choiceOf) : [],
+    });
+    return rows.result.settings;
   };
 
   /**
@@ -223,73 +281,69 @@ export function useWizardEngine(props: ConfigWizardProps): WizardEngine {
   };
 
   const createModel: WizardWriters["createModel"] = async (model, message) => {
-    const outcome = await attempt(() =>
-      api["config.models.create"].mutate({ model: { ...model } }),
-    );
+    const outcome = await attempt(() => api["models.text.create"].mutate({ model: { ...model } }));
     if (!outcome.ok) return outcome.message;
-    mergeDocument(outcome.result.config);
+    mergeGroup("models", outcome.result.models);
     record(message);
     return null;
   };
 
   const updateModel: FieldWriters["updateModel"] = async (id, change, message) => {
     const outcome = await attempt(() =>
-      api["config.models.update"].mutate({ id, change: { ...change } }),
+      api["models.text.update"].mutate({ id, change: { ...change } }),
     );
     if (!outcome.ok) return outcome.message;
-    mergeDocument(outcome.result.config);
+    mergeGroup("models", outcome.result.models);
     record(message);
     return null;
   };
 
   const deleteModel: WizardWriters["deleteModel"] = async (modelId, message) => {
-    const outcome = await attempt(() => api["config.models.delete"].mutate({ id: modelId }));
+    const outcome = await attempt(() => api["models.text.delete"].mutate({ id: modelId }));
     if (!outcome.ok) return outcome.message;
-    mergeDocument(outcome.result.config);
+    mergeGroup("models", outcome.result.models);
     record(message);
     return null;
   };
 
   const resetModel: WizardWriters["resetModel"] = async (modelId, message) => {
-    const outcome = await attempt(() => api["config.models.reset"].mutate({ id: modelId }));
+    const outcome = await attempt(() => api["models.text.reset"].mutate({ id: modelId }));
     if (!outcome.ok) return outcome.message;
-    mergeDocument(outcome.result.config);
+    mergeGroup("models", outcome.result.models);
     record(message);
     return null;
   };
 
   const resetImageModel: WizardWriters["resetImageModel"] = async (modelId, message) => {
-    const outcome = await attempt(() => api["config.imageModels.reset"].mutate({ id: modelId }));
+    const outcome = await attempt(() => api["models.image.reset"].mutate({ id: modelId }));
     if (!outcome.ok) return outcome.message;
-    mergeDocument(outcome.result.config);
+    mergeGroup("imageModels", outcome.result.imageModels);
     record(message);
     return null;
   };
 
   const createImageModel: WizardWriters["createImageModel"] = async (model, message) => {
-    const outcome = await attempt(() =>
-      api["config.imageModels.create"].mutate({ model: { ...model } }),
-    );
+    const outcome = await attempt(() => api["models.image.create"].mutate({ model: { ...model } }));
     if (!outcome.ok) return outcome.message;
-    mergeDocument(outcome.result.config);
+    mergeGroup("imageModels", outcome.result.imageModels);
     record(message);
     return null;
   };
 
   const updateImageModel: FieldWriters["updateImageModel"] = async (id, change, message) => {
     const outcome = await attempt(() =>
-      api["config.imageModels.update"].mutate({ id, change: { ...change } }),
+      api["models.image.update"].mutate({ id, change: { ...change } }),
     );
     if (!outcome.ok) return outcome.message;
-    mergeDocument(outcome.result.config);
+    mergeGroup("imageModels", outcome.result.imageModels);
     record(message);
     return null;
   };
 
   const deleteImageModel: WizardWriters["deleteImageModel"] = async (modelId, message) => {
-    const outcome = await attempt(() => api["config.imageModels.delete"].mutate({ id: modelId }));
+    const outcome = await attempt(() => api["models.image.delete"].mutate({ id: modelId }));
     if (!outcome.ok) return outcome.message;
-    mergeDocument(outcome.result.config);
+    mergeGroup("imageModels", outcome.result.imageModels);
     record(message);
     return null;
   };
@@ -503,6 +557,7 @@ export function useWizardEngine(props: ConfigWizardProps): WizardEngine {
     ...fields,
     config,
     settings,
+    settingChoiceLists,
     agents,
     servers,
     sessionsByAgent: props.sessionsByAgent ?? null,

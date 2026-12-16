@@ -35,11 +35,23 @@ import { Header, Row, WizardFrame, textRows } from "../config-wizard/frame.js";
 import { PromptScreen } from "../config-wizard/prompt.js";
 import { t } from "../../i18n/index.js";
 
+declare type SettingChoices = NonNullable<SettingRow["choices"]>;
+
 export interface SettingsScreenProps {
   columns: number;
   rows: number;
   /** `settings.get` 交回的那张表；改完之后换成 `settings.set` 交回的那张 */
   settings: readonly SettingRow[];
+  /**
+   * 「这一格的候选从哪一张清单来」→ 这一台宿主上此刻真有的那几样（名字 + id）。
+   *
+   * 那一格（`SettingRow.choices`）说的是**哪一张**（`agents` / `models` / `imageModels`），候选是这个
+   * 数据的当下快照 —— 由外面交给这一屏（这一屏自己不问过程，也不认识那三张表里的任何一张）。
+   *
+   * 这一层**照 `choices` 那个值查表**，不照键名：加一格带候选的设置时，只要宿主那一侧说它用哪张清单，
+   * 这一屏自己就画成一列。
+   */
+  choiceLists?: Partial<Record<SettingChoices, readonly SelectItem<string>[]>>;
   /** 写一格：`value` 给 `null` 就是恢复默认 */
   onSet: (key: string, value: unknown) => Promise<string | null>;
   onBack: () => void;
@@ -48,14 +60,18 @@ export interface SettingsScreenProps {
 }
 
 /**
- * 这一行在界面上是哪一种控件。**只看线上给的那两格**（`type` 与 `values`）：那是「一个格名都不写」
- * 的全部内容 —— 认键名就是把这一屏变回手写的那一套。
+ * 这一行在界面上是哪一种控件。**只看线上给的那三格**（`type` / `values` / `choices`）：那是「一个格名
+ * 都不写」的全部内容 —— 认键名就是把这一屏变回手写的那一套。
+ *
+ * `choices` 与 `values` 是同一档控件的两种候选来路（一个是静态那一列、一个是指向一张清单）：两者都
+ * 画成「一列里挑一个」，差的只是候选项从哪儿来。
  */
 type Control = "switch" | "choice" | "number" | "text";
 
 function controlOf(row: SettingRow): Control {
   if (row.type === "boolean") return "switch";
   if (row.values !== undefined && row.values.length > 0) return "choice";
+  if (row.choices !== undefined) return "choice";
   if (row.type === "number") return "number";
   return "text";
 }
@@ -101,7 +117,7 @@ function parseInput(row: SettingRow, raw: string): unknown {
 }
 
 export function SettingsScreen(props: SettingsScreenProps) {
-  const { columns, rows, settings, onSet, onBack, notice } = props;
+  const { columns, rows, settings, choiceLists, onSet, onBack, notice } = props;
 
   /** 这一屏此刻在哪一步：看表 / 一列里挑一个 / 填一个数或一段字 */
   const [step, setStep] = useState<
@@ -132,7 +148,7 @@ export function SettingsScreen(props: SettingsScreenProps) {
         title={row.label}
         warning={failure}
         items={[
-          ...optionsOf(row).map((value) => ({ label: optionLabel(row, value), value })),
+          ...candidatesOf(row, choiceLists),
           // 末尾那一项是「恢复默认」：送 null（把那一格从用户文件里删掉），不是写一个默认值
           { label: t("settings.reset"), value: RESET },
         ]}
@@ -210,9 +226,22 @@ export function SettingsScreen(props: SettingsScreenProps) {
   );
 }
 
-/** 那一行 `values` 里列出来的候选（空表 = 这一行不走一列里挑一个那一档） */
-function optionsOf(row: SettingRow): readonly string[] {
-  return row.values ?? [];
+/**
+ * 这一行那一列里能挑的全部候选 —— 两种来路各一条：
+ * - `values`：登记里那一列静态选项（语言、两条策略、刷新的时机）—— 逐项照原样印（加一个空串那一档
+ *   的说法，它是「没指」）；
+ * - `choices`：指向一张清单（默认项那五格）—— 候选项是这一台宿主上此刻真有的那几样，`label` 用
+ *   那一行的名字（没有名字就用 id），`value` 是它的 id。
+ */
+function candidatesOf(
+  row: SettingRow,
+  choiceLists: Partial<Record<SettingChoices, readonly SelectItem<string>[]>> | undefined,
+): readonly SelectItem<string>[] {
+  if (row.values !== undefined && row.values.length > 0) {
+    return row.values.map((value) => ({ label: optionLabel(row, value), value }));
+  }
+  if (row.choices === undefined) return [];
+  return choiceLists?.[row.choices] ?? [];
 }
 
 /** 「恢复默认」那一项在列表里的哨兵值（不是任何一格的值：一格的值只有字面量 / 数 / 开关） */

@@ -728,8 +728,9 @@ export function Chat(props: ChatScreenProps) {
     ensureKey: async (endpointId: string) => {
       const closed = await openWizard({ kind: "edit", field: "apiKey", endpointId });
       if (!closed?.dirty) return false;
-      const { config } = await deps.connection.api["config.get"].query();
-      return endpointHasKey(parseConfigDocument(config), endpointId);
+      // 只要端点那一份清单（这一处从前绕开了 `readConfig`，直接问 `config.get`）：问 `models.endpoints.list`
+      const { endpoints } = await deps.connection.api["models.endpoints.list"].query();
+      return endpointHasKey(parseConfigDocument({ endpoints }), endpointId);
     },
     doExit,
     pick: (title, items) => pushPicker(title, items),

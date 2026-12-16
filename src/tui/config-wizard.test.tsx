@@ -68,7 +68,7 @@ interface FakeHost {
 /**
  * 造一个只认「调一条 procedure」的 `api`。
  *
- * 路径按 `Proxy` 拼成 procedure 名（`api["config.models.create"].mutate(...)` → `"config.models.create"`），
+ * 路径按 `Proxy` 拼成 procedure 名（`api["models.text.create"].mutate(...)` → `"models.text.create"`），
  * 于是「打了哪条」的断言与生产代码里的那条调用逐字对得上；没登记的路由直接抛，
  * 「向导多调了第二条」会当场红。
  */
@@ -470,7 +470,7 @@ describe("端点", () => {
     const { stdin, calls, lastFrame, unmount } = mount({
       initialStep: { kind: "endpoint", endpointId: "deepseek" },
       handlers: {
-        "config.endpoints.update": () => ({ config: makeConfig() }),
+        "models.endpoints.update": () => ({ config: makeConfig() }),
       },
     });
     await tick();
@@ -491,7 +491,7 @@ describe("端点", () => {
 
     expect(calls).toHaveLength(1);
     expect(calls[0]).toEqual({
-      method: "config.endpoints.update",
+      method: "models.endpoints.update",
       // `update` 是合并语义（`{...当前, ...change}`），所以只发这一项
       params: { id: "deepseek", change: { apiKey: "sk-new-key" } },
     });
@@ -502,7 +502,7 @@ describe("端点", () => {
     const { stdin, calls, unmount } = mount({
       initialStep: { kind: "endpoint", endpointId: "deepseek" },
       handlers: {
-        "config.endpoints.update": () => ({ config: makeConfig() }),
+        "models.endpoints.update": () => ({ config: makeConfig() }),
       },
     });
     await tick();
@@ -531,7 +531,7 @@ describe("端点", () => {
     const { stdin, lastFrame, unmount } = mount({
       initialStep: { kind: "endpoint", endpointId: "deepseek" },
       handlers: {
-        "config.endpoints.delete": () => {
+        "models.endpoints.delete": () => {
           throw referencedError();
         },
       },
@@ -585,7 +585,7 @@ describe("端点", () => {
     const { stdin, calls, lastFrame, unmount } = mount({
       initialStep: { kind: "endpoint", endpointId: "deepseek" },
       handlers: {
-        "config.endpoints.delete": () => {
+        "models.endpoints.delete": () => {
           throw referencedError();
         },
       },
@@ -638,7 +638,7 @@ describe("端点", () => {
         draft: { name: "", baseUrl: "", apiKey: "" },
       },
       handlers: {
-        "config.endpoints.create": () => ({ config: makeConfig() }),
+        "models.endpoints.create": () => ({ config: makeConfig() }),
       },
     });
     await tick();
@@ -655,7 +655,7 @@ describe("端点", () => {
 
     expect(calls).toHaveLength(1);
     expect(calls[0]).toEqual({
-      method: "config.endpoints.create",
+      method: "models.endpoints.create",
       params: {
         endpoint: {
           id: "my-gateway",
@@ -699,7 +699,7 @@ describe("模型", () => {
   it("目录端点上的模型只读：Enter 不进编辑，一次写请求都没有", async () => {
     const { stdin, calls, lastFrame, unmount } = mount({
       initialStep: { kind: "model", modelId: "deepseek-v4-flash" },
-      handlers: { "config.models.update": () => ({ config: makeConfig() }) },
+      handlers: { "models.text.update": () => ({ config: makeConfig() }) },
     });
     await tick();
     expect(lastFrame() ?? "").toContain(t("wiz.models.detailCatalogNote"));
@@ -719,7 +719,7 @@ describe("模型", () => {
     const { stdin, calls, lastFrame, unmount } = mount({
       config,
       initialStep: { kind: "models-of-endpoint", endpointId: "gw-mine" },
-      handlers: { "config.models.create": () => ({ config }) },
+      handlers: { "models.text.create": () => ({ config }) },
     });
     await tick();
     expect(lastFrame() ?? "").toContain(t("wiz.models.newItem"));
@@ -738,7 +738,7 @@ describe("模型", () => {
     await until(() => calls.length > 0, "新建模型的那次写入落地");
 
     expect(calls[0]).toEqual({
-      method: "config.models.create",
+      method: "models.text.create",
       params: {
         model: {
           id: "my-model",
@@ -822,7 +822,7 @@ describe("模型", () => {
     const { stdin, calls, unmount } = mount({
       initialStep: { kind: "model", modelId: "mine-model" },
       handlers: {
-        "config.models.reset": () => ({ config: makeConfig() }),
+        "models.text.reset": () => ({ config: makeConfig() }),
       },
     });
     await tick();
@@ -836,7 +836,7 @@ describe("模型", () => {
     await until(() => calls.length > 0, "恢复出厂的那次写入落地");
     expect(calls).toHaveLength(1);
     expect(calls[0]).toEqual({
-      method: "config.models.reset",
+      method: "models.text.reset",
       params: { id: "mine-model" },
     });
     unmount();
@@ -915,7 +915,7 @@ describe("模型", () => {
     const { stdin, calls, unmount } = mount({
       initialStep: { kind: "new-model", endpointId: "deepseek" },
       handlers: {
-        "config.models.create": () => ({ config: makeConfig() }),
+        "models.text.create": () => ({ config: makeConfig() }),
       },
     });
     await tick();
@@ -930,7 +930,7 @@ describe("模型", () => {
     expect(calls).toHaveLength(1);
     // `ModelService.add` 写前就要求两条阈值都是数字：给的是一个能就地改的起点
     expect(calls[0]).toEqual({
-      method: "config.models.create",
+      method: "models.text.create",
       params: {
         model: {
           id: "my-gpt",
@@ -949,7 +949,7 @@ describe("模型", () => {
       config: empty,
       initialStep: { kind: "new-model", endpointId: "deepseek" },
       handlers: {
-        "config.models.create": () => ({ config: makeConfig() }),
+        "models.text.create": () => ({ config: makeConfig() }),
       },
     });
     await tick();
@@ -964,7 +964,7 @@ describe("模型", () => {
     stdin.write(ENTER);
     await tick();
     await until(() => calls.length > 0, "新建模型的那次写入落地");
-    expect(calls.map((call) => call.method)).toEqual(["config.models.create"]);
+    expect(calls.map((call) => call.method)).toEqual(["models.text.create"]);
     expect((calls[0]!.params as { model: { id: string } }).model.id).toBe("first");
     unmount();
   });
@@ -979,7 +979,7 @@ describe("图片模型", () => {
     const { stdin, calls, lastFrame, unmount } = mount({
       initialStep: { kind: "image-model", modelId: "cogview-4" },
       handlers: {
-        "config.imageModels.update": () => ({ config: makeConfig() }),
+        "models.image.update": () => ({ config: makeConfig() }),
       },
     });
     await tick();
@@ -999,7 +999,7 @@ describe("图片模型", () => {
     stdin.write(ENTER);
     await until(() => calls.length > 0, "图片模型的那次写入落地");
     expect(calls[0]).toEqual({
-      method: "config.imageModels.update",
+      method: "models.image.update",
       params: { id: "cogview-4", change: { defaultSize: "1024x1024" } },
     });
     unmount();
@@ -1025,7 +1025,7 @@ describe("图片模型", () => {
       config,
       initialStep: { kind: "image-model", modelId: "img-mine" },
       handlers: {
-        "config.imageModels.delete": () => {
+        "models.image.delete": () => {
           throw referencedError();
         },
       },
@@ -1605,10 +1605,13 @@ describe("Agent", () => {
     stdin.write(ENTER);
     await tick();
     stdin.write(ENTER);
-    await until(() => calls.length === 3, "删助手定义之后的那三次调用都落地了");
+    // 删完之后重读那一份配置：三份清单各问一条 + 偏好那条 + 助手清单那条（共五次）
+    await until(() => calls.length === 5, "删助手定义之后的那几次调用都落地了");
     expect(calls.map((call) => call.method).sort()).toEqual([
       "config.agents.delete",
-      "config.get",
+      "models.endpoints.list",
+      "models.image.list",
+      "models.text.list",
       "settings.get",
     ]);
     expect(calls[0]!.params).toEqual({ agentId: "reviewer" });
@@ -1678,7 +1681,7 @@ describe("首启引导 / `/key`", () => {
       initialStep: { kind: "edit", field: "apiKey", endpointId: "deepseek" },
       closeOnSave: true,
       handlers: {
-        "config.endpoints.update": () => ({ config: makeConfig() }),
+        "models.endpoints.update": () => ({ config: makeConfig() }),
       },
     });
     await tick();
@@ -1689,7 +1692,7 @@ describe("首启引导 / `/key`", () => {
 
     expect(calls).toHaveLength(1);
     expect(calls[0]).toEqual({
-      method: "config.endpoints.update",
+      method: "models.endpoints.update",
       params: { id: "deepseek", change: { apiKey: "sk-boot" } },
     });
     // 写成功之后才自动关闭：等「关闭」这件事真的发生，不去数那几个 tick
@@ -1747,7 +1750,7 @@ describe("首启引导：选服务商 → 填密钥 → 定首要模型", () => 
       initialStep: { kind: "onboarding" },
       closeOnSave: true,
       handlers: {
-        "config.endpoints.update": () => ({ config: bootConfig() }),
+        "models.endpoints.update": () => ({ config: bootConfig() }),
       },
     });
     await tick();
@@ -1768,7 +1771,7 @@ describe("首启引导：选服务商 → 填密钥 → 定首要模型", () => 
     // 客户端不写第二遍 —— 否则同一件事有两个主人
     expect(calls).toEqual([
       {
-        method: "config.endpoints.update",
+        method: "models.endpoints.update",
         params: { id: "openai", change: { apiKey: "sk-openai" } },
       },
     ]);
@@ -1820,7 +1823,7 @@ describe("首启引导：选服务商 → 填密钥 → 定首要模型", () => 
       initialStep: { kind: "onboarding" },
       closeOnSave: true,
       handlers: {
-        "config.endpoints.update": () => ({ config }),
+        "models.endpoints.update": () => ({ config }),
       },
     });
     await tick();
@@ -1834,7 +1837,7 @@ describe("首启引导：选服务商 → 填密钥 → 定首要模型", () => 
     stdin.write(ENTER);
     await until(() => onClose.mock.calls.length > 0, "保存后关闭");
 
-    expect(calls.map((call) => call.method)).toEqual(["config.endpoints.update"]);
+    expect(calls.map((call) => call.method)).toEqual(["models.endpoints.update"]);
     const closed = onClose.mock.calls[0]![0];
     expect(closed.dirty).toBe(true);
     expect(closed.onboardedModelId).toBeUndefined();

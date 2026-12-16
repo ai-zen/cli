@@ -84,21 +84,27 @@ describe("preferencesOf：settings.get 那张表 → 十格", () => {
   });
 });
 
-describe("readConfig：清单（config.get）与偏好（settings.get）拼一份", () => {
-  /** 一份假调用口：两条过程各给一份回执，并把打过哪一条记下来 */
+describe("readConfig：三条清单各问一条、偏好问 settings.get，拼一份", () => {
+  /** 一份假调用口：四条过程各给一份回执，并把打过哪一条记下来 */
   function fakeApi(rows = ROWS): { api: ConfigApi; asked: string[] } {
     const asked: string[] = [];
     const api: ConfigApi = {
-      "config.get": {
+      "models.endpoints.list": {
         query: async () => {
-          asked.push("config.get");
-          return {
-            config: {
-              endpoints: [{ id: "ep", baseUrl: "https://x.test", apiKey: "sk-1" }],
-              models: [{ id: "m1" }],
-              imageModels: [],
-            },
-          };
+          asked.push("models.endpoints.list");
+          return { endpoints: [{ id: "ep", baseUrl: "https://x.test", apiKey: "sk-1" }] };
+        },
+      },
+      "models.text.list": {
+        query: async () => {
+          asked.push("models.text.list");
+          return { models: [{ id: "m1" }] };
+        },
+      },
+      "models.image.list": {
+        query: async () => {
+          asked.push("models.image.list");
+          return { imageModels: [] };
         },
       },
       "settings.get": {
@@ -111,12 +117,17 @@ describe("readConfig：清单（config.get）与偏好（settings.get）拼一�
     return { api, asked };
   }
 
-  it("两条都问，拼出来的一份既有清单又有偏好", async () => {
+  it("三条清单各问一条、偏好问 settings 那条，拼出来的一份既有清单又有偏好", async () => {
     const { api, asked } = fakeApi(settingRows({ language: "zh", defaultModel: "m1" }));
 
     const config = await readConfig(api);
 
-    expect(asked.sort()).toEqual(["config.get", "settings.get"]);
+    expect(asked.sort()).toEqual([
+      "models.endpoints.list",
+      "models.image.list",
+      "models.text.list",
+      "settings.get",
+    ]);
     expect(config.models.map((model) => model.id)).toEqual(["m1"]);
     expect(config.endpoints.map((endpoint) => endpoint.id)).toEqual(["ep"]);
     expect(config.language).toBe("zh");
@@ -137,8 +148,8 @@ describe("readConfig：清单（config.get）与偏好（settings.get）拼一�
     await expect(readConfig(failing)).rejects.toThrow(/宿主没有这一条过程/);
   });
 
-  /** 一个只答一条的调用口（演「宿主不答那条过程」那一类）：`config.get` 交得出来、偏好交不出来 */
-  it("清单那条回来了、偏好那条没回来：整份读失败（不拿一份只有清单的半份顶上）", async () => {
+  /** 一个只答一条的调用口（演「宿主不答那条过程」那一类）：清单交得出来、偏好交不出来 */
+  it("清单那三条回来了、偏好那条没回来：整份读失败（不拿一份只有清单的半份顶上）", async () => {
     const { api } = fakeApi();
     const half: ConfigApi = {
       ...api,

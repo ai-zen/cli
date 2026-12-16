@@ -21,32 +21,46 @@ import type { SettingRow } from "@ai-zen/agents-sdk";
 import { parseConfigDocument, type AppConfig, type Preferences } from "./config.js";
 
 /**
- * 读那一份配置要的两条过程：清单在 `config.get`、偏好在 `settings.get`。
+ * 读那一份配置要的四条过程：三份清单各问自己的那一条（`models.endpoints.list` / `models.text.list` /
+ * `models.image.list`），偏好在 `settings.get`。
  *
  * 写成结构类型而不是拿整张 `HostHandles["api"]`：命令层、配置向导、界面三处各有一份自己的调用口
- * 类型（都是同一张表派生出来的），这一层只要那两条动作 —— 把整张表当入参就是把这一处与全表绑在一起。
+ * 类型（都是同一张表派生出来的），这一层只要那四条动作 —— 把整张表当入参就是把这一处与全表绑在一起。
  */
 export interface ConfigApi {
-  "config.get": { query(): Promise<{ config: Record<string, unknown> }> };
+  "models.endpoints.list": { query(): Promise<{ endpoints: readonly unknown[] }> };
+  "models.text.list": { query(): Promise<{ models: readonly unknown[] }> };
+  "models.image.list": { query(): Promise<{ imageModels: readonly unknown[] }> };
   "settings.get": { query(): Promise<{ settings: readonly SettingRow[] }> };
 }
 
 /**
- * 把两半拼成一份 {@link AppConfig}：清单走 `config.get`、偏好走 `settings.get`，两条并发问。
+ * 把四份拼成一份 {@link AppConfig}：三份清单各问那一条、偏好问 `settings.get`，**四条并发**。
  *
- * 为什么两条：从前的 `config.get` 是一份混着实体与偏好的文档（`config.json` 一份装下全部），今天的
- * 新形状把它们分开了（`TRD.md` §18.6），而模型、端点、图片模型那三份清单第二期才搬出配置域 —— 于是
- * 这一期里客户端要问两条。三条之外的读法（只读偏好、只读清单）各自走那一条，不从这里绕。
+ * 为什么四条而不是从前那一条 `config.get`：那一份是「三份实体 + 偏好」混着的文档（`config.json` 一份装下
+ * 全部），新生形状把它们分开了（`TRD.md` §18.6）—— 每条过程各交自己那一份，没有一条「一下子交回整份」。
+ * 这三条与 `settings.get` 之外没有别的读法（只读偏好、只读清单各自的调用点都直接问那一条，不绕这里）。
  *
- * 这里会出什么错：先问清单再问偏好（分两次）的话，两次之间可能夹进另一处的写入，界面于是拿到的
- * 是自相矛盾的两半 —— 同一次拼一份配置，两条并发。
+ * 这里会出什么错：分成四次串行问的话，四次之间可能夹进另一处的写入，界面于是拿到的是自相矛盾的四份
+ * —— 同一次拼一份配置，四条并发。
  */
 export async function readConfig(api: ConfigApi): Promise<AppConfig> {
-  const [{ config }, { settings }] = await Promise.all([
-    api["config.get"].query(),
+  const [endpoints, models, imageModels, { settings }] = await Promise.all([
+    api["models.endpoints.list"].query(),
+    api["models.text.list"].query(),
+    api["models.image.list"].query(),
     api["settings.get"].query(),
   ]);
-  return { ...parseConfigDocument(config), ...preferencesOf(settings) };
+  // 三条各交自己那一份（`{ endpoints }` / `{ models }` / `{ imageModels }`），`parseConfigDocument`
+  // 收的是那三份**摊平之后**的一份文档：拆包只在这一处（别处没人这么拼）
+  return {
+    ...parseConfigDocument({
+      endpoints: endpoints.endpoints,
+      models: models.models,
+      imageModels: imageModels.imageModels,
+    }),
+    ...preferencesOf(settings),
+  };
 }
 
 /**
