@@ -32,6 +32,9 @@ export function renderMenuStep(ctx: WizardContext): ReactNode {
           else if (action === "settings") {
             // 读那一张登记表排在进屏之前：设置那一屏自己是纯的（它不收过程，也不在渲染里发请求）
             void ctx.readSettings().then(() => go({ kind: "settings" }));
+          } else if (action === "plugins") {
+            // 同一条手法：插件那一份表也在进屏之前读一次（屏自己是纯的）
+            void ctx.readPlugins().then(() => go({ kind: "plugins" }));
           } else close();
         }}
       />

@@ -91,6 +91,13 @@ export function MenuStep({
       hint: t("wiz.menu.settingsSummary"),
     },
     {
+      // 插件那一屏（出厂只读、用户带开关，开关写下去要重启宿主才生效）：与设置同一种入口，
+      // 都是这一台宿主的全局状态，不是某个项目 / 某段会话的
+      label: t("wiz.menu.plugins"),
+      value: "plugins",
+      hint: t("wiz.menu.pluginsSummary"),
+    },
+    {
       label: t("wiz.menu.done"),
       value: "done",
       hint: savedCount > 0 ? t("wiz.menu.savedCount", { n: savedCount }) : t("wiz.menu.backToChat"),

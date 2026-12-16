@@ -25,6 +25,7 @@ import { createFieldBuilders, type FieldBuilders, type FieldWriters } from "./fi
 import type { SelectItem } from "../components.js";
 import { primaryModelOf } from "../../config-editor.js";
 import { readConfig as readSettingsConfig, preferencesOf } from "../../settings.js";
+import type { PluginsListing } from "../../plugins.js";
 import { t } from "../../i18n/index.js";
 
 /**
@@ -67,6 +68,17 @@ export interface WizardWriters extends FieldWriters {
    * 形状一格一笔（`{ key, value }`）—— 所以这里就收那一笔。
    */
   setSetting: (key: string, value: unknown) => Promise<string | null>;
+  /**
+   * 读插件那一份表（`plugins.list`）：进插件那一屏那一瞬问一次。
+   *
+   * 与 `readSettings` 同一手法：那一屏自己不收过程，屏怎么画只看这一份表。
+   */
+  readPlugins: () => Promise<void>;
+  /**
+   * 切一颗插件的开关（`plugins.setEnabled`）：**回执是整份表**，直接坐上来（与 `setSetting` 同一
+   * 做法）；失败把宿主那一句原话交回去上屏。`enabled` 传的是想要的**愿望**（`!row.enabled`）。
+   */
+  setPluginEnabled: (id: string, enabled: boolean) => Promise<string | null>;
   createModel: (model: ModelDefinition, message: string) => Promise<string | null>;
   deleteModel: (modelId: string, message: string) => Promise<string | null>;
   resetModel: (modelId: string, message: string) => Promise<string | null>;
@@ -89,6 +101,10 @@ export interface WizardEngine extends WizardWriters, FieldBuilders {
   config: AppConfig;
   /** 设置那一张登记表（`settings.get` 交回来的）；还没进过设置那一屏就是 `null` */
   settings: readonly SettingRow[] | null;
+  /** 插件那一份表（`plugins.list` 交回来的）＋它那份状态表读不出来的顶层那一格；`null` = 还没读 */
+  plugins: PluginsListing | null;
+  /** 读插件那一份表失败时那一句（宿主或连接给的），上屏用；没有就不说 */
+  pluginsNotice: string | null;
   /** 那三张候选清单（`choices` 指向哪一张，就是哪一张此刻的样子）；`null` = 还没问 */
   settingChoiceLists: SettingChoiceLists | null;
   agents: AgentList;
@@ -137,6 +153,13 @@ export function useWizardEngine(props: ConfigWizardProps): WizardEngine {
    * 去读一次，写完之后用 `settings.set` 交回的那张）。
    */
   const [settings, setSettings] = useState<readonly SettingRow[] | null>(null);
+  /**
+   * 插件那一份表（`plugins.list` 交回来的）：`null` = 还没读（进那一屏那一瞬去读）。
+   *
+   * 与 `settings` 同一手法：开关写回来的整份表直接换掉这一格，屏不自己叠一行到旧表上。
+   */
+  const [plugins, setPlugins] = useState<PluginsListing | null>(null);
+  const [pluginsNotice, setPluginsNotice] = useState<string | null>(null);
   /**
    * 「带候选的那几格能挑哪几样」：那一行 `choices` 说它是哪一张清单，这里就是那一张此刻的样子
    * （`SettingChoices` → `{ label, value }` 那一列）。
@@ -277,6 +300,36 @@ export function useWizardEngine(props: ConfigWizardProps): WizardEngine {
     setSettings(outcome.result.settings);
     setConfig((prev) => ({ ...prev, ...preferencesOf(outcome.result.settings) }));
     acc.current.dirty = true;
+    return null;
+  };
+
+  /**
+   * 读插件那一份表（`plugins.list`）：进插件那一屏之前问一次。
+   *
+   * 失败时把那一句留在 `pluginsNotice` 上（`go` 会清 `error`，这里不能靠那一格），屏上原样显示；
+   * 成功时整份表坐进 `plugins`（含顶层 `stateError` 那一格，那个不是失败，是宿主如实说的状态）。
+   */
+  const readPlugins: WizardWriters["readPlugins"] = async () => {
+    const outcome = await attempt(() => api["plugins.list"].query());
+    if (!outcome.ok) {
+      // 上一次读到的那一份不留着：宿主这一趟答不上来，屏上不该还摆着旧表装作没事
+      setPlugins(null);
+      setPluginsNotice(outcome.message);
+      return;
+    }
+    setPluginsNotice(null);
+    setPlugins(outcome.result);
+  };
+
+  /**
+   * 切一颗插件的开关：发 `{ id, enabled }`，回执里是**整份**表 —— 直接换掉 `plugins`（不自己把一行
+   * 叠到旧表上）。`state` 是本次启动的结果，宿主不会因为这一次写就改它：那一格的「待重启」由屏按
+   * `enabled` 与 `state` 两格自己判。
+   */
+  const setPluginEnabled: WizardWriters["setPluginEnabled"] = async (id, enabled) => {
+    const outcome = await attempt(() => api["plugins.setEnabled"].mutate({ id, enabled }));
+    if (!outcome.ok) return outcome.message;
+    setPlugins(outcome.result);
     return null;
   };
 
@@ -532,6 +585,8 @@ export function useWizardEngine(props: ConfigWizardProps): WizardEngine {
     deleteEndpoint,
     readSettings,
     setSetting,
+    readPlugins,
+    setPluginEnabled,
     createModel,
     updateModel,
     deleteModel,
@@ -557,6 +612,8 @@ export function useWizardEngine(props: ConfigWizardProps): WizardEngine {
     ...fields,
     config,
     settings,
+    plugins,
+    pluginsNotice,
     settingChoiceLists,
     agents,
     servers,

@@ -8,6 +8,7 @@ import { renderMcpStep } from "./step-mcp.js";
 import { renderAgentsStep } from "./step-agents.js";
 import { renderSimpleStep } from "./step-simple.js";
 import { renderSettingsStep } from "./step-settings.js";
+import { renderPluginsStep } from "./step-plugins.js";
 import { renderNewEndpointStep } from "./step-new-endpoint.js";
 import { renderOnboardingStep } from "./step-onboarding.js";
 
@@ -23,6 +24,7 @@ export function ConfigWizard(props: ConfigWizardProps) {
     renderOnboardingStep(ctx) ??
     renderMenuStep(ctx) ??
     renderSettingsStep(ctx) ??
+    renderPluginsStep(ctx) ??
     renderEndpointsStep(ctx) ??
     renderModelsStep(ctx) ??
     renderMcpStep(ctx) ??

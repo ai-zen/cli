@@ -13,6 +13,7 @@ import {
 } from "./config-wizard/index.js";
 import { DEFAULT_LOCALE, setLocale, t } from "../i18n/index.js";
 import { settingRows } from "../test-support/settings.js";
+import { pluginRows, pluginsListing } from "../test-support/plugins.js";
 import { until } from "../test-support/clock.js";
 
 // 配置中心文案已 i18n 化：这些用例断言中文，显式锁定语言（不依赖宿主 LANG）
@@ -402,6 +403,8 @@ describe("配置中心菜单", () => {
     // 偏好那几格全在设置那一屏里：菜单这一层只剩一个入口，不再为某一格画一行、也不再报某一格的值
     expect(frame).toContain(t("wiz.menu.settings"));
     expect(frame).toContain(t("wiz.menu.settingsSummary"));
+    expect(frame).toContain(t("wiz.menu.plugins"));
+    expect(frame).toContain(t("wiz.menu.pluginsSummary"));
     expect(frame).not.toContain("{n}");
     unmount();
   });
@@ -1858,5 +1861,109 @@ describe("首启引导：选服务商 → 填密钥 → 定首要模型", () => 
     expect(calls).toEqual([]);
     expect(onClose.mock.calls[0]![0].dirty).toBe(false);
     unmount();
+  });
+});
+
+describe("插件那一屏（经配置向导）", () => {
+  /**
+   * 从菜单进插件那一屏：端点 / 模型 / 图片模型 / MCP / 助手定义 / 设置 / 插件 / 完成 —— 插件是第七项。
+   *
+   * 等的是那一屏自己的字（出厂行上那一句只读），不是标题：菜单里原本就有一项叫「插件」，
+   * 按标题等会不等屏换过去就绿了。
+   */
+  async function openPlugins(handlers: Record<string, (params: unknown) => unknown>) {
+    const view = mount({ handlers });
+    await tick();
+    for (let i = 0; i < 6; i += 1) {
+      view.stdin.write(DOWN);
+      await tick();
+    }
+    view.stdin.write(ENTER);
+    await until(() => (view.lastFrame() ?? "").includes(t("plugins.readonly")), "插件那一屏画出来");
+    return view;
+  }
+
+  it("plugins.list 没读成：那一句原话摆屏上，不把一张空表当真", async () => {
+    const message = "连接断开了：读不到这一台宿主的插件";
+    const view = mount({
+      handlers: {
+        "plugins.list": () => {
+          throw new Error(message);
+        },
+      },
+    });
+    await tick();
+    for (let i = 0; i < 6; i += 1) {
+      view.stdin.write(DOWN);
+      await tick();
+    }
+    view.stdin.write(ENTER);
+    await until(() => (view.lastFrame() ?? "").includes(message), "读失败那一句上屏");
+    view.unmount();
+  });
+
+  it("切开关：发 { id, enabled }；回执那一整份表直接换掉屏上那一份", async () => {
+    const initial = pluginRows();
+    const receipt = [
+      { id: "handoff", origin: "factory" as const, enabled: true, state: "installed" as const },
+      { id: "smoke", origin: "user" as const, enabled: false, state: "installed" as const },
+      { id: "other", origin: "user" as const, enabled: true, state: "installed" as const },
+    ];
+    const { stdin, calls, lastFrame, unmount } = await openPlugins({
+      "plugins.list": () => pluginsListing(initial),
+      "plugins.setEnabled": () => pluginsListing(receipt),
+    });
+    // 第一行是出厂 handoff → DOWN 到用户行 smoke
+    stdin.write(DOWN);
+    await tick();
+    stdin.write(ENTER);
+    await until(
+      () => calls.some((call) => call.method === "plugins.setEnabled"),
+      "开关那条调用落地",
+    );
+    expect(calls.filter((call) => call.method === "plugins.setEnabled")).toEqual([
+      { method: "plugins.setEnabled", params: { id: "smoke", enabled: false } },
+    ]);
+    // 回执里才有的那一颗（other）也上屏了，且两格不一致那句跟着上了屏：
+    // 屏上那一份是回执换的，不是本地把一行叠到旧表上
+    await until(() => (lastFrame() ?? "").includes("other"), "回执那一整份换掉屏上那一份");
+    expect(lastFrame() ?? "").toContain("smoke");
+    expect(lastFrame() ?? "").toContain(t("plugins.pending.disable"));
+    unmount();
+  });
+
+  it("状态表读不出来（顶层 stateError）：那一句原样上屏，行照样在", async () => {
+    const stateError = "插件状态表 plugins.json 读不出来：它不是合法 JSON，未改动它";
+    const { lastFrame, unmount } = await openPlugins({
+      "plugins.list": () =>
+        pluginsListing(pluginRows({ smoke: { state: "failed", enabled: false } }), stateError),
+    });
+    await until(() => (lastFrame() ?? "").includes(stateError), "stateError 上屏");
+    expect(lastFrame() ?? "").toContain("handoff");
+    unmount();
+  });
+
+  it("plugins.setEnabled 的三种错：宿主交回的那句成品话原样上屏", async () => {
+    const failures = [
+      { scene: "不是已发现的插件", message: "插件「ghost」不存在：这一台宿主上没有发现这一颗" },
+      { scene: "出厂插件不可停用", message: "「handoff」是出厂插件，不可停用" },
+      { scene: "状态表坏了", message: "插件状态表 plugins.json 读不出来：写口拒写，未改动" },
+    ];
+    for (const failure of failures) {
+      const { stdin, lastFrame, unmount } = await openPlugins({
+        "plugins.list": () => pluginsListing(pluginRows()),
+        "plugins.setEnabled": () => {
+          throw new Error(failure.message);
+        },
+      });
+      stdin.write(DOWN);
+      await tick();
+      stdin.write(ENTER);
+      await until(
+        () => (lastFrame() ?? "").includes(failure.message),
+        `那一句上屏：${failure.scene}`,
+      );
+      unmount();
+    }
   });
 });

@@ -45,6 +45,7 @@ export type WizardStep =
   | { kind: "onboarding" }
   | { kind: "onboarding-key"; endpointId: string }
   | { kind: "settings" }
+  | { kind: "plugins" }
   | { kind: "endpoints" }
   | { kind: "endpoint"; endpointId: string }
   | { kind: "models" }

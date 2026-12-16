@@ -1,0 +1,172 @@
+/**
+ * 插件那一屏（`plugins.tsx`）的用例：**照着宿主交回来的那一份表画**（出厂只读、用户带开关），
+ * 两格 `enabled` / `state` 分开读，顶层的 `stateError` 原样摆上屏。
+ *
+ * 这一屏不认任何插件 id、也不把 `reason` / `stateError` 译一遍：它们已经是宿主在交出来那一刻按
+ * 用户语言渲染好的成品话。用例里虚构的 id 与虚构的成品句就是钉这一条的 —— 认 id 或再译一次都会红。
+ */
+import { render } from "ink-testing-library";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { DEFAULT_LOCALE, setLocale, t } from "../../i18n/index.js";
+import { PluginsScreen } from "./plugins.js";
+import { until } from "../../test-support/clock.js";
+import { pluginRows, pluginsListing } from "../../test-support/plugins.js";
+
+beforeEach(() => setLocale("zh"));
+afterEach(() => setLocale(DEFAULT_LOCALE));
+
+const SIZE = { columns: 100, rows: 24 };
+const DOWN = "\u001B[B";
+const ENTER = "\r";
+const ESC = "\u001B";
+
+const tick = async () => {
+  await new Promise((resolve) => setImmediate(resolve));
+  await new Promise((resolve) => setTimeout(resolve, 4));
+};
+
+/** 一屏 + 一本开关账（每次按下记下 `{ id, enabled }`） */
+function mount(
+  options: {
+    plugins?: ReturnType<typeof pluginRows>;
+    stateError?: string | null;
+    notice?: string | null;
+    onToggle?: (id: string, enabled: boolean) => Promise<string | null>;
+  } = {},
+) {
+  const toggled: Array<{ id: string; enabled: boolean }> = [];
+  const onToggle =
+    options.onToggle ??
+    (async (id: string, enabled: boolean) => {
+      toggled.push({ id, enabled });
+      return null;
+    });
+  const onBack = vi.fn();
+  const listing = pluginsListing(options.plugins ?? pluginRows());
+  const view = render(
+    <PluginsScreen
+      columns={SIZE.columns}
+      rows={SIZE.rows}
+      plugins={listing.plugins}
+      stateError={options.stateError ?? listing.stateError ?? null}
+      notice={options.notice}
+      onToggle={onToggle}
+      onBack={onBack}
+    />,
+  );
+  return { ...view, toggled, onBack };
+}
+
+describe("插件那一屏：出厂只读、用户带开关", () => {
+  it("一份表进来：两行都在，出厂那行印只读、用户那行印开关与本次结果", async () => {
+    const { lastFrame, unmount } = mount();
+    await tick();
+    const frame = lastFrame() ?? "";
+    expect(frame).toContain("handoff");
+    expect(frame).toContain("smoke");
+    expect(frame).toContain(t("plugins.origin.factory"));
+    expect(frame).toContain(t("plugins.readonly"));
+    expect(frame).toContain(t("plugins.origin.user"));
+    expect(frame).toContain(t("plugins.enabled"));
+    expect(frame).toContain(t("plugins.state.installed"));
+    unmount();
+  });
+
+  it("出厂那行按 Enter 不发调用；用户那行按 Enter 发的是它自己那一颗的新愿望", async () => {
+    const { stdin, toggled, unmount } = mount();
+    await tick();
+    // 第一行是出厂 handoff：按下去安静无动作
+    stdin.write(ENTER);
+    await tick();
+    expect(toggled).toEqual([]);
+    // 第二行是用户 smoke：按下去发 `!enabled`（true → false）
+    stdin.write(DOWN);
+    await tick();
+    stdin.write(ENTER);
+    await until(() => toggled.length > 0, "用户那一行的开关调用落地");
+    expect(toggled).toEqual([{ id: "smoke", enabled: false }]);
+    unmount();
+  });
+
+  it("state 的本次结果照宿主给的画：failed 那一行把 reason 原样摆上来（不再译一遍）", async () => {
+    const reason = "「smoke」装不上：入口 index.mjs 读不出来";
+    const { lastFrame, unmount } = mount({
+      plugins: pluginRows({ smoke: { enabled: false, state: "failed", reason } }),
+    });
+    await tick();
+    const frame = lastFrame() ?? "";
+    expect(frame).toContain(t("plugins.state.failed"));
+    expect(frame).toContain(reason);
+    unmount();
+  });
+});
+
+describe("两格分开：enabled 是愿望、state 是本次启动的结果", () => {
+  it("已停用但本次仍在跑（愿望关、实际 installed）：说重启宿主后生效", async () => {
+    const { lastFrame, unmount } = mount({
+      plugins: pluginRows({ smoke: { enabled: false, state: "installed" } }),
+    });
+    await tick();
+    const frame = lastFrame() ?? "";
+    expect(frame).toContain(t("plugins.pending.disable"));
+    expect(frame).not.toContain(t("plugins.pending.enable"));
+    unmount();
+  });
+
+  it("已启用但本次没装（愿望开、实际 disabled）：另一个方向同样说重启宿主后生效", async () => {
+    const { lastFrame, unmount } = mount({
+      plugins: pluginRows({ smoke: { enabled: true, state: "disabled" } }),
+    });
+    await tick();
+    const frame = lastFrame() ?? "";
+    expect(frame).toContain(t("plugins.pending.enable"));
+    expect(frame).not.toContain(t("plugins.pending.disable"));
+    unmount();
+  });
+
+  it("两格一致（愿望开、实际 installed）：不说待重启", async () => {
+    const { lastFrame, unmount } = mount();
+    await tick();
+    const frame = lastFrame() ?? "";
+    expect(frame).not.toContain(t("plugins.pending.enable"));
+    expect(frame).not.toContain(t("plugins.pending.disable"));
+    unmount();
+  });
+});
+
+describe("顶层 stateError 与失败", () => {
+  it("状态表读不出来那一句摆在屏顶（原样上屏），行照样在", async () => {
+    const stateError = "插件状态表 plugins.json 读不出来：它不是合法 JSON，未改动它";
+    const { lastFrame, unmount } = mount({
+      plugins: pluginRows({ smoke: { state: "failed" } }),
+      stateError,
+    });
+    await tick();
+    const frame = lastFrame() ?? "";
+    expect(frame).toContain(stateError);
+    expect(frame).toContain("handoff");
+    unmount();
+  });
+
+  it("开关被宿主拒了：那一句原话留在屏上，不假装改成了", async () => {
+    const failure = "插件「smoke」找不到：这一台宿主上没有这一颗（plugin-missing）";
+    const { stdin, lastFrame, unmount } = mount({
+      onToggle: async () => failure,
+    });
+    await tick();
+    stdin.write(DOWN);
+    await tick();
+    stdin.write(ENTER);
+    await until(() => (lastFrame() ?? "").includes(failure), "宿主那一句原话上屏");
+    unmount();
+  });
+
+  it("Esc 退出去：交回给外面那一层", async () => {
+    const { stdin, onBack, unmount } = mount();
+    await tick();
+    stdin.write(ESC);
+    await until(() => onBack.mock.calls.length > 0, "Esc 交回给外面");
+    unmount();
+  });
+});
