@@ -76,8 +76,11 @@ export interface SendOptions {
   readonly assetIds?: readonly string[];
   /** `high` 在两次请求之间就能被取走，`low` 等手上这一批跑完；不给是 `high` */
   readonly priority?: "high" | "low";
-  /** 别人寄来的那两档；不给就是用户自己说的 */
-  readonly source?: "session" | "background";
+  /**
+   * 寄来方是谁的那个标签（定时任务就是 `cron`），原样落进对方历史里那句「这条消息来自 <label> 自动
+   * 推送」；不给就是用户自己说的。写死的两档（`session` / `background`）随宿主那一格放宽一起退场了
+   */
+  readonly source?: string;
   /** 重投时带同一把键：同一句话不会因此多出一条消息（长度 1..255，越界是宿主那一侧的入参错） */
   readonly idempotencyKey?: string;
 }

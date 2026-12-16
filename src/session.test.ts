@@ -515,8 +515,9 @@ describe("会话动作层", () => {
       const item = chat.inbox[0]!;
       expect(item.messageId).toBe(queued.messageId);
       expect(item.priority).toBe("low");
-      // 来源是宿主那一份三态对象（后台任务那一档），不是「用户自己说的」
-      expect(item.source).toEqual({ kind: "system", label: "后台任务" });
+      // 来源是宿主那一份三态对象：给的那串标签原样落进来（写死「后台任务」那一档已经退场），
+      // 不是「用户自己说的」
+      expect(item.source).toEqual({ kind: "system", label: "background" });
       expect(item.preview).toBe(QUEUED_TEXT);
 
       // 开输出闸：压着的那一条被取走，跑完落成 idle
