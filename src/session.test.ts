@@ -120,12 +120,16 @@ describe("会话动作层", () => {
     // 起手那一份：这一段在库里有行，但没有活物（`session.create` 不叫醒）
     const before = await host.api["session.open"].query({ sessionId });
     expect(before.session.alive).toBe(false);
-    // 库上已经有了一条：宿主给一段**人开的**新会话注入的用户级记忆（`agents` `f99fc7a8` —— 建会话那一刻
-    // 把 `<数据根>/v2/memory/memory.md` 读成一条 `hidden` 的 system 消息落进初始记忆，此后唤醒、重启都
-    // 照库里那一行装回来）。它不画给人看，也不算「用户说过的话」：下面那一句按角色筛掉它之后是空的
-    expect(before.messages.map((message) => message.role)).toEqual(["system"]);
-    expect(before.messages[0]?.hidden).toBe(true);
-    expect(before.messages[0]?.source).toEqual({ kind: "system", label: "记忆" });
+    // 库上已经有两条了，都是宿主在建会话那一刻写下的：
+    // - 头一条是**定义里那句提示词**（`agents` `fd616b83` —— 以前它不进库、造执行体时现读现铺，改定义
+    //   就把这一段妥着的头换掉；现在它是这一段历史开头那一格，改定义只影响之后新开的会话）；
+    // - 后一条是人开的会话那一句**用户级记忆**（`agents` `f99fc7a8`，把 `memory.md` 读成一条 `hidden`
+    //   的 system 消息）。
+    // 两条都不算「用户说过的话」：下面那一句按角色筛掉它们之后是空的
+    expect(before.messages.map((message) => message.role)).toEqual(["system", "system"]);
+    expect(before.messages[0]?.source).toEqual({ kind: "system", label: "助手定义" });
+    expect(before.messages[1]?.hidden).toBe(true);
+    expect(before.messages[1]?.source).toEqual({ kind: "system", label: "记忆" });
     expect(before.messages.filter((message) => message.role !== "system")).toEqual([]);
     expect(before.inbox).toEqual([]);
 
@@ -305,16 +309,15 @@ describe("会话动作层", () => {
 
       const history = await host.api["session.history"].query({ sessionId });
       const cost = await chat.cost();
-      // 账上记的就是库里那几行：一问一答两条，外加宿主注入的用户级记忆那一句（`agents` `f99fc7a8`
-      // 把它**落库**了 —— 此后唤醒照库里那一行装回来）。定义那句系统提示词仍然不落库（镜像那份历史里
-      // 两段 system 只有记忆那一段在账上），工具消息也不落库
-      expect(cost.messages).toBe(history.messages.filter((m) => m.role !== "system").length + 1);
-      expect(cost.messages).toBe(3);
+      // 账上记的就是库里那几行，这一段此刻那四条全在账上：定义里那句提示词（`agents` `fd616b83` 把头
+      // 部落了库）、宿主注入的用户级记忆（`agents` `f99fc7a8`）、一问一答
+      expect(cost.messages).toBe(history.messages.length);
+      expect(cost.messages).toBe(4);
       expect(cost.assets).toBe(0);
 
       const removed = await chat.remove();
-      // 删掉的是账上那三条：一问一答 ＋ 那条 hidden 的记忆
-      expect(removed).toEqual({ messages: 3, assets: 0, inbox: 0, sessions: 1 });
+      // 删掉的是账上那四条：一问一答 ＋ 头部那句提示词 ＋ 那条 hidden 的记忆
+      expect(removed).toEqual({ messages: 4, assets: 0, inbox: 0, sessions: 1 });
       const listed = await host.api["session.list"].query({});
       expect(listed.sessions.map((row) => row.id)).not.toContain(sessionId);
       expect(listed.sessions).toEqual([]);
