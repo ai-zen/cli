@@ -3,7 +3,10 @@ import { theme } from "../theme.js";
 import type { NoticeLine, NoticeTone } from "./notice.js";
 
 /**
- * 通知栏：照输入块那副样子 —— 左边一列实心色条，右边一块底色（`theme.surface`，与输入块同一个底）。
+ * 通知栏：照输入块那副样子 —— 左边一列实心色条，右边一块底色。
+ *
+ * 底色用 `theme.surfaceRaised`（比输入块的 `theme.surface` 再亮一档）：两块上下相接，同色就看不出
+ * 哪一块是通知、哪一块是输入框；垫高一档，通知自己是一块、输入框自己是一块。
  *
  * 与输入块不一样的两处，各有各的理由：
  *
@@ -65,7 +68,7 @@ export function NoticeBar({ lines, hint, columns, dim }: NoticeBarProps) {
         width={width - BAR_WIDTH}
         paddingLeft={PADDING_X}
         paddingRight={PADDING_X}
-        backgroundColor={theme.surface}
+        backgroundColor={theme.surfaceRaised}
       >
         {lines.map((line, i) => (
           <Text key={i} color={theme.assistant} wrap="truncate" dimColor={dim}>
