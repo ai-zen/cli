@@ -89,6 +89,11 @@ export class CliApp {
     this.runTuiImpl =
       deps.runTui ??
       (async (options) => {
+        // React 按 `process.env.NODE_ENV` 在**运行期**选 dev / prod 构建 —— 它在产物里是外链，打包
+        // 时选不了。dev 那一份在 ink 每帧渲染处漏内存：同条件实测 1400 帧 16.0 → 21.4 MB（gc 之后
+        // 还在涨），prod 那一份 14.4 → 14.9 MB 持平；一屏开久了就是 1 GB 的堆被吃干净、V8 OOM。
+        // `||=` 而不是 `=`：外面显式设了就听外面的。
+        process.env.NODE_ENV ||= "production";
         // 这一句必须留在动态 import 上：入口的静态 import 图里不许出现 ink / react（`check:imports`
         // 那一门看的正是 `dist/index.js` 的静态边），改成静态 import 就等于把整个界面拖进入口的求值
         const { runTui } = await import("./tui/index.js");
