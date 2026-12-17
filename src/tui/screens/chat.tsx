@@ -27,7 +27,16 @@
  * `live` 那一层（`session.open` 的整行已经平铺在镜像上）。
  */
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { Box, Text, useApp, useCursor, useInput, useWindowSize } from "ink";
+import {
+  Box,
+  Text,
+  measureElement,
+  useApp,
+  useCursor,
+  useInput,
+  useWindowSize,
+  type DOMElement,
+} from "ink";
 import { AgentNS } from "@ai-zen/agents-core";
 import { keyDebug } from "../key-debug.js";
 import { theme } from "../theme.js";
@@ -35,11 +44,9 @@ import {
   AnimationClock,
   StatusBar,
   spinnerGlyph,
-  statusBarRows,
   BottomMenu,
   PastedImagesBar,
   InboxArea,
-  inboxAreaLines,
   type MenuItem,
   type StatusBarProps,
   type StatusBlock,
@@ -84,18 +91,8 @@ import {
 import { normalizePastedText, PasteAssembler } from "../paste.js";
 import { extractMention, mentionInsertText, rankPaths } from "../mention.js";
 import { userDrafts } from "../chat-history.js";
-import {
-  CHAT_INPUT_PREFIX_WIDTH,
-  chatInputWidth,
-  computeInputCursorPosition,
-  inputWindow,
-} from "./input.js";
-import {
-  AGENT_TABS_LINES,
-  TRANSCRIPT_GAP_LINES,
-  computeChatLayout,
-  pickerCapacity,
-} from "./layout.js";
+import { chatInputWidth, inputWindow } from "./input.js";
+import { TRANSCRIPT_GAP_LINES, computeChatLayout, pickerCapacity } from "./layout.js";
 import { FrameBuffer } from "./frame-buffer.js";
 import { LineView } from "./render.js";
 import { messageToLines, transcriptLines } from "./messages-view.js";
@@ -1172,6 +1169,35 @@ export function Chat(props: ChatScreenProps) {
     { isActive: !pickerState && !formState && !detailState && !wizardStep },
   );
 
+  /**
+   * 底下那几块占几行、转录区剩几行 —— **量出来的**，不是按内容预演出来的。
+   *
+   * 三格各是什么：`transcript` = 转录区（`flexGrow` 的那个盒子）此刻的高，它同时就是一屏能放几行；
+   * `bottom` = 底部那一整列（输入块 + 状态栏 + 键位提示 + 菜单…）自然排下来占的高；`menu` = 其中
+   * 快捷键菜单那一段占的高。菜单能吃几行 = 整帧行数 −（底部 − 菜单自己）。
+   *
+   * 为什么不按内容算：输入折几行、通知折几行、状态栏折几行都得跟 ink 各算一遍，两边一分叉就出事。
+   * 这里只量 ink 排完的结果。
+   */
+  const transcriptBoxRef = useRef<DOMElement | null>(null);
+  const bottomBoxRef = useRef<DOMElement | null>(null);
+  const menuBoxRef = useRef<DOMElement | null>(null);
+  const [chrome, setChrome] = useState({ transcript: 0, bottom: 0, menu: 0 });
+  useEffect(() => {
+    const measured = {
+      transcript: transcriptBoxRef.current ? measureElement(transcriptBoxRef.current).height : 0,
+      bottom: bottomBoxRef.current ? measureElement(bottomBoxRef.current).height : 0,
+      menu: menuBoxRef.current ? measureElement(menuBoxRef.current).height : 0,
+    };
+    setChrome((prev) =>
+      prev.transcript === measured.transcript &&
+      prev.bottom === measured.bottom &&
+      prev.menu === measured.menu
+        ? prev
+        : measured,
+    );
+  });
+
   if (wizardStep && wizardConfig && wizardAgents && wizardServers) {
     return (
       <ConfigWizard
@@ -1282,7 +1308,6 @@ export function Chat(props: ChatScreenProps) {
         ]
       : [];
   const activeTabId = activeSub ? activeSub.toolCallId : "main";
-  const agentTabLines = agentTabs.length > 0 ? AGENT_TABS_LINES : 0;
 
   // 状态栏那五块：每帧现算一次（`sessionStatusOf` 是纯函数，无缓存）。会话那一面**原样**交进去 ——
   // 那四样里带的「这一段读过什么」全从镜像派生，这里不另存一份，也不自己配一份配置。
@@ -1327,36 +1352,21 @@ export function Chat(props: ChatScreenProps) {
   ];
   // 元信息那一行坐在块里（块内宽：整屏宽减两侧 2 列留白、1 列竖线、两侧 2 列内边距）
   const metaColumns = Math.max(12, cols - 6);
-  const metaRows = statusBarRows({ blocks: metaBlocks, columns: metaColumns }, metaColumns);
   // 键位提示在块下面、终端底色上：宽度是整屏减两侧留白，再减它自己那一列内边距
   const hintLines =
     statusProps.hint === undefined ? [] : wrapText(statusProps.hint, Math.max(8, cols - 6));
-  // 键位提示前面垫一个空行（把上面那块底块与这一行分开）。空行也是一行：算进底部占高里，
-  // 少算一行输入框就会整体位移（IME 候选框跟着偏）
+  // 键位提示前面垫一个空行（把上面那块底块与这一行分开）
   const hintPadLines = hintLines.length > 0 ? 1 : 0;
-  const statusBarLines = metaRows.length + hintPadLines + hintLines.length;
 
   const attachmentCount = pastedImages.length + restoredAssetIds.length;
-  const attachmentLines = attachmentCount > 0 ? 1 : 0;
 
   const inboxItems = session?.inbox ?? [];
-  const inboxLines = inboxAreaLines(inboxItems.length);
 
-  const layout = computeChatLayout({
-    columns: cols,
-    rows: frameRows,
-    transcript,
-    input,
-    hintCount: overlayOpen ? 0 : menuWant,
-    noticeCount: noticeBar.height,
-    attachmentLines,
-    inboxLines,
-    agentTabLines,
-    viewTop,
-    statusBarLines,
-    anchor: showWelcome ? "center" : undefined,
-  });
+  // 转录区能放几行是**量出来的**（`chrome.transcript`）：首帧还没量到就当 0 行，量完自动重排一次
+  const layout = computeChatLayout({ transcript, viewTop, visibleRows: chrome.transcript });
   layoutRef.current = layout;
+  // 快捷键菜单能吃几行：整帧行数 −（底部实测 − 菜单自己那几行）
+  const menuCapacity = Math.max(1, frameRows - (chrome.bottom - chrome.menu));
   const isPlaceholder = input.length === 0;
   const inputLayout = layoutInput(
     isPlaceholder ? t("input.placeholder") : input,
@@ -1383,24 +1393,10 @@ export function Chat(props: ChatScreenProps) {
   };
 
   if (!pickerState && !formState && !detailState) {
+    // 光标那一格的位置是 `CursorInputRow` **量**出来的（`measureElement`）：从前这里还按「转录几行 + 各块
+    // 几行 + 输入块内偏移」预演一遍当兜底，那是第二套账（与实画分叉就偏）。量到之前就不摆硬件光标。
     const measured = imePosition && imePosition.key === cursorKey ? imePosition.position : null;
-    setCursorPosition(
-      measured ??
-        computeInputCursorPosition({
-          prefixWidth: CHAT_INPUT_PREFIX_WIDTH,
-          transcriptLines: layout.lines.length,
-          transcriptGapLines: TRANSCRIPT_GAP_LINES,
-          agentTabCount: agentTabLines,
-          noticeCount: noticeBar.height,
-          attachmentCount: attachmentLines,
-          hintCount: layout.hintRows,
-          inboxCount: inboxLines,
-          cursorRow: cursorRowIndex,
-          cursorCol: inputLayout.cursorCol,
-          lineText: bodyLines[inputLayout.cursorRow] ?? "",
-          placeholder: isPlaceholder,
-        }),
-    );
+    setCursorPosition(measured ?? undefined);
   } else {
     setCursorPosition(undefined);
   }
@@ -1453,17 +1449,31 @@ export function Chat(props: ChatScreenProps) {
        * 高度给死（不是按内容算）：浮层是绝对定位的，它要一个确定的坐标系 —— root 的高度若由内容顶出来，
        * 内容一短，居中那一块就被底面裁掉一部分。`frameRows` 就是排版层给这一屏算好的行数。
        */}
-      <Box flexDirection="column" width={cols} height={frameRows}>
-        {/* 整屏左右各留 2 列：opencode 的会话面就是 paddingLeft/Right=2，内容不贴终端边。
-            纵向 `justifyContent="flex-end"`：把这一列**从底下往上贴** —— 输入块与键位提示永远落在
-            屏幕最后几行。排版预算与实画行数万一差出一行（从前正文空行塌成 0 高就是），差的那一行
-            被顶到上面（会话区那一侧），不会在键位提示底下漏出空行。 */}
-        <Box flexDirection="column" width={cols} paddingX={2} justifyContent="flex-end">
-          {layout.lines.map((line) => (
-            <LineView key={line.key} line={line} dim={overlayOpen} />
-          ))}
+      <Box flexDirection="column" width={cols} height={frameRows} overflowY="hidden">
+        {/* 整屏左右各留 2 列：opencode 的会话面就是 paddingLeft/Right=2，内容不贴终端边 */}
+        <Box flexDirection="column" width={cols} paddingX={2} height={frameRows}>
+          {/*
+           * 转录区：`flexGrow` 吃掉底部那几块（按自然高度排）排完之后剩下的行 —— 剩余高度是 flex 排出来
+           * 的，不再按内容预演（从前那一串「输入折几行 + 通知折几行 + …」跟 ink 折行算两遍，一分叉就多
+           * 几行空行）。放不下的由 `overflowY="hidden"` 裁掉；欢迎块居中时这里居中。
+           */}
+          <Box
+            ref={transcriptBoxRef}
+            flexDirection="column"
+            flexGrow={1}
+            flexShrink={1}
+            // yoga 的 flex 子项默认 `min-height: auto`（不许缩到内容高以下）—— 不给 0 的话这一块
+            // 缩不下去，底部那几块会被顶出屏幕。`minHeight={0}` 才真的"剩几行占几行"
+            minHeight={0}
+            overflowY="hidden"
+            justifyContent={showWelcome ? "center" : undefined}
+          >
+            {layout.lines.map((line) => (
+              <LineView key={line.key} line={line} dim={overlayOpen} />
+            ))}
+          </Box>
 
-          {/* 滚动区与底部那几块之间空一行（`TRANSCRIPT_GAP_LINES`，那一格同时算进排版账里） */}
+          {/* 滚动区与底部那几块之间空一行 */}
           {TRANSCRIPT_GAP_LINES > 0 ? <Box height={TRANSCRIPT_GAP_LINES} /> : null}
 
           {/*
@@ -1473,7 +1483,7 @@ export function Chat(props: ChatScreenProps) {
            *
            * 浮层开着时底下这整片压暗：ink 没有 alpha，压暗是 opencode 那个半透明 scrim 的等价物。
            */}
-          <Box flexDirection="column">
+          <Box ref={bottomBoxRef} flexDirection="column" flexShrink={0}>
             {agentTabs.length > 0 ? (
               <AgentTabs tabs={agentTabs} activeId={activeTabId} dim={overlayOpen} />
             ) : null}
@@ -1484,19 +1494,21 @@ export function Chat(props: ChatScreenProps) {
               dim={overlayOpen}
             />
 
-            {attachmentLines > 0 ? (
+            {attachmentCount > 0 ? (
               <PastedImagesBar count={attachmentCount} dim={overlayOpen} />
             ) : null}
 
-            {layout.hintRows > 0 ? (
-              <BottomMenu
-                items={menuItems}
-                selected={menuIndex}
-                maxRows={layout.hintRows}
-                columns={cols}
-                topLine={scanningFiles ? t("mention.scanning") : undefined}
-                dim={overlayOpen}
-              />
+            {!overlayOpen && menuWant > 0 ? (
+              <Box ref={menuBoxRef} flexDirection="column">
+                <BottomMenu
+                  items={menuItems}
+                  selected={menuIndex}
+                  maxRows={menuCapacity}
+                  columns={cols}
+                  topLine={scanningFiles ? t("mention.scanning") : undefined}
+                  dim={overlayOpen}
+                />
+              </Box>
             ) : null}
 
             <InboxArea items={inboxItems} columns={cols} dim={overlayOpen} />

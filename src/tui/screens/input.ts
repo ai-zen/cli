@@ -1,4 +1,4 @@
-import { displayWidth, graphemes, layoutInput, INPUT_PREFIX_WIDTH } from "../text.js";
+import { graphemes, layoutInput } from "../text.js";
 import { t } from "../../i18n/index.js";
 
 /**
@@ -30,40 +30,6 @@ export function inputWindow(
   const size = Math.min(total, Math.max(1, max));
   const from = Math.min(Math.max(0, cursorRow - size + 1), Math.max(0, total - size));
   return { from, to: from + size };
-}
-
-export function computeInputCursorPosition(input: {
-  transcriptLines: number;
-  /** 对话区与底部之间那一行空行（`TRANSCRIPT_GAP_LINES`）：它顶在输入块上面，不缺就偏高一行 */
-  transcriptGapLines?: number;
-  agentTabCount?: number;
-  noticeCount?: number;
-  attachmentCount?: number;
-  inboxCount?: number;
-  hintCount: number;
-  cursorRow: number;
-  cursorCol: number;
-  lineText: string;
-  placeholder: boolean;
-  /** 提示符那几列占多宽：不传就是 `INPUT_PREFIX_WIDTH`（配置向导那个输入框）；会话屏那一条有竖线，传 4 */
-  prefixWidth?: number;
-}): { x: number; y: number } {
-  const before = input.placeholder
-    ? ""
-    : graphemes(input.lineText).slice(0, input.cursorCol).join("");
-  return {
-    x: (input.prefixWidth ?? INPUT_PREFIX_WIDTH) + displayWidth(before),
-    y:
-      input.transcriptLines +
-      (input.transcriptGapLines ?? 0) +
-      (input.agentTabCount ?? 0) +
-      (input.noticeCount ?? 0) +
-      (input.attachmentCount ?? 0) +
-      input.hintCount +
-      (input.inboxCount ?? 0) +
-      1 +
-      input.cursorRow,
-  };
 }
 
 export function moveCursorRow(

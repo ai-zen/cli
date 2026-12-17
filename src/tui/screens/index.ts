@@ -38,7 +38,6 @@ export {
   inputLines,
   inputWindow,
   INPUT_MAX_ROWS,
-  computeInputCursorPosition,
   moveCursorRow,
   isWordChar,
   wordLeft,
@@ -50,8 +49,6 @@ export {
 } from "./input.js";
 
 export {
-  STATUS_BAR_LINES,
-  AGENT_TABS_LINES,
   TRANSCRIPT_GAP_LINES,
   pickerLines,
   pickerCapacity,

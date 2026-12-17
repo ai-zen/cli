@@ -19,8 +19,6 @@ import {
   INBOX_MAX_ROWS,
 } from "../components.js";
 import { theme } from "../theme.js";
-import { computeChatLayout } from "./layout.js";
-import { computeInputCursorPosition } from "./input.js";
 import { displayWidth } from "../text.js";
 import type { InboxItem } from "../../session.js";
 
@@ -175,43 +173,5 @@ describe("InboxArea：照输入块那副样子（左边色条 + 右边底色块�
     // 色条 1 列（明文里只是一个空格）+ 块内左边距 2 列
     expect(first.startsWith("   high")).toBe(true);
     unmount();
-  });
-});
-
-describe("排队区参与布局与硬件光标", () => {
-  const base = {
-    columns: 80,
-    rows: 24,
-    transcript: [],
-    input: "",
-    hintCount: 0,
-    overlay: "none" as const,
-    pickerItems: 0,
-  };
-
-  it("computeChatLayout：有排队区时底部多占相应行数，消息区少相应行数", () => {
-    const without = computeChatLayout({ ...base });
-    const withInbox = computeChatLayout({ ...base, inboxLines: 2 });
-    expect(withInbox.bottomLines).toBe(without.bottomLines + 2);
-    expect(withInbox.budget).toBe(without.budget - 2);
-    // 整帧高度不变（额度是从会话区扣的，不是把帧撑高）
-    expect(withInbox.lines.length).toBe(withInbox.budget);
-    // 3 行（条数多于上限时）同样按实数计入
-    expect(computeChatLayout({ ...base, inboxLines: 3 }).bottomLines).toBe(without.bottomLines + 3);
-  });
-
-  it("computeInputCursorPosition：排队区行数计入 y（否则 IME 候选框会偏高几行）", () => {
-    const position = (inboxCount?: number) =>
-      computeInputCursorPosition({
-        transcriptLines: 5,
-        hintCount: 0,
-        cursorRow: 0,
-        cursorCol: 0,
-        lineText: "",
-        placeholder: false,
-        inboxCount,
-      });
-    expect(position(2).y).toBe(position(0).y + 2);
-    expect(position(2).x).toBe(position(0).x);
   });
 });

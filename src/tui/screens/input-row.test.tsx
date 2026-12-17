@@ -2,7 +2,6 @@ import { describe, it, expect } from "vitest";
 import { Box, Text } from "ink";
 import { render } from "ink-testing-library";
 import { CursorInputRow, type CursorPosition } from "./input-row.js";
-import { computeInputCursorPosition } from "./input.js";
 
 /**
  * `CursorInputRow` 的职责只有一件事：让渲染器说出光标在哪一列、哪一行。
@@ -73,23 +72,12 @@ describe("CursorInputRow（渲染器实测的光标坐标）", () => {
     frame.unmount();
   });
 
-  it("⚡ 这类宽符号：手算与实测必须一致（宽度表与 Ink 的 string-width 已对齐）", async () => {
+  it("⚡ 这类宽符号按 Ink 的排版算（⚡ 占 2 列）", async () => {
     // "ab⚡cd"：⚡ 在 Unicode 里是 East Asian Wide，Ink（string-width）按 2 列排
     const { measured, frame } = renderRow({ before: "ab⚡cd", at: "e", after: "" });
     await new Promise((r) => setTimeout(r, 20));
     // 左侧 padding 1 + 「ab⚡cd」（⚡ 按 2 列）= 7
     expect(measured.at(-1)?.x).toBe(7);
-    // 手算（displayWidth）在同一个前缀下也得出 7 —— 两者一致，说明宽度表与 Ink 的排版结果对得上
-    const manual = computeInputCursorPosition({
-      prefixWidth: 1,
-      transcriptLines: 0,
-      hintCount: 0,
-      cursorRow: 0,
-      cursorCol: 5,
-      lineText: "ab⚡cd",
-      placeholder: false,
-    });
-    expect(manual.x).toBe(7);
     frame.unmount();
   });
 

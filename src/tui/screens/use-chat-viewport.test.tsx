@@ -10,17 +10,17 @@ import { useChatViewport } from "./use-chat-viewport.js";
 import { WHEEL_STEP } from "../mouse.js";
 
 /** 模拟 `Chat`：布局随渲染写入 ref（`viewTop` 为 null 时布局自己算成贴底） */
-function Probe({ totalLines, budget }: { totalLines: number; budget: number }) {
+function Probe({ totalLines, visibleRows }: { totalLines: number; visibleRows: number }) {
   const vp = useChatViewport();
-  const effectiveTop = vp.viewTop ?? Math.max(0, totalLines - budget);
+  const maxTop = Math.max(0, totalLines - visibleRows);
+  const effectiveTop = vp.viewTop ?? maxTop;
   vp.layoutRef.current = {
     lines: [],
-    bottomLines: 0,
     totalLines,
-    budget,
     viewTop: effectiveTop,
+    maxTop,
     scrolled: vp.viewTop != null,
-    hintRows: 0,
+    visibleRows,
   };
   useInput((char, key) => {
     if (key.pageUp) return vp.scrollByPage(-1);
@@ -46,8 +46,10 @@ const waitFrame = async (getFrame: () => string) => {
 };
 
 /** 挂载探针，返回「发键 + 读当前 top」的小工具 */
-async function probe(totalLines: number, budget: number) {
-  const { stdin, lastFrame, unmount } = render(<Probe totalLines={totalLines} budget={budget} />);
+async function probe(totalLines: number, visibleRows: number) {
+  const { stdin, lastFrame, unmount } = render(
+    <Probe totalLines={totalLines} visibleRows={visibleRows} />,
+  );
   await new Promise((resolve) => setTimeout(resolve, 5));
   const top = () => (lastFrame() ?? "").trim();
   const press = async (seq: string) => {

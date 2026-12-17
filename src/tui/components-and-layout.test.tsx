@@ -29,7 +29,6 @@ import {
   inputLines,
   inputWindow,
   INPUT_MAX_ROWS,
-  computeInputCursorPosition,
   usableFrameRows,
   wordLeft,
   wordRight,
@@ -41,8 +40,6 @@ import {
   pickerLines,
   pickerCapacity,
   moveCursorRow,
-  AGENT_TABS_LINES,
-  TRANSCRIPT_GAP_LINES,
   clampViewTop,
   resolveSubmitText,
   workingSpinnerLabel,
@@ -457,19 +454,6 @@ describe("StatusBar", () => {
     expect(rows[1]).toContain("上下文 1%");
     expect(rows[1]).toContain("累计 20.3K");
     expect(rows[2]).toContain("Enter 发送");
-
-    // 布局拿到的行数与实测一致：差一行输入框就会整体位移（IME 候选框跟着偏）
-    const layout = computeChatLayout({
-      columns: 40,
-      rows: 24,
-      transcript: [],
-      input: "",
-      hintCount: 0,
-      statusBarLines: rows.length,
-    });
-    expect(layout.bottomLines).toBe(
-      TRANSCRIPT_GAP_LINES + 2 /* 输入块上下内边距 */ + 1 /* 输入 */ + rows.length,
-    );
   });
 
   it("Ink 实际渲染的行数与 statusBarRows 量出的行数一致（否则整帧会高一行）", () => {
@@ -1155,113 +1139,45 @@ describe("inputWindow（输入区限高 8 行、窗口跟随光标）", () => {
   });
 });
 
-describe("computeChatLayout（吸底 + 应用内翻页）", () => {
+describe("computeChatLayout（从实测的可见行数切窗口）", () => {
   const line = (i: number): RLine => ({ key: `k${i}`, kind: "content", text: `L${i}` });
-  const base = {
-    columns: 80,
-    rows: 24,
-    transcript: [] as RLine[],
-    input: "",
-    hintCount: 0,
-  };
+  const transcript = Array.from({ length: 30 }, (_, i) => line(i));
 
-  it("空转录：会话区全部补齐，行数 = rows − 底部区域", () => {
-    const layout = computeChatLayout(base);
-    // 对话区与底部之间那一行空行 1 + 通知栏 0 + 输入块上下内边距 2 + 斜杠菜单 0 + 输入 1 + 两行状态栏 2
-    expect(layout.bottomLines).toBe(6);
+  it("跟着末尾走：从总行数减可见行数那一条起头", () => {
+    const layout = computeChatLayout({ transcript, visibleRows: 18 });
+    expect(layout.totalLines).toBe(30);
+    expect(layout.maxTop).toBe(12);
+    expect(layout.viewTop).toBe(12);
+    expect(layout.scrolled).toBe(false);
+    // 多出来的行交给 `overflowY="hidden"` 裁，布局这一层不再按预算切
     expect(layout.lines).toHaveLength(18);
-    expect(layout.lines.every((l) => l.kind === "gap")).toBe(true);
-  });
-
-  it("anchor: center 时余量上下均分（空会话的品牌块居中）", () => {
-    const layout = computeChatLayout({ ...base, transcript: [line(0)], anchor: "center" });
-    expect(layout.lines).toHaveLength(18);
-    // 会话区 18 行、内容 1 行 → 余量 17：上 8 下 9
-    expect(layout.lines[8].text).toBe("L0");
-    expect(layout.lines.slice(0, 8).every((l) => l.kind === "gap")).toBe(true);
-    expect(layout.lines.slice(9).every((l) => l.kind === "gap")).toBe(true);
-  });
-
-  it("内容超出时自底部截断，最新一条在最后", () => {
-    const transcript = Array.from({ length: 30 }, (_, i) => line(i));
-    const layout = computeChatLayout({ ...base, transcript });
-    expect(layout.lines).toHaveLength(18);
-    expect(layout.lines[17].text).toBe("L29");
-  });
-
-  it("通知栏抬高底部区域、压缩会话区", () => {
-    const without = computeChatLayout(base);
-    const withNotice = computeChatLayout({ ...base, noticeCount: 2 });
-    expect(withNotice.bottomLines).toBe(without.bottomLines + 2);
-  });
-
-  it("浮层不进排版的账：面板浮在整屏上，不占对话的行", () => {
-    // 本用例对称地把「账」钉在它该在的地方：`computeChatLayout` 只认底部那几个区域，
-    // 浮层能不能放下由 `pickerCapacity` 那一侧管（面板行数 ≤ 整帧行数），两处各算各的。
-    expect(computeChatLayout(base).bottomLines).toBe(6);
-    expect(computeChatLayout({ ...base, hintCount: 0 }).bottomLines).toBe(6);
+    expect(layout.lines[0]!.text).toBe("L12");
+    expect(layout.lines[17]!.text).toBe("L29");
   });
 
   it("viewTop 指定时显示对应窗口，越界钳制", () => {
-    const transcript = Array.from({ length: 30 }, (_, i) => line(i));
-    const top = computeChatLayout({ ...base, transcript, viewTop: 0 });
+    const top = computeChatLayout({ transcript, visibleRows: 18, viewTop: 0 });
     expect(top.viewTop).toBe(0);
     expect(top.scrolled).toBe(true);
-    expect(top.lines[0].text).toBe("L0");
-    const high = computeChatLayout({ ...base, transcript, viewTop: 9999 });
+    expect(top.lines[0]!.text).toBe("L0");
+    const high = computeChatLayout({ transcript, visibleRows: 18, viewTop: 9999 });
     expect(high.viewTop).toBe(12);
     expect(high.scrolled).toBe(false);
   });
 
-  it("状态栏折行时按实测行数预留高度", () => {
-    const two = computeChatLayout({ ...base, statusBarLines: 2 });
-    const three = computeChatLayout({ ...base, statusBarLines: 3 });
-    expect(three.bottomLines).toBe(two.bottomLines + 1);
-    expect(three.lines).toHaveLength(two.lines.length - 1);
-    // 不传时按下限 2 行算（与改动前一致）
-    expect(computeChatLayout(base).bottomLines).toBe(two.bottomLines);
+  it("内容不足一屏：从头画，不滚", () => {
+    const layout = computeChatLayout({ transcript: [line(0), line(1)], visibleRows: 18 });
+    expect(layout.viewTop).toBe(0);
+    expect(layout.maxTop).toBe(0);
+    expect(layout.scrolled).toBe(false);
+    expect(layout.lines).toHaveLength(2);
   });
 
-  it("多行输入抬高底部区域、压缩会话区（最多抬高到 8 行）", () => {
-    const single = computeChatLayout({ ...base, input: "x" });
-    const multi = computeChatLayout({ ...base, input: "x\ny\nz" });
-    expect(multi.bottomLines).toBe(single.bottomLines + 2);
-    expect(multi.lines.length).toBe(single.lines.length - 2);
-    // 上限 8 行：第 9 行起输入区不再变高（否则长草稿会把会话区挤没）
-    const nine = Array.from({ length: 9 }, () => "x").join("\n");
-    const twenty = Array.from({ length: 20 }, () => "x").join("\n");
-    expect(computeChatLayout({ ...base, input: nine }).bottomLines).toBe(single.bottomLines + 7);
-    expect(computeChatLayout({ ...base, input: twenty }).bottomLines).toBe(single.bottomLines + 7);
-  });
-
-  it("菜单想吃的行数由布局按剩余空间放行，不设固定行数上限（L14/L16）", () => {
-    // rows 24 的固定底部：对话区下面那一行空行 1 + 输入块上下内边距 2 + 输入 1 + 状态栏 2 = 6
-    // → 菜单最多能拿到 18 行
-    const many = computeChatLayout({ ...base, hintCount: 30 });
-    expect(many.hintRows).toBe(18);
-    expect(many.bottomLines).toBe(24);
-    expect(many.lines).toHaveLength(0);
-
-    // 候选不多时按实际条数占位，不预留空白
-    const few = computeChatLayout({ ...base, hintCount: 3 });
-    expect(few.hintRows).toBe(3);
-    expect(few.bottomLines).toBe(9);
-  });
-
-  it("浮层打开时菜单不占行：这一格由主屏传 hintCount=0 关掉，布局层不另设开关", () => {
-    // `overlay` 那一格已经没有了（浮层不占行）。「浮层期间不外开菜单」是主屏的决定：
-    // 它把 `hintCount` 传成 0，这里量的是那条路的结果。
-    expect(computeChatLayout({ ...base, hintCount: 5 }).hintRows).toBe(5);
-    expect(computeChatLayout({ ...base, hintCount: 0 }).hintRows).toBe(0);
-  });
-
-  it("Agent 栏目占一行底部高度、压缩会话区（无子 Agent 时为 0）", () => {
-    const without = computeChatLayout(base);
-    const withTabs = computeChatLayout({ ...base, agentTabLines: AGENT_TABS_LINES });
-    expect(withTabs.bottomLines).toBe(without.bottomLines + 1);
-    expect(withTabs.lines).toHaveLength(without.lines.length - 1);
-    // 缺省 0：没有子 Agent 时不开销任何高度
-    expect(computeChatLayout({ ...base, agentTabLines: 0 }).bottomLines).toBe(without.bottomLines);
+  it("还没量到（visibleRows = 0）：窗口是空的（首帧量完会重排一次）", () => {
+    const layout = computeChatLayout({ transcript, visibleRows: 0 });
+    expect(layout.lines).toHaveLength(0);
+    expect(layout.viewTop).toBe(30);
+    expect(layout.scrolled).toBe(false);
   });
 });
 
@@ -1284,91 +1200,6 @@ describe("clampViewTop（翻页 / 按行 / 滚轮共用的滚动钳制）", () =
   it("内容不足一屏时恒为 null（无可滚动区间）", () => {
     expect(clampViewTop(5, 20, 0)).toBeNull();
     expect(clampViewTop(0, 20, -3)).toBeNull();
-  });
-});
-
-describe("computeInputCursorPosition（IME 光标定位）", () => {
-  const base = {
-    transcriptLines: 10,
-    hintCount: 0,
-    cursorRow: 0,
-    cursorCol: 0,
-    lineText: "",
-    placeholder: false,
-  };
-
-  it("列 = 前缀宽度 + 光标前文本显示宽度", () => {
-    expect(computeInputCursorPosition({ ...base, cursorCol: 3, lineText: "abc" })).toEqual({
-      x: 6,
-      y: 11,
-    });
-  });
-
-  it("宽字符按显示宽度累计", () => {
-    expect(computeInputCursorPosition({ ...base, cursorCol: 2, lineText: "中文" }).x).toBe(7);
-  });
-
-  it("占位状态光标停在前缀之后", () => {
-    expect(computeInputCursorPosition({ ...base, placeholder: true }).x).toBe(3);
-  });
-
-  it("y 计入会话区 / 斜杠菜单 / 输入框上边距与输入行偏移", () => {
-    expect(
-      computeInputCursorPosition({ ...base, transcriptLines: 5, hintCount: 2, cursorRow: 1 }).y,
-    ).toBe(9);
-  });
-
-  it("y 计入通知栏行数（否则多行通知一出现，IME 候选框就浮到输入行上方）", () => {
-    // 会话区 5 + 通知 3 + 菜单 0 + 输入框上边距 1 + 行内 1
-    expect(
-      computeInputCursorPosition({ ...base, transcriptLines: 5, noticeCount: 3, cursorRow: 1 }).y,
-    ).toBe(10);
-  });
-
-  it("通知与菜单同时存在时按渲染顺序累加（通知在上、菜单在下）", () => {
-    expect(
-      computeInputCursorPosition({
-        ...base,
-        transcriptLines: 2,
-        noticeCount: 4,
-        hintCount: 3,
-        cursorRow: 0,
-      }).y,
-    ).toBe(10);
-  });
-
-  it("不传 noticeCount 时视为 0（与旧行为一致）", () => {
-    expect(computeInputCursorPosition({ ...base, transcriptLines: 7 }).y).toBe(8);
-  });
-
-  it("y 计入 Agent 栏目行数（否则硬件光标与 IME 候选框整体偏上）", () => {
-    // 会话区 5 + 栏目 1 + 菜单 0 + 输入框上边距 1 + 行内 1 = 8
-    expect(
-      computeInputCursorPosition({ ...base, transcriptLines: 5, agentTabCount: 1, cursorRow: 1 }).y,
-    ).toBe(8);
-    // 与菜单叠加时按渲染顺序累加（栏目在菜单之上）
-    expect(
-      computeInputCursorPosition({
-        ...base,
-        transcriptLines: 5,
-        agentTabCount: 1,
-        hintCount: 2,
-        cursorRow: 1,
-      }).y,
-    ).toBe(10);
-  });
-
-  it("y 计入对话区与底部之间那一行空行（`transcriptGapLines`，否则候选框偏高一行）", () => {
-    const without = computeInputCursorPosition({ ...base, transcriptLines: 5, cursorRow: 1 });
-    const withGap = computeInputCursorPosition({
-      ...base,
-      transcriptLines: 5,
-      transcriptGapLines: TRANSCRIPT_GAP_LINES,
-      cursorRow: 1,
-    });
-    expect(TRANSCRIPT_GAP_LINES).toBe(1);
-    expect(withGap.y).toBe(without.y + 1);
-    expect(withGap.x).toBe(without.x);
   });
 });
 

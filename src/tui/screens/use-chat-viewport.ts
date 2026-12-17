@@ -18,14 +18,14 @@ export function useChatViewport(): ChatViewport {
   const scrollTo = useCallback((nextTop: number) => {
     const L = layoutRef.current;
     if (!L) return;
-    setViewTop(clampViewTop(L.totalLines, L.budget, nextTop));
+    setViewTop(clampViewTop(L.totalLines, L.visibleRows, nextTop));
   }, []);
 
   const scrollByPage = useCallback(
     (dir: -1 | 1) => {
       const L = layoutRef.current;
       if (!L) return;
-      scrollTo(L.viewTop + dir * Math.max(1, L.budget - 1));
+      scrollTo(L.viewTop + dir * Math.max(1, L.visibleRows - 1));
     },
     [scrollTo],
   );
