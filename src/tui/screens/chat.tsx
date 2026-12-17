@@ -90,7 +90,12 @@ import {
   computeInputCursorPosition,
   inputWindow,
 } from "./input.js";
-import { AGENT_TABS_LINES, computeChatLayout, pickerCapacity } from "./layout.js";
+import {
+  AGENT_TABS_LINES,
+  TRANSCRIPT_GAP_LINES,
+  computeChatLayout,
+  pickerCapacity,
+} from "./layout.js";
 import { FrameBuffer } from "./frame-buffer.js";
 import { LineView } from "./render.js";
 import { messageToLines, transcriptLines } from "./messages-view.js";
@@ -1384,6 +1389,7 @@ export function Chat(props: ChatScreenProps) {
         computeInputCursorPosition({
           prefixWidth: CHAT_INPUT_PREFIX_WIDTH,
           transcriptLines: layout.lines.length,
+          transcriptGapLines: TRANSCRIPT_GAP_LINES,
           agentTabCount: agentTabLines,
           noticeCount: noticeBar.height,
           attachmentCount: attachmentLines,
@@ -1453,6 +1459,9 @@ export function Chat(props: ChatScreenProps) {
           {layout.lines.map((line) => (
             <LineView key={line.key} line={line} dim={overlayOpen} />
           ))}
+
+          {/* 滚动区与底部那几块之间空一行（`TRANSCRIPT_GAP_LINES`，那一格同时算进排版账里） */}
+          {TRANSCRIPT_GAP_LINES > 0 ? <Box height={TRANSCRIPT_GAP_LINES} /> : null}
 
           {/*
            * 编排照 opencode 来：**没有通栏的底色带，也没有分隔线**。底部这几块全站在终端底色上；只有

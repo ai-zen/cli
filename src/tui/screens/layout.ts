@@ -33,6 +33,17 @@ export function pickerCapacity(terminalRows: number): number {
 
 export const AGENT_TABS_LINES = 1;
 
+/**
+ * 对话滚动区与底部那几块之间空一行。
+ *
+ * 为什么要空：最后一条消息紧贴着输入块那一层底色（块的上内边距本来就是个空行），读起来像是那条消息
+ * 坐在块里。隔一行，滚动区与输入区才是两件事。
+ *
+ * 它算在 `fixedBottom` 里 —— 它是固定的一行（不跟着滚），所以吃的是会话区那一格预算：消息因此
+ * 少显示一行。
+ */
+export const TRANSCRIPT_GAP_LINES = 1;
+
 export interface ChatLayoutInput {
   columns: number;
   rows: number;
@@ -74,6 +85,7 @@ export function computeChatLayout(input: ChatLayoutInput): ChatLayout {
   const agentTabLines = input.agentTabLines ?? 0;
   const statusBarLines = Math.max(1, input.statusBarLines ?? STATUS_BAR_LINES);
   const fixedBottom =
+    TRANSCRIPT_GAP_LINES +
     agentTabLines +
     noticeCount +
     attachmentLines +

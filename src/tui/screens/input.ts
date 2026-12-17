@@ -34,6 +34,8 @@ export function inputWindow(
 
 export function computeInputCursorPosition(input: {
   transcriptLines: number;
+  /** 对话区与底部之间那一行空行（`TRANSCRIPT_GAP_LINES`）：它顶在输入块上面，不缺就偏高一行 */
+  transcriptGapLines?: number;
   agentTabCount?: number;
   noticeCount?: number;
   attachmentCount?: number;
@@ -53,6 +55,7 @@ export function computeInputCursorPosition(input: {
     x: (input.prefixWidth ?? INPUT_PREFIX_WIDTH) + displayWidth(before),
     y:
       input.transcriptLines +
+      (input.transcriptGapLines ?? 0) +
       (input.agentTabCount ?? 0) +
       (input.noticeCount ?? 0) +
       (input.attachmentCount ?? 0) +

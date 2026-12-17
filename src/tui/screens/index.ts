@@ -52,6 +52,7 @@ export {
 export {
   STATUS_BAR_LINES,
   AGENT_TABS_LINES,
+  TRANSCRIPT_GAP_LINES,
   pickerLines,
   pickerCapacity,
   computeChatLayout,
