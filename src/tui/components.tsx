@@ -21,20 +21,27 @@ export function useAnimationTick(): number {
   return useContext(AnimationClock);
 }
 
-export function Spinner({ label }: { label?: string }) {
+export function Spinner({ label, dim }: { label?: string; dim?: boolean }) {
   const frame = useAnimationTick() % SPINNER_FRAMES.length;
   return (
-    <Text wrap="truncate">
-      <Text color={theme.brand[0]}>{SPINNER_FRAMES[frame]}</Text>
-      {label ? <Text color={theme.dim}> {label}</Text> : null}
+    <Text wrap="truncate" dimColor={dim}>
+      <Text color={theme.brand[0]} dimColor={dim}>
+        {SPINNER_FRAMES[frame]}
+      </Text>
+      {label ? (
+        <Text color={theme.dim} dimColor={dim}>
+          {" "}
+          {label}
+        </Text>
+      ) : null}
     </Text>
   );
 }
 
-export function PhaseLine({ label }: { label: string }) {
+export function PhaseLine({ label, dim }: { label: string; dim?: boolean }) {
   return (
     <Box paddingX={1}>
-      <Spinner label={label} />
+      <Spinner label={label} dim={dim} />
     </Box>
   );
 }
@@ -144,6 +151,8 @@ export interface StatusBarProps {
   blocks: readonly StatusBlock[];
   hint?: string;
   columns?: number;
+  /** 浮层开着时把底下这一大片压暗（ink 没有 alpha，压暗是 scrim 的等价物） */
+  dim?: boolean;
 }
 
 const NBSP = "\u00a0";
@@ -249,9 +258,9 @@ export function StatusBar(props: StatusBarProps) {
     <Box flexDirection="column" flexShrink={0} width="100%">
       {rows.map((row, index) => (
         <Box key={index} paddingX={1} width="100%">
-          <Text wrap="truncate">
+          <Text wrap="truncate" dimColor={props.dim}>
             {row.map((segment, i) => (
-              <Text key={i} color={segment.color} bold={segment.bold}>
+              <Text key={i} color={segment.color} bold={segment.bold} dimColor={props.dim}>
                 {segment.text}
               </Text>
             ))}
@@ -282,13 +291,14 @@ export interface BottomMenuProps {
   maxRows: number;
   columns: number;
   topLine?: string;
+  dim?: boolean;
 }
 
 const MENU_INDENT = 4;
 const MENU_GAP = 2;
 const MENU_HINT_MIN = 4;
 
-export function BottomMenu({ items, selected, maxRows, columns, topLine }: BottomMenuProps) {
+export function BottomMenu({ items, selected, maxRows, columns, topLine, dim }: BottomMenuProps) {
   const innerRows = Math.max(0, maxRows - (topLine ? 1 : 0));
   const { from, to } = viewport(items.length, selected, innerRows);
   const active = Math.max(0, Math.min(selected, items.length - 1));
@@ -301,7 +311,7 @@ export function BottomMenu({ items, selected, maxRows, columns, topLine }: Botto
   return (
     <Box flexDirection="column" paddingLeft={2}>
       {topLine && maxRows > 0 ? (
-        <Text color={theme.faint} wrap="truncate">
+        <Text color={theme.faint} wrap="truncate" dimColor={dim}>
           {topLine}
         </Text>
       ) : null}
@@ -313,13 +323,17 @@ export function BottomMenu({ items, selected, maxRows, columns, topLine }: Botto
           const row = rows[to - 1 - i - from]!;
           return (
             <Box key={item.key}>
-              <Text wrap="truncate">
-                <Text color={isActive ? theme.brand[0] : theme.dim}>{isActive ? "❯ " : "  "}</Text>
-                <Text bold color={isActive ? theme.highlight : theme.assistant}>
+              <Text wrap="truncate" dimColor={dim}>
+                <Text color={isActive ? theme.brand[0] : theme.dim} dimColor={dim}>
+                  {isActive ? "❯ " : "  "}
+                </Text>
+                <Text bold color={isActive ? theme.highlight : theme.assistant} dimColor={dim}>
                   {row.label}
                 </Text>
                 {row.hint ? (
-                  <Text color={theme.dim}>{`${NBSP.repeat(MENU_GAP)}${row.hint}`}</Text>
+                  <Text color={theme.dim} dimColor={dim}>
+                    {`${NBSP.repeat(MENU_GAP)}${row.hint}`}
+                  </Text>
                 ) : null}
               </Text>
             </Box>
@@ -329,10 +343,10 @@ export function BottomMenu({ items, selected, maxRows, columns, topLine }: Botto
   );
 }
 
-export function PastedImagesBar({ count }: { count: number }) {
+export function PastedImagesBar({ count, dim }: { count: number; dim?: boolean }) {
   return (
     <Box paddingLeft={2}>
-      <Text color={theme.tool} wrap="truncate">
+      <Text color={theme.tool} wrap="truncate" dimColor={dim}>
         {`📎 ${t("input.pastedImages", { n: count })}`}
       </Text>
     </Box>
@@ -354,7 +368,7 @@ export function inboxPrefix(source: AgentNS.MessageSource): string {
   return label.length > INBOX_SOURCE_MAX ? `${label.slice(0, INBOX_SOURCE_MAX)}…` : label;
 }
 
-export function InboxArea({ items }: { items: readonly InboxItem[] }) {
+export function InboxArea({ items, dim }: { items: readonly InboxItem[]; dim?: boolean }) {
   if (items.length === 0) return null;
   const overflow = items.length > INBOX_MAX_ROWS;
   const shown = overflow ? items.slice(0, INBOX_MAX_ROWS - 1) : items;
@@ -363,16 +377,18 @@ export function InboxArea({ items }: { items: readonly InboxItem[] }) {
     <Box flexDirection="column">
       {shown.map((item) => (
         <Box key={item.messageId} paddingX={1}>
-          <Text wrap="truncate">
-            <Text color={theme.dim}>{item.priority}</Text>
-            <Text color={theme.dim}>{` ${inboxPrefix(item.source)}`}</Text>
-            <Text color={theme.reasoning}>{` ${item.preview}`}</Text>
+          <Text wrap="truncate" dimColor={dim}>
+            <Text color={theme.dim} dimColor={dim}>
+              {item.priority}
+            </Text>
+            <Text color={theme.dim} dimColor={dim}>{` ${inboxPrefix(item.source)}`}</Text>
+            <Text color={theme.reasoning} dimColor={dim}>{` ${item.preview}`}</Text>
           </Text>
         </Box>
       ))}
       {overflow ? (
         <Box paddingX={1}>
-          <Text color={theme.dim} wrap="truncate">
+          <Text color={theme.dim} wrap="truncate" dimColor={dim}>
             {t("inbox.more", { n: remaining })}
           </Text>
         </Box>
@@ -382,7 +398,7 @@ export function InboxArea({ items }: { items: readonly InboxItem[] }) {
 }
 
 /**
- * 浮层面板：**没有框线**，区块边界靠「底色块 + 左侧色条」划。
+ * 浮层面板：**没有框线**，区块边界靠「底色块 + 左侧色条」划（opencode 那个 Dialog 也是无边框卡片）。
  *
  * 为什么不画框：框线一圈要吃掉两行两列，宽度一窄就只剩框、弹窗里的话被挤成一列一字；底色块不吃行，
  * 横向也不吃列，同样的终端宽度下内容能多放四列。
@@ -394,6 +410,7 @@ export function InboxArea({ items }: { items: readonly InboxItem[] }) {
  *   `▌` 字符（字符只在有字的那一行才画得出来，空行会断）。
  * - **面板里每句话都得自己给色**。底色块一铺，终端默认前景色（浅色主题下是黑的）就沉进去了。
  *   `theme.assistant` 是这层底上的正文字色。
+ * - 底色用 `theme.surfaceRaised`（比输入块再亮一档）：浮层开着重时底下那片是压暗的，卡片要比它们都亮。
  * - 行数自算是「除内容之外的固定行数」，见 `PANEL_CHROME_ROWS`：它同时被 `layout.ts` 的
  *   `pickerLines` 用来算「这块屏最多能摆几条候选」，两处必须对得上，所以它是这里导出的常量。
  */
@@ -442,7 +459,7 @@ export interface PanelProps {
 export function Panel({ tone, title, width, hints, children }: PanelProps) {
   const inner = panelInnerWidth(width);
   return (
-    <Box width={width} flexDirection="row" backgroundColor={theme.surface}>
+    <Box width={width} flexDirection="row" backgroundColor={theme.surfaceRaised}>
       <Box width={PANEL_BAR_WIDTH} flexShrink={0} backgroundColor={tone} />
       <Box
         flexDirection="column"

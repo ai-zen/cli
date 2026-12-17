@@ -2,6 +2,8 @@ import { describe, it, expect } from "vitest";
 import {
   theme,
   syntax,
+  surfaceRamp,
+  applyTerminalBackground,
   parseHex,
   toHex,
   mixColor,
@@ -52,6 +54,60 @@ describe("Logo", () => {
         else expect(color).toMatch(/^#[0-9a-f]{6}$/i);
       });
     });
+  });
+});
+
+const luminanceOf = (hex: string): number => {
+  const [r, g, b] = parseHex(hex);
+  return 0.299 * r + 0.587 * g + 0.114 * b;
+};
+
+describe("终端底色 → 灰阶（surfaceRamp）", () => {
+  it("暗色终端：每档都比底色亮，逐档递增，且不换色相", () => {
+    const ramp = surfaceRamp("#1e1e1e");
+    for (let step = 1; step <= 12; step += 1) {
+      expect(luminanceOf(ramp[step]!), `step ${step}`).toBeGreaterThan(luminanceOf("#1e1e1e"));
+      if (step > 1) {
+        expect(luminanceOf(ramp[step]!), `step ${step}`).toBeGreaterThan(
+          luminanceOf(ramp[step - 1]!),
+        );
+      }
+    }
+    // 底色偏蓝（One Dark 那个 #282c34），抬完仍偏蓝（R < B）：灰阶是「同色系」，不是一律推成中性灰
+    const [r, , b] = parseHex(surfaceRamp("#282c34")[6]!);
+    expect(r).toBeLessThan(b);
+  });
+
+  it("亮色终端：每档都比底色暗（白底上不能往白抬）", () => {
+    const ramp = surfaceRamp("#ffffff");
+    for (let step = 1; step <= 12; step += 1) {
+      expect(luminanceOf(ramp[step]!), `step ${step}`).toBeLessThan(luminanceOf("#ffffff"));
+    }
+  });
+
+  it("纯黑：按比例缩放没意义，直接给灰", () => {
+    // 第 6 档 = 6/12 × 0.4 × 255 = 51 = 0x33
+    expect(surfaceRamp("#000000")[6]).toBe("#333333");
+  });
+
+  it("applyTerminalBackground 只换那两层底色；问不到时原样不动", () => {
+    const before = { surface: theme.surface, surfaceRaised: theme.surfaceRaised };
+    try {
+      applyTerminalBackground(undefined);
+      expect(theme.surface).toBe(before.surface);
+      expect(theme.surfaceRaised).toBe(before.surfaceRaised);
+
+      applyTerminalBackground("#1e1e1e");
+      const ramp = surfaceRamp("#1e1e1e");
+      expect(theme.surface).toBe(ramp[2]);
+      expect(theme.surfaceRaised).toBe(ramp[4]);
+      // 文字色不动（那些是照深色底调的，换掉只会更差）
+      expect(theme.assistant).toBe("#e2e8f0");
+    } finally {
+      // 这一册的模块图是共享的（`isolate: false`）：动过的 theme 必须还原，别留给下一个文件
+      theme.surface = before.surface;
+      theme.surfaceRaised = before.surfaceRaised;
+    }
   });
 });
 

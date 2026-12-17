@@ -83,7 +83,12 @@ import {
 import { normalizePastedText, PasteAssembler } from "../paste.js";
 import { extractMention, mentionInsertText, rankPaths } from "../mention.js";
 import { userDrafts } from "../chat-history.js";
-import { computeInputCursorPosition, inputWindow } from "./input.js";
+import {
+  CHAT_INPUT_PREFIX_WIDTH,
+  chatInputWidth,
+  computeInputCursorPosition,
+  inputWindow,
+} from "./input.js";
 import { AGENT_TABS_LINES, computeChatLayout, pickerCapacity } from "./layout.js";
 import { FrameBuffer } from "./frame-buffer.js";
 import { LineView } from "./render.js";
@@ -1332,7 +1337,7 @@ export function Chat(props: ChatScreenProps) {
   const inputLayout = layoutInput(
     isPlaceholder ? t("input.placeholder") : input,
     isPlaceholder ? 0 : cursor,
-    Math.max(4, cols - 4),
+    chatInputWidth(cols),
   );
   const bodyLines = inputLayout.lines;
   const inputWin = inputWindow(bodyLines.length, inputLayout.cursorRow);
@@ -1358,6 +1363,7 @@ export function Chat(props: ChatScreenProps) {
     setCursorPosition(
       measured ??
         computeInputCursorPosition({
+          prefixWidth: CHAT_INPUT_PREFIX_WIDTH,
           transcriptLines: layout.lines.length,
           agentTabCount: agentTabLines,
           noticeCount: noticeBar.height,
@@ -1425,19 +1431,25 @@ export function Chat(props: ChatScreenProps) {
        */}
       <Box flexDirection="column" width={cols} height={frameRows}>
         {layout.lines.map((line) => (
-          <LineView key={line.key} line={line} />
+          <LineView key={line.key} line={line} dim={overlayOpen} />
         ))}
 
         {/*
-         * 底部这一大片（子 Agent 标签 / 通知 / 斜杠菜单 / 阶段行 / 排队区 / 输入框 / 状态栏）是
-         * **一整条底色带**，靠颜色与上面的对话区划开 —— 旧版靠输入框上面那一条 `─` 分隔线。
-         * 底色带不漏行：漏一行底下的文字就透上来，那一条看上去就是脏的。
+         * 编排照 opencode 来：**没有通栏的底色带，也没有分隔线**。底部这几块全站在终端底色上；只有
+         * 输入块自己有一层底（比终端底色只亮一档）+ 左边一条 1 列的竖线（颜色说的是此刻什么状态），
+         * 底边用 `▀` 半块收口 —— 块的下沿不是一刀切平的。
+         *
+         * 浮层开着时底下这整片压暗：ink 没有 alpha，压暗是 opencode 那个半透明 scrim 的等价物。
          */}
-        <Box flexDirection="column" backgroundColor={theme.surface}>
-          {agentTabs.length > 0 ? <AgentTabs tabs={agentTabs} activeId={activeTabId} /> : null}
-          <NoticeBar lines={noticeBar.lines} hint={noticeBar.hint} />
+        <Box flexDirection="column">
+          {agentTabs.length > 0 ? (
+            <AgentTabs tabs={agentTabs} activeId={activeTabId} dim={overlayOpen} />
+          ) : null}
+          <NoticeBar lines={noticeBar.lines} hint={noticeBar.hint} dim={overlayOpen} />
 
-          {attachmentLines > 0 ? <PastedImagesBar count={attachmentCount} /> : null}
+          {attachmentLines > 0 ? (
+            <PastedImagesBar count={attachmentCount} dim={overlayOpen} />
+          ) : null}
 
           {layout.hintRows > 0 ? (
             <BottomMenu
@@ -1446,62 +1458,85 @@ export function Chat(props: ChatScreenProps) {
               maxRows={layout.hintRows}
               columns={cols}
               topLine={scanningFiles ? t("mention.scanning") : undefined}
+              dim={overlayOpen}
             />
           ) : null}
 
-          {phaseText ? <PhaseLine label={phaseText} /> : null}
+          {phaseText ? <PhaseLine label={phaseText} dim={overlayOpen} /> : null}
 
-          <InboxArea items={inboxItems} />
-          {/*
-           * 输入框是底带上垫高的一层：比底带亮一档的底 + 上下各一行内边距。
-           * 里面的字**每一个都得显式给色**：底块一铺，浅色终端下的默认前景色（黑）就沉进去了。
-           */}
-          <Box
-            flexDirection="column"
-            paddingX={1}
-            paddingY={1}
-            backgroundColor={theme.surfaceRaised}
-          >
-            {shownLines.map((line, i) => {
-              const prompt =
-                i === 0 && inputWin.from === 0 ? (
-                  <Text color={promptTone} bold>
-                    {"❯ "}
-                  </Text>
-                ) : (
-                  <Text color={theme.assistant}>{"  "}</Text>
-                );
-              if (isPlaceholder) {
+          <InboxArea items={inboxItems} dim={overlayOpen} />
+
+          <Box flexDirection="row" width={cols}>
+            {/* 左边那条竖线：一列实心色块，与输入框里那个箭头同色（闲青 / 忙蓝 / 闸关黄） */}
+            <Box width={1} flexShrink={0} backgroundColor={promptTone} />
+            <Box
+              flexDirection="column"
+              width={cols - 1}
+              paddingLeft={1}
+              paddingRight={1}
+              paddingTop={1}
+              backgroundColor={theme.surface}
+            >
+              {shownLines.map((line, i) => {
+                const prompt =
+                  i === 0 && inputWin.from === 0 ? (
+                    <Text color={promptTone} bold dimColor={overlayOpen}>
+                      {"❯ "}
+                    </Text>
+                  ) : (
+                    <Text color={theme.assistant} dimColor={overlayOpen}>
+                      {"  "}
+                    </Text>
+                  );
+                if (isPlaceholder) {
+                  return (
+                    <Text key={i} wrap="truncate" dimColor={overlayOpen}>
+                      {prompt}
+                      <Text color={theme.dim} dimColor={overlayOpen}>
+                        {line}
+                      </Text>
+                    </Text>
+                  );
+                }
+                if (i === cursorRowIndex) {
+                  return (
+                    <CursorInputRow
+                      key={i}
+                      firstLine={i === 0}
+                      tone={promptTone}
+                      dim={overlayOpen}
+                      before={cursorBefore}
+                      at={cursorAt}
+                      after={cursorAfter}
+                      onMeasure={onCursorMeasure}
+                    />
+                  );
+                }
                 return (
-                  <Text key={i} wrap="truncate">
+                  <Text key={i} wrap="truncate" dimColor={overlayOpen}>
                     {prompt}
-                    <Text color={theme.dim}>{line}</Text>
+                    <Text color={theme.assistant} dimColor={overlayOpen}>
+                      {line}
+                    </Text>
                   </Text>
                 );
-              }
-              if (i === cursorRowIndex) {
-                return (
-                  <CursorInputRow
-                    key={i}
-                    firstLine={i === 0}
-                    tone={promptTone}
-                    before={cursorBefore}
-                    at={cursorAt}
-                    after={cursorAfter}
-                    onMeasure={onCursorMeasure}
-                  />
-                );
-              }
-              return (
-                <Text key={i} wrap="truncate">
-                  {prompt}
-                  <Text color={theme.assistant}>{line}</Text>
-                </Text>
-              );
-            })}
+              })}
+            </Box>
           </Box>
 
-          <StatusBar {...statusProps} />
+          {/* 块的下沿：竖线收一个 `╹`，右边铺 `▀`（上半格染成块底色 → 半格过渡，不是一刀平） */}
+          <Box flexDirection="row" width={cols}>
+            <Box width={1} flexShrink={0}>
+              <Text color={promptTone} dimColor={overlayOpen}>
+                {"╹"}
+              </Text>
+            </Box>
+            <Text color={theme.surface} wrap="truncate">
+              {"▀".repeat(Math.max(0, cols - 1))}
+            </Text>
+          </Box>
+
+          <StatusBar {...statusProps} dim={overlayOpen} />
         </Box>
 
         {/* 浮层写在最后：ink 按渲染次序往格子坐标上盖字，后写的压住先写的 */}

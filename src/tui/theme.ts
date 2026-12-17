@@ -14,19 +14,52 @@ export const theme = {
   border: "#334155",
   highlight: "#c4b5fd",
   /**
-   * 浮层面板的底色（slate-900）。面板不画框线，「这是一块浮起来的区域」全靠这层底块加上左边那条色条
-   * 划出来 —— 所以它得比常见终端底色深一档，否则底块与终端底色糊在一起。
-   *
-   * 代价写在 `components.tsx` 的 `Panel` 上：面板里每一句都得显式给色。终端的默认前景色在浅色主题下
-   * 是黑的，落在这块 #0f172a 上等于看不见。
+   * 「块」的底色（输入块）：启动时由终端底色推出来（`applyTerminalBackground`）—— 跟终端同色系才不会
+   * 像一张贴上去的纸。这两个值是**问不到底色时**的兵：中性灰，不是 navy（navy 跟哪台终端都对不上）。
    */
-  surface: "#0f172a",
-  /**
-   * 底带上垫高一层的那一档（slate-800）：输入框用它，比底带亮一档就浮起来了。
-   * 与 `surface` 一起构成「对话区（终端底色）/ 底带 / 输入框」三层，代替旧的框线与分隔线。
-   */
-  surfaceRaised: "#1e293b",
+  surface: "#262626",
+  /** 比 `surface` 再垫高一档：弹窗卡片（压暗的背景上那张卡片）用它 */
+  surfaceRaised: "#3a3a3a",
 };
+
+/** 灰阶的 12 档：暗色终端往白抬、亮色终端往黑压，每档最大 40%（照 opencode 的 `generateGrayScale`） */
+export function surfaceRamp(bg: string): Readonly<Record<number, string>> {
+  const [r, g, b] = parseHex(bg);
+  const luminance = 0.299 * r + 0.587 * g + 0.114 * b;
+  const dark = luminance < 128;
+  const ramp: Record<number, string> = {};
+  for (let step = 1; step <= 12; step += 1) {
+    const factor = (step / 12) * 0.4;
+    // 纯黑（亮度 < 10）与近白（> 245）那两头按比例缩放没意义，直接给灰
+    if (dark && luminance < 10) {
+      const gray = Math.round(factor * 255);
+      ramp[step] = toHex([gray, gray, gray]);
+      continue;
+    }
+    if (!dark && luminance > 245) {
+      const gray = Math.round(255 - factor * 255);
+      ramp[step] = toHex([gray, gray, gray]);
+      continue;
+    }
+    const next = dark ? luminance + (255 - luminance) * factor : luminance * (1 - factor);
+    const ratio = next / luminance;
+    ramp[step] = toHex([r * ratio, g * ratio, b * ratio]);
+  }
+  return ramp;
+}
+
+/**
+ * 拿终端底色把界面里那两层底色换成同一色系的灰阶。`undefined`（没问到）就落到上面那两个中性灰。
+ *
+ * 只改这两格：它们是这一版唯一的两层「面」。文字的颜色不动 —— 那些已是照深色底调好的，
+ * 换掉只会让对比度更差。
+ */
+export function applyTerminalBackground(bg: string | undefined): void {
+  if (bg === undefined) return;
+  const ramp = surfaceRamp(bg);
+  theme.surface = ramp[2]!;
+  theme.surfaceRaised = ramp[4]!;
+}
 
 export interface TextStyle {
   color?: string;

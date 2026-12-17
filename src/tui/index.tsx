@@ -54,6 +54,8 @@ import { settleConnection } from "./connection-gate.js";
 import { keyDebugStart } from "./key-debug.js";
 import { disableMouseTracking, enableMouseTracking } from "./mouse.js";
 import { quietCursor } from "./cursor-quiet.js";
+import { queryTerminalBackground } from "./terminal-background.js";
+import { applyTerminalBackground } from "./theme.js";
 import { disableBracketedPaste, enableBracketedPaste } from "./paste.js";
 import { Chat, RENDER_OPTIONS } from "./screens/index.js";
 import type { ChatExitValue } from "./screens/chat.js";
@@ -260,6 +262,9 @@ export async function runTui(options: RunTuiOptions): Promise<number> {
   const warn = (line: string): void => void process.stderr.write(`${line}\n`);
   await initLocale(warn);
   keyDebugStart();
+  // 界面里那两层「块」的底色跟着终端走：问一次终端底色（OSC 11），拿它推灰阶；问不到就用兜底的中性灰。
+  // 问在 `mount` 之前 —— 一旦交给 ink，stdin 就归它了。
+  applyTerminalBackground(await queryTerminalBackground());
 
   let closeConnection: (() => void) | null = null;
 

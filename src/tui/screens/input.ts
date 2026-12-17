@@ -1,8 +1,21 @@
 import { displayWidth, graphemes, layoutInput, INPUT_PREFIX_WIDTH } from "../text.js";
 import { t } from "../../i18n/index.js";
 
+/**
+ * 会话屏输入框那一行左边让出几列：竖线 1 列 + 内边距 1 列 + 「❯ 」2 列。字从第 4 列开始。
+ *
+ * 与 `INPUT_PREFIX_WIDTH`（配置向导那个输入框，没有竖线）分开算：多出来的那一列是画竖线的，
+ * 两边挤成一个常数就等于让向导去替会话屏背这个数。
+ */
+export const CHAT_INPUT_PREFIX_WIDTH = 4;
+
+/** 折行宽度：终端宽减左边那 4 列，右边再留 1 列 */
+export function chatInputWidth(columns: number): number {
+  return Math.max(4, columns - CHAT_INPUT_PREFIX_WIDTH - 1);
+}
+
 export function inputLines(text: string, columns: number): string[] {
-  const width = Math.max(4, columns - 4);
+  const width = chatInputWidth(columns);
   const body = text.length > 0 ? text : t("input.placeholder");
   return layoutInput(body, 0, width).lines;
 }
@@ -31,12 +44,14 @@ export function computeInputCursorPosition(input: {
   cursorCol: number;
   lineText: string;
   placeholder: boolean;
+  /** 提示符那几列占多宽：不传就是 `INPUT_PREFIX_WIDTH`（配置向导那个输入框）；会话屏那一条有竖线，传 4 */
+  prefixWidth?: number;
 }): { x: number; y: number } {
   const before = input.placeholder
     ? ""
     : graphemes(input.lineText).slice(0, input.cursorCol).join("");
   return {
-    x: INPUT_PREFIX_WIDTH + displayWidth(before),
+    x: (input.prefixWidth ?? INPUT_PREFIX_WIDTH) + displayWidth(before),
     y:
       input.transcriptLines +
       (input.agentTabCount ?? 0) +

@@ -45,21 +45,25 @@ export function agentTabStyle(active: boolean): {
 export interface AgentTabsProps {
   tabs: readonly AgentTab[];
   activeId: string;
+  /** 浮层开着时压暗（ink 没有 alpha，压暗是 scrim 的等价物） */
+  dim?: boolean;
 }
 
-export function AgentTabs({ tabs, activeId }: AgentTabsProps) {
+export function AgentTabs({ tabs, activeId, dim }: AgentTabsProps) {
   const blinkOn = useBlink(tabs.some((tab) => tab.status === "working"));
 
   return (
     <Box>
-      <Text wrap="truncate">
+      <Text wrap="truncate" dimColor={dim}>
         {tabs.map((tab) => {
           const active = tab.id === activeId;
           return (
-            <Text key={tab.id} {...agentTabStyle(active)}>
+            <Text key={tab.id} {...agentTabStyle(active)} dimColor={dim}>
               {" "}
               {tab.status ? (
-                <Text color={agentStatusColor(tab.status, blinkOn)}>{AGENT_STATUS_DOT}</Text>
+                <Text color={agentStatusColor(tab.status, blinkOn)} dimColor={dim}>
+                  {AGENT_STATUS_DOT}
+                </Text>
               ) : null}
               {tab.label}{" "}
             </Text>

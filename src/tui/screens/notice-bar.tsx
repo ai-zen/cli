@@ -8,17 +8,25 @@ const TONE_COLOR: Record<NoticeTone, string> = {
   error: theme.error,
 };
 
-export function NoticeBar({ lines, hint }: { lines: readonly NoticeLine[]; hint?: string | null }) {
+export function NoticeBar({
+  lines,
+  hint,
+  dim,
+}: {
+  lines: readonly NoticeLine[];
+  hint?: string | null;
+  dim?: boolean;
+}) {
   if (lines.length === 0) return null;
   return (
     <Box flexDirection="column" paddingX={1}>
       {lines.map((line, i) => (
-        <Text key={i} color={TONE_COLOR[line.tone]} wrap="truncate">
+        <Text key={i} color={TONE_COLOR[line.tone]} wrap="truncate" dimColor={dim}>
           {line.text}
         </Text>
       ))}
       {hint ? (
-        <Text color={theme.dim} wrap="truncate">
+        <Text color={theme.dim} wrap="truncate" dimColor={dim}>
           {hint}
         </Text>
       ) : null}

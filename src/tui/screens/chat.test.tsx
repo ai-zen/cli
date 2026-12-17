@@ -97,12 +97,12 @@ const rowOf = (frame: string, needle: string) =>
 /**
  * 输入框那一行的行号（-1 = 没渲染）。
  *
- * 旧版输入框上面有一条 `─` 分隔线，取「最后一条分隔线的下一行」就够了；分隔线现在换成了底色带，
- * 于是改成认那一行的行首：输入行的 `❯` 在一格缩进之后，菜单行的 `❯` 在两格缩进之后（见下面
- * `highlightedCommand`），靠这一列之差分开；菜单展开时它在输入框之上，所以取**最下面**那一行。
+ * 从前靠「最后一条 `─` 分隔线的下一行」，后来靠缩进（输入行一格、菜单行两格）。现在输入块左边多了一条
+ * 一列的竖线，缩进也变成两格，跟菜单行分不开了 —— 于是只认**最下面**那条带 `❯` 的行：
+ * 菜单永远在输入块之上。
  */
 const inputRowOf = (frame: string): number =>
-  frame.split("\n").findLastIndex((line) => line.startsWith(" ❯ "));
+  frame.split("\n").findLastIndex((line) => /^\s*❯ /.test(line));
 
 /** 取帧里输入框那一行的内容 */
 const inputLineOf = (frame: string): string => frame.split("\n")[inputRowOf(frame)] ?? "";
@@ -2434,8 +2434,8 @@ describe("流式增量：正在写的那一条读增量，定稿之后读整条"
   });
 });
 
-describe("底带：两区靠底色划开，不画分隔线", () => {
-  it("输入区不再画分隔线：两区靠底色带划开", async () => {
+describe("输入块：不画分隔线，靠左竖线与底色划开", () => {
+  it("输入区不再画分隔线：上去一行是块自己的上内边距", async () => {
     const { lastFrame, unmount } = mountChat();
     await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
     const frame = lastFrame() ?? "";
