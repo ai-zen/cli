@@ -53,7 +53,8 @@ import { isTerminalReply } from "./text.js";
 import { RENDER_OPTIONS } from "./index.js";
 import { AgentNS } from "@ai-zen/agents-core";
 import { setLocale, t, DEFAULT_LOCALE } from "../i18n/index.js";
-import { statusBlocksOf } from "../status-blocks.js";
+import { statusBlocksOf, type StatusBlock } from "../status-blocks.js";
+import { theme } from "./theme.js";
 
 const tick = () => new Promise((r) => setTimeout(r, 25));
 
@@ -201,10 +202,9 @@ describe("StatusBar", () => {
     expect(identity).not.toContain("default");
   });
 
-  it("四件事上屏：在跑 / 待取 / 空闲那一格 + 两道闸门常显 + 死只在非默认时出现（PRD 4.4）", () => {
-    // 正常态：忙闲那一个字 + 两道闸门各一个「名字 状态」—— 闸门常显，不靠「关了才冒出来」表达
+  it("闸门常显（两道闸各一个「名字 状态」），死了单独说一句", () => {
+    // 正常态：两道闸门各一个「名字 状态」—— 闸门常显，不靠「关了才冒出来」表达
     const idle = plainRows({ blocks: blocksOf() }, 400).join("\n");
-    expect(idle).toContain(t("status.idle"));
     expect(idle).toContain(
       normalize(
         t("status.gate", {
@@ -223,12 +223,11 @@ describe("StatusBar", () => {
     );
     expect(idle).not.toContain(t("status.dead"));
 
-    // 中断之后（输出开关关）且正忙：三件事各说各的，绝不压成一个「暂停」
+    // 中断之后（输出开关关）且正忙：闸门那一格照旧说「受理 停」
     const paused = plainRows(
       { blocks: blocksOf({ status: "working", outputPaused: true }) },
       400,
     ).join("\n");
-    expect(paused).toContain(t("status.busy"));
     expect(paused).toContain(
       normalize(
         t("status.gate", {
@@ -237,21 +236,38 @@ describe("StatusBar", () => {
         }),
       ),
     );
-    // 「空闲」与「受理停」分得开：忙的那一帧不该出现「空闲」
-    expect(paused).not.toContain(t("status.idle"));
 
-    // 有活压着但没在跑：第三格单独一个词，不并进「处理中」
+    // 死了：说「已终止」并标红
+    const dead = plainRows({ blocks: blocksOf({ alive: false }) }, 400).join("\n");
+    expect(dead).toContain(t("status.dead"));
+  });
+
+  it("「处理中 / 空闲」不再上状态栏：在干什么由阶段那一格说，闲着就是没有那一格", () => {
+    // 这两句是拿掉的那两格。留下它们就与阶段那一格（`phase`：思考中… / 调用工具…）说同一件事，
+    // 状态栏本来就窄，一行里塞两个说法只是在抢列
+    for (const status of ["working", "idle"] as const) {
+      const plain = plainRows({ blocks: blocksOf({ status }) }, 400).join("\n");
+      expect(plain, status).not.toContain("处理中");
+      expect(plain, status).not.toContain("空闲");
+      // 闸门那一格照旧在（它是事实，不随忙闲走）
+      expect(plain, status).toContain(normalize(t("status.gateInput")));
+    }
+  });
+
+  it("压着活（`pending`）仍然单独说一句「待取」：阶段那一格报不出它", () => {
+    // 有活压着但没在跑：`phaseLine` 对这一档一律不报（它只说「此刻在干什么」），所以这一格得留着
     const pending = plainRows(
       { blocks: blocksOf({ status: "pending", outputPaused: true }) },
       400,
     ).join("\n");
     expect(pending).toContain(t("status.queued"));
-    expect(pending).not.toContain(t("status.busy"));
-    expect(pending).not.toContain(t("status.idle"));
-
-    // 死了：说「已终止」并标红（别让它看着像「空闲」）
-    const dead = plainRows({ blocks: blocksOf({ alive: false }) }, 400).join("\n");
-    expect(dead).toContain(t("status.dead"));
+    expect(pending).not.toContain("处理中");
+    expect(pending).not.toContain("空闲");
+    // 块首不得带分隔符：徽标拿掉之后，没有徽标那几档是**从闸门起头**的
+    const bare = blocksOf().filter((block) => block.id === "gates");
+    const row = plainRows({ blocks: bare }, 400).join("");
+    expect(row.startsWith("·")).toBe(false);
+    expect(row.startsWith(normalize(t("status.gateInput")))).toBe(true);
   });
 
   it("`unknown` 不是第三档运行态：写那一句实话，绝不画成一盏「空闲」灯", () => {
@@ -259,7 +275,7 @@ describe("StatusBar", () => {
     // `state_update` 那一片进来（`MirrorState`），所以这里 cast 一下才送得进去。
     const plain = plainRows({ blocks: blocksOf({ status: "unknown" as never }) }, 400).join("\n");
     expect(plain).toContain(t("这条路上看不到这一段了"));
-    expect(plain).not.toContain(t("status.idle"));
+    expect(plain).not.toContain("空闲");
     // 闸门照旧画：它们是事实，不靠忙闲推
     expect(plain).toContain(normalize(t("status.gateInput")));
   });
@@ -311,8 +327,39 @@ describe("StatusBar", () => {
     expect(at("上下文 1%")).toBeGreaterThan(at("思考 高"));
     expect(at("累计 20.3K")).toBeGreaterThan(at("上下文 1%"));
     expect(at("⚡ 42 tok/s")).toBeGreaterThan(at("累计 20.3K"));
-    // 状态栏不挂笼统的「生成中」（阶段信息归分割线之上那一行），这里只锁顺序
+    // 状态栏不挂笼统的「生成中」（那是阶段那一格的事），这里只锁顺序
     expect(at("Enter 发送")).toBeGreaterThan(at("⚡"));
+  });
+
+  it("阶段那一格跟在速率后面：转圈字符 + 一句文案（从前它是单独一行）", () => {
+    const phase: StatusBlock = { id: "phase", facts: { spinner: "⠋", label: "思考中…" } };
+    const flat = plainRows(
+      {
+        blocks: [
+          ...blocksOf({ rate: { live: 42.4, average: null, running: true }, working: true }),
+          phase,
+        ],
+      },
+      400,
+    )
+      .join(" ")
+      .replace(/\s+/g, " ");
+    expect(flat).toContain("⠋ 思考中…");
+    const at = (needle: string) => flat.indexOf(needle);
+    expect(at("⚡ 42 tok/s")).toBeGreaterThan(-1);
+    expect(at("⠋ 思考中…")).toBeGreaterThan(at("⚡ 42 tok/s"));
+  });
+
+  it("阶段段分两段着色：转圈字符是品牌色、文案是暗色（与旧版那一行同一副配色）", () => {
+    const rows = statusBarRows(
+      { blocks: [{ id: "phase", facts: { spinner: "⠋", label: "调用工具 read_file…" } }] },
+      400,
+    );
+    const segments = rows.flat();
+    const spinner = segments.find((segment) => segment.text.includes("⠋"));
+    const label = segments.find((segment) => segment.text.includes("调用工具"));
+    expect(spinner?.color).toBe(theme.brand[0]);
+    expect(label?.color).toBe(theme.dim);
   });
 
   it("生成结束后展示这一批的平均速率（不显示实时段）", () => {
@@ -359,7 +406,7 @@ describe("StatusBar", () => {
   });
 
   it("窄屏（40 列）：块各自整块占一行，且行数与布局拿到的 statusBarLines 一致", () => {
-    // 短一点的模型名与提示：让四块各自都装得进 40 列，于是“整块占一行”是可观测的
+    // 短一点的模型名与提示：让每一块都装得进 40 列，于是“整块占一行”是可观测的
     const hint = "Enter 发送 · Ctrl+J 换行";
     const props = {
       blocks: blocksOf({
@@ -374,17 +421,17 @@ describe("StatusBar", () => {
 
     // 每行不得超宽（超了就说明装行算错，会把整帧顶高）
     for (const row of rows) expect(displayWidth(row)).toBeLessThanOrEqual(40);
-    // 块是原子的：40 列放不下两块并排 → 一块一整行，块内不被劈开。
-    //
-    // 一块一行（40 列放不下两块并排）；身份块去掉 `◆` 之后那两格能并进同一行，所以是 4 行
-    expect(rows).toHaveLength(4);
+    // 块是原子的，但能并排的会并排：忙闲那一格拿掉之后，身份块（`m1 · 思考 高`）与闸门块
+    // （`收信 开 · 受理 开`）合起来还装得进 40 列 —— 于是那一行是两块，块内不被劈开。
+    // 用量块再往上并就超宽了，所以它另起一行。三行。
+    expect(rows).toHaveLength(3);
     expect(rows[0]).toContain("m1");
     expect(rows[0]).toContain("思考 高");
-    expect(rows[1]).toContain(t("status.gateInput"));
-    expect(rows[1]).toContain(t("status.gateOutput"));
-    expect(rows[2]).toContain("上下文 1%");
-    expect(rows[2]).toContain("累计 20.3K");
-    expect(rows[3]).toContain("Enter 发送");
+    expect(rows[0]).toContain(t("status.gateInput"));
+    expect(rows[0]).toContain(t("status.gateOutput"));
+    expect(rows[1]).toContain("上下文 1%");
+    expect(rows[1]).toContain("累计 20.3K");
+    expect(rows[2]).toContain("Enter 发送");
 
     // 布局拿到的行数与实测一致：差一行输入框就会整体位移（IME 候选框跟着偏）
     const layout = computeChatLayout({
@@ -1118,19 +1165,6 @@ describe("computeChatLayout（吸底 + 应用内翻页）", () => {
     expect(high.scrolled).toBe(false);
   });
 
-  it("阶段行（底带里那一行）单独占一行：不抢输入框的位置", () => {
-    const without = computeChatLayout(base);
-    const withPhase = computeChatLayout({ ...base, phaseLines: 1 });
-    expect(withPhase.bottomLines).toBe(without.bottomLines + 1);
-    // 输入区照旧按草稿行数算（生成中不再把它压成 1 行）：两行草稿 + 阶段行 = 两行草稿 + 1
-    const twoLineInput = "a\nb";
-    expect(computeChatLayout({ ...base, input: twoLineInput, phaseLines: 1 }).bottomLines).toBe(
-      computeChatLayout({ ...base, input: twoLineInput }).bottomLines + 1,
-    );
-    // 不传 = 0 行（不 busy 时这一行不存在）
-    expect(without.bottomLines).toBe(computeChatLayout({ ...base, phaseLines: 0 }).bottomLines);
-  });
-
   it("状态栏折行时按实测行数预留高度", () => {
     const two = computeChatLayout({ ...base, statusBarLines: 2 });
     const three = computeChatLayout({ ...base, statusBarLines: 3 });
@@ -1276,10 +1310,10 @@ describe("computeInputCursorPosition（IME 光标定位）", () => {
   });
 });
 
-describe("usableFrameRows（预留末行，避开 Ink 全屏分支）", () => {
-  it("整帧高度 = 终端行数 − 1", () => {
-    expect(usableFrameRows(24)).toBe(23);
-    expect(usableFrameRows(80)).toBe(79);
+describe("usableFrameRows（用满终端行数：键位提示落在最后一行）", () => {
+  it("整帧高度 = 终端行数", () => {
+    expect(usableFrameRows(24)).toBe(24);
+    expect(usableFrameRows(80)).toBe(80);
   });
   it("退化场景下不小于 1", () => {
     expect(usableFrameRows(1)).toBe(1);
@@ -1359,8 +1393,9 @@ describe("pickerCapacity（选择器条数上限）", () => {
     }
   });
 
-  it("24 行终端：17 条（23 帧高 − 6 面板固定行）", () => {
-    expect(pickerCapacity(24)).toBe(17);
+  it("24 行终端：18 条（24 帧高 − 6 面板固定行）", () => {
+    // 整帧现在用满终端行数（`usableFrameRows`，键位提示落在最后一行），所以是 24 − 6
+    expect(pickerCapacity(24)).toBe(18);
   });
 
   it("退化场景下不小于 1（再小也得能选一个）", () => {

@@ -58,6 +58,14 @@ export class NoticeChannel {
   }
 }
 
+/**
+ * 通知块里能放文字的列数：整屏减两侧留白 4、左边的色条 1、块内左右内边距 4 —— 与输入块里那一列同宽
+ * （输入块的正文也是 `columns - 9`）。
+ */
+export function noticeTextWidth(columns: number): number {
+  return Math.max(4, columns - 9);
+}
+
 function noticeBlockLines(notice: Notice, width: number): NoticeLine[] {
   const wrapped = wrapText(notice.text, width);
   const capped = wrapped.slice(0, MAX_NOTICE_LINES);
@@ -68,7 +76,7 @@ function noticeBlockLines(notice: Notice, width: number): NoticeLine[] {
 }
 
 export function noticeLines(notices: readonly Notice[], columns: number): NoticeLine[] {
-  const width = Math.max(4, columns - 3);
+  const width = noticeTextWidth(columns);
   const blocks: NoticeLine[][] = [];
   for (const notice of notices) {
     if (!notice.text) continue;

@@ -41,7 +41,6 @@ export interface ChatLayoutInput {
   hintCount: number;
   noticeCount?: number;
   attachmentLines?: number;
-  phaseLines?: number;
   inboxLines?: number;
   agentTabLines?: number;
   viewTop?: number | null;
@@ -71,7 +70,6 @@ export function computeChatLayout(input: ChatLayoutInput): ChatLayout {
   const inputHeight = Math.min(inputLines(input.input, input.columns).length, INPUT_MAX_ROWS);
   const noticeCount = input.noticeCount ?? 0;
   const attachmentLines = input.attachmentLines ?? 0;
-  const phaseLines = input.phaseLines ?? 0;
   const inboxLines = input.inboxLines ?? 0;
   const agentTabLines = input.agentTabLines ?? 0;
   const statusBarLines = Math.max(1, input.statusBarLines ?? STATUS_BAR_LINES);
@@ -79,7 +77,6 @@ export function computeChatLayout(input: ChatLayoutInput): ChatLayout {
     agentTabLines +
     noticeCount +
     attachmentLines +
-    phaseLines +
     inboxLines +
     INPUT_FIELD_PADDING_ROWS +
     inputHeight +

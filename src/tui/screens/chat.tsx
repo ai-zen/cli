@@ -33,8 +33,8 @@ import { keyDebug } from "../key-debug.js";
 import { theme } from "../theme.js";
 import {
   AnimationClock,
-  PhaseLine,
   StatusBar,
+  spinnerGlyph,
   statusBarRows,
   BottomMenu,
   PastedImagesBar,
@@ -42,6 +42,7 @@ import {
   inboxAreaLines,
   type MenuItem,
   type StatusBarProps,
+  type StatusBlock,
 } from "../components.js";
 import { graphemes, layoutInput, usableFrameRows, wrapText } from "../text.js";
 import type { NoticeView } from "../../types/index.js";
@@ -1306,21 +1307,32 @@ export function Chat(props: ChatScreenProps) {
             : t("input.hint.ready"),
     columns: cols,
   };
-  // 状态栏拆两处放：模型/用量那几块进输入块（opencode 的元信息就在块里），键位提示单独一行在块下面
-  const metaBlocks = statusProps.blocks.filter((block) => block.id !== "keys");
+  // 阶段那一格：此刻在干什么（`思考中…`、`调用工具 read_file…`）。它从前是输入块上面单独一行
+  // （`PhaseLine`），现在并进状态栏、排在速率后面 —— 手上的活与跑得多快本来就是同一件事的两面，
+  // 分两处写要占两行。转圈那个字符由动画钟取一格，当数据交下去（状态栏那几段是数据，不是组件）。
+  const phaseText = working || handingOff ? workingSpinnerLabel(phaseFacts, blockingCommand) : null;
+  const phaseBlock: StatusBlock | null =
+    phaseText === null
+      ? null
+      : { id: "phase", facts: { spinner: spinnerGlyph(tick), label: phaseText } };
+  // 状态栏拆两处放：模型/用量/阶段那几块进输入块（opencode 的元信息就在块里），键位提示单独一行在块下面
+  const metaBlocks: StatusBlock[] = [
+    ...statusProps.blocks.filter((block) => block.id !== "keys"),
+    ...(phaseBlock === null ? [] : [phaseBlock]),
+  ];
   // 元信息那一行坐在块里（块内宽：整屏宽减两侧 2 列留白、1 列竖线、两侧 2 列内边距）
   const metaColumns = Math.max(12, cols - 6);
   const metaRows = statusBarRows({ blocks: metaBlocks, columns: metaColumns }, metaColumns);
   // 键位提示在块下面、终端底色上：宽度是整屏减两侧留白，再减它自己那一列内边距
   const hintLines =
     statusProps.hint === undefined ? [] : wrapText(statusProps.hint, Math.max(8, cols - 6));
-  const statusBarLines = metaRows.length + hintLines.length;
+  // 键位提示前面垫一个空行（把上面那块底块与这一行分开）。空行也是一行：算进底部占高里，
+  // 少算一行输入框就会整体位移（IME 候选框跟着偏）
+  const hintPadLines = hintLines.length > 0 ? 1 : 0;
+  const statusBarLines = metaRows.length + hintPadLines + hintLines.length;
 
   const attachmentCount = pastedImages.length + restoredAssetIds.length;
   const attachmentLines = attachmentCount > 0 ? 1 : 0;
-
-  const phaseText = working || handingOff ? workingSpinnerLabel(phaseFacts, blockingCommand) : null;
-  const phaseLines = phaseText ? 1 : 0;
 
   const inboxItems = session?.inbox ?? [];
   const inboxLines = inboxAreaLines(inboxItems.length);
@@ -1333,7 +1345,6 @@ export function Chat(props: ChatScreenProps) {
     hintCount: overlayOpen ? 0 : menuWant,
     noticeCount: noticeBar.height,
     attachmentLines,
-    phaseLines,
     inboxLines,
     agentTabLines,
     viewTop,
@@ -1377,7 +1388,6 @@ export function Chat(props: ChatScreenProps) {
           noticeCount: noticeBar.height,
           attachmentCount: attachmentLines,
           hintCount: layout.hintRows,
-          phaseCount: phaseLines,
           inboxCount: inboxLines,
           cursorRow: cursorRowIndex,
           cursorCol: inputLayout.cursorCol,
@@ -1455,7 +1465,12 @@ export function Chat(props: ChatScreenProps) {
             {agentTabs.length > 0 ? (
               <AgentTabs tabs={agentTabs} activeId={activeTabId} dim={overlayOpen} />
             ) : null}
-            <NoticeBar lines={noticeBar.lines} hint={noticeBar.hint} dim={overlayOpen} />
+            <NoticeBar
+              lines={noticeBar.lines}
+              hint={noticeBar.hint}
+              columns={cols}
+              dim={overlayOpen}
+            />
 
             {attachmentLines > 0 ? (
               <PastedImagesBar count={attachmentCount} dim={overlayOpen} />
@@ -1471,8 +1486,6 @@ export function Chat(props: ChatScreenProps) {
                 dim={overlayOpen}
               />
             ) : null}
-
-            {phaseText ? <PhaseLine label={phaseText} dim={overlayOpen} /> : null}
 
             <InboxArea items={inboxItems} dim={overlayOpen} />
 
@@ -1525,7 +1538,9 @@ export function Chat(props: ChatScreenProps) {
               </Box>
             </Box>
 
-            {/* 键位提示在块下面、终端底色上（opencode 最下面那行  esc interrupt …  ctrl+p commands） */}
+            {/* 键位提示在块下面、终端底色上（opencode 最下面那行  esc interrupt …  ctrl+p commands），
+                与上面那块之间空一行 —— 上面是「块」，这一行是「块外面的话」，不留一行分不开 */}
+            {hintPadLines > 0 ? <Box height={1} /> : null}
             {hintLines.map((line, i) => (
               <Box key={i} paddingX={1}>
                 <Text color={theme.dim} wrap="truncate" dimColor={overlayOpen}>

@@ -8,9 +8,7 @@ export const en: Record<string, string> = {
   "mention.scanning": "Reading workspace files…",
   "input.pastedImages": "{n} attached · Ctrl+V add more · Esc to clear",
 
-  "status.busy": "working",
   "status.queued": "queued",
-  "status.idle": "idle",
   "status.gate": "{name}\u00a0{state}",
   "status.gateInput": "inbox",
   "status.gateOutput": "taking",

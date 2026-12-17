@@ -121,8 +121,21 @@ export function clipWidth(text: string, max: number): string {
   return `${out}…`;
 }
 
+/**
+ * 整帧能用几行：**用满终端行数**。键位提示落在最后一行，底下不留空行。
+ *
+ * 从前这里是 `terminalRows - 1`（预留末行），理由是「躲开 ink 的全屏分支」；代价是键位提示底下永远空着
+ * 一行。要那底下不留空行，就只能用满 —— 全屏分支也就跟着进来了。
+ *
+ * 用满的代价写在 `shouldClearTerminalForFrame` 里（`node_modules/ink`）：
+ *
+ * - 整帧高度 = 终端行数时 ink 认这是全屏帧（`isFullscreen`），**不再补末尾那个换行** —— 这正是要的，
+ *   补了终端就往下滚一行，每帧都滚；
+ * - `shouldClearOnUnmount = isUnmounting && wasFullscreen`：**退出那一刻 ink 会清一次屏**。所以从这一版起
+ *   `ai` 退出之后终端上是干净的（只剩最后那一句道别），不再留着刚才那一屏。
+ */
 export function usableFrameRows(terminalRows: number): number {
-  return Math.max(1, terminalRows - 1);
+  return Math.max(1, terminalRows);
 }
 
 export function bottomPadding(terminalRows: number, contentLines: number): number {

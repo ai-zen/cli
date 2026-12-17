@@ -6,8 +6,10 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { render } from "ink-testing-library";
 import { DEFAULT_LOCALE, setLocale } from "../../i18n/index.js";
-import { NoticeBar } from "./notice-bar.js";
-import { noticeBarContent, type Notice } from "./notice.js";
+import { theme } from "../theme.js";
+import { displayWidth } from "../text.js";
+import { NoticeBar, noticeBarWidth, noticeToneBar } from "./notice-bar.js";
+import { noticeBarContent, noticeTextWidth, type Notice } from "./notice.js";
 
 // 钉住语言：断的那一行是给人看的那句话，而这句话的长短是文案事实。`noticeBarContent(notices, 80)`
 // 按 80 列算出来的提示，中文那一句 71 列、英文那一句 102 列，而 `render(<NoticeBar/>)` 落在
@@ -26,7 +28,9 @@ const notice = (text: string, tone: "info" | "error" = "info", seq = 1): Notice 
 
 const draw = (notices: Notice[], columns = 80): string => {
   const content = noticeBarContent(notices, columns);
-  const { lastFrame, unmount } = render(<NoticeBar lines={content.lines} hint={content.hint} />);
+  const { lastFrame, unmount } = render(
+    <NoticeBar lines={content.lines} hint={content.hint} columns={columns} />,
+  );
   const frame = lastFrame() ?? "";
   unmount();
   return frame;
@@ -75,5 +79,28 @@ describe("NoticeBar（全部清空的入口）", () => {
 
   it("没有通知时既不画正文，也不画入口（空栏位上按什么也没有可清的）", () => {
     expect(draw([])).toBe("");
+  });
+});
+
+describe("NoticeBar（照输入块那副样子：左边色条 + 右边底色块）", () => {
+  it("三种档位三种颜色，彼此分得开（info / warn / error 各有各的指示）", () => {
+    const bars = [noticeToneBar("info"), noticeToneBar("warn"), noticeToneBar("error")];
+    expect(new Set(bars).size).toBe(3);
+    expect(noticeToneBar("warn")).toBe(theme.warn);
+    expect(noticeToneBar("error")).toBe(theme.error);
+  });
+
+  it("外框与输入块同宽、正文让出色条与块内边距（左起 3 列：色条 1 + 内边距 2）", () => {
+    expect(noticeBarWidth(80)).toBe(76);
+    const frame = draw([notice("配置已更新：模型名", "info", 1)], 80);
+    // 整屏两侧那 2 列留白在 `Chat` 那一层给，这里只画块本身
+    expect(frame.split("\n")[0]).toBe("   配置已更新：模型名");
+  });
+
+  it("折行宽度跟着块内宽走（与输入块里那一列同宽：整屏宽 − 9）", () => {
+    expect(noticeTextWidth(80)).toBe(71);
+    const text = "长".repeat(200);
+    const content = noticeBarContent([notice(text, "info", 1)], 80);
+    for (const line of content.lines) expect(displayWidth(line.text)).toBeLessThanOrEqual(71);
   });
 });

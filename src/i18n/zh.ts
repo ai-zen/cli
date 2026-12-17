@@ -8,9 +8,7 @@ export const zh: Record<string, string> = {
   "mention.scanning": "正在读取工作区文件…",
   "input.pastedImages": "已附加 {n} 张图片 · Ctrl+V 继续添加 · Esc 清空",
 
-  "status.busy": "处理中",
   "status.queued": "待取",
-  "status.idle": "空闲",
   "status.gate": "{name}\u00a0{state}",
   "status.gateInput": "收信",
   "status.gateOutput": "受理",

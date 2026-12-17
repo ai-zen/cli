@@ -50,7 +50,10 @@ export function LineView({ line, dim }: { line: RLine; dim?: boolean }) {
   }
   switch (line.kind) {
     case "gap":
-      return <Text dimColor={dim}>{line.text}</Text>;
+      // 空串的 `<Text>` 在 ink 里不占行（高度 0）：排版那一层把这一行算进去了（`computeChatLayout`
+      // 的 pad、欢迎块那一条空行），画出来却少一行 —— 预算多出来的那一行于是坠到整帧末尾，
+      // 键位提示就不在最后一行了。空行自己保证占一行：给一个空格。
+      return <Text dimColor={dim}>{line.text === "" ? " " : line.text}</Text>;
     case "user-header":
       return (
         <Text color={theme.user} bold strikethrough={struck} dimColor={dim}>

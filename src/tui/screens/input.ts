@@ -37,7 +37,6 @@ export function computeInputCursorPosition(input: {
   agentTabCount?: number;
   noticeCount?: number;
   attachmentCount?: number;
-  phaseCount?: number;
   inboxCount?: number;
   hintCount: number;
   cursorRow: number;
@@ -58,7 +57,6 @@ export function computeInputCursorPosition(input: {
       (input.noticeCount ?? 0) +
       (input.attachmentCount ?? 0) +
       input.hintCount +
-      (input.phaseCount ?? 0) +
       (input.inboxCount ?? 0) +
       1 +
       input.cursorRow,

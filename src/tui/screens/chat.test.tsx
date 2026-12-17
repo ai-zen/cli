@@ -603,7 +603,7 @@ describe("投递：开闸 → 投递 → 等回话", () => {
 // ═══════════════════════════════ 忙闲与阶段行 ═══════════════════════════════
 
 describe("忙闲：阶段行、排队区与状态栏", () => {
-  it("手上在动时：阶段行在输入框之上，输入框仍占着最下面那一层", async () => {
+  it("手上在动时：阶段那一格落在状态栏里（输入块内、输入行下面那一行）", async () => {
     const rig = makeRig();
     const { lastFrame, unmount } = mountChat({ rig });
     await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
@@ -614,8 +614,10 @@ describe("忙闲：阶段行、排队区与状态栏", () => {
     const input = inputRowOf(frame);
     expect(phase).toBeGreaterThanOrEqual(0);
     expect(input).toBeGreaterThanOrEqual(0);
-    // 两区相邻，中间只隔输入框的那一行上内边距（`paddingY={1}`）
-    expect(phase).toBe(input - 2);
+    // 阶段从前是输入块上面单独一行，现在并进状态栏：它在输入行**下面**那一行（元信息那一行），
+    // 与模型名、速率同一行
+    expect(phase).toBe(input + 1);
+    expect(frame.split("\n")[phase]).toContain(MODEL_ID);
     expect(inputLineOf(frame)).toContain("输入消息");
     unmount();
   });
@@ -651,13 +653,27 @@ describe("忙闲：阶段行、排队区与状态栏", () => {
     const input = inputRowOf(frame);
     expect(rowOf(frame, "还有一句")).toBeLessThan(input);
     expect(rowOf(frame, "再一句")).toBeLessThan(input);
-    // 阶段行说的是手上在干什么，不是「排队中」
+    // 阶段那一格说的是手上在干什么，不是「排队中」；它在输入块里（输入行下面那一行）
     const phaseRow = rows.findIndex((row) => row.includes(t("phase.connecting")));
     expect(phaseRow).toBeGreaterThanOrEqual(0);
-    expect(phaseRow).toBeLessThan(input);
+    expect(phaseRow).toBeGreaterThan(input);
     // 「排队」只出现在队列那两句自己的行首（`inbox.pending` 前缀），一行一句
     const queueRows = rows.filter((row) => row.includes("排队"));
     expect(queueRows).toHaveLength(2);
+    unmount();
+  });
+
+  it("键位提示：前面空一行，自己落在整帧最后一行（底下不再留空行）", async () => {
+    const { lastFrame, unmount } = mountChat();
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    // 末尾的换行不算行：只数真的有内容的那些格
+    const rows = (lastFrame() ?? "").replace(/\n+$/, "").split("\n");
+    const hint = rows.findIndex((row) => row.includes(t("input.hint.ready")));
+    expect(hint).toBeGreaterThanOrEqual(0);
+    // 落在最后一行：整帧用满终端行数（`usableFrameRows`），底下那一个空行没有了
+    expect(hint).toBe(rows.length - 1);
+    // 前面空一行（把上面那块底色块与这一行分开）
+    expect(rows[hint - 1]).toBe("");
     unmount();
   });
 
@@ -707,7 +723,7 @@ describe("忙闲：阶段行、排队区与状态栏", () => {
     unmount();
   });
 
-  it("不忙时没有阶段行（这一行不存在，也不占行）", async () => {
+  it("不忙时状态栏里没有阶段那一格（闲着就是没有它）", async () => {
     const { lastFrame, unmount } = mountChat();
     await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
     const frame = lastFrame() ?? "";
@@ -778,9 +794,9 @@ describe("忙闲：阶段行、排队区与状态栏", () => {
     rig.host.endStream(rig.sessionId, "lost", new Error("连接断了"));
     await flush(40);
     const frame = normalised(lastFrame() ?? "");
-    expect(frame).not.toContain(t("status.idle"));
-    // 状态那一块整块不画（没有活物那一档），而不是画一个猜出来的「空闲」
-    expect(frame).not.toContain(t("status.busy"));
+    // 那两句话已经不在界面上了（忙闲那一格拿掉了），这两条断言锁的是「也不许冒出一个猜出来的」
+    expect(frame).not.toContain("空闲");
+    expect(frame).not.toContain("处理中");
     unmount();
   });
 });
@@ -821,7 +837,7 @@ describe("交接期间：不发、说清楚、只留中断", () => {
     unmount();
   });
 
-  it("阶段行说「正在交接…」—— 独立交接那一路手上没活（idle）也要说", async () => {
+  it("阶段那一格说「正在交接…」—— 独立交接那一路手上没活（idle）也要说", async () => {
     const rig = makeRig();
     const { lastFrame, unmount } = mountChat({ rig });
     await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
@@ -833,7 +849,8 @@ describe("交接期间：不发、说清楚、只留中断", () => {
     const rows = frame.split("\n");
     const phaseRow = rows.findIndex((row) => row.includes(t("phase.handoff")));
     expect(phaseRow).toBeGreaterThanOrEqual(0);
-    expect(phaseRow).toBe(inputRowOf(frame) - 2);
+    // 在输入块里的状态栏那一行（输入行下面一行），不再是输入块上面单独一行
+    expect(phaseRow).toBe(inputRowOf(frame) + 1);
     unmount();
   });
 

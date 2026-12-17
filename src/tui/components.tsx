@@ -22,11 +22,10 @@ export function useAnimationTick(): number {
 }
 
 export function Spinner({ label, dim }: { label?: string; dim?: boolean }) {
-  const frame = useAnimationTick() % SPINNER_FRAMES.length;
   return (
     <Text wrap="truncate" dimColor={dim}>
       <Text color={theme.brand[0]} dimColor={dim}>
-        {SPINNER_FRAMES[frame]}
+        {spinnerGlyph(useAnimationTick())}
       </Text>
       {label ? (
         <Text color={theme.dim} dimColor={dim}>
@@ -38,12 +37,15 @@ export function Spinner({ label, dim }: { label?: string; dim?: boolean }) {
   );
 }
 
-export function PhaseLine({ label, dim }: { label: string; dim?: boolean }) {
-  return (
-    <Box paddingX={1}>
-      <Spinner label={label} dim={dim} />
-    </Box>
-  );
+/**
+ * 转圈那一格此刻该是哪个字符。
+ *
+ * 阶段信息挪进状态栏之后，spinner 不再是 `<Spinner>` 那个组件（状态栏的每一段是数据、不是组件），
+ * 于是转圈成了「主屏按动画钟取一格、当数据交下去」。帧表只留这一份：两处各写一张表，迟早有一处少一帧。
+ */
+export function spinnerGlyph(tick: number): string {
+  const index = ((tick % SPINNER_FRAMES.length) + SPINNER_FRAMES.length) % SPINNER_FRAMES.length;
+  return SPINNER_FRAMES[index]!;
 }
 
 export type { SelectItem } from "../commands/types.js";
@@ -212,22 +214,21 @@ function statusBlockSegments(block: StatusBlock, hint: string | undefined): Stat
     case "gates": {
       const { status, inputPaused, outputPaused, alive } = block.facts;
       if (status === null) return [];
-      // 四档各写各的词，不留 else：`state_update` 那一格还能是 `unknown`（这条路上看不到这一段了，
-      // 见 `server-client/mirror.ts` 的 `MirrorState`）。照旧写成「working / pending / 其余算空闲」
-      // 的话，那一句「不知道」会落进最后一支画成一盏「空闲」灯 —— 不报错、不抛异常，只是错的。
-      // 最后那一支给一句实话，不给空白：读的人盯着的是一段他看不见状态的会话，空着会被读成
-      // 「我是不是点错地方了」。
+      // 「处理中 / 空闲」那两格已经拿掉：此刻在干什么由阶段那一格说（`phase` 块，排在速率后面），
+      // 闲着就是没有那一格。留下的是阶段说不出来的那两档 —— 压着活的 `pending`，以及
+      // `state_update` 里那个 `unknown`（这条路上看不到这一段了，见 `server-client/mirror.ts` 的
+      // `MirrorState`）：前者阶段一律不报，后者写成一个分支而不是落进「其余算空闲」——
+      // 那一句「不知道」画成一盏「空闲」灯，不报错、不抛异常，只是错的。
       const badge =
-        status === "working"
-          ? { text: t("status.busy"), color: theme.accent }
+        status === "working" || status === "idle"
+          ? null
           : status === "pending"
             ? { text: t("status.queued"), color: theme.warn }
-            : status === "idle"
-              ? { text: t("status.idle"), color: theme.dim }
-              : { text: t("这条路上看不到这一段了"), color: theme.faint };
-      const segments: StatusSegment[] = [badge];
+            : { text: t("这条路上看不到这一段了"), color: theme.faint };
+      const segments: StatusSegment[] = badge === null ? [] : [badge];
       const pushGate = (text: string, color: string) => {
-        segments.push({ text: INNER_SEPARATOR, color: theme.dim });
+        // 分隔符跟着前一段走：徽标拿掉之后这一块是**从闸门起头**的，先推一个 `·` 就顶在段首了
+        if (segments.length > 0) segments.push({ text: INNER_SEPARATOR, color: theme.dim });
         segments.push({ text, color });
       };
       const gate = (name: string, paused: boolean | null) => {
@@ -276,6 +277,15 @@ function statusBlockSegments(block: StatusBlock, hint: string | undefined): Stat
           ? t("status.avgRate", { rate: formatRate(rate.average) })
           : "";
       return rateText ? [{ text: rateText, color: theme.tool }] : [];
+    }
+    case "phase": {
+      const { spinner, label } = block.facts;
+      // 与旧版那一行（`PhaseLine`）同一副配色：转圈的字符是品牌色、文案是暗色。两段而不是一段，
+      // 是为了让那一个字符与后面的话各是各的颜色（合成一段就只能一个色）
+      return [
+        { text: spinner, color: theme.brand[0] },
+        { text: ` ${label}`, color: theme.dim },
+      ];
     }
     case "keys":
       // 底带上是深色底块，`faint` 落上去太暗（对比度不到 2:1）—— 提示那一行得看得见
