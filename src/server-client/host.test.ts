@@ -31,7 +31,7 @@ import { readFileSync } from "node:fs";
 import { mkdtemp, mkdir, readFile, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 
 import { startFakeLlm } from "@ai-zen/fake-llm";
 import type { FakeLlm } from "@ai-zen/fake-llm";
@@ -464,7 +464,7 @@ async function makeBench(): Promise<Bench> {
   const dataRoot = join(root, "data");
   const project = join(root, "project");
   // 这一代的东西在 `<数据根>/v2/` 下（`pathsFor` 是唯一出处），那一层要先建出来
-  await mkdir(dirname(pathsFor(dataRoot).configFile), { recursive: true });
+  await mkdir(pathsFor(dataRoot).generationDir, { recursive: true });
   await mkdir(project, { recursive: true });
 
   const fake = await startFakeLlm({

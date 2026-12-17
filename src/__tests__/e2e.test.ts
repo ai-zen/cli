@@ -18,7 +18,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { pathsFor } from "@ai-zen/agents-sdk/host";
 
 import { startFakeLlm } from "@ai-zen/fake-llm";
@@ -104,7 +104,7 @@ async function makeBench(): Promise<Bench> {
   const root = await mkdtemp(join(tmpdir(), "ai-zen-cli-e2e-"));
   const dataRoot = join(root, "data");
   // 这一代的东西在 `<数据根>/v2/` 下（`pathsFor` 是唯一出处），那一层要先建出来
-  await mkdir(dirname(pathsFor(dataRoot).configFile), { recursive: true });
+  await mkdir(pathsFor(dataRoot).generationDir, { recursive: true });
 
   const fake = await startFakeLlm({
     port: 0,
