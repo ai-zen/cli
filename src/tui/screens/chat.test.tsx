@@ -545,7 +545,7 @@ describe("投递：开闸 → 投递 → 等回话", () => {
     unmount();
   });
 
-  it("输出闸关着：先 `session.continue` 开闸，再 `session.push`（「用户点发送就是继续」）", async () => {
+  it("输出闸关着：先 `session.push` 再 `session.continue`（这一句与压着的那几条同一批被取走）", async () => {
     const rig = makeRig({
       row: { outputPaused: true },
       // `session.continue` 回的是整份视图（那一条的回执折进镜像，界面据此画「在跑了」）
@@ -559,14 +559,14 @@ describe("投递：开闸 → 投递 → 等回话", () => {
     const { stdin, lastFrame, unmount } = mountChat({ rig });
     await waitUntilEditable(stdin, lastFrame);
     await submit(stdin, lastFrame, "接着说");
-    await waitFor(() => rig.procedures().includes("session.push"));
+    await waitFor(() => rig.procedures().includes("session.continue"));
     const order = rig.procedures();
-    expect(order.includes("session.continue")).toBe(true);
-    expect(order.indexOf("session.continue")).toBeLessThan(order.indexOf("session.push"));
+    // 次序是这一条的要点：先压进队再开闸，开闸那一刻宿主才能一句＋压着的那几条一起取走
+    expect(order.indexOf("session.push")).toBeLessThan(order.indexOf("session.continue"));
     unmount();
   });
 
-  it("开闸失败：说清是这一步，`session.push` 不执行", async () => {
+  it("开闸失败：这一句已经投进队列（不丢、不重投），另报「继续失败」", async () => {
     const rig = makeRig({
       row: { outputPaused: true },
       reply: (procedure) => {
@@ -579,7 +579,9 @@ describe("投递：开闸 → 投递 → 等回话", () => {
     await submit(stdin, lastFrame, "发不出去的话");
     await waitFor(() => (lastFrame() ?? "").includes("正在交接"));
     expect(lastFrame() ?? "").toContain("正在交接");
-    expect(rig.procedures()).not.toContain("session.push");
+    // 投递在前：这一句已经留在队列里（等下一个开闸），只把「继续」那一步失败说清
+    expect(rig.procedures().filter((one) => one === "session.push")).toHaveLength(1);
+    expect(rig.procedures().filter((one) => one === "session.continue")).toHaveLength(1);
     unmount();
   });
 

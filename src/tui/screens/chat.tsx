@@ -693,8 +693,15 @@ export function Chat(props: ChatScreenProps) {
     setRestoredAssetIds([]);
     if (ownsWorking) setPendingUser({ text: trimmed, base, images });
     const current = sessionRef.current!;
+    // 闸关着时「这一句就是继续」，但**投递在前、开闸在后**：先压进队列再放行，开闸那一刻
+    // 宿主一次取干，这一句与先前压着的那几条进同一批。
+    // 反过来（先开闸再投递）的话，开闸那一拍宿主只取走当时队里已有的那几条，这一句落在下一批 ——
+    // 用户按了发送，先跑起来的却是旧的那一条，新的一句要等它整轮答完，界面上就是「只发出去一条、
+    // 队列里还堵着一条」。
+    const paused = current.outputPaused === true;
     try {
-      if (current.outputPaused === true) {
+      await current.send(trimmed, { images, assetIds: [...restored] });
+      if (paused) {
         try {
           await current.resumeInboxOutput();
         } catch (error) {
@@ -702,7 +709,6 @@ export function Chat(props: ChatScreenProps) {
           return;
         }
       }
-      await current.send(trimmed, { images, assetIds: [...restored] });
       await current.waitForReply();
     } catch (error) {
       // 投递失败不再变成一条通知由会话那一面自己造（旧版那样做，调用方以为发出去了）：原话上屏
