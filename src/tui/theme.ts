@@ -154,6 +154,20 @@ export function pickLogo(columns: number): string[] {
   return columns >= LOGO_WIDE_WIDTH + 6 ? LOGO_WIDE : LOGO_COMPACT;
 }
 
+/**
+ * 欢迎块 logo 的渐变三段，照 `ai-zen/website` 那枚标志（`--grad-brand`／`gen-logo.mjs`）的配色：
+ * 蔚蓝 `#2563EB` → 天青 `#0EA5E9` → 青绿 `#10B981`，三等分。
+ *
+ * 为什么不直接换 `theme.brand`：那三格还管着输入块竖线、转圈字符、选中标记、AI 那一行的颜色 ——
+ * 那是界面自己的语汇，与 logo 的配色是两件事：跟着换会把整屏的色调一起带走。
+ */
+export const logoStops = ["#2563eb", "#0ea5e9", "#10b981"] as const;
+
+/** logo 在 `t`（0 → 1 由蔚蓝走到青绿）那一处该是什么颜色 */
+export function logoColorAt(t: number): string {
+  return gradientAt(logoStops, t);
+}
+
 export function logoGradientColors(lines: string[], phase = 0): (string | undefined)[][] {
   const height = lines.length;
   const width = Math.max(...lines.map((l) => l.length), 1);
@@ -161,7 +175,7 @@ export function logoGradientColors(lines: string[], phase = 0): (string | undefi
     [...line].map((ch, x) => {
       if (ch === " ") return undefined;
       const t = (x / width) * 0.7 + (y / Math.max(height - 1, 1)) * 0.3 + phase;
-      return gradientAt(theme.brand, t);
+      return logoColorAt(t);
     }),
   );
 }

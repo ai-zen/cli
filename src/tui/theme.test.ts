@@ -10,6 +10,8 @@ import {
   gradientAt,
   pickLogo,
   logoGradientColors,
+  logoStops,
+  logoColorAt,
   LOGO_WIDE,
   LOGO_WIDE_WIDTH,
   LOGO_COMPACT,
@@ -41,6 +43,19 @@ describe("Logo", () => {
   it("pickLogo 按宽度选择宽/窄版", () => {
     expect(pickLogo(LOGO_WIDE_WIDTH + 10)).toBe(LOGO_WIDE);
     expect(pickLogo(20)).toBe(LOGO_COMPACT);
+  });
+
+  it("logo 的配色照网站那枚标志：蔚蓝 → 天青 → 青绿（不是界面那套品牌三色）", () => {
+    expect(logoStops).toEqual(["#2563eb", "#0ea5e9", "#10b981"]);
+    expect(logoColorAt(0)).toBe("#2563eb");
+    expect(logoColorAt(0.5)).toBe("#0ea5e9");
+    // 渐变走到右边那一头时色相已经离开蓝色往青绿去了（不是一路蓝到底）
+    const left = parseHex(logoColorAt(0));
+    const right = parseHex(logoColorAt(0.9));
+    expect(left[2]).toBeGreaterThan(left[1]);
+    expect(right[1]).toBeGreaterThan(left[1]);
+    // 红通道一路压在低位：这套配色里没有紫 / 粉那一档
+    expect(right[0]).toBeLessThan(0x60);
   });
 
   it("logoGradientColors 与 Logo 同形：空白不着色、非空白为合法 hex", () => {
