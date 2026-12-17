@@ -25,6 +25,12 @@ function baseColor(kind: LineKind): string | undefined {
 
 export function LineView({ line, dim }: { line: RLine; dim?: boolean }) {
   const struck = line.struck ?? false;
+  /**
+   * 行首那个字：空串的 `<Text>` 在 ink 里高度是 0（不占行）。排版那一层（`computeChatLayout`）把每一行
+   * 都算进预算了 —— 少画一行，多出来的那一行就坠到整帧末尾（键位提示底下多一行空行，消息里的
+   * markdown 空行有几条就多几行）。空行自己给一个空格，保证占一行。
+   */
+  const text = line.text === "" ? " " : line.text;
   if (line.spans && line.spans.length) {
     return (
       <Text
@@ -50,59 +56,56 @@ export function LineView({ line, dim }: { line: RLine; dim?: boolean }) {
   }
   switch (line.kind) {
     case "gap":
-      // 空串的 `<Text>` 在 ink 里不占行（高度 0）：排版那一层把这一行算进去了（`computeChatLayout`
-      // 的 pad、欢迎块那一条空行），画出来却少一行 —— 预算多出来的那一行于是坠到整帧末尾，
-      // 键位提示就不在最后一行了。空行自己保证占一行：给一个空格。
-      return <Text dimColor={dim}>{line.text === "" ? " " : line.text}</Text>;
+      return <Text dimColor={dim}>{text}</Text>;
     case "user-header":
       return (
         <Text color={theme.user} bold strikethrough={struck} dimColor={dim}>
-          {line.text}
+          {text}
         </Text>
       );
     case "user-text":
       return (
         <Text strikethrough={struck} dimColor={dim} wrap="truncate">
-          {line.text}
+          {text}
         </Text>
       );
     case "ai-header":
       return (
         <Text color={theme.brand[2]} bold strikethrough={struck} dimColor={dim}>
-          {line.text}
+          {text}
         </Text>
       );
     case "reasoning":
       return (
         <Text color={theme.reasoning} italic strikethrough={struck} dimColor={dim} wrap="truncate">
-          {line.text}
+          {text}
         </Text>
       );
     case "tool":
       return (
         <Text color={theme.tool} strikethrough={struck} dimColor={dim} wrap="truncate">
-          {line.text}
+          {text}
         </Text>
       );
     case "content":
       return (
         <Text strikethrough={struck} dimColor={dim} wrap="truncate">
-          {line.text}
+          {text}
         </Text>
       );
     case "notice":
       return (
         <Text color={theme.dim} strikethrough={struck} dimColor={dim} wrap="truncate">
-          {line.text}
+          {text}
         </Text>
       );
     case "error":
       return (
         <Text color={theme.error} strikethrough={struck} dimColor={dim} wrap="truncate">
-          {line.text}
+          {text}
         </Text>
       );
     default:
-      return <Text dimColor={dim}>{line.text}</Text>;
+      return <Text dimColor={dim}>{text}</Text>;
   }
 }

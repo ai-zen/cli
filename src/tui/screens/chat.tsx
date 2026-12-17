@@ -1454,8 +1454,11 @@ export function Chat(props: ChatScreenProps) {
        * 内容一短，居中那一块就被底面裁掉一部分。`frameRows` 就是排版层给这一屏算好的行数。
        */}
       <Box flexDirection="column" width={cols} height={frameRows}>
-        {/* 整屏左右各留 2 列：opencode 的会话面就是 paddingLeft/Right=2，内容不贴终端边 */}
-        <Box flexDirection="column" width={cols} paddingX={2}>
+        {/* 整屏左右各留 2 列：opencode 的会话面就是 paddingLeft/Right=2，内容不贴终端边。
+            纵向 `justifyContent="flex-end"`：把这一列**从底下往上贴** —— 输入块与键位提示永远落在
+            屏幕最后几行。排版预算与实画行数万一差出一行（从前正文空行塌成 0 高就是），差的那一行
+            被顶到上面（会话区那一侧），不会在键位提示底下漏出空行。 */}
+        <Box flexDirection="column" width={cols} paddingX={2} justifyContent="flex-end">
           {layout.lines.map((line) => (
             <LineView key={line.key} line={line} dim={overlayOpen} />
           ))}

@@ -122,17 +122,13 @@ export function clipWidth(text: string, max: number): string {
 }
 
 /**
- * 整帧能用几行：终端行数 **减 1**（末行留着）。
+ * 整帧能用几行：用满终端行数（键位提示落在最后一行，底下不留空行）。
  *
- * 为什么必须留那一行（实测过一回，别再去掉）：整帧正好等于终端行数时 ink 每帧末尾还会补一个换行
- * （`renderInteractiveFrame` 的 `outputToRender = output + '\n'`），而最后一行已经贴着终端底边 ——
- * 那一个换行就把整屏往上滚一行：键位提示被顶上去，**底下每刷一帧就多一行空行**。留出一行，换行落在
- * 那一行上，屏幕就不动。
- *
- * 代价：键位提示底下常留着这一行空行（`ai` 退出后刚才那一屏也还留在终端上，不会被 ink 清掉）。
+ * 整帧高度等于终端行数时 ink 认这是全屏帧（`isFullscreen`），不再补末尾那个换行。副作用：退出那一刻
+ * ink 会清一次屏（`shouldClearOnUnmount`），终端上不再留着刚才那一屏。
  */
 export function usableFrameRows(terminalRows: number): number {
-  return Math.max(1, terminalRows - 1);
+  return Math.max(1, terminalRows);
 }
 
 export function bottomPadding(terminalRows: number, contentLines: number): number {

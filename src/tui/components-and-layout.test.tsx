@@ -56,6 +56,7 @@ import { AgentNS } from "@ai-zen/agents-core";
 import { setLocale, t, DEFAULT_LOCALE } from "../i18n/index.js";
 import { statusBlocksOf, type StatusBlock } from "../status-blocks.js";
 import { theme } from "./theme.js";
+import { LineView } from "./screens/render.js";
 
 const tick = () => new Promise((r) => setTimeout(r, 25));
 
@@ -890,6 +891,27 @@ describe("messageToLines（直接按 messages 渲染）", () => {
     expect(lines[2].text).toBe("你好");
   });
 
+  it("markdown 里的空行也占一行（空串的 `<Text>` 在 ink 里高度是 0 —— 排版把它算进预算了）", () => {
+    // 正文去掉行首缩进之后，空行成了 `text: ""` 的一行：画的时候得垫一个空格，否则它不占行，
+    // 排版预算与实际帧高差出几条 markdown 空行，多出来的行就坠到键位提示底下（实测过）
+    const lines = messageToLines(
+      msg({ role: AgentNS.Role.Assistant, content: "第一段\n\n第二段" }),
+      80,
+    );
+    const blank = lines.filter((line) => line.kind === "content" && line.text === "");
+    expect(blank.length).toBeGreaterThan(0);
+    const { lastFrame, unmount } = render(
+      <Box flexDirection="column" width={80}>
+        {lines.map((line) => (
+          <LineView key={line.key} line={line} />
+        ))}
+      </Box>,
+    );
+    const rows = (lastFrame() ?? "").replace(/\n+$/, "").split("\n");
+    expect(rows).toHaveLength(lines.length);
+    unmount();
+  });
+
   it("user 消息剥离工作目录后缀", () => {
     const lines = messageToLines(
       msg({ role: AgentNS.Role.User, content: "你好\n当前工作目录: /tmp" }),
@@ -1350,10 +1372,10 @@ describe("computeInputCursorPosition（IME 光标定位）", () => {
   });
 });
 
-describe("usableFrameRows（末行留着：用满会让 ink 每帧把屏幕滚一行）", () => {
-  it("整帧高度 = 终端行数 − 1", () => {
-    expect(usableFrameRows(24)).toBe(23);
-    expect(usableFrameRows(80)).toBe(79);
+describe("usableFrameRows（用满终端行数：键位提示落在最后一行）", () => {
+  it("整帧高度 = 终端行数", () => {
+    expect(usableFrameRows(24)).toBe(24);
+    expect(usableFrameRows(80)).toBe(80);
   });
   it("退化场景下不小于 1", () => {
     expect(usableFrameRows(1)).toBe(1);
@@ -1433,8 +1455,8 @@ describe("pickerCapacity（选择器条数上限）", () => {
     }
   });
 
-  it("24 行终端：17 条（23 帧高 − 6 面板固定行）", () => {
-    expect(pickerCapacity(24)).toBe(17);
+  it("24 行终端：18 条（24 帧高 − 6 面板固定行）", () => {
+    expect(pickerCapacity(24)).toBe(18);
   });
 
   it("退化场景下不小于 1（再小也得能选一个）", () => {
