@@ -17,6 +17,8 @@ import {
   Panel,
   PANEL_CHROME_ROWS,
   panelWidth,
+  formatTokens,
+  contextPercent,
 } from "./components.js";
 import { truncate } from "../text.js";
 import {
@@ -106,6 +108,37 @@ describe("RENDER_OPTIONS（终端协议决策锁定）", () => {
   });
 });
 
+describe("formatTokens（累计量写成人看的样子）", () => {
+  it("千以内原样，往上 K / M / B；一位小数，>=100 不要小数，.0 省掉", () => {
+    expect(formatTokens(0)).toBe("0");
+    expect(formatTokens(999)).toBe("999");
+    expect(formatTokens(1000)).toBe("1K");
+    expect(formatTokens(1284)).toBe("1.3K");
+    expect(formatTokens(20_345)).toBe("20.3K");
+    expect(formatTokens(120_000)).toBe("120K");
+    expect(formatTokens(1_234_567)).toBe("1.2M");
+    expect(formatTokens(3_000_000_000)).toBe("3B");
+  });
+
+  it("一位小数会进位成 1000K 的那一格往上进一位（999_999 → 1M）", () => {
+    expect(formatTokens(999_999)).toBe("1M");
+  });
+
+  it("不是数就交空串（不写 NaN）", () => {
+    expect(formatTokens(Number.NaN)).toBe("");
+    expect(formatTokens(-1)).toBe("");
+  });
+});
+
+describe("contextPercent（这一轮的量占上下文窗口几成）", () => {
+  it("四舍五入到整数个百分点，上限 999（窗口再小也不写出四位数）", () => {
+    expect(contextPercent(1284, 200_000)).toBe(1);
+    expect(contextPercent(60_000, 200_000)).toBe(30);
+    expect(contextPercent(1, 200_000)).toBe(0);
+    expect(contextPercent(999_999, 100)).toBe(999);
+  });
+});
+
 describe("StatusBar", () => {
   /**
    * 四块的事实：身份（模型 / 思考档）、用量（本次 / 累计 tok，会话层从消息的 `usage` 上算）、
@@ -119,6 +152,7 @@ describe("StatusBar", () => {
       model?: string;
       lastTokens?: number | null;
       totalTokens?: number | null;
+      contextWindow?: number | null;
       rate?: { live: number | null; average: number | null; running: boolean } | null;
       working?: boolean;
       status?: "working" | "pending" | "idle";
@@ -142,6 +176,7 @@ describe("StatusBar", () => {
     // 默认给两个真实的数：用量块在这套用例里是“应该看得见”的东西
     lastTokens: overrides.lastTokens === undefined ? 1284 : overrides.lastTokens,
     totalTokens: overrides.totalTokens === undefined ? 20345 : overrides.totalTokens,
+    contextWindow: overrides.contextWindow === undefined ? 200_000 : overrides.contextWindow,
     rate: overrides.rate ?? { live: null, average: null, running: false },
     working: overrides.working ?? false,
     status: overrides.status ?? "idle",
@@ -156,11 +191,11 @@ describe("StatusBar", () => {
   const plainRows = (props: Parameters<typeof statusBarRows>[0], columns: number) =>
     statusBarRows(props, columns).map((row) => normalize(row.map((s) => s.text).join("")));
 
-  it("身份块只有两段：◆ 模型 · 思考 档位（「当前助手」那一格已经从状态栏拿掉）", () => {
+  it("身份块只有两段：模型 · 思考 档位（「当前助手」那一格已经从状态栏拿掉）", () => {
     // 内容断言走纯函数：`ink-testing-library` 的终端只有 100 列，超宽的行会被裁掉
     const rows = plainRows({ blocks: blocksOf() }, 400);
     const identity = rows.join("\n");
-    expect(identity).toContain("◆ deepseek-v4-flash · 思考 高");
+    expect(identity).toContain("deepseek-v4-flash · 思考 高");
     // 助手那一格整段不存在（连标签带名字都没有）
     expect(identity).not.toContain("agent");
     expect(identity).not.toContain("default");
@@ -231,13 +266,13 @@ describe("StatusBar", () => {
 
   it("用量块：本次 / 累计 tok 各自一段（数字是会话层从消息的 `usage` 上算的）", () => {
     const plain = plainRows({ blocks: blocksOf() }, 400).join(" ");
-    expect(plain).toContain("本次 1284 tok");
-    expect(plain).toContain("累计 20345 tok");
+    expect(plain).toContain("上下文 1%");
+    expect(plain).toContain("累计 20.3K");
   });
 
   it("用量块：只有一个数时只摆那一段（还没答过就不显示，不写 0 假装）", () => {
     const onlyTotal = plainRows({ blocks: blocksOf({ lastTokens: null }) }, 400).join(" ");
-    expect(onlyTotal).toContain("累计 20345 tok");
+    expect(onlyTotal).toContain("累计 20.3K");
     expect(onlyTotal).not.toContain("本次");
 
     const none = plainRows({ blocks: blocksOf({ lastTokens: null, totalTokens: null }) }, 400).join(
@@ -257,7 +292,7 @@ describe("StatusBar", () => {
     const plain = rows.join(" ");
     expect(plain).toContain("⚡ 42 tok/s");
     // 每一块各说各的：速率段里不再带 token 数（那会让同一个数字出现在两处）
-    expect(plain).toContain("本次 1284 tok");
+    expect(plain).toContain("上下文 1%");
   });
 
   it("四块的顺序：身份 → 用量 → 速率 → 快捷键（提示永远在末尾）", () => {
@@ -271,11 +306,11 @@ describe("StatusBar", () => {
       .join(" ")
       .replace(/\s+/g, " ");
     const at = (needle: string) => flat.indexOf(needle);
-    expect(at("◆ deepseek-v4-flash")).toBeGreaterThan(-1);
-    expect(at("思考 高")).toBeGreaterThan(at("◆ deepseek-v4-flash"));
-    expect(at("本次 1284 tok")).toBeGreaterThan(at("思考 高"));
-    expect(at("累计 20345 tok")).toBeGreaterThan(at("本次 1284 tok"));
-    expect(at("⚡ 42 tok/s")).toBeGreaterThan(at("累计 20345 tok"));
+    expect(at("deepseek-v4-flash")).toBeGreaterThan(-1);
+    expect(at("思考 高")).toBeGreaterThan(at("deepseek-v4-flash"));
+    expect(at("上下文 1%")).toBeGreaterThan(at("思考 高"));
+    expect(at("累计 20.3K")).toBeGreaterThan(at("上下文 1%"));
+    expect(at("⚡ 42 tok/s")).toBeGreaterThan(at("累计 20.3K"));
     // 状态栏不挂笼统的「生成中」（阶段信息归分割线之上那一行），这里只锁顺序
     expect(at("Enter 发送")).toBeGreaterThan(at("⚡"));
   });
@@ -304,15 +339,15 @@ describe("StatusBar", () => {
     early.unmount();
   });
 
-  it("旧版撤掉的那四块不再出现（上下文 / 目录 / 在跑的工具 / 子助手）", () => {
+  it("旧版撤掉的那三块不再出现（目录 / 在跑的工具 / 子助手）", () => {
     const frame = normalize(
       render(<StatusBar blocks={blocksOf()} hint="Enter 发送" />).lastFrame() ?? "",
     );
-    for (const gone of ["上下文", "目录", "在跑的工具", "子助手"]) {
+    for (const gone of ["目录", "在跑的工具", "子助手"]) {
       expect(frame).not.toContain(gone);
     }
     // 用量那两块是另一回事：它们能算出来（消息上的 `usage`），所以在屏上
-    expect(frame).toContain("本次");
+    expect(frame).toContain("上下文");
     expect(frame).toContain("累计");
   });
 
@@ -320,7 +355,7 @@ describe("StatusBar", () => {
     const rows = plainRows({ blocks: blocksOf() }, 400);
     // 没数据的那几块被 `packSegments` 跳过：行内不得以分隔符结尾
     expect(rows.join("\n")).not.toMatch(/·\s*$/);
-    expect(rows.join("\n")).toContain("◆ deepseek-v4-flash");
+    expect(rows.join("\n")).toContain("deepseek-v4-flash");
   });
 
   it("窄屏（40 列）：块各自整块占一行，且行数与布局拿到的 statusBarLines 一致", () => {
@@ -341,16 +376,15 @@ describe("StatusBar", () => {
     for (const row of rows) expect(displayWidth(row)).toBeLessThanOrEqual(40);
     // 块是原子的：40 列放不下两块并排 → 一块一整行，块内不被劈开。
     //
-    // 五块各一行：忙闲那两个字 + 两道闸门（`收信 开` / `受理 开`）已经装不进身份那一行。
-    expect(rows).toHaveLength(5);
-    expect(rows[0]).toContain("◆ m1");
+    // 一块一行（40 列放不下两块并排）；身份块去掉 `◆` 之后那两格能并进同一行，所以是 4 行
+    expect(rows).toHaveLength(4);
+    expect(rows[0]).toContain("m1");
     expect(rows[0]).toContain("思考 高");
     expect(rows[1]).toContain(t("status.gateInput"));
     expect(rows[1]).toContain(t("status.gateOutput"));
-    expect(rows[2]).toContain("本次 1284 tok");
-    expect(rows[2]).toContain("累计 20345 tok");
-    expect(rows[3]).toContain("⚡ 42 tok/s");
-    expect(rows[4]).toContain("Enter 发送");
+    expect(rows[2]).toContain("上下文 1%");
+    expect(rows[2]).toContain("累计 20.3K");
+    expect(rows[3]).toContain("Enter 发送");
 
     // 布局拿到的行数与实测一致：差一行输入框就会整体位移（IME 候选框跟着偏）
     const layout = computeChatLayout({
@@ -361,9 +395,7 @@ describe("StatusBar", () => {
       hintCount: 0,
       statusBarLines: rows.length,
     });
-    expect(layout.bottomLines).toBe(
-      3 /* 输入块：上下内边距 + 底边半格 */ + 1 /* 输入 */ + rows.length,
-    );
+    expect(layout.bottomLines).toBe(2 /* 输入块上下内边距 */ + 1 /* 输入 */ + rows.length);
   });
 
   it("Ink 实际渲染的行数与 statusBarRows 量出的行数一致（否则整帧会高一行）", () => {
@@ -417,9 +449,9 @@ describe("BottomMenu（底部锚定菜单：`/` 与 `@` 共用）", () => {
       <BottomMenu items={mk(3)} selected={0} maxRows={3} columns={100} />,
     );
     const rows = rowsOf(lastFrame() ?? "");
-    expect(rows[2]).toContain("❯");
-    expect(rows[0]).not.toContain("❯");
-    expect(rows[1]).not.toContain("❯");
+    expect(rows[2]).toContain("▪");
+    expect(rows[0]).not.toContain("▪");
+    expect(rows[1]).not.toContain("▪");
     unmount();
   });
 
@@ -445,7 +477,7 @@ describe("BottomMenu（底部锚定菜单：`/` 与 `@` 共用）", () => {
     expect(rows).toHaveLength(8);
     // from = 12 − 8 + 1 = 5 → 可见 5..12，选中项（最高索引）落在窗口最上一行
     expect(rows[0]).toContain("item12");
-    expect(rows[0]).toContain("❯");
+    expect(rows[0]).toContain("▪");
     expect(rows[7]).toContain("item5");
     expect(rowsOf(lastFrame() ?? "").join()).not.toContain("item4");
     unmount();
@@ -483,7 +515,7 @@ describe("BottomMenu（底部锚定菜单：`/` 与 `@` 共用）", () => {
     const row = (lastFrame() ?? "").split("\n")[0] ?? "";
     // label 与描述若是两个并列 flex 子节点，描述更长就抢走宽度，命令被裁成 `/confi`
     expect(row).toContain("/config");
-    expect(row).toContain("❯ /config"); // 标记也不允许被挤掉
+    expect(row).toContain("▪ /config"); // 标记也不允许被挤掉
     expect(row).toContain("打开配置"); // 描述仍有开头，只是被截断
     expect(displayWidth(row)).toBeLessThanOrEqual(40);
     unmount();
@@ -781,7 +813,7 @@ describe("messageToLines（直接按 messages 渲染）", () => {
   it("user 消息 → 空行 + 标题 + 缩进正文", () => {
     const lines = messageToLines(msg({ role: AgentNS.Role.User, content: "你好" }), 80);
     expect(lines[0].kind).toBe("gap");
-    expect(lines[1].text).toBe("❯ 你");
+    expect(lines[1].text).toBe("你");
     expect(lines[2].text).toBe("  你好");
   });
 
@@ -833,7 +865,7 @@ describe("messageToLines（直接按 messages 渲染）", () => {
       80,
     );
     const kinds = lines.map((l) => l.kind);
-    expect(lines[1].text).toBe("✦ AI");
+    expect(lines[1].text).toBe("AI");
     const iReason = kinds.indexOf("reasoning");
     const iTool = kinds.indexOf("tool");
     const iContent = kinds.lastIndexOf("content");
@@ -966,8 +998,8 @@ describe("transcriptLines（整段转录）", () => {
       msg({ role: AgentNS.Role.Assistant, content: "你好呀" }),
     ];
     const lines = transcriptLines(messages, 80);
-    expect(lines.some((l) => l.text === "❯ 你")).toBe(true);
-    expect(lines.some((l) => l.text === "✦ AI")).toBe(true);
+    expect(lines.some((l) => l.text === "你")).toBe(true);
+    expect(lines.some((l) => l.text === "AI")).toBe(true);
   });
 
   it("系统消息与空回复不产生行", () => {
@@ -1040,26 +1072,26 @@ describe("computeChatLayout（吸底 + 应用内翻页）", () => {
 
   it("空转录：会话区全部补齐，行数 = rows − 底部区域", () => {
     const layout = computeChatLayout(base);
-    // 通知栏 0 + 输入块固定行 3（上下内边距 + 底边半格）+ 斜杠菜单 0 + 输入 1 + 两行状态栏 2
-    expect(layout.bottomLines).toBe(6);
-    expect(layout.lines).toHaveLength(18);
+    // 通知栏 0 + 输入块上下内边距 2 + 斜杠菜单 0 + 输入 1 + 两行状态栏 2
+    expect(layout.bottomLines).toBe(5);
+    expect(layout.lines).toHaveLength(19);
     expect(layout.lines.every((l) => l.kind === "gap")).toBe(true);
   });
 
   it("anchor: center 时余量上下均分（空会话的品牌块居中）", () => {
     const layout = computeChatLayout({ ...base, transcript: [line(0)], anchor: "center" });
-    expect(layout.lines).toHaveLength(18);
-    // 会话区 18 行、内容 1 行 → 余量 17：上 8 下 9（多的一行留给下方）
-    expect(layout.lines[8].text).toBe("L0");
-    expect(layout.lines.slice(0, 8).every((l) => l.kind === "gap")).toBe(true);
-    expect(layout.lines.slice(9).every((l) => l.kind === "gap")).toBe(true);
+    expect(layout.lines).toHaveLength(19);
+    // 会话区 19 行、内容 1 行 → 余量 18：上 9 下 9
+    expect(layout.lines[9].text).toBe("L0");
+    expect(layout.lines.slice(0, 9).every((l) => l.kind === "gap")).toBe(true);
+    expect(layout.lines.slice(10).every((l) => l.kind === "gap")).toBe(true);
   });
 
   it("内容超出时自底部截断，最新一条在最后", () => {
     const transcript = Array.from({ length: 30 }, (_, i) => line(i));
     const layout = computeChatLayout({ ...base, transcript });
-    expect(layout.lines).toHaveLength(18);
-    expect(layout.lines[17].text).toBe("L29");
+    expect(layout.lines).toHaveLength(19);
+    expect(layout.lines[18].text).toBe("L29");
   });
 
   it("通知栏抬高底部区域、压缩会话区", () => {
@@ -1071,8 +1103,8 @@ describe("computeChatLayout（吸底 + 应用内翻页）", () => {
   it("浮层不进排版的账：面板浮在整屏上，不占对话的行", () => {
     // 本用例对称地把「账」钉在它该在的地方：`computeChatLayout` 只认底部那几个区域，
     // 浮层能不能放下由 `pickerCapacity` 那一侧管（面板行数 ≤ 整帧行数），两处各算各的。
-    expect(computeChatLayout(base).bottomLines).toBe(6);
-    expect(computeChatLayout({ ...base, hintCount: 0 }).bottomLines).toBe(6);
+    expect(computeChatLayout(base).bottomLines).toBe(5);
+    expect(computeChatLayout({ ...base, hintCount: 0 }).bottomLines).toBe(5);
   });
 
   it("viewTop 指定时显示对应窗口，越界钳制", () => {
@@ -1082,7 +1114,7 @@ describe("computeChatLayout（吸底 + 应用内翻页）", () => {
     expect(top.scrolled).toBe(true);
     expect(top.lines[0].text).toBe("L0");
     const high = computeChatLayout({ ...base, transcript, viewTop: 9999 });
-    expect(high.viewTop).toBe(12);
+    expect(high.viewTop).toBe(11);
     expect(high.scrolled).toBe(false);
   });
 
@@ -1121,16 +1153,16 @@ describe("computeChatLayout（吸底 + 应用内翻页）", () => {
   });
 
   it("菜单想吃的行数由布局按剩余空间放行，不设固定行数上限（L14/L16）", () => {
-    // rows 24 的固定底部：输入块固定行 3 + 输入 1 + 状态栏 2 = 6 → 菜单最多能拿到 18 行
+    // rows 24 的固定底部：输入块上下内边距 2 + 输入 1 + 状态栏 2 = 5 → 菜单最多能拿到 19 行
     const many = computeChatLayout({ ...base, hintCount: 30 });
-    expect(many.hintRows).toBe(18);
+    expect(many.hintRows).toBe(19);
     expect(many.bottomLines).toBe(24);
     expect(many.lines).toHaveLength(0);
 
     // 候选不多时按实际条数占位，不预留空白
     const few = computeChatLayout({ ...base, hintCount: 3 });
     expect(few.hintRows).toBe(3);
-    expect(few.bottomLines).toBe(9);
+    expect(few.bottomLines).toBe(8);
   });
 
   it("浮层打开时菜单不占行：这一格由主屏传 hintCount=0 关掉，布局层不另设开关", () => {

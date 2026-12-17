@@ -199,6 +199,8 @@ describe("sessionStatusOf（四样派生值）", () => {
     expect(usage?.id === "usage" && usage.facts).toEqual({
       lastTokens: 1284,
       totalTokens: 20345,
+      // 测试那一份模型定义里没声明上下文窗口
+      contextWindow: null,
     });
     // 速率那一块指着同一条采样（不是抄一份值），「手上有没有活」由 state 那一格说
     const rateBlock = status.blocks.find((block) => block.id === "rate");

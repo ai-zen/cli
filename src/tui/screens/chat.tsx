@@ -1477,23 +1477,15 @@ export function Chat(props: ChatScreenProps) {
             <InboxArea items={inboxItems} dim={overlayOpen} />
 
             {/*
-             * 输入块（照 opencode 的 Prompt）：
-             *   ┃ 一条 `┃` 竖线（`borderStyle="bold"` 的左边，颜色说的是此刻什么状态）
-             *   + 比终端底色只亮一档的底块 + 块内左右各 2 列、上下各 1 行的内边距
-             *   + 元信息（模型 / 用量 / 两道闸）就在块里（opencode 的 PromptFooter 也在块里）
-             * 块的下一行是 `╹` + `▀` 半格收边：块的下沿不是一刀切平的。
+             * 输入块（照 opencode 的 Prompt）：左边一条实心色块当竖线（颜色说的是此刻什么状态），右边是
+             * 比终端底色只亮一档的底块，块内左右各 2 列、上下各 1 行内边距；模型/用量那几格就在块里
+             * （opencode 的 PromptFooter 也在块里）。块下面不画收边字符 —— 底色块的边自己就是边。
              */}
-            <Box
-              flexDirection="column"
-              width={cols - 4}
-              borderStyle="bold"
-              borderColor={promptTone}
-              borderTop={false}
-              borderBottom={false}
-              borderRight={false}
-            >
+            <Box flexDirection="row" width={cols - 4}>
+              <Box width={1} flexShrink={0} backgroundColor={promptTone} />
               <Box
                 flexDirection="column"
+                width={cols - 5}
                 paddingLeft={2}
                 paddingRight={2}
                 paddingTop={1}
@@ -1501,20 +1493,9 @@ export function Chat(props: ChatScreenProps) {
                 backgroundColor={theme.surface}
               >
                 {shownLines.map((line, i) => {
-                  const prompt =
-                    i === 0 && inputWin.from === 0 ? (
-                      <Text color={promptTone} bold dimColor={overlayOpen}>
-                        {"❯ "}
-                      </Text>
-                    ) : (
-                      <Text color={theme.assistant} dimColor={overlayOpen}>
-                        {"  "}
-                      </Text>
-                    );
                   if (isPlaceholder) {
                     return (
                       <Text key={i} wrap="truncate" dimColor={overlayOpen}>
-                        {prompt}
                         <Text color={theme.dim} dimColor={overlayOpen}>
                           {line}
                         </Text>
@@ -1525,7 +1506,6 @@ export function Chat(props: ChatScreenProps) {
                     return (
                       <CursorInputRow
                         key={i}
-                        firstLine={i === 0}
                         tone={promptTone}
                         dim={overlayOpen}
                         before={cursorBefore}
@@ -1536,26 +1516,13 @@ export function Chat(props: ChatScreenProps) {
                     );
                   }
                   return (
-                    <Text key={i} wrap="truncate" dimColor={overlayOpen}>
-                      {prompt}
-                      <Text color={theme.assistant} dimColor={overlayOpen}>
-                        {line}
-                      </Text>
+                    <Text key={i} color={theme.assistant} wrap="truncate" dimColor={overlayOpen}>
+                      {line}
                     </Text>
                   );
                 })}
                 <StatusBar blocks={metaBlocks} columns={metaColumns} dim={overlayOpen} inset={0} />
               </Box>
-            </Box>
-
-            {/* 块的下沿：竖线收一个 `╹`，右边铺 `▀`（上半格染成块底色 → 半格过渡） */}
-            <Box flexDirection="row" width={cols - 4}>
-              <Text color={promptTone} dimColor={overlayOpen}>
-                {"╹"}
-              </Text>
-              <Text color={theme.surface} wrap="truncate">
-                {"▀".repeat(Math.max(0, cols - 5))}
-              </Text>
             </Box>
 
             {/* 键位提示在块下面、终端底色上（opencode 最下面那行  esc interrupt …  ctrl+p commands） */}

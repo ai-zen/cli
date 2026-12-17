@@ -97,12 +97,11 @@ const rowOf = (frame: string, needle: string) =>
 /**
  * 输入框那一行的行号（-1 = 没渲染）。
  *
- * 从前靠「最后一条 `─` 分隔线的下一行」，后来靠缩进（输入行一格、菜单行两格）。现在输入块左边多了一条
- * 一列的竖线，缩进也变成两格，跟菜单行分不开了 —— 于是只认**最下面**那条带 `❯` 的行：
- * 菜单永远在输入块之上。
+ * 从前靠「最后一条 `─` 分隔线的下一行」，再后来靠缩进 / `❯` / `┃`。这一版把提示符拿掉了、竖线也换成
+ * 了实心色块（明文里只是一个空格），于是改认结构：块里元信息那一行（带模型名）的上一行就是输入行。
+ * 草稿不止一行时它只给得出最后那一行 —— 用到这个桩的用例都是单行草稿。
  */
-const inputRowOf = (frame: string): number =>
-  frame.split("\n").findLastIndex((line) => /^[\s┃]*❯ /.test(line));
+const inputRowOf = (frame: string): number => rowOf(frame, MODEL_ID) - 1;
 
 /** 取帧里输入框那一行的内容 */
 const inputLineOf = (frame: string): string => frame.split("\n")[inputRowOf(frame)] ?? "";
@@ -118,13 +117,17 @@ const waitUntilEditable = async (
   stdin: { write: (data: string) => void },
   lastFrame: () => string | undefined,
 ) => {
-  for (let i = 0; i < 60; i++) {
+  // 一次只敲一个 z，然后**等到它上屏**再决定：写死一拍再敲第二个的话，帧还没出来就多敲了一个，
+  // 而后面只退一格 —— 草稿里就留下一个 z（这一条曾经抖成过「看这两张z」）。
+  for (let attempt = 0; attempt < 30; attempt++) {
     stdin.write("z");
-    await flush(16);
-    if (inputLineOf(lastFrame() ?? "").includes("z")) {
-      stdin.write("\u007f");
-      await flush(16);
-      return;
+    for (let spin = 0; spin < 12; spin++) {
+      await flush(8);
+      if (inputLineOf(lastFrame() ?? "").includes("z")) {
+        stdin.write("\u007f");
+        await flush(24);
+        return;
+      }
     }
   }
 };
@@ -658,7 +661,7 @@ describe("忙闲：阶段行、排队区与状态栏", () => {
     unmount();
   });
 
-  it("状态栏摆着本次 / 累计 tok（数字由会话层从消息的 `usage` 上算）", async () => {
+  it("状态栏摆着这一轮的量 / 累计（数字由会话层从消息的 `usage` 上算，累计写成 K）", async () => {
     const rig = makeRig();
     const { lastFrame, unmount } = mountChat({ rig });
     await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
@@ -674,8 +677,33 @@ describe("忙闲：阶段行、排队区与状态栏", () => {
         usage: { prompt_tokens: 100, completion_tokens: 20, total_tokens: 1284 },
       },
     });
-    await waitFor(() => normalised(lastFrame() ?? "").includes("本次 1284 tok"));
-    expect(normalised(lastFrame() ?? "")).toContain("累计 1284 tok");
+    await waitFor(() => normalised(lastFrame() ?? "").includes("本次 1.3K"));
+    expect(normalised(lastFrame() ?? "")).toContain("累计 1.3K");
+    unmount();
+  });
+
+  it("模型声明了上下文窗口：用量报百分比，累计写成 K", async () => {
+    const base = configDoc();
+    const rig = makeRig({
+      config: { ...base, models: [{ ...base.models[0]!, contextWindow: 200_000 }] },
+    });
+    const { lastFrame, unmount } = mountChat({ rig });
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    expect(normalised(lastFrame() ?? "")).not.toContain("上下文");
+
+    rig.emit({
+      sessionUpdate: "agent_message",
+      message: {
+        id: "a-1",
+        createdAt: 1,
+        role: AgentNS.Role.Assistant,
+        content: "答完了",
+        usage: { prompt_tokens: 100, completion_tokens: 20, total_tokens: 1284 },
+      },
+    });
+    // 1284 / 200_000 = 0.6% → 1%
+    await waitFor(() => normalised(lastFrame() ?? "").includes("上下文 1%"));
+    expect(normalised(lastFrame() ?? "")).toContain("累计 1.3K");
     unmount();
   });
 
@@ -1922,9 +1950,7 @@ describe("输入框：历史与多行草稿", () => {
     expect(frame).toContain("L12");
     expect(frame).not.toContain("L11"); // 窗口上方折叠
     // 只渲染 8 行输入（1 提示符行 + 7 缩进行）
-    expect(
-      frame.split("\n").filter((row) => /^\s*┃\s*(❯ )?L\d+$/.test(row.trimEnd())),
-    ).toHaveLength(8);
+    expect(frame.split("\n").filter((row) => /^\s*L\d+$/.test(row.trimEnd()))).toHaveLength(8);
     unmount();
   });
 
@@ -2240,7 +2266,7 @@ describe("转录：滚动态与显示起点", () => {
     expect(config).toBeLessThan(clear);
     // 菜单最后一行 → 输入框那一行上内边距 → 输入行
     expect(inputRowOf(frame)).toBe(clear + 2);
-    expect(frame.split("\n")[clear]).toContain("❯");
+    expect(frame.split("\n")[clear]).toContain("▪");
     unmount();
   });
 
@@ -2248,8 +2274,7 @@ describe("转录：滚动态与显示起点", () => {
   const highlightedCommand = (frame: string): string | null => {
     for (const row of frame.split("\n")) {
       // 输入块那几行前面有 `┃`，不是菜单行
-      if (row.includes("┃")) continue;
-      const match = /^\s*❯ (\S+)/.exec(row);
+      const match = /^\s*▪ (\S+)/.exec(row);
       if (match) return match[1]!;
     }
     return null;
@@ -2328,7 +2353,7 @@ describe("流式增量：正在写的那一条读增量，定稿之后读整条"
     await waitFor(() => (lastFrame() ?? "").includes("Hel"));
     const first = lastFrame() ?? "";
     expect(first).not.toContain("Hello");
-    expect(countOf(first, "✦ AI")).toBe(1);
+    expect(countOf(first, t("msg.aiHeader"))).toBe(1);
 
     say(rig, "lo,");
     await waitFor(() => (lastFrame() ?? "").includes("Hello,"));
@@ -2342,7 +2367,7 @@ describe("流式增量：正在写的那一条读增量，定稿之后读整条"
     // 每一片之后屏幕都不相等，而且长在同一行上（不是又开了一段）
     expect(second).not.toBe(first);
     expect(third).not.toBe(second);
-    expect(countOf(third, "✦ AI")).toBe(1);
+    expect(countOf(third, t("msg.aiHeader"))).toBe(1);
     unmount();
   });
 
@@ -2364,7 +2389,7 @@ describe("流式增量：正在写的那一条读增量，定稿之后读整条"
     // 推理那一行在正文那一行之前，且两段各自成行（并成一行就分不出「想完了开始说」）
     expect(rowOf(frame, "先想一步")).toBeGreaterThanOrEqual(0);
     expect(rowOf(frame, "先想一步")).toBeLessThan(rowOf(frame, "结论在这里"));
-    expect(countOf(frame, "✦ AI")).toBe(1);
+    expect(countOf(frame, t("msg.aiHeader"))).toBe(1);
     unmount();
   });
 
@@ -2390,7 +2415,7 @@ describe("流式增量：正在写的那一条读增量，定稿之后读整条"
     // 整条那一份里「半句」只出现一次：增量那一段没有与它并排留在屏上
     const frame = lastFrame() ?? "";
     expect(countOf(frame, "半句")).toBe(1);
-    expect(countOf(frame, "✦ AI")).toBe(1);
+    expect(countOf(frame, t("msg.aiHeader"))).toBe(1);
 
     // 那一行就是整条那一行：增量传进去也不改结果
     expect(messageToLines(finished, 80, { text: "半句", reasoning: "想过" })).toEqual(
@@ -2445,7 +2470,7 @@ describe("输入块：不画分隔线，靠左竖线与底色划开", () => {
     const frame = lastFrame() ?? "";
     expect(frame).not.toContain("───");
     // 输入行上面那一行是块的顶：只有竖线 + 内边距，一个字的正文也没有
-    expect(frame.split("\n")[inputRowOf(frame) - 1] ?? "").toMatch(/^\s*┃\s*$/);
+    expect(frame.split("\n")[inputRowOf(frame) - 1] ?? "").toMatch(/^\s*$/);
     unmount();
   });
 });

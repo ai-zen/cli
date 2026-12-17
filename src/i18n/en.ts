@@ -19,8 +19,9 @@ export const en: Record<string, string> = {
   "status.dead": "terminated",
   "status.noModel": "—",
   "status.effort": " · thinking ",
-  "status.lastTokens": "this answer\u00a0{n}\u00a0tok",
-  "status.totalTokens": "total\u00a0{n}\u00a0tok",
+  "status.context": "context\u00a0{n}%",
+  "status.lastTokens": "this answer\u00a0{n}",
+  "status.totalTokens": "total\u00a0{n}",
   "status.avgRate": "⚡\u00a0avg\u00a0{rate}",
 
   // `state_update` 的 `unknown`: not a run state, this session is no longer visible on this path
@@ -341,8 +342,8 @@ export const en: Record<string, string> = {
   "msg.imageSizeUnknownValue": "unknown size",
   "msg.file": "[File: {name}]",
   "msg.inlineFile": "inline file",
-  "msg.userHeader": "❯ You",
-  "msg.aiHeader": "✦ AI",
+  "msg.userHeader": "You",
+  "msg.aiHeader": "AI",
 
   "effort.followDefault": "follow the model default",
   "effort.quoted": '"{label}"',

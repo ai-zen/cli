@@ -2,16 +2,16 @@ import { displayWidth, graphemes, layoutInput, INPUT_PREFIX_WIDTH } from "../tex
 import { t } from "../../i18n/index.js";
 
 /**
- * 会话屏输入框那一行左边让出几列：整屏留白 2 列 + 竖线 1 列 + 块内边距 2 列 + 「❯ 」2 列 = 7。
+ * 会话屏输入框那一行左边让出几列：整屏留白 2 列 + 竖线 1 列 + 块内边距 2 列 = 5。
  *
  * 与 `INPUT_PREFIX_WIDTH`（配置向导那个输入框，没有竖线）分开算：多出来的那一列是画竖线的，
  * 两边挤成一个常数就等于让向导去替会话屏背这个数。
  */
-export const CHAT_INPUT_PREFIX_WIDTH = 7;
+export const CHAT_INPUT_PREFIX_WIDTH = 5;
 
-/** 折行宽度：终端宽减左边那 7 列（整屏留白 2 + 竖线 1 + 块内边距 2 + 「❯ 」2），右边再让出块的内边距 2 列 */
+/** 折行宽度：终端宽减左边那 5 列（整屏留白 2 + 竖线 1 + 块内边距 2），右边再让出块的内边距 2 列 */
 export function chatInputWidth(columns: number): number {
-  return Math.max(4, columns - CHAT_INPUT_PREFIX_WIDTH - 4);
+  return Math.max(4, columns - CHAT_INPUT_PREFIX_WIDTH - 2);
 }
 
 export function inputLines(text: string, columns: number): string[] {

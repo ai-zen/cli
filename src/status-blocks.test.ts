@@ -21,6 +21,8 @@ function facts(overrides: Partial<StatusBlockFacts> = {}): StatusBlockFacts {
     thinking: { levels: [], selected: null, source: "not_adjustable", params: {} },
     lastTokens: 1284,
     totalTokens: 20345,
+    // 这一台模型的上下文窗口（1284 / 200_000 → 1%）
+    contextWindow: 200_000,
     rate: IDLE,
     working: false,
     status: "idle",
@@ -55,7 +57,11 @@ describe("statusBlocksOf", () => {
 
   it("用量块带着会话层算好的两个数：本轮 / 累计", () => {
     const usage = statusBlocksOf(facts()).find((block) => block.id === "usage");
-    expect(usage?.id === "usage" && usage.facts).toEqual({ lastTokens: 1284, totalTokens: 20345 });
+    expect(usage?.id === "usage" && usage.facts).toEqual({
+      lastTokens: 1284,
+      totalTokens: 20345,
+      contextWindow: 200_000,
+    });
   });
 
   it("还没答过时两个数是 `null`（不写 0 假装）：块照样在，内容由渲染层决定不占位", () => {
@@ -65,6 +71,7 @@ describe("statusBlocksOf", () => {
     expect(usage?.id === "usage" && usage.facts).toEqual({
       lastTokens: null,
       totalTokens: null,
+      contextWindow: 200_000,
     });
   });
 

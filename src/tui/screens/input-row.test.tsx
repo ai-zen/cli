@@ -17,7 +17,6 @@ function renderRow(input: {
   before: string;
   at: string;
   after: string;
-  firstLine?: boolean;
   filler?: number;
   width?: number;
 }) {
@@ -29,7 +28,6 @@ function renderRow(input: {
       ))}
       <Box paddingX={1}>
         <CursorInputRow
-          firstLine={input.firstLine ?? true}
           before={input.before}
           at={input.at}
           after={input.after}
@@ -42,18 +40,18 @@ function renderRow(input: {
 }
 
 describe("CursorInputRow（渲染器实测的光标坐标）", () => {
-  it("x = 左侧 padding(1) + 提示符(2) + 光标前文本宽度", async () => {
+  it("x = 左侧 padding(1) + 光标前文本宽度（输入行不再有提示符）", async () => {
     const { measured, frame } = renderRow({ before: "abc", at: "d", after: "ef" });
     await new Promise((r) => setTimeout(r, 20));
-    expect(measured.at(-1)).toEqual({ x: 6, y: 0 });
-    expect(frame.lastFrame()).toContain("❯ abcdef");
+    expect(measured.at(-1)).toEqual({ x: 4, y: 0 });
+    expect(frame.lastFrame()).toContain("abcdef");
     frame.unmount();
   });
 
   it("宽字符按渲染器的 2 列计（中文 → 4 列）", async () => {
     const { measured, frame } = renderRow({ before: "中文", at: "a", after: "b" });
     await new Promise((r) => setTimeout(r, 20));
-    expect(measured.at(-1)).toEqual({ x: 7, y: 0 });
+    expect(measured.at(-1)).toEqual({ x: 5, y: 0 });
     frame.unmount();
   });
 
@@ -61,13 +59,6 @@ describe("CursorInputRow（渲染器实测的光标坐标）", () => {
     const { measured, frame } = renderRow({ before: "ab", at: "c", after: "", filler: 3 });
     await new Promise((r) => setTimeout(r, 20));
     expect(measured.at(-1)?.y).toBe(3);
-    frame.unmount();
-  });
-
-  it("非首行时提示符占位两格，x 仍从 3 起算", async () => {
-    const { measured, frame } = renderRow({ before: "", at: "a", after: "b", firstLine: false });
-    await new Promise((r) => setTimeout(r, 20));
-    expect(measured.at(-1)).toEqual({ x: 3, y: 0 });
     frame.unmount();
   });
 
@@ -86,9 +77,11 @@ describe("CursorInputRow（渲染器实测的光标坐标）", () => {
     // "ab⚡cd"：⚡ 在 Unicode 里是 East Asian Wide，Ink（string-width）按 2 列排
     const { measured, frame } = renderRow({ before: "ab⚡cd", at: "e", after: "" });
     await new Promise((r) => setTimeout(r, 20));
-    expect(measured.at(-1)?.x).toBe(9);
-    // 手算（displayWidth）现在也是 9 —— 两者一致，说明宽度表与 Ink 的排版结果对得上
+    // 左侧 padding 1 + 「ab⚡cd」（⚡ 按 2 列）= 7
+    expect(measured.at(-1)?.x).toBe(7);
+    // 手算（displayWidth）在同一个前缀下也得出 7 —— 两者一致，说明宽度表与 Ink 的排版结果对得上
     const manual = computeInputCursorPosition({
+      prefixWidth: 1,
       transcriptLines: 0,
       hintCount: 0,
       cursorRow: 0,
@@ -96,7 +89,7 @@ describe("CursorInputRow（渲染器实测的光标坐标）", () => {
       lineText: "ab⚡cd",
       placeholder: false,
     });
-    expect(manual.x).toBe(9);
+    expect(manual.x).toBe(7);
     frame.unmount();
   });
 
@@ -106,7 +99,6 @@ describe("CursorInputRow（渲染器实测的光标坐标）", () => {
       <Box flexDirection="column" width={40}>
         <Box paddingX={1}>
           <CursorInputRow
-            firstLine
             before={text}
             at="c"
             after=""

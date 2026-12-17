@@ -166,13 +166,44 @@ function formatRate(value: number): string {
 
 const INNER_SEPARATOR = " · ";
 
+/** 这一轮的量占上下文窗口几成：四舍五入到整数个百分点，上限写 999（窗口再小也不写出四位数） */
+export function contextPercent(tokens: number, contextWindow: number): number {
+  const percent = Math.round((tokens / contextWindow) * 100);
+  return Math.max(0, Math.min(999, percent));
+}
+
+/**
+ * 把 token 数写成人看的样子：`999` / `1.2K` / `20.3K` / `1.2M` / `3B`。
+ *
+ * 一位小数、`>= 100` 时不要小数；`.0` 结尾的省掉（`12.0K` 写 `12K`）。`999_999` 这种一位小数会进位成
+ * `1000K` 的，往上进一位写 `1M`。
+ */
+export function formatTokens(value: number): string {
+  if (!Number.isFinite(value) || value < 0) return "";
+  if (value < 1000) return `${Math.round(value)}`;
+  const units = [
+    { size: 1e3, suffix: "K" },
+    { size: 1e6, suffix: "M" },
+    { size: 1e9, suffix: "B" },
+  ] as const;
+  let at = 0;
+  while (at + 1 < units.length && value >= units[at + 1]!.size) at += 1;
+  let scaled = value / units[at]!.size;
+  // 999_999 → 999.999K：一位小数会写成 1000K，那还不如写 1M
+  if (scaled >= 999.5 && at + 1 < units.length) {
+    at += 1;
+    scaled = value / units[at]!.size;
+  }
+  const text = scaled >= 100 ? scaled.toFixed(0) : scaled.toFixed(1);
+  return `${text.replace(/\.0$/, "")}${units[at]!.suffix}`;
+}
+
 function statusBlockSegments(block: StatusBlock, hint: string | undefined): StatusSegment[] {
   switch (block.id) {
     case "identity": {
       const { model, thinking } = block.facts;
       const view = thinkingView(thinking);
       return [
-        { text: "◆ ", color: theme.brand[0] },
         { text: model.modelId ?? t("status.noModel"), color: theme.accent },
         { text: t("status.effort"), color: theme.dim },
         { text: view.text, color: view.dimmed ? theme.faint : theme.reasoning },
@@ -220,11 +251,18 @@ function statusBlockSegments(block: StatusBlock, hint: string | undefined): Stat
         if (segments.length > 0) segments.push({ text: INNER_SEPARATOR, color: theme.dim });
         segments.push({ text, color: theme.dim });
       };
-      if (block.facts.lastTokens != null) {
-        pushUsage(t("status.lastTokens", { n: block.facts.lastTokens }));
+      const { lastTokens, totalTokens, contextWindow } = block.facts;
+      if (lastTokens != null) {
+        // 知道这台模型的窗口就报百分比（opencode 那个「39,413 20%」里的 20%）；不知道就报这一轮的量，
+        // 不编一个分母出来
+        pushUsage(
+          contextWindow != null && contextWindow > 0
+            ? t("status.context", { n: contextPercent(lastTokens, contextWindow) })
+            : t("status.lastTokens", { n: formatTokens(lastTokens) }),
+        );
       }
-      if (block.facts.totalTokens != null) {
-        pushUsage(t("status.totalTokens", { n: block.facts.totalTokens }));
+      if (totalTokens != null) {
+        pushUsage(t("status.totalTokens", { n: formatTokens(totalTokens) }));
       }
       return segments;
     }
@@ -328,7 +366,7 @@ export function BottomMenu({ items, selected, maxRows, columns, topLine, dim }: 
             <Box key={item.key}>
               <Text wrap="truncate" dimColor={dim}>
                 <Text color={isActive ? theme.brand[0] : theme.dim} dimColor={dim}>
-                  {isActive ? "❯ " : "  "}
+                  {isActive ? "▪ " : "  "}
                 </Text>
                 <Text bold color={isActive ? theme.highlight : theme.assistant} dimColor={dim}>
                   {row.label}

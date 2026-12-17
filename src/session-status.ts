@@ -118,6 +118,8 @@ export function sessionStatusOf(input: SessionStatusInput): SessionStatus {
     thinking,
     lastTokens: session.lastTokens,
     totalTokens: session.totalTokens,
+    // 上下文窗口就在配置里那一条模型上；找不到那一条、或者它没声明窗口，就是不知道（`null`）
+    contextWindow: effectiveModel(session, config, definition)?.contextWindow ?? null,
     rate,
     // 「手上有没有活」是状态那一格自己说的：`pending` 是有活压着但没在跑，与 `working` 不是一件事
     working: session.state === "working",

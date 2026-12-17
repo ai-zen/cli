@@ -8,7 +8,15 @@ export type StatusBlock =
       id: "identity";
       facts: { model: ModelState; thinking: ThinkingState };
     }
-  | { id: "usage"; facts: { lastTokens: number | null; totalTokens: number | null } }
+  | {
+      id: "usage";
+      facts: {
+        lastTokens: number | null;
+        totalTokens: number | null;
+        /** 这一台模型声明的上下文窗口（`config.json` 那一格）；不知道就是 `null` —— 那时报 tok 数，不编百分比 */
+        contextWindow: number | null;
+      };
+    }
   | {
       id: "gates";
       facts: {
@@ -27,6 +35,7 @@ export interface StatusBlockFacts {
   thinking: ThinkingState;
   lastTokens: number | null;
   totalTokens: number | null;
+  contextWindow: number | null;
   rate: RateSample | null;
   working: boolean;
   status: AgentNS.AgentState | null;
@@ -50,7 +59,14 @@ export function statusBlocksOf(facts: StatusBlockFacts): StatusBlock[] {
         alive: facts.alive,
       },
     },
-    { id: "usage", facts: { lastTokens: facts.lastTokens, totalTokens: facts.totalTokens } },
+    {
+      id: "usage",
+      facts: {
+        lastTokens: facts.lastTokens,
+        totalTokens: facts.totalTokens,
+        contextWindow: facts.contextWindow,
+      },
+    },
     { id: "rate", facts: { rate: facts.rate, working: facts.working } },
     { id: "keys" },
   ];

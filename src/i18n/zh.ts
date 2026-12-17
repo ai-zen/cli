@@ -19,8 +19,9 @@ export const zh: Record<string, string> = {
   "status.dead": "已终止",
   "status.noModel": "—",
   "status.effort": " · 思考 ",
-  "status.lastTokens": "本次\u00a0{n}\u00a0tok",
-  "status.totalTokens": "累计\u00a0{n}\u00a0tok",
+  "status.context": "上下文\u00a0{n}%",
+  "status.lastTokens": "本次\u00a0{n}",
+  "status.totalTokens": "累计\u00a0{n}",
   "status.avgRate": "⚡\u00a0均速\u00a0{rate}",
 
   // `state_update` 那一档 `unknown` 的词。键就是那句中文原文（这一册的规矩：键即原文），
@@ -316,8 +317,8 @@ export const zh: Record<string, string> = {
   "msg.imageSizeUnknownValue": "未知",
   "msg.file": "[文件：{name}]",
   "msg.inlineFile": "内联文件",
-  "msg.userHeader": "❯ 你",
-  "msg.aiHeader": "✦ AI",
+  "msg.userHeader": "你",
+  "msg.aiHeader": "AI",
 
   "effort.followDefault": "跟随模型默认",
   "effort.quoted": "「{label}」",
