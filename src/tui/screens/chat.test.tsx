@@ -101,7 +101,7 @@ const rowOf = (frame: string, needle: string) =>
  * 了实心色块（明文里只是一个空格），于是改认结构：块里元信息那一行（带模型名）的上一行就是输入行。
  * 草稿不止一行时它只给得出最后那一行 —— 用到这个桩的用例都是单行草稿。
  */
-const inputRowOf = (frame: string): number => rowOf(frame, MODEL_ID) - 1;
+const inputRowOf = (frame: string): number => rowOf(frame, MODEL_NAME) - 1;
 
 /** 取帧里输入框那一行的内容 */
 const inputLineOf = (frame: string): string => frame.split("\n")[inputRowOf(frame)] ?? "";
@@ -135,6 +135,8 @@ const waitUntilEditable = async (
 // ─────────────────────────────── 一份配置 / 一条定义 ───────────────────────────────
 
 const MODEL_ID = "test-model";
+/** 显示名：状态栏那一格摆的是这个名字（不是 id，更不带供应商前缀） */
+const MODEL_NAME = "测试模型";
 
 /** `config.get` 出参里那一格（`config.json` 那一份文档） */
 function configDoc(overrides: Record<string, unknown> = {}) {
@@ -143,7 +145,7 @@ function configDoc(overrides: Record<string, unknown> = {}) {
     models: [
       {
         id: MODEL_ID,
-        name: "测试模型",
+        name: MODEL_NAME,
         endpointId: "ep-1",
         family: "deepseek-chat",
         defaultParams: {},
@@ -421,10 +423,12 @@ afterAll(() => zen.cleanup());
 describe("就绪与渲染", () => {
   it("会话就绪后渲染输入占位与状态栏身份块", async () => {
     const { lastFrame, unmount } = mountChat();
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     const frame = lastFrame() ?? "";
     expect(frame).toContain("输入消息");
-    expect(frame).toContain(MODEL_ID);
+    // 状态栏摆的是模型的名字（`name`），不是 id —— 更不是带供应商前缀的那个 id
+    expect(frame).toContain(MODEL_NAME);
+    expect(frame).not.toContain(MODEL_ID);
     unmount();
   });
 
@@ -589,7 +593,7 @@ describe("投递：开闸 → 投递 → 等回话", () => {
       },
     });
     const { stdin, lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     // 开这一段那一趟可能叫过醒（订不上流时 `ChatSession.attach` 会先 wake）：那一次不算屏幕的
     const wakesBefore = rig.procedures().filter((one) => one === "session.wake").length;
     await submit(stdin, lastFrame, "醒醒");
@@ -606,7 +610,7 @@ describe("忙闲：阶段行、排队区与状态栏", () => {
   it("手上在动时：阶段那一格落在状态栏里（输入块内、输入行下面那一行）", async () => {
     const rig = makeRig();
     const { lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     rig.emit({ sessionUpdate: "state_update", state: "running" });
     await waitFor(() => (lastFrame() ?? "").includes("连接中"));
     const frame = lastFrame() ?? "";
@@ -617,7 +621,7 @@ describe("忙闲：阶段行、排队区与状态栏", () => {
     // 阶段从前是输入块上面单独一行，现在并进状态栏：它在输入行**下面**那一行（元信息那一行），
     // 与模型名、速率同一行
     expect(phase).toBe(input + 1);
-    expect(frame.split("\n")[phase]).toContain(MODEL_ID);
+    expect(frame.split("\n")[phase]).toContain(MODEL_NAME);
     expect(inputLineOf(frame)).toContain("输入消息");
     unmount();
   });
@@ -625,7 +629,7 @@ describe("忙闲：阶段行、排队区与状态栏", () => {
   it("队里的话由排队区自己回显，阶段行不喊「排队」", async () => {
     const rig = makeRig();
     const { lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     rig.emit({ sessionUpdate: "state_update", state: "running" });
     rig.emit({
       sessionUpdate: "_inbox",
@@ -665,7 +669,7 @@ describe("忙闲：阶段行、排队区与状态栏", () => {
 
   it("键位提示：前面空一行，自己落在整帧最后一行（底下不再留空行）", async () => {
     const { lastFrame, unmount } = mountChat();
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     // 末尾的换行不算行：只数真的有内容的那些格
     const rows = (lastFrame() ?? "").replace(/\n+$/, "").split("\n");
     const hint = rows.findIndex((row) => row.includes(t("input.hint.ready")));
@@ -680,7 +684,7 @@ describe("忙闲：阶段行、排队区与状态栏", () => {
   it("状态栏摆着这一轮的量 / 累计（数字由会话层从消息的 `usage` 上算，累计写成 K）", async () => {
     const rig = makeRig();
     const { lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     expect(normalised(lastFrame() ?? "")).not.toContain("tok");
 
     rig.emit({
@@ -704,7 +708,7 @@ describe("忙闲：阶段行、排队区与状态栏", () => {
       config: { ...base, models: [{ ...base.models[0]!, contextWindow: 200_000 }] },
     });
     const { lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     expect(normalised(lastFrame() ?? "")).not.toContain("上下文");
 
     rig.emit({
@@ -725,7 +729,7 @@ describe("忙闲：阶段行、排队区与状态栏", () => {
 
   it("不忙时状态栏里没有阶段那一格（闲着就是没有它）", async () => {
     const { lastFrame, unmount } = mountChat();
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     const frame = lastFrame() ?? "";
     expect(frame).not.toContain("连接中");
     expect(frame).not.toContain("处理中");
@@ -736,7 +740,7 @@ describe("忙闲：阶段行、排队区与状态栏", () => {
   it("手上在动时仍然能输入、能回车发送（客户端不拦「运行中不许发」）", async () => {
     const rig = makeRig();
     const { stdin, lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     rig.emit({ sessionUpdate: "state_update", state: "running" });
     await waitFor(() => (lastFrame() ?? "").includes("连接中"));
 
@@ -757,7 +761,7 @@ describe("忙闲：阶段行、排队区与状态栏", () => {
   it("忙时斜杠菜单给那几条标「处理中不可用」，其余照旧", async () => {
     const rig = makeRig();
     const { stdin, lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     rig.emit({ sessionUpdate: "state_update", state: "running" });
     await flush();
 
@@ -772,7 +776,7 @@ describe("忙闲：阶段行、排队区与状态栏", () => {
   it("手上的活在跑时 `/` 仍能唤出命令菜单", async () => {
     const rig = makeRig();
     const { stdin, lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     rig.emit({ sessionUpdate: "state_update", state: "running" });
     await flush();
 
@@ -787,7 +791,7 @@ describe("忙闲：阶段行、排队区与状态栏", () => {
   it("`state_update` 的 `unknown` 之后（瞧不见了）：不给这一段画一盏「空闲」灯", async () => {
     const rig = makeRig();
     const { lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     // 这一条流收了场（`lost`）：那一片 `unknown` 说的正是「这条路上再也看不到这一段了」，
     // 它不是第三种运行态 —— 会话那一面据此报 `state: null`（没有活物），屏这一层不许把它读成「闲」
     rig.emit({ sessionUpdate: "state_update", state: "unknown" });
@@ -807,7 +811,7 @@ describe("交接期间：不发、说清楚、只留中断", () => {
   it("回车不发出去，并说明「你的话会交给下一段」", async () => {
     const rig = makeRig();
     const { stdin, lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     // 草稿先写好（交接期间打不进字），再进交接，再按回车
     stdin.write("这句先别发");
     await waitFor(() => inputLineOf(lastFrame() ?? "").includes("这句先别发"));
@@ -823,7 +827,7 @@ describe("交接期间：不发、说清楚、只留中断", () => {
   it("交接期间不给打字：字符进不了草稿（草稿本身留着）", async () => {
     const rig = makeRig();
     const { stdin, lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     stdin.write("先写一半");
     await waitFor(() => inputLineOf(lastFrame() ?? "").includes("先写一半"));
 
@@ -840,7 +844,7 @@ describe("交接期间：不发、说清楚、只留中断", () => {
   it("阶段那一格说「正在交接…」—— 独立交接那一路手上没活（idle）也要说", async () => {
     const rig = makeRig();
     const { lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     rig.emit({ sessionUpdate: "state_update", state: "idle" });
     rig.emit({ sessionUpdate: "_handoff", handingOff: true });
     await waitFor(() => (lastFrame() ?? "").includes(t("phase.handoff")));
@@ -857,7 +861,7 @@ describe("交接期间：不发、说清楚、只留中断", () => {
   it("交接期间 Esc 是放弃交接（叫停 + 说一句）", async () => {
     const rig = makeRig();
     const { stdin, lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     rig.emit({ sessionUpdate: "_handoff", handingOff: true });
     await flush();
     stdin.write("\u001b");
@@ -909,7 +913,7 @@ describe("子代理栏（`_subagent` 那一栏）", () => {
   it("有子助手时出现栏目（主助手 + 那一栏的名字，名字来自镜像）", async () => {
     const rig = makeRig();
     const { lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     expect(lastFrame() ?? "").not.toContain("主助手");
 
     addSubAgent(rig, {
@@ -928,7 +932,7 @@ describe("子代理栏（`_subagent` 那一栏）", () => {
   it("认不出名字（没有那一次工具调用）时用那一栏自己的 id，不编一个名字", async () => {
     const rig = makeRig();
     const { lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     // 只有 `_subagent` 那一片、父消息里没有那一次调用：`name` 是 `null`
     rig.emit({
       sessionUpdate: "_subagent",
@@ -945,7 +949,7 @@ describe("子代理栏（`_subagent` 那一栏）", () => {
   it("一段闲下来：栏目立即收起", async () => {
     const rig = makeRig();
     const { lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     addSubAgent(rig, { callId: "call-1", name: "reviewer", message: subMessage("s1", "子结论") });
     rig.emit({ sessionUpdate: "state_update", state: "running" });
     await waitFor(() => (lastFrame() ?? "").includes("reviewer"));
@@ -958,7 +962,7 @@ describe("子代理栏（`_subagent` 那一栏）", () => {
   it("看着子栏时闲下来：栏目收起且视图回到主 Agent", async () => {
     const rig = makeRig();
     const { stdin, lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     rig.emit({
       sessionUpdate: "agent_message",
       message: {
@@ -989,7 +993,7 @@ describe("子代理栏（`_subagent` 那一栏）", () => {
   it("子助手跑完：说一句「已完成」，且同一条结局只说一次", async () => {
     const rig = makeRig();
     const { lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     const message = subMessage("s-done", "子结论");
     addSubAgent(rig, { callId: "call-1", name: "reviewer", message });
     await flush();
@@ -1009,7 +1013,7 @@ describe("子代理栏（`_subagent` 那一栏）", () => {
   it("子助手失败：原因就是宿主给的那句话", async () => {
     const rig = makeRig();
     const { lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     addSubAgent(rig, {
       callId: "call-1",
       name: "reviewer",
@@ -1037,7 +1041,7 @@ describe("子代理栏（`_subagent` 那一栏）", () => {
   it("子助手失败但宿主没给原因：只说失败，不编原因", async () => {
     const rig = makeRig();
     const { lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     addSubAgent(rig, {
       callId: "call-1",
       name: "reviewer",
@@ -1060,7 +1064,7 @@ describe("子代理栏（`_subagent` 那一栏）", () => {
   it("子助手被叫停：说一句被叫停（不报成失败）", async () => {
     const rig = makeRig();
     const { lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     addSubAgent(rig, {
       callId: "call-1",
       name: "reviewer",
@@ -1083,7 +1087,7 @@ describe("子代理栏（`_subagent` 那一栏）", () => {
   it("子 AGENT 栏目显示子 Agent 自己的 messages（不是主那一份）", async () => {
     const rig = makeRig();
     const { stdin, lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     rig.emit({
       sessionUpdate: "agent_message",
       message: {
@@ -1110,7 +1114,7 @@ describe("子代理栏（`_subagent` 那一栏）", () => {
   it("输入框为空时 ←/→ 切换消息列表数据源（主 ↔ 子）", async () => {
     const rig = makeRig();
     const { stdin, lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     rig.emit({
       sessionUpdate: "agent_message",
       message: { id: "m-main", createdAt: 1, role: AgentNS.Role.User, content: "主 Agent 的提问" },
@@ -1139,7 +1143,7 @@ describe("子代理栏（`_subagent` 那一栏）", () => {
   it("输入框有内容时 ←/→ 仍是移光标，不切栏目", async () => {
     const rig = makeRig();
     const { stdin, lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     rig.emit({
       sessionUpdate: "agent_message",
       message: { id: "m-main", createdAt: 1, role: AgentNS.Role.User, content: "主 Agent 的提问" },
@@ -1165,7 +1169,7 @@ describe("子代理栏（`_subagent` 那一栏）", () => {
   it("发送消息时自动切回主 Agent 视图（否则看不到自己的提问）", async () => {
     const rig = makeRig();
     const { stdin, lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     addSubAgent(rig, {
       callId: "call-1",
       name: "reviewer",
@@ -1196,7 +1200,7 @@ describe("命令层：接到会话那一面与宿主的过程表上", () => {
   it("`/new` 开一段新的（旧那一段既不 dispose、也不 abort）", async () => {
     const rig = makeRig();
     const { stdin, lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
 
     stdin.write("/new");
     await flush();
@@ -1212,7 +1216,7 @@ describe("命令层：接到会话那一面与宿主的过程表上", () => {
   it("`/config` 打开配置中心：读的那三份快照来自同一条连接", async () => {
     const rig = makeRig();
     const { stdin, lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
 
     stdin.write("/config");
     await flush();
@@ -1232,7 +1236,7 @@ describe("通知栏", () => {
   it("宿主停在这一段名下的通知（`_notice`）上屏", async () => {
     const rig = makeRig();
     const { lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     rig.emit({
       sessionUpdate: "_notice",
       notice: noticeRow("n-1", "sess-1", "配置已更新：模型名"),
@@ -1244,7 +1248,7 @@ describe("通知栏", () => {
   it("同一条通知只说一次（镜像里那一行一直在，屏按 id 认一次）", async () => {
     const rig = makeRig();
     const { lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     const row = noticeRow("n-1", "sess-1", "只说一次的那句");
     rig.emit({ sessionUpdate: "_notice", notice: row });
     await waitFor(() => (lastFrame() ?? "").includes("只说一次的那句"));
@@ -1257,7 +1261,7 @@ describe("通知栏", () => {
   it("Ctrl+X 清本会话的通知：宿主那边只清这一段，栏位整条消失", async () => {
     const rig = makeRig();
     const { stdin, lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     rig.emit({ sessionUpdate: "_notice", notice: noticeRow("n-1", "sess-1", "宿主说的话") });
     await waitFor(() => (lastFrame() ?? "").includes("宿主说的话"));
     expect(lastFrame() ?? "").toContain(t("notice.deleteAllHint"));
@@ -1279,7 +1283,7 @@ describe("通知栏", () => {
       },
     });
     const { stdin, lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     stdin.write("\u0018");
     await waitFor(() =>
       (lastFrame() ?? "").includes(t("notice.deleteAllFailed", { error: "宿主不认这个方法" })),
@@ -1290,7 +1294,7 @@ describe("通知栏", () => {
   it("按下发送就清空通知栏：宿主那边清的是这一段", async () => {
     const rig = makeRig();
     const { stdin, lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     rig.emit({ sessionUpdate: "_notice", notice: noticeRow("n-1", "sess-1", "宿主说的话") });
     await waitFor(() => (lastFrame() ?? "").includes("宿主说的话"));
 
@@ -1314,7 +1318,7 @@ describe("通知栏", () => {
       },
     });
     const { stdin, lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
 
     stdin.write("\u0007"); // Ctrl+G
     await waitFor(() => (lastFrame() ?? "").includes(t("notice.deleteAllAllConfirm")));
@@ -1341,7 +1345,7 @@ describe("通知栏", () => {
       },
     });
     const { stdin, lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     stdin.write("\u0007");
     await waitFor(() => (lastFrame() ?? "").includes(t("notice.deleteAllAllConfirm")));
     await flush(40);
@@ -1385,7 +1389,7 @@ describe("表单（宿主出表 → 面板 → 作答）", () => {
       },
     });
     const { stdin, lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
 
     rig.emit({ sessionUpdate: "_form", forms: [handoffForm()] });
     await waitFor(() => (lastFrame() ?? "").includes("上下文已用 92%，要交接吗？"));
@@ -1415,7 +1419,7 @@ describe("表单（宿主出表 → 面板 → 作答）", () => {
       },
     });
     const { stdin, lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     rig.emit({ sessionUpdate: "_form", forms: [handoffForm()] });
     await waitFor(() => (lastFrame() ?? "").includes("( ) 原 agent 自交接"));
     await flush(40);
@@ -1434,7 +1438,7 @@ describe("表单（宿主出表 → 面板 → 作答）", () => {
       },
     });
     const { stdin, lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     rig.emit({ sessionUpdate: "_form", forms: [handoffForm()] });
     await waitFor(() => (lastFrame() ?? "").includes("( ) 原 agent 自交接"));
     await flush(40);
@@ -1453,7 +1457,7 @@ describe("粘贴：终端括号粘贴整段进草稿，不逐字当按键", () =
   it("多行粘贴：整段进草稿（CRLF 收成 LF），不发消息、不弹命令菜单", async () => {
     const rig = makeRig();
     const { stdin, lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
 
     stdin.write("\u001b[200~第一行\r\n第二行\u001b[201~");
     await waitFor(() => (lastFrame() ?? "").includes("第二行"));
@@ -1466,7 +1470,7 @@ describe("粘贴：终端括号粘贴整段进草稿，不逐字当按键", () =
   it("被拆成两块到达也拼得回去", async () => {
     const rig = makeRig();
     const { stdin, lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     stdin.write("\u001b[200~前半段");
     await flush();
     stdin.write("，后半段\u001b[201~");
@@ -1486,7 +1490,7 @@ describe("粘贴：Ctrl+V 图片优先、无图回退文本", () => {
   it("剪贴板没有图片时，粘贴的是文本", async () => {
     clipboardMock.text = { kind: "text", text: "粘贴进来的文字" };
     const { stdin, lastFrame, unmount } = mountChat();
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     await paste(stdin);
     await waitFor(() => (lastFrame() ?? "").includes("粘贴进来的文字"));
     unmount();
@@ -1495,7 +1499,7 @@ describe("粘贴：Ctrl+V 图片优先、无图回退文本", () => {
   it("粘贴不数张数：超过上限的张数照样进输入框（上限的真相在宿主）", async () => {
     clipboardMock.image = oneImage;
     const { stdin, lastFrame, unmount } = mountChat();
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     for (let i = 0; i < 6; i += 1) await paste(stdin);
     await waitFor(() => (lastFrame() ?? "").includes("已附加 6 张图片"));
     expect(clipboardMock.maxBytes).toBe(Number.POSITIVE_INFINITY);
@@ -1506,7 +1510,7 @@ describe("粘贴：Ctrl+V 图片优先、无图回退文本", () => {
     clipboardMock.image = oneImage;
     clipboardMock.text = { kind: "text", text: "不该被粘贴的文字" };
     const { stdin, lastFrame, unmount } = mountChat();
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     await paste(stdin);
     await waitFor(() => (lastFrame() ?? "").includes("已附加 1 张图片"));
     expect(lastFrame() ?? "").not.toContain("不该被粘贴的文字");
@@ -1517,7 +1521,7 @@ describe("粘贴：Ctrl+V 图片优先、无图回退文本", () => {
     clipboardMock.image = oneImage;
     const rig = makeRig();
     const { stdin, lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     stdin.write("看图");
     await flush();
     await paste(stdin);
@@ -1542,7 +1546,7 @@ describe("粘贴：Ctrl+V 图片优先、无图回退文本", () => {
     clipboardMock.image = oneImage;
     const rig = makeRig();
     const { stdin, lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     stdin.write("看这张");
     await flush();
     await paste(stdin);
@@ -1586,7 +1590,7 @@ describe("粘贴：Ctrl+V 图片优先、无图回退文本", () => {
   it("Esc 先清附件、草稿保留（误粘的退路）", async () => {
     clipboardMock.image = oneImage;
     const { stdin, lastFrame, unmount } = mountChat();
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     stdin.write("看这张");
     await flush();
     await paste(stdin);
@@ -1601,7 +1605,7 @@ describe("粘贴：Ctrl+V 图片优先、无图回退文本", () => {
   it("剪贴板文本超过上限：报错且不粘贴（不截断半截内容）", async () => {
     clipboardMock.text = { kind: "too-large", bytes: 300 * 1024 };
     const { stdin, lastFrame, unmount } = mountChat();
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     await paste(stdin);
     await waitFor(() => (lastFrame() ?? "").includes("未粘贴"));
     expect(lastFrame() ?? "").toContain("超过");
@@ -1611,7 +1615,7 @@ describe("粘贴：Ctrl+V 图片优先、无图回退文本", () => {
   it("剪贴板既没图片也没文字时给提示，不插任何东西", async () => {
     clipboardMock.text = { kind: "text", text: "" };
     const { stdin, lastFrame, unmount } = mountChat();
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     await paste(stdin);
     await waitFor(() => (lastFrame() ?? "").includes("剪贴板为空"));
     unmount();
@@ -1657,7 +1661,7 @@ describe("撤回回填带图的那条", () => {
   it("`↑` 回到走素材上传的那条：素材 id 也挂回输入，重发时只交 id", async () => {
     const rig = makeRig();
     const { stdin, lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     // 已经传上去的图：段上只剩素材 id（本地没有字节可还原）
     rig.emit({
       sessionUpdate: "user_message",
@@ -1717,7 +1721,7 @@ describe("Esc 的优先级：忙 > 闸关 > 清草稿", () => {
   it("闸关着、手上没活：`Ctrl+R` 是「继续」，草稿一句不丢", async () => {
     const rig = makeRig({ row: { outputPaused: true } });
     const { stdin, lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
 
     stdin.write("还没发出去的话");
     await flush();
@@ -1731,7 +1735,7 @@ describe("Esc 的优先级：忙 > 闸关 > 清草稿", () => {
   it("闸关着时 `Esc` 只做「停」那一类事：既不中断、也不开闸", async () => {
     const rig = makeRig({ row: { outputPaused: true } });
     const { stdin, lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     stdin.write("\u001b");
     await flush(60);
     expect(rig.procedures()).not.toContain("session.continue");
@@ -1742,7 +1746,7 @@ describe("Esc 的优先级：忙 > 闸关 > 清草稿", () => {
   it("闸关着但手上还有活：Esc 仍是中断（忙 > 闸关，优先级不许反）", async () => {
     const rig = makeRig({ row: { outputPaused: true } });
     const { stdin, lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     rig.emit({ sessionUpdate: "state_update", state: "running" });
     await flush();
     stdin.write("\u001b");
@@ -1754,7 +1758,7 @@ describe("Esc 的优先级：忙 > 闸关 > 清草稿", () => {
   it("闲着、闸开着：Esc 照旧清空草稿", async () => {
     const rig = makeRig();
     const { stdin, lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     stdin.write("要清掉的草稿");
     await waitFor(() => inputLineOf(lastFrame() ?? "").includes("要清掉的草稿"));
     stdin.write("\u001b");
@@ -1778,7 +1782,7 @@ describe("Esc 的优先级：忙 > 闸关 > 清草稿", () => {
   it("手上在动时 Ctrl+C 触发中止（不退出）", async () => {
     const rig = makeRig();
     const { stdin, lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     rig.emit({ sessionUpdate: "state_update", state: "running" });
     await flush();
     stdin.write("\u0003");
@@ -1795,7 +1799,7 @@ describe("Esc 的优先级：忙 > 闸关 > 清草稿", () => {
       },
     });
     const { stdin, lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     stdin.write("\u0012");
     await waitFor(() => (lastFrame() ?? "").includes("正在交接"));
     expect(lastFrame() ?? "").toContain(t("notice.resumeFailed", { error: "正在交接" }));
@@ -1817,7 +1821,7 @@ describe("`@` 文件路径补全", () => {
       },
     });
     const { stdin, lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     stdin.write("@");
     await waitFor(() => (lastFrame() ?? "").includes("只有那里才有的文件.md"));
     expect(rig.procedures()).toContain("workspace.files");
@@ -1844,7 +1848,7 @@ describe("`@` 文件路径补全", () => {
 
   it("敲下 @ 后弹出候选菜单", async () => {
     const { stdin, lastFrame, unmount } = mountChat();
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     stdin.write("@");
     await waitFor(() => (lastFrame() ?? "").includes("README.md"));
     expect(lastFrame() ?? "").toContain("src/tui/screens/chat.tsx");
@@ -1854,7 +1858,7 @@ describe("`@` 文件路径补全", () => {
   it("Tab 把选中项补进草稿，且不发送", async () => {
     const rig = makeRig();
     const { stdin, lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     stdin.write("@chat");
     await waitFor(() => (lastFrame() ?? "").includes("src/tui/screens/chat.tsx"));
     stdin.write("\t");
@@ -1866,7 +1870,7 @@ describe("`@` 文件路径补全", () => {
   it("菜单开着时回车 = 补全（不发送半截消息）", async () => {
     const rig = makeRig();
     const { stdin, lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     stdin.write("@chat");
     await waitFor(() => (lastFrame() ?? "").includes("src/tui/screens/chat.tsx"));
     stdin.write("\r");
@@ -1877,7 +1881,7 @@ describe("`@` 文件路径补全", () => {
 
   it("↓ 换高亮项：第二条被补进去", async () => {
     const { stdin, lastFrame, unmount } = mountChat();
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     stdin.write("@");
     await waitFor(() => (lastFrame() ?? "").includes("README.md"));
     // 空查询下按「浅 → 短」排：README.md → src/tui/screens/chat.tsx
@@ -1890,7 +1894,7 @@ describe("`@` 文件路径补全", () => {
 
   it("Esc 只关菜单，草稿仍在", async () => {
     const { stdin, lastFrame, unmount } = mountChat();
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     stdin.write("@chat");
     await waitFor(() => (lastFrame() ?? "").includes("src/tui/screens/chat.tsx"));
     stdin.write("\u001b");
@@ -1902,7 +1906,7 @@ describe("`@` 文件路径补全", () => {
   it("没有匹配时不弹菜单，回车照常发送", async () => {
     const rig = makeRig();
     const { stdin, lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     stdin.write("@zzz");
     await flush();
     stdin.write("\r");
@@ -2026,7 +2030,7 @@ describe("会话的生死不归屏幕", () => {
   it("卸载屏幕只摘听众：**不** dispose 会话（它可能还在后台跑）", async () => {
     const rig = makeRig();
     const { lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
 
     unmount();
     await flush(40);
@@ -2038,7 +2042,7 @@ describe("会话的生死不归屏幕", () => {
   it("别处删掉了这一屏那一段：屏幕当场收尾（去问同项目里还有哪几段）", async () => {
     const rig = makeRig();
     const { lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     const before = rig.procedures().length;
 
     // 那一条流最后一片：`_session { session: null }`（本进程删与别处删在这一层是同一件事）
@@ -2069,7 +2073,7 @@ describe("图片：占位说事实，Ctrl+O 用本机默认程序打开", () => 
   it("占位行带上了尺寸与文件名（段上带着就给），只有 id 的那一张说未知", async () => {
     const rig = makeRig();
     const { lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     rig.emit({
       sessionUpdate: "user_message",
       message: imageMessage({ width: 800, height: 600, label: "shot.png" }) as AgentNS.Message,
@@ -2093,7 +2097,7 @@ describe("图片：占位说事实，Ctrl+O 用本机默认程序打开", () => 
   it("上传那一刻记下的事实：占位行给得出真实宽高与文件名", async () => {
     const rig = makeRig();
     const { lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     rememberAssetFacts([
       {
         id: "a-1",
@@ -2129,7 +2133,7 @@ describe("图片：占位说事实，Ctrl+O 用本机默认程序打开", () => 
     const openPath = vi.fn(async () => ({ kind: "opened" as const }));
     const writeTempImage = vi.fn(async () => "/tmp/aizen-image-1.png");
     const { stdin, lastFrame, unmount } = mountChat({ rig, deps: { openPath, writeTempImage } });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     rig.emit({
       sessionUpdate: "user_message",
       message: imageMessage() as AgentNS.Message,
@@ -2161,7 +2165,7 @@ describe("图片：占位说事实，Ctrl+O 用本机默认程序打开", () => 
     const openPath = vi.fn(async () => ({ kind: "opened" as const }));
     const writeTempImage = vi.fn(async () => "/tmp/aizen-image-1.png");
     const { stdin, lastFrame, unmount } = mountChat({ rig, deps: { openPath, writeTempImage } });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     rig.emit({ sessionUpdate: "user_message", message: imageMessage() as AgentNS.Message });
     await waitFor(() => (lastFrame() ?? "").includes("看这张"));
 
@@ -2187,7 +2191,7 @@ describe("图片：占位说事实，Ctrl+O 用本机默认程序打开", () => 
     const openPath = vi.fn(async () => ({ kind: "no-command" as const, command: "xdg-open" }));
     const writeTempImage = vi.fn(async () => "/tmp/aizen-image-1.png");
     const { stdin, lastFrame, unmount } = mountChat({ rig, deps: { openPath, writeTempImage } });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     rig.emit({ sessionUpdate: "user_message", message: imageMessage() as AgentNS.Message });
     await waitFor(() => (lastFrame() ?? "").includes("看这张"));
 
@@ -2203,7 +2207,7 @@ describe("图片：占位说事实，Ctrl+O 用本机默认程序打开", () => 
   it("这一段里没有打得开的图片：说一句（不弹一个点了会失败的选择器）", async () => {
     const rig = makeRig();
     const { stdin, lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     rig.emit({
       sessionUpdate: "user_message",
       message: { id: "u-plain", createdAt: 1, role: AgentNS.Role.User, content: "只有一句话" },
@@ -2223,7 +2227,7 @@ describe("转录：滚动态与显示起点", () => {
   it("PgUp 把视口切到滚动态（状态栏提示变更）", async () => {
     const rig = makeRig();
     const { stdin, lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     for (let i = 0; i < 200; i += 1) {
       rig.emit({
         sessionUpdate: "user_message",
@@ -2241,7 +2245,7 @@ describe("转录：滚动态与显示起点", () => {
   it("Ctrl+L 把显示起点推到末尾；那一段换过记忆之后接着画新的那份", async () => {
     const rig = makeRig();
     const { stdin, lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     rig.emit({
       sessionUpdate: "user_message",
       message: { id: "m1", createdAt: 1, role: AgentNS.Role.User, content: "旧问题" },
@@ -2272,7 +2276,7 @@ describe("转录：滚动态与显示起点", () => {
 
   it("斜杠菜单自底部锚定：首项紧贴输入框，其余候选向上生长", async () => {
     const { stdin, lastFrame, unmount } = mountChat();
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     stdin.write("/c");
     await waitFor(() => (lastFrame() ?? "").includes("/clear"));
     const frame = lastFrame() ?? "";
@@ -2299,7 +2303,7 @@ describe("转录：滚动态与显示起点", () => {
 
   it("菜单打开时 ↑ 选上一条、↓ 选下一条，到顶/底才环绕", async () => {
     const { stdin, lastFrame, unmount } = mountChat();
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     stdin.write("/");
     await flush();
     const hints = getCommandHints();
@@ -2361,7 +2365,7 @@ describe("流式增量：正在写的那一条读增量，定稿之后读整条"
   it("流式期间屏幕逐片长出来：每一片之后那一行都变了", async () => {
     const rig = makeRig();
     const { lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
 
     rig.emit({ sessionUpdate: "agent_message", message: placeholder() });
     await flush();
@@ -2391,7 +2395,7 @@ describe("流式增量：正在写的那一条读增量，定稿之后读整条"
   it("推理增量进推理那一段：与正文各占各的段，不并成一行", async () => {
     const rig = makeRig();
     const { lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
 
     rig.emit({ sessionUpdate: "agent_message", message: placeholder() });
     think(rig, "先想");
@@ -2413,7 +2417,7 @@ describe("流式增量：正在写的那一条读增量，定稿之后读整条"
   it("定稿那一条到了以后读整条：不留重复，也不把增量残片留在屏上", async () => {
     const rig = makeRig();
     const { lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
 
     rig.emit({ sessionUpdate: "agent_message", message: placeholder() });
     say(rig, "半句");
@@ -2445,7 +2449,7 @@ describe("流式增量：正在写的那一条读增量，定稿之后读整条"
     const rig = makeRig();
     // `session.open` 交回的就是内核手上那一条：那一轮已经在写，正文到了「前半段」
     const { lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
 
     const live = {
       ...placeholder(),
@@ -2483,7 +2487,7 @@ describe("流式增量：正在写的那一条读增量，定稿之后读整条"
 describe("输入块：不画分隔线，靠左竖线与底色划开", () => {
   it("输入区不再画分隔线：上去一行是块自己的上内边距", async () => {
     const { lastFrame, unmount } = mountChat();
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     const frame = lastFrame() ?? "";
     expect(frame).not.toContain("───");
     // 输入行上面那一行是块的顶：只有竖线 + 内边距，一个字的正文也没有

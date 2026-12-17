@@ -193,6 +193,29 @@ describe("StatusBar", () => {
   const plainRows = (props: Parameters<typeof statusBarRows>[0], columns: number) =>
     statusBarRows(props, columns).map((row) => normalize(row.map((s) => s.text).join("")));
 
+  it("身份块摆的是模型自己的名字，不是带供应商前缀的 id", () => {
+    // 真机上那一格拿的是配置里的 `name`（`opencode-go:deepseek-v4.1-flash` 这种 id 前半截是供应商）
+    const facts = {
+      ...factsOf(),
+      model: {
+        modelId: "opencode-go:deepseek-v4.1-flash",
+        name: "DeepSeek V4.1 Flash",
+        vision: false,
+        source: "session" as const,
+      },
+    };
+    const plain = plainRows({ blocks: statusBlocksOf(facts) }, 400).join(" ");
+    expect(plain).toContain("DeepSeek V4.1 Flash");
+    expect(plain).not.toContain("opencode-go");
+    expect(plain).not.toContain("deepseek-v4.1-flash");
+    // 名字都取不到（配置里连这一台都找不到）才写那个「—」
+    const nameless = statusBlocksOf({
+      ...facts,
+      model: { ...facts.model, name: "" },
+    });
+    expect(plainRows({ blocks: nameless }, 400).join(" ")).toContain(t("status.noModel"));
+  });
+
   it("身份块只有两段：模型 · 思考 档位（「当前助手」那一格已经从状态栏拿掉）", () => {
     // 内容断言走纯函数：`ink-testing-library` 的终端只有 100 列，超宽的行会被裁掉
     const rows = plainRows({ blocks: blocksOf() }, 400);
@@ -860,11 +883,11 @@ describe("stripCwdNote", () => {
 });
 
 describe("messageToLines（直接按 messages 渲染）", () => {
-  it("user 消息 → 空行 + 标题 + 缩进正文", () => {
+  it("user 消息 → 空行 + 标题 + 正文（正文与标题左对齐，行首不缩进）", () => {
     const lines = messageToLines(msg({ role: AgentNS.Role.User, content: "你好" }), 80);
     expect(lines[0].kind).toBe("gap");
     expect(lines[1].text).toBe("你");
-    expect(lines[2].text).toBe("  你好");
+    expect(lines[2].text).toBe("你好");
   });
 
   it("user 消息剥离工作目录后缀", () => {
@@ -872,7 +895,7 @@ describe("messageToLines（直接按 messages 渲染）", () => {
       msg({ role: AgentNS.Role.User, content: "你好\n当前工作目录: /tmp" }),
       80,
     );
-    expect(lines[2].text).toBe("  你好");
+    expect(lines[2].text).toBe("你好");
   });
 
   it("user 消息也走 markdown 着色：标记符原样留着，只染色", () => {
@@ -882,7 +905,7 @@ describe("messageToLines（直接按 messages 渲染）", () => {
     );
     const body = lines[2]!;
     // 文本一个字都不少（着色不做语义渲染，用户原话必须原样留在屏上）
-    expect(body.text).toBe("  **粗体** 与 `代码`");
+    expect(body.text).toBe("**粗体** 与 `代码`");
     expect(body.spans?.length ?? 0).toBeGreaterThan(1);
     // 粗体那一段加粗（`strong` 只给 bold、不写死颜色），行内代码那一段有颜色
     expect(body.spans?.some((span) => span.bold === true)).toBe(true);
@@ -895,9 +918,9 @@ describe("messageToLines（直接按 messages 渲染）", () => {
       80,
     );
     const texts = lines.map((line) => line.text);
-    expect(texts).toContain("  ```js");
-    expect(texts).toContain("  ```");
-    expect(texts).toContain("  const a = 1;");
+    expect(texts).toContain("```js");
+    expect(texts).toContain("```");
+    expect(texts).toContain("const a = 1;");
     // 代码段按 js 词法上色（关键字那一段带颜色）
     expect(lines.some((line) => line.spans?.some((span) => span.color !== undefined))).toBe(true);
   });
@@ -1034,9 +1057,9 @@ describe("messageToLines（直接按 messages 渲染）", () => {
       80,
     );
     const texts = lines.map((line) => line.text);
-    expect(texts).toContain("  看这张");
+    expect(texts).toContain("看这张");
     expect(texts.some((text) => text.includes("图片 1") && text.includes("Ctrl+O"))).toBe(true);
-    expect(texts).toContain("  尺寸：4 × 5");
+    expect(texts).toContain("尺寸：4 × 5");
   });
 });
 

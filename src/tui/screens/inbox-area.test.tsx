@@ -11,7 +11,14 @@ import { afterEach, describe, expect, it } from "vitest";
 import { Box } from "ink";
 import { render } from "ink-testing-library";
 import { DEFAULT_LOCALE, setLocale, t } from "../../i18n/index.js";
-import { InboxArea, inboxAreaLines, INBOX_MAX_ROWS } from "../components.js";
+import {
+  InboxArea,
+  inboxAreaLines,
+  inboxAreaWidth,
+  inboxBarColor,
+  INBOX_MAX_ROWS,
+} from "../components.js";
+import { theme } from "../theme.js";
 import { computeChatLayout } from "./layout.js";
 import { computeInputCursorPosition } from "./input.js";
 import { displayWidth } from "../text.js";
@@ -41,7 +48,7 @@ describe("InboxArea：显示规则", () => {
     setLocale("zh");
     const { lastFrame, unmount } = render(
       <Box flexDirection="column" width={60}>
-        <InboxArea items={[]} />
+        <InboxArea items={[]} columns={60} />
       </Box>,
     );
     expect(lines(lastFrame() ?? "")).toHaveLength(0);
@@ -54,7 +61,7 @@ describe("InboxArea：显示规则", () => {
     setLocale("zh");
     const { lastFrame, unmount } = render(
       <Box flexDirection="column" width={60}>
-        <InboxArea items={[item("先跑一遍测例再说")]} />
+        <InboxArea items={[item("先跑一遍测例再说")]} columns={60} />
       </Box>,
     );
     const frame = lastFrame() ?? "";
@@ -69,6 +76,7 @@ describe("InboxArea：显示规则", () => {
     const { lastFrame, unmount } = render(
       <Box flexDirection="column" width={60}>
         <InboxArea
+          columns={60}
           items={[
             item("高优先级那句", { priority: "high" }),
             item("低优先级那句", { priority: "low" }),
@@ -88,7 +96,7 @@ describe("InboxArea：显示规则", () => {
     const items = [item("第一句"), item("第二句"), item("第三句"), item("第四句")];
     const { lastFrame, unmount } = render(
       <Box flexDirection="column" width={60}>
-        <InboxArea items={items} />
+        <InboxArea items={items} columns={60} />
       </Box>,
     );
     const rendered = lines(lastFrame() ?? "");
@@ -108,7 +116,7 @@ describe("InboxArea：显示规则", () => {
     const preview = `${"很长的排队摘要".repeat(20)}结尾标记`;
     const { lastFrame, unmount } = render(
       <Box flexDirection="column" width={30}>
-        <InboxArea items={[item(preview)]} />
+        <InboxArea items={[item(preview)]} columns={30} />
       </Box>,
     );
     const rendered = lines(lastFrame() ?? "");
@@ -125,6 +133,7 @@ describe("InboxArea：显示规则", () => {
     const { lastFrame, unmount } = render(
       <Box flexDirection="column" width={60}>
         <InboxArea
+          columns={60}
           items={[
             item("会话里排的一句", {
               messageId: "m-session",
@@ -144,6 +153,27 @@ describe("InboxArea：显示规则", () => {
     // 12 字符以内原样、超了截断加 `…`
     expect(frame).toContain("webhook-rela…");
     expect(frame).not.toContain("webhook-relay-alpha");
+    unmount();
+  });
+});
+
+describe("InboxArea：照输入块那副样子（左边色条 + 右边底色块）", () => {
+  it("色条按优先级分色：high 与 low 各一色，彼此分得开", () => {
+    expect(inboxBarColor("high")).toBe(theme.warn);
+    expect(inboxBarColor("high")).not.toBe(inboxBarColor("low"));
+  });
+
+  it("外框与输入块、通知栏同宽，正文让出色条与块内边距（左起 3 列）", () => {
+    setLocale("zh");
+    expect(inboxAreaWidth(80)).toBe(76);
+    const { lastFrame, unmount } = render(
+      <Box flexDirection="column" width={80}>
+        <InboxArea items={[item("先跑一遍测例再说")]} columns={80} />
+      </Box>,
+    );
+    const first = (lastFrame() ?? "").split("\n")[0] ?? "";
+    // 色条 1 列（明文里只是一个空格）+ 块内左边距 2 列
+    expect(first.startsWith("   high")).toBe(true);
     unmount();
   });
 });

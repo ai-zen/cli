@@ -11,11 +11,8 @@ import { displayWidth, graphemes } from "../text.js";
 
 /** 正文区折行宽度（`contentLines` 的调用方传的是 `innerWidth(columns)` = columns − 4） */
 const WIDTH = 40;
-/** `contentLines` 每行自带 2 列缩进，故单行显示宽度的硬上限是折行宽度 + 2 */
-const HARD_LIMIT = WIDTH + 2;
-
-/** 去掉每行开头的 2 列缩进，还原成内容 */
-const stripIndent = (line: string): string => graphemes(line).slice(2).join("");
+/** 行首不再有缩进（标题与正文同一条竖线），单行显示宽度的硬上限就是折行宽度 */
+const HARD_LIMIT = WIDTH;
 
 const lineWidths = (text: string): number[] =>
   contentLines("content", "k", text, WIDTH).map((line) => displayWidth(line.text));
@@ -53,7 +50,7 @@ describe("contentLines 折行宽度（字素簇）", () => {
   it("折行不丢内容（按字素簇还原后与原文一致）", () => {
     const text = "❤️".repeat(30);
     const restored = contentLines("content", "k", text, WIDTH)
-      .map((line) => stripIndent(line.text))
+      .map((line) => line.text)
       .join("");
     expect(restored).toBe(text);
   });

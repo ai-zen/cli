@@ -146,7 +146,8 @@ function renderMessageLines(
     tools.forEach((tool, i) => {
       const name = tool.function?.name ?? "";
       const args = tool.function?.arguments ?? "";
-      lines.push(spanLine(`${key}-t${i}`, "tool", clipSpans(toolSpans(name, args), columns - 2)));
+      // 工具那一行也不带缩进（见 `lines.ts` 的 `contentLines`）：可用的列数与正文一样是 `innerWidth`
+      lines.push(spanLine(`${key}-t${i}`, "tool", clipSpans(toolSpans(name, args), width)));
     });
     if (content) {
       if (lines.length > 2) lines.push({ key: `${key}-cgap`, kind: "gap", text: " " });

@@ -206,7 +206,10 @@ function statusBlockSegments(block: StatusBlock, hint: string | undefined): Stat
       const { model, thinking } = block.facts;
       const view = thinkingView(thinking);
       return [
-        { text: model.modelId ?? t("status.noModel"), color: theme.accent },
+        // 显示的是**这台模型自己的名字**（`ModelState.name`，配置里那一格 `name`）：`modelId` 带着
+        // 供应商前缀（`opencode-go:deepseek-v4.1-flash`），状态栏那一行没地方摆供应商 —— 那是 `/model`
+        // 那一屏的事（它一屏只列一个供应商）。名字空着（配置里连这一台都找不到）才写那个「—」。
+        { text: model.name === "" ? t("status.noModel") : model.name, color: theme.accent },
         { text: t("status.effort"), color: theme.dim },
         { text: view.text, color: view.dimmed ? theme.faint : theme.reasoning },
       ];
@@ -419,31 +422,82 @@ export function inboxPrefix(source: AgentNS.MessageSource): string {
   return label.length > INBOX_SOURCE_MAX ? `${label.slice(0, INBOX_SOURCE_MAX)}…` : label;
 }
 
-export function InboxArea({ items, dim }: { items: readonly InboxItem[]; dim?: boolean }) {
+/** 排队区左边那条色条：优先级高的给黄（还压着没处理的那几句），低的给暗色 */
+const INBOX_BAR: Record<InboxItem["priority"], string> = {
+  high: theme.warn,
+  low: theme.dim,
+};
+
+/** 「还有 N 条」那一行不是哪一条消息，色条给最暗那一档 */
+const INBOX_MORE_BAR = theme.faint;
+
+const SCREEN_INSET = 4;
+const INBOX_BAR_WIDTH = 1;
+const INBOX_PADDING_X = 2;
+
+/** 排队区外框宽度：与输入块、通知栏左右对齐（整屏宽减两侧各 2 列留白） */
+export function inboxAreaWidth(columns: number): number {
+  return Math.max(8, columns - SCREEN_INSET);
+}
+
+/** 某一档优先级的色条颜色 */
+export function inboxBarColor(priority: InboxItem["priority"]): string {
+  return INBOX_BAR[priority];
+}
+
+/**
+ * 排队区（还压着没发出去的那几句）：照输入块那副样子 —— 左边一列实心色条、右边一块底色。
+ *
+ * 底色用 `theme.surfaceRaised`（与通知栏同一层，比输入块那一层亮一档）：它紧贴在输入块上面，
+ * 同色就与草稿连成一块，分不出哪几行是「还没发的话」、哪一行是「正在打的字」。
+ * 色条按优先级分色（`inboxBarColor`），一行一格，同一条连着的那几行自然连成一根。
+ */
+export function InboxArea({
+  items,
+  columns,
+  dim,
+}: {
+  items: readonly InboxItem[];
+  /** 整屏列数：外框宽度与块内宽度都从它算（与输入块、通知栏同一个几何） */
+  columns: number;
+  dim?: boolean;
+}) {
   if (items.length === 0) return null;
   const overflow = items.length > INBOX_MAX_ROWS;
   const shown = overflow ? items.slice(0, INBOX_MAX_ROWS - 1) : items;
   const remaining = items.length - shown.length;
+  const width = inboxAreaWidth(columns);
   return (
-    <Box flexDirection="column">
-      {shown.map((item) => (
-        <Box key={item.messageId} paddingX={1}>
-          <Text wrap="truncate" dimColor={dim}>
+    <Box flexDirection="row" width={width} flexShrink={0}>
+      <Box flexDirection="column" width={INBOX_BAR_WIDTH} flexShrink={0}>
+        {shown.map((item) => (
+          // 空的 Box 不给高度就是 0 行（与通知栏那一列同一个道理）
+          <Box key={item.messageId} height={1} backgroundColor={INBOX_BAR[item.priority]} />
+        ))}
+        {overflow ? <Box height={1} backgroundColor={INBOX_MORE_BAR} /> : null}
+      </Box>
+      <Box
+        flexDirection="column"
+        width={width - INBOX_BAR_WIDTH}
+        paddingLeft={INBOX_PADDING_X}
+        paddingRight={INBOX_PADDING_X}
+        backgroundColor={theme.surfaceRaised}
+      >
+        {shown.map((item) => (
+          <Text key={item.messageId} wrap="truncate" dimColor={dim}>
             <Text color={theme.dim} dimColor={dim}>
               {item.priority}
             </Text>
             <Text color={theme.dim} dimColor={dim}>{` ${inboxPrefix(item.source)}`}</Text>
             <Text color={theme.reasoning} dimColor={dim}>{` ${item.preview}`}</Text>
           </Text>
-        </Box>
-      ))}
-      {overflow ? (
-        <Box paddingX={1}>
+        ))}
+        {overflow ? (
           <Text color={theme.dim} wrap="truncate" dimColor={dim}>
             {t("inbox.more", { n: remaining })}
           </Text>
-        </Box>
-      ) : null}
+        ) : null}
+      </Box>
     </Box>
   );
 }

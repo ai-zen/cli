@@ -1496,7 +1496,7 @@ export function Chat(props: ChatScreenProps) {
               />
             ) : null}
 
-            <InboxArea items={inboxItems} dim={overlayOpen} />
+            <InboxArea items={inboxItems} columns={cols} dim={overlayOpen} />
 
             {/*
              * 输入块（照 opencode 的 Prompt）：左边一条实心色块当竖线（颜色说的是此刻什么状态），右边是

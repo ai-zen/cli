@@ -164,7 +164,7 @@ export function spanLine(key: string, kind: LineKind, spans: Span[]): RLine {
 }
 
 export function toolSpans(name: string, args: string): Span[] {
-  const spans: Span[] = [{ text: "  " }, { text: `⚙ ${name}`, color: theme.tool }];
+  const spans: Span[] = [{ text: `⚙ ${name}`, color: theme.tool }];
   const inline = args.replace(/\s+/g, " ").trim();
   if (inline) {
     spans.push(scopeSpan("(", "punctuation"));
@@ -174,6 +174,12 @@ export function toolSpans(name: string, args: string): Span[] {
   return spans;
 }
 
+/**
+ * 正文那几行：按 `width` 折行、逐行着色。
+ *
+ * **行首不加缩进**：整屏已经在两侧各留了 2 列（`Chat` 那一个 `paddingX={2}`），正文再缩 2 列的话，
+ * 角色名（`你` / `AI`，它们顶格）与正文就不在同一条竖线上 —— 一眼看上去像是两件事。
+ */
 export function contentLines(kind: LineKind, key: string, text: string, width: number): RLine[] {
   const out: RLine[] = [];
   let n = 0;
@@ -181,18 +187,16 @@ export function contentLines(kind: LineKind, key: string, text: string, width: n
     const isCode = seg.type === "code";
     if (isCode) {
       const open = seg.lang ? `\`\`\`${seg.lang}` : "```";
-      out.push(spanLine(`${key}-${n++}`, kind, [{ text: "  " }, { text: open, color: theme.dim }]));
+      out.push(spanLine(`${key}-${n++}`, kind, [{ text: open, color: theme.dim }]));
     }
     const lang = isCode ? seg.lang : "markdown";
     for (const rowTokens of splitTokenLines(highlightCode(seg.text, lang))) {
       for (const rowSpans of wrapSpans(tokensToSpans(rowTokens), width, !isCode)) {
-        out.push(spanLine(`${key}-${n++}`, kind, [{ text: "  " }, ...rowSpans]));
+        out.push(spanLine(`${key}-${n++}`, kind, rowSpans));
       }
     }
     if (isCode) {
-      out.push(
-        spanLine(`${key}-${n++}`, kind, [{ text: "  " }, { text: "```", color: theme.dim }]),
-      );
+      out.push(spanLine(`${key}-${n++}`, kind, [{ text: "```", color: theme.dim }]));
     }
   }
   return out;
