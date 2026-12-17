@@ -21,6 +21,11 @@ export const theme = {
    * 是黑的，落在这块 #0f172a 上等于看不见。
    */
   surface: "#0f172a",
+  /**
+   * 底带上垫高一层的那一档（slate-800）：输入框用它，比底带亮一档就浮起来了。
+   * 与 `surface` 一起构成「对话区（终端底色）/ 底带 / 输入框」三层，代替旧的框线与分隔线。
+   */
+  surfaceRaised: "#1e293b",
 };
 
 export interface TextStyle {

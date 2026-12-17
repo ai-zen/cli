@@ -36,7 +36,7 @@ export function agentTabStyle(active: boolean): {
   backgroundColor?: string;
 } {
   return {
-    color: active ? theme.assistant : theme.faint,
+    color: active ? theme.assistant : theme.dim,
     bold: active,
     backgroundColor: active ? theme.border : undefined,
   };

@@ -229,7 +229,8 @@ function statusBlockSegments(block: StatusBlock, hint: string | undefined): Stat
       return rateText ? [{ text: rateText, color: theme.tool }] : [];
     }
     case "keys":
-      return hint ? [{ text: hint, color: theme.faint }] : [];
+      // 底带上是深色底块，`faint` 落上去太暗（对比度不到 2:1）—— 提示那一行得看得见
+      return hint ? [{ text: hint, color: theme.dim }] : [];
   }
 }
 
@@ -313,9 +314,7 @@ export function BottomMenu({ items, selected, maxRows, columns, topLine }: Botto
           return (
             <Box key={item.key}>
               <Text wrap="truncate">
-                <Text color={isActive ? theme.brand[0] : theme.faint}>
-                  {isActive ? "❯ " : "  "}
-                </Text>
+                <Text color={isActive ? theme.brand[0] : theme.dim}>{isActive ? "❯ " : "  "}</Text>
                 <Text bold color={isActive ? theme.highlight : theme.assistant}>
                   {row.label}
                 </Text>
@@ -367,7 +366,7 @@ export function InboxArea({ items }: { items: readonly InboxItem[] }) {
           <Text wrap="truncate">
             <Text color={theme.dim}>{item.priority}</Text>
             <Text color={theme.dim}>{` ${inboxPrefix(item.source)}`}</Text>
-            <Text color={theme.faint}>{` ${item.preview}`}</Text>
+            <Text color={theme.reasoning}>{` ${item.preview}`}</Text>
           </Text>
         </Box>
       ))}

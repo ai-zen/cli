@@ -1377,6 +1377,17 @@ export function Chat(props: ChatScreenProps) {
 
   animatingRef.current = state === "working" || agentTabs.some((tab) => tab.status === "working");
 
+  /**
+   * 输入框那个箭头的颜色随状态走：闲时品牌青、生成中蓝、收信那一闸拉上时黄。
+   *
+   * 它取代了旧版分隔线上那一条「现在是什么态」的隐式信号：没有线了，就只能靠颜色说。
+   */
+  const promptTone = working
+    ? theme.running
+    : session?.outputPaused === true
+      ? theme.warn
+      : theme.brand[0];
+
   // 浮层是一个**浮在整屏上**的方块：底下的界面照画，它压在最上面居中。旧版是把底部那一块换成它
   // （占掉 `pickerLines` 行，整屏对话被顶上去）—— 那不像弹窗，像换了一屏。
   const overlay = pickerState ? (
@@ -1417,7 +1428,12 @@ export function Chat(props: ChatScreenProps) {
           <LineView key={line.key} line={line} />
         ))}
 
-        <Box flexDirection="column">
+        {/*
+         * 底部这一大片（子 Agent 标签 / 通知 / 斜杠菜单 / 阶段行 / 排队区 / 输入框 / 状态栏）是
+         * **一整条底色带**，靠颜色与上面的对话区划开 —— 旧版靠输入框上面那一条 `─` 分隔线。
+         * 底色带不漏行：漏一行底下的文字就透上来，那一条看上去就是脏的。
+         */}
+        <Box flexDirection="column" backgroundColor={theme.surface}>
           {agentTabs.length > 0 ? <AgentTabs tabs={agentTabs} activeId={activeTabId} /> : null}
           <NoticeBar lines={noticeBar.lines} hint={noticeBar.hint} />
 
@@ -1436,26 +1452,30 @@ export function Chat(props: ChatScreenProps) {
           {phaseText ? <PhaseLine label={phaseText} /> : null}
 
           <InboxArea items={inboxItems} />
-          <Box paddingX={1}>
-            <Text color={theme.border} wrap="truncate">
-              {"─".repeat(Math.max(1, cols - 2))}
-            </Text>
-          </Box>
-          <Box flexDirection="column" paddingX={1}>
+          {/*
+           * 输入框是底带上垫高的一层：比底带亮一档的底 + 上下各一行内边距。
+           * 里面的字**每一个都得显式给色**：底块一铺，浅色终端下的默认前景色（黑）就沉进去了。
+           */}
+          <Box
+            flexDirection="column"
+            paddingX={1}
+            paddingY={1}
+            backgroundColor={theme.surfaceRaised}
+          >
             {shownLines.map((line, i) => {
               const prompt =
                 i === 0 && inputWin.from === 0 ? (
-                  <Text color={theme.brand[0]} bold>
+                  <Text color={promptTone} bold>
                     {"❯ "}
                   </Text>
                 ) : (
-                  <Text>{"  "}</Text>
+                  <Text color={theme.assistant}>{"  "}</Text>
                 );
               if (isPlaceholder) {
                 return (
                   <Text key={i} wrap="truncate">
                     {prompt}
-                    <Text color={theme.faint}>{line}</Text>
+                    <Text color={theme.dim}>{line}</Text>
                   </Text>
                 );
               }
@@ -1464,6 +1484,7 @@ export function Chat(props: ChatScreenProps) {
                   <CursorInputRow
                     key={i}
                     firstLine={i === 0}
+                    tone={promptTone}
                     before={cursorBefore}
                     at={cursorAt}
                     after={cursorAfter}
@@ -1474,14 +1495,14 @@ export function Chat(props: ChatScreenProps) {
               return (
                 <Text key={i} wrap="truncate">
                   {prompt}
-                  <Text>{line}</Text>
+                  <Text color={theme.assistant}>{line}</Text>
                 </Text>
               );
             })}
           </Box>
-        </Box>
 
-        <StatusBar {...statusProps} />
+          <StatusBar {...statusProps} />
+        </Box>
 
         {/* 浮层写在最后：ink 按渲染次序往格子坐标上盖字，后写的压住先写的 */}
         {overlay === null ? null : (

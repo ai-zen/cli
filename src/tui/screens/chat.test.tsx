@@ -94,12 +94,18 @@ const waitFor = (predicate: () => boolean, ms = 2_000): Promise<void> =>
 const rowOf = (frame: string, needle: string) =>
   frame.split("\n").findIndex((row) => row.includes(needle));
 
-/** 取帧里输入框那一行的内容（分隔线之后、状态栏之前） */
-const inputLineOf = (frame: string): string => {
-  const lines = frame.split("\n");
-  const divider = lines.map((line) => line.includes("───")).lastIndexOf(true);
-  return divider >= 0 ? (lines[divider + 1] ?? "") : "";
-};
+/**
+ * 输入框那一行的行号（-1 = 没渲染）。
+ *
+ * 旧版输入框上面有一条 `─` 分隔线，取「最后一条分隔线的下一行」就够了；分隔线现在换成了底色带，
+ * 于是改成认那一行的行首：输入行的 `❯` 在一格缩进之后，菜单行的 `❯` 在两格缩进之后（见下面
+ * `highlightedCommand`），靠这一列之差分开；菜单展开时它在输入框之上，所以取**最下面**那一行。
+ */
+const inputRowOf = (frame: string): number =>
+  frame.split("\n").findLastIndex((line) => line.startsWith(" ❯ "));
+
+/** 取帧里输入框那一行的内容 */
+const inputLineOf = (frame: string): string => frame.split("\n")[inputRowOf(frame)] ?? "";
 
 /** 状态栏把「数字 + 单位」用不换行空格绑定，断言前统一归一化 */
 const normalised = (frame: string): string => frame.replace(/\u00a0/g, " ");
@@ -594,7 +600,7 @@ describe("投递：开闸 → 投递 → 等回话", () => {
 // ═══════════════════════════════ 忙闲与阶段行 ═══════════════════════════════
 
 describe("忙闲：阶段行、排队区与状态栏", () => {
-  it("手上在动时：阶段行在分隔线之上，输入框仍在分隔线之下", async () => {
+  it("手上在动时：阶段行在输入框之上，输入框仍占着最下面那一层", async () => {
     const rig = makeRig();
     const { lastFrame, unmount } = mountChat({ rig });
     await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
@@ -602,9 +608,11 @@ describe("忙闲：阶段行、排队区与状态栏", () => {
     await waitFor(() => (lastFrame() ?? "").includes("连接中"));
     const frame = lastFrame() ?? "";
     const phase = rowOf(frame, "连接中");
-    const divider = rowOf(frame, "───");
+    const input = inputRowOf(frame);
     expect(phase).toBeGreaterThanOrEqual(0);
-    expect(phase).toBe(divider - 1);
+    expect(input).toBeGreaterThanOrEqual(0);
+    // 两区相邻，中间只隔输入框的那一行上内边距（`paddingY={1}`）
+    expect(phase).toBe(input - 2);
     expect(inputLineOf(frame)).toContain("输入消息");
     unmount();
   });
@@ -637,13 +645,13 @@ describe("忙闲：阶段行、排队区与状态栏", () => {
 
     const frame = lastFrame() ?? "";
     const rows = frame.split("\n");
-    const divider = rowOf(frame, "───");
-    expect(rowOf(frame, "还有一句")).toBeLessThan(divider);
-    expect(rowOf(frame, "再一句")).toBeLessThan(divider);
+    const input = inputRowOf(frame);
+    expect(rowOf(frame, "还有一句")).toBeLessThan(input);
+    expect(rowOf(frame, "再一句")).toBeLessThan(input);
     // 阶段行说的是手上在干什么，不是「排队中」
     const phaseRow = rows.findIndex((row) => row.includes(t("phase.connecting")));
     expect(phaseRow).toBeGreaterThanOrEqual(0);
-    expect(phaseRow).toBeLessThan(divider);
+    expect(phaseRow).toBeLessThan(input);
     // 「排队」只出现在队列那两句自己的行首（`inbox.pending` 前缀），一行一句
     const queueRows = rows.filter((row) => row.includes("排队"));
     expect(queueRows).toHaveLength(2);
@@ -728,7 +736,7 @@ describe("忙闲：阶段行、排队区与状态栏", () => {
     await waitFor(() => (lastFrame() ?? "").includes("/editor"));
     const frame = lastFrame() ?? "";
     expect(frame).toContain("/exit");
-    expect(rowOf(frame, "/editor")).toBeLessThan(rowOf(frame, "───"));
+    expect(rowOf(frame, "/editor")).toBeLessThan(inputRowOf(frame));
     unmount();
   });
 
@@ -796,9 +804,8 @@ describe("交接期间：不发、说清楚、只留中断", () => {
     const frame = lastFrame() ?? "";
     const rows = frame.split("\n");
     const phaseRow = rows.findIndex((row) => row.includes(t("phase.handoff")));
-    const dividerRow = rows.findIndex((row) => row.includes("───"));
     expect(phaseRow).toBeGreaterThanOrEqual(0);
-    expect(phaseRow).toBe(dividerRow - 1);
+    expect(phaseRow).toBe(inputRowOf(frame) - 2);
     unmount();
   });
 
@@ -2218,7 +2225,7 @@ describe("转录：滚动态与显示起点", () => {
     unmount();
   });
 
-  it("斜杠菜单自底部锚定：首项紧贴分隔线，其余候选向上生长", async () => {
+  it("斜杠菜单自底部锚定：首项紧贴输入框，其余候选向上生长", async () => {
     const { stdin, lastFrame, unmount } = mountChat();
     await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
     stdin.write("/c");
@@ -2226,11 +2233,11 @@ describe("转录：滚动态与显示起点", () => {
     const frame = lastFrame() ?? "";
     const clear = rowOf(frame, "/clear");
     const config = rowOf(frame, "/config");
-    const separator = rowOf(frame, "───");
     expect(clear).toBeGreaterThanOrEqual(0);
     expect(config).toBeGreaterThanOrEqual(0);
     expect(config).toBeLessThan(clear);
-    expect(separator).toBe(clear + 1);
+    // 菜单最后一行 → 输入框那一行上内边距 → 输入行
+    expect(inputRowOf(frame)).toBe(clear + 2);
     expect(frame.split("\n")[clear]).toContain("❯");
     unmount();
   });
@@ -2424,5 +2431,17 @@ describe("流式增量：正在写的那一条读增量，定稿之后读整条"
 
     // 同一份增量（同样两格长度）再来一次：命中缓存，还是同一个引用
     expect(cachedMessageToLines(message, 80, { text: "一二", reasoning: "想" })).toBe(third);
+  });
+});
+
+describe("底带：两区靠底色划开，不画分隔线", () => {
+  it("输入区不再画分隔线：两区靠底色带划开", async () => {
+    const { lastFrame, unmount } = mountChat();
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
+    const frame = lastFrame() ?? "";
+    expect(frame).not.toContain("───");
+    // 输入行上面那一行是输入框自己的上内边距（空行），不是一条线
+    expect(frame.split("\n")[inputRowOf(frame) - 1]?.trim()).toBe("");
+    unmount();
   });
 });

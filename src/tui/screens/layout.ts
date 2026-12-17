@@ -6,6 +6,14 @@ import { PANEL_CHROME_ROWS } from "../components.js";
 export const STATUS_BAR_LINES = 2;
 
 /**
+ * 输入框上下各一行内边距（`paddingY={1}`）：输入框是底带上墊高的一层。
+ *
+ * 旧版这个位置是一条 `─` 分隔线（1 行），现在是亮一档的底色块加两行内边距 —— 分隔线没了、
+ * 高度多了 1 行，这一格就是那笔账。
+ */
+export const INPUT_FIELD_PADDING_ROWS = 2;
+
+/**
  * 浮层面板高几行：内容条数加上面板的固定行数（`PANEL_CHROME_ROWS`，那份在 `components.tsx` 的
  * `Panel` 上 —— 面板长什么样与这个数必须是一份，否则算出来的条数能把面板撑出屏）。
  *
@@ -74,7 +82,7 @@ export function computeChatLayout(input: ChatLayoutInput): ChatLayout {
     attachmentLines +
     phaseLines +
     inboxLines +
-    1 +
+    INPUT_FIELD_PADDING_ROWS +
     inputHeight +
     statusBarLines;
   const hintRows = Math.min(Math.max(0, input.hintCount), Math.max(0, input.rows - fixedBottom));

@@ -361,7 +361,7 @@ describe("StatusBar", () => {
       hintCount: 0,
       statusBarLines: rows.length,
     });
-    expect(layout.bottomLines).toBe(1 /* 分隔线 */ + 1 /* 输入 */ + rows.length);
+    expect(layout.bottomLines).toBe(2 /* 输入框上下一行内边距 */ + 1 /* 输入 */ + rows.length);
   });
 
   it("Ink 实际渲染的行数与 statusBarRows 量出的行数一致（否则整帧会高一行）", () => {
@@ -1038,16 +1038,16 @@ describe("computeChatLayout（吸底 + 应用内翻页）", () => {
 
   it("空转录：会话区全部补齐，行数 = rows − 底部区域", () => {
     const layout = computeChatLayout(base);
-    // 通知栏 0 + 分隔线 1 + 斜杠菜单 0 + 输入 1 + 两行状态栏 2
-    expect(layout.bottomLines).toBe(4);
-    expect(layout.lines).toHaveLength(20);
+    // 通知栏 0 + 输入框上下一行内边距 2 + 斜杠菜单 0 + 输入 1 + 两行状态栏 2
+    expect(layout.bottomLines).toBe(5);
+    expect(layout.lines).toHaveLength(19);
     expect(layout.lines.every((l) => l.kind === "gap")).toBe(true);
   });
 
   it("anchor: center 时余量上下均分（空会话的品牌块居中）", () => {
     const layout = computeChatLayout({ ...base, transcript: [line(0)], anchor: "center" });
-    expect(layout.lines).toHaveLength(20);
-    // 会话区 20 行、内容 1 行 → 余量 19：上 9 下 10（多的一行留给下方）
+    expect(layout.lines).toHaveLength(19);
+    // 会话区 19 行、内容 1 行 → 余量 18：上 9 下 9
     expect(layout.lines[9].text).toBe("L0");
     expect(layout.lines.slice(0, 9).every((l) => l.kind === "gap")).toBe(true);
     expect(layout.lines.slice(10).every((l) => l.kind === "gap")).toBe(true);
@@ -1056,8 +1056,8 @@ describe("computeChatLayout（吸底 + 应用内翻页）", () => {
   it("内容超出时自底部截断，最新一条在最后", () => {
     const transcript = Array.from({ length: 30 }, (_, i) => line(i));
     const layout = computeChatLayout({ ...base, transcript });
-    expect(layout.lines).toHaveLength(20);
-    expect(layout.lines[19].text).toBe("L29");
+    expect(layout.lines).toHaveLength(19);
+    expect(layout.lines[18].text).toBe("L29");
   });
 
   it("通知栏抬高底部区域、压缩会话区", () => {
@@ -1069,8 +1069,8 @@ describe("computeChatLayout（吸底 + 应用内翻页）", () => {
   it("浮层不进排版的账：面板浮在整屏上，不占对话的行", () => {
     // 本用例对称地把「账」钉在它该在的地方：`computeChatLayout` 只认底部那几个区域，
     // 浮层能不能放下由 `pickerCapacity` 那一侧管（面板行数 ≤ 整帧行数），两处各算各的。
-    expect(computeChatLayout(base).bottomLines).toBe(4);
-    expect(computeChatLayout({ ...base, hintCount: 0 }).bottomLines).toBe(4);
+    expect(computeChatLayout(base).bottomLines).toBe(5);
+    expect(computeChatLayout({ ...base, hintCount: 0 }).bottomLines).toBe(5);
   });
 
   it("viewTop 指定时显示对应窗口，越界钳制", () => {
@@ -1080,11 +1080,11 @@ describe("computeChatLayout（吸底 + 应用内翻页）", () => {
     expect(top.scrolled).toBe(true);
     expect(top.lines[0].text).toBe("L0");
     const high = computeChatLayout({ ...base, transcript, viewTop: 9999 });
-    expect(high.viewTop).toBe(10);
+    expect(high.viewTop).toBe(11);
     expect(high.scrolled).toBe(false);
   });
 
-  it("阶段行（分隔线之上那一行）单独占一行：不抢输入框的位置", () => {
+  it("阶段行（底带里那一行）单独占一行：不抢输入框的位置", () => {
     const without = computeChatLayout(base);
     const withPhase = computeChatLayout({ ...base, phaseLines: 1 });
     expect(withPhase.bottomLines).toBe(without.bottomLines + 1);
@@ -1119,16 +1119,16 @@ describe("computeChatLayout（吸底 + 应用内翻页）", () => {
   });
 
   it("菜单想吃的行数由布局按剩余空间放行，不设固定行数上限（L14/L16）", () => {
-    // rows 24 的固定底部：分隔线 1 + 输入 1 + 状态栏 2 = 4 → 菜单最多能拿到 20 行
+    // rows 24 的固定底部：输入框上下一行内边距 2 + 输入 1 + 状态栏 2 = 5 → 菜单最多能拿到 19 行
     const many = computeChatLayout({ ...base, hintCount: 30 });
-    expect(many.hintRows).toBe(20);
+    expect(many.hintRows).toBe(19);
     expect(many.bottomLines).toBe(24);
     expect(many.lines).toHaveLength(0);
 
     // 候选不多时按实际条数占位，不预留空白
     const few = computeChatLayout({ ...base, hintCount: 3 });
     expect(few.hintRows).toBe(3);
-    expect(few.bottomLines).toBe(7);
+    expect(few.bottomLines).toBe(8);
   });
 
   it("浮层打开时菜单不占行：这一格由主屏传 hintCount=0 关掉，布局层不另设开关", () => {
@@ -1195,14 +1195,14 @@ describe("computeInputCursorPosition（IME 光标定位）", () => {
     expect(computeInputCursorPosition({ ...base, placeholder: true }).x).toBe(3);
   });
 
-  it("y 计入会话区 / 斜杠菜单 / 分隔线与输入行偏移", () => {
+  it("y 计入会话区 / 斜杠菜单 / 输入框上边距与输入行偏移", () => {
     expect(
       computeInputCursorPosition({ ...base, transcriptLines: 5, hintCount: 2, cursorRow: 1 }).y,
     ).toBe(9);
   });
 
   it("y 计入通知栏行数（否则多行通知一出现，IME 候选框就浮到输入行上方）", () => {
-    // 会话区 5 + 通知 3 + 菜单 0 + 分隔线 1 + 行内 1
+    // 会话区 5 + 通知 3 + 菜单 0 + 输入框上边距 1 + 行内 1
     expect(
       computeInputCursorPosition({ ...base, transcriptLines: 5, noticeCount: 3, cursorRow: 1 }).y,
     ).toBe(10);
@@ -1225,7 +1225,7 @@ describe("computeInputCursorPosition（IME 光标定位）", () => {
   });
 
   it("y 计入 Agent 栏目行数（否则硬件光标与 IME 候选框整体偏上）", () => {
-    // 会话区 5 + 栏目 1 + 菜单 0 + 分隔线 1 + 行内 1 = 8
+    // 会话区 5 + 栏目 1 + 菜单 0 + 输入框上边距 1 + 行内 1 = 8
     expect(
       computeInputCursorPosition({ ...base, transcriptLines: 5, agentTabCount: 1, cursorRow: 1 }).y,
     ).toBe(8);
