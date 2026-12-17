@@ -6,12 +6,11 @@ import { PANEL_CHROME_ROWS } from "../components.js";
 export const STATUS_BAR_LINES = 2;
 
 /**
- * 输入框上下各一行内边距（`paddingY={1}`）：输入框是底带上墊高的一层。
+ * 输入块除了草稿那几行之外的固定行数：上内边距 1 + 下内边距 1 + 底下那一行 `▀` 半格收边 1 = 3。
  *
- * 旧版这个位置是一条 `─` 分隔线（1 行），现在是亮一档的底色块加两行内边距 —— 分隔线没了、
- * 高度多了 1 行，这一格就是那笔账。
+ * （旧版这个位置是一条 `─` 分隔线，1 行；再上一版是上下各一行内边距。这一格就是那笔账。）
  */
-export const INPUT_FIELD_PADDING_ROWS = 2;
+export const INPUT_FIELD_PADDING_ROWS = 3;
 
 /**
  * 浮层面板高几行：内容条数加上面板的固定行数（`PANEL_CHROME_ROWS`，那份在 `components.tsx` 的

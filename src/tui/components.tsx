@@ -153,6 +153,8 @@ export interface StatusBarProps {
   columns?: number;
   /** 浮层开着时把底下这一大片压暗（ink 没有 alpha，压暗是 scrim 的等价物） */
   dim?: boolean;
+  /** 两侧留几列（缺省 1）：在输入块里那一次要贴齐块的左内边距，传 0 */
+  inset?: number;
 }
 
 const NBSP = "\u00a0";
@@ -254,10 +256,11 @@ export function statusBarRows(props: StatusBarProps, columns = 80): StatusSegmen
 
 export function StatusBar(props: StatusBarProps) {
   const rows = statusBarRows(props, props.columns ?? 80);
+  const inset = props.inset ?? 1;
   return (
     <Box flexDirection="column" flexShrink={0} width="100%">
       {rows.map((row, index) => (
-        <Box key={index} paddingX={1} width="100%">
+        <Box key={index} paddingX={inset} width="100%">
           <Text wrap="truncate" dimColor={props.dim}>
             {row.map((segment, i) => (
               <Text key={i} color={segment.color} bold={segment.bold} dimColor={props.dim}>

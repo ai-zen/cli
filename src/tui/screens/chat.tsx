@@ -43,7 +43,7 @@ import {
   type MenuItem,
   type StatusBarProps,
 } from "../components.js";
-import { graphemes, layoutInput, usableFrameRows } from "../text.js";
+import { graphemes, layoutInput, usableFrameRows, wrapText } from "../text.js";
 import type { NoticeView } from "../../types/index.js";
 import { toDefinition } from "../../agents-store.js";
 import type { AgentDefinition, AppConfig } from "../../config.js";
@@ -1306,7 +1306,15 @@ export function Chat(props: ChatScreenProps) {
             : t("input.hint.ready"),
     columns: cols,
   };
-  const statusRows = statusBarRows(statusProps, cols);
+  // 状态栏拆两处放：模型/用量那几块进输入块（opencode 的元信息就在块里），键位提示单独一行在块下面
+  const metaBlocks = statusProps.blocks.filter((block) => block.id !== "keys");
+  // 元信息那一行坐在块里（块内宽：整屏宽减两侧 2 列留白、1 列竖线、两侧 2 列内边距）
+  const metaColumns = Math.max(12, cols - 6);
+  const metaRows = statusBarRows({ blocks: metaBlocks, columns: metaColumns }, metaColumns);
+  // 键位提示在块下面、终端底色上：宽度是整屏减两侧留白，再减它自己那一列内边距
+  const hintLines =
+    statusProps.hint === undefined ? [] : wrapText(statusProps.hint, Math.max(8, cols - 6));
+  const statusBarLines = metaRows.length + hintLines.length;
 
   const attachmentCount = pastedImages.length + restoredAssetIds.length;
   const attachmentLines = attachmentCount > 0 ? 1 : 0;
@@ -1329,7 +1337,7 @@ export function Chat(props: ChatScreenProps) {
     inboxLines,
     agentTabLines,
     viewTop,
-    statusBarLines: statusRows.length,
+    statusBarLines,
     anchor: showWelcome ? "center" : undefined,
   });
   layoutRef.current = layout;
@@ -1430,113 +1438,135 @@ export function Chat(props: ChatScreenProps) {
        * 内容一短，居中那一块就被底面裁掉一部分。`frameRows` 就是排版层给这一屏算好的行数。
        */}
       <Box flexDirection="column" width={cols} height={frameRows}>
-        {layout.lines.map((line) => (
-          <LineView key={line.key} line={line} dim={overlayOpen} />
-        ))}
+        {/* 整屏左右各留 2 列：opencode 的会话面就是 paddingLeft/Right=2，内容不贴终端边 */}
+        <Box flexDirection="column" width={cols} paddingX={2}>
+          {layout.lines.map((line) => (
+            <LineView key={line.key} line={line} dim={overlayOpen} />
+          ))}
 
-        {/*
-         * 编排照 opencode 来：**没有通栏的底色带，也没有分隔线**。底部这几块全站在终端底色上；只有
-         * 输入块自己有一层底（比终端底色只亮一档）+ 左边一条 1 列的竖线（颜色说的是此刻什么状态），
-         * 底边用 `▀` 半块收口 —— 块的下沿不是一刀切平的。
-         *
-         * 浮层开着时底下这整片压暗：ink 没有 alpha，压暗是 opencode 那个半透明 scrim 的等价物。
-         */}
-        <Box flexDirection="column">
-          {agentTabs.length > 0 ? (
-            <AgentTabs tabs={agentTabs} activeId={activeTabId} dim={overlayOpen} />
-          ) : null}
-          <NoticeBar lines={noticeBar.lines} hint={noticeBar.hint} dim={overlayOpen} />
+          {/*
+           * 编排照 opencode 来：**没有通栏的底色带，也没有分隔线**。底部这几块全站在终端底色上；只有
+           * 输入块自己有一层底（比终端底色只亮一档）+ 左边一条 1 列的竖线（颜色说的是此刻什么状态），
+           * 底边用 `▀` 半块收口 —— 块的下沿不是一刀切平的。
+           *
+           * 浮层开着时底下这整片压暗：ink 没有 alpha，压暗是 opencode 那个半透明 scrim 的等价物。
+           */}
+          <Box flexDirection="column">
+            {agentTabs.length > 0 ? (
+              <AgentTabs tabs={agentTabs} activeId={activeTabId} dim={overlayOpen} />
+            ) : null}
+            <NoticeBar lines={noticeBar.lines} hint={noticeBar.hint} dim={overlayOpen} />
 
-          {attachmentLines > 0 ? (
-            <PastedImagesBar count={attachmentCount} dim={overlayOpen} />
-          ) : null}
+            {attachmentLines > 0 ? (
+              <PastedImagesBar count={attachmentCount} dim={overlayOpen} />
+            ) : null}
 
-          {layout.hintRows > 0 ? (
-            <BottomMenu
-              items={menuItems}
-              selected={menuIndex}
-              maxRows={layout.hintRows}
-              columns={cols}
-              topLine={scanningFiles ? t("mention.scanning") : undefined}
-              dim={overlayOpen}
-            />
-          ) : null}
+            {layout.hintRows > 0 ? (
+              <BottomMenu
+                items={menuItems}
+                selected={menuIndex}
+                maxRows={layout.hintRows}
+                columns={cols}
+                topLine={scanningFiles ? t("mention.scanning") : undefined}
+                dim={overlayOpen}
+              />
+            ) : null}
 
-          {phaseText ? <PhaseLine label={phaseText} dim={overlayOpen} /> : null}
+            {phaseText ? <PhaseLine label={phaseText} dim={overlayOpen} /> : null}
 
-          <InboxArea items={inboxItems} dim={overlayOpen} />
+            <InboxArea items={inboxItems} dim={overlayOpen} />
 
-          <Box flexDirection="row" width={cols}>
-            {/* 左边那条竖线：一列实心色块，与输入框里那个箭头同色（闲青 / 忙蓝 / 闸关黄） */}
-            <Box width={1} flexShrink={0} backgroundColor={promptTone} />
+            {/*
+             * 输入块（照 opencode 的 Prompt）：
+             *   ┃ 一条 `┃` 竖线（`borderStyle="bold"` 的左边，颜色说的是此刻什么状态）
+             *   + 比终端底色只亮一档的底块 + 块内左右各 2 列、上下各 1 行的内边距
+             *   + 元信息（模型 / 用量 / 两道闸）就在块里（opencode 的 PromptFooter 也在块里）
+             * 块的下一行是 `╹` + `▀` 半格收边：块的下沿不是一刀切平的。
+             */}
             <Box
               flexDirection="column"
-              width={cols - 1}
-              paddingLeft={1}
-              paddingRight={1}
-              paddingTop={1}
-              backgroundColor={theme.surface}
+              width={cols - 4}
+              borderStyle="bold"
+              borderColor={promptTone}
+              borderTop={false}
+              borderBottom={false}
+              borderRight={false}
             >
-              {shownLines.map((line, i) => {
-                const prompt =
-                  i === 0 && inputWin.from === 0 ? (
-                    <Text color={promptTone} bold dimColor={overlayOpen}>
-                      {"❯ "}
-                    </Text>
-                  ) : (
-                    <Text color={theme.assistant} dimColor={overlayOpen}>
-                      {"  "}
-                    </Text>
-                  );
-                if (isPlaceholder) {
+              <Box
+                flexDirection="column"
+                paddingLeft={2}
+                paddingRight={2}
+                paddingTop={1}
+                paddingBottom={1}
+                backgroundColor={theme.surface}
+              >
+                {shownLines.map((line, i) => {
+                  const prompt =
+                    i === 0 && inputWin.from === 0 ? (
+                      <Text color={promptTone} bold dimColor={overlayOpen}>
+                        {"❯ "}
+                      </Text>
+                    ) : (
+                      <Text color={theme.assistant} dimColor={overlayOpen}>
+                        {"  "}
+                      </Text>
+                    );
+                  if (isPlaceholder) {
+                    return (
+                      <Text key={i} wrap="truncate" dimColor={overlayOpen}>
+                        {prompt}
+                        <Text color={theme.dim} dimColor={overlayOpen}>
+                          {line}
+                        </Text>
+                      </Text>
+                    );
+                  }
+                  if (i === cursorRowIndex) {
+                    return (
+                      <CursorInputRow
+                        key={i}
+                        firstLine={i === 0}
+                        tone={promptTone}
+                        dim={overlayOpen}
+                        before={cursorBefore}
+                        at={cursorAt}
+                        after={cursorAfter}
+                        onMeasure={onCursorMeasure}
+                      />
+                    );
+                  }
                   return (
                     <Text key={i} wrap="truncate" dimColor={overlayOpen}>
                       {prompt}
-                      <Text color={theme.dim} dimColor={overlayOpen}>
+                      <Text color={theme.assistant} dimColor={overlayOpen}>
                         {line}
                       </Text>
                     </Text>
                   );
-                }
-                if (i === cursorRowIndex) {
-                  return (
-                    <CursorInputRow
-                      key={i}
-                      firstLine={i === 0}
-                      tone={promptTone}
-                      dim={overlayOpen}
-                      before={cursorBefore}
-                      at={cursorAt}
-                      after={cursorAfter}
-                      onMeasure={onCursorMeasure}
-                    />
-                  );
-                }
-                return (
-                  <Text key={i} wrap="truncate" dimColor={overlayOpen}>
-                    {prompt}
-                    <Text color={theme.assistant} dimColor={overlayOpen}>
-                      {line}
-                    </Text>
-                  </Text>
-                );
-              })}
+                })}
+                <StatusBar blocks={metaBlocks} columns={metaColumns} dim={overlayOpen} inset={0} />
+              </Box>
             </Box>
-          </Box>
 
-          {/* 块的下沿：竖线收一个 `╹`，右边铺 `▀`（上半格染成块底色 → 半格过渡，不是一刀平） */}
-          <Box flexDirection="row" width={cols}>
-            <Box width={1} flexShrink={0}>
+            {/* 块的下沿：竖线收一个 `╹`，右边铺 `▀`（上半格染成块底色 → 半格过渡） */}
+            <Box flexDirection="row" width={cols - 4}>
               <Text color={promptTone} dimColor={overlayOpen}>
                 {"╹"}
               </Text>
+              <Text color={theme.surface} wrap="truncate">
+                {"▀".repeat(Math.max(0, cols - 5))}
+              </Text>
             </Box>
-            <Text color={theme.surface} wrap="truncate">
-              {"▀".repeat(Math.max(0, cols - 1))}
-            </Text>
-          </Box>
 
-          <StatusBar {...statusProps} dim={overlayOpen} />
+            {/* 键位提示在块下面、终端底色上（opencode 最下面那行  esc interrupt …  ctrl+p commands） */}
+            {hintLines.map((line, i) => (
+              <Box key={i} paddingX={1}>
+                <Text color={theme.dim} wrap="truncate" dimColor={overlayOpen}>
+                  {line}
+                </Text>
+              </Box>
+            ))}
+          </Box>
         </Box>
 
         {/* 浮层写在最后：ink 按渲染次序往格子坐标上盖字，后写的压住先写的 */}

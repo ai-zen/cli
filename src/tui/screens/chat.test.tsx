@@ -102,7 +102,7 @@ const rowOf = (frame: string, needle: string) =>
  * 菜单永远在输入块之上。
  */
 const inputRowOf = (frame: string): number =>
-  frame.split("\n").findLastIndex((line) => /^\s*❯ /.test(line));
+  frame.split("\n").findLastIndex((line) => /^[\s┃]*❯ /.test(line));
 
 /** 取帧里输入框那一行的内容 */
 const inputLineOf = (frame: string): string => frame.split("\n")[inputRowOf(frame)] ?? "";
@@ -1922,7 +1922,9 @@ describe("输入框：历史与多行草稿", () => {
     expect(frame).toContain("L12");
     expect(frame).not.toContain("L11"); // 窗口上方折叠
     // 只渲染 8 行输入（1 提示符行 + 7 缩进行）
-    expect(frame.split("\n").filter((row) => /^\s*(❯ )?L\d+$/.test(row.trimEnd()))).toHaveLength(8);
+    expect(
+      frame.split("\n").filter((row) => /^\s*┃\s*(❯ )?L\d+$/.test(row.trimEnd())),
+    ).toHaveLength(8);
     unmount();
   });
 
@@ -2245,7 +2247,9 @@ describe("转录：滚动态与显示起点", () => {
   /** 高亮项（菜单行的 `❯` 在两格缩进之后；输入行的 `❯` 只有一格缩进） */
   const highlightedCommand = (frame: string): string | null => {
     for (const row of frame.split("\n")) {
-      const match = /^ {2}❯ (\S+)/.exec(row);
+      // 输入块那几行前面有 `┃`，不是菜单行
+      if (row.includes("┃")) continue;
+      const match = /^\s*❯ (\S+)/.exec(row);
       if (match) return match[1]!;
     }
     return null;
@@ -2440,8 +2444,8 @@ describe("输入块：不画分隔线，靠左竖线与底色划开", () => {
     await waitFor(() => (lastFrame() ?? "").includes(MODEL_ID));
     const frame = lastFrame() ?? "";
     expect(frame).not.toContain("───");
-    // 输入行上面那一行是输入框自己的上内边距（空行），不是一条线
-    expect(frame.split("\n")[inputRowOf(frame) - 1]?.trim()).toBe("");
+    // 输入行上面那一行是块的顶：只有竖线 + 内边距，一个字的正文也没有
+    expect(frame.split("\n")[inputRowOf(frame) - 1] ?? "").toMatch(/^\s*┃\s*$/);
     unmount();
   });
 });
