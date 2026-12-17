@@ -1,14 +1,27 @@
 import { RLine } from "./lines.js";
 import { inputLines, INPUT_MAX_ROWS } from "./input.js";
 import { usableFrameRows } from "../text.js";
+import { PANEL_CHROME_ROWS } from "../components.js";
 
 export const STATUS_BAR_LINES = 2;
+
+/**
+ * 浮层面板高几行：内容条数加上面板的固定行数（`PANEL_CHROME_ROWS`，那份在 `components.tsx` 的
+ * `Panel` 上 —— 面板长什么样与这个数必须是一份，否则算出来的条数能把面板撑出屏）。
+ *
+ * 它**不进**对话的排版账：面板是浮在整屏上面的（绝对定位居中），不占对话的行，也不顶开输入区。
+ */
 export function pickerLines(itemCount: number): number {
-  return 7 + itemCount;
+  return PANEL_CHROME_ROWS + itemCount;
 }
 
+/**
+ * 浮层最多能摆几条候选：整屏行数减掉面板的固定行数。
+ *
+ * 不再减状态栏那两行：浮层压在所有东西上面，底下有什么与它能不能放下不相干。
+ */
 export function pickerCapacity(terminalRows: number): number {
-  return Math.max(1, usableFrameRows(terminalRows) - (pickerLines(0) + STATUS_BAR_LINES));
+  return Math.max(1, usableFrameRows(terminalRows) - pickerLines(0));
 }
 
 export const AGENT_TABS_LINES = 1;
@@ -24,10 +37,6 @@ export interface ChatLayoutInput {
   phaseLines?: number;
   inboxLines?: number;
   agentTabLines?: number;
-  overlay: "none" | "picker" | "form" | "detail";
-  pickerItems: number;
-  formRows?: number;
-  detailRows?: number;
   viewTop?: number | null;
   statusBarLines?: number;
   anchor?: "bottom" | "center";
@@ -53,14 +62,6 @@ export function computeChatLayout(input: ChatLayoutInput): ChatLayout {
   const transcript = input.transcript;
 
   const inputHeight = Math.min(inputLines(input.input, input.columns).length, INPUT_MAX_ROWS);
-  const overlayHeight =
-    input.overlay === "picker"
-      ? pickerLines(input.pickerItems)
-      : input.overlay === "form"
-        ? pickerLines(input.formRows ?? 0)
-        : input.overlay === "detail"
-          ? pickerLines(input.detailRows ?? 0)
-          : 0;
   const noticeCount = input.noticeCount ?? 0;
   const attachmentLines = input.attachmentLines ?? 0;
   const phaseLines = input.phaseLines ?? 0;
@@ -76,12 +77,8 @@ export function computeChatLayout(input: ChatLayoutInput): ChatLayout {
     1 +
     inputHeight +
     statusBarLines;
-  const hintRows =
-    input.overlay === "none"
-      ? Math.min(Math.max(0, input.hintCount), Math.max(0, input.rows - fixedBottom))
-      : 0;
-  const bottomLines =
-    input.overlay === "none" ? fixedBottom + hintRows : overlayHeight + statusBarLines;
+  const hintRows = Math.min(Math.max(0, input.hintCount), Math.max(0, input.rows - fixedBottom));
+  const bottomLines = fixedBottom + hintRows;
 
   const budget = Math.max(0, input.rows - bottomLines);
   const totalLines = transcript.length;

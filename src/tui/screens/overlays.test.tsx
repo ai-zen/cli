@@ -122,6 +122,7 @@ function mountForm(buttons?: ("accept" | "decline" | "cancel")[]) {
         },
         required: ["name"],
       }}
+      columns={80}
       onAnswer={(answer) => answers.push(answer)}
       {...(buttons === undefined ? {} : { buttons })}
     />,
@@ -280,6 +281,7 @@ describe("FormOverlay：提示行", () => {
             tags: { type: "array", title: "标签", items: { type: "string", enum: ["a", "b"] } },
           },
         }}
+        columns={80}
         onAnswer={() => {}}
       />,
     );
@@ -354,6 +356,7 @@ describe("DetailOverlay", () => {
       <DetailOverlay
         title="失败详情 1/1"
         lines={lines}
+        columns={80}
         maxRows={4}
         onClose={() => {
           closed += 1;

@@ -1,4 +1,4 @@
-import { createContext, useContext, useState } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 import { Box, Text } from "ink";
 import { useInput } from "ink";
 import { theme } from "./theme.js";
@@ -378,6 +378,99 @@ export function InboxArea({ items }: { items: readonly InboxItem[] }) {
           </Text>
         </Box>
       ) : null}
+    </Box>
+  );
+}
+
+/**
+ * 浮层面板：**没有框线**，区块边界靠「底色块 + 左侧色条」划。
+ *
+ * 为什么不画框：框线一圈要吃掉两行两列，宽度一窄就只剩框、弹窗里的话被挤成一列一字；底色块不吃行，
+ * 横向也不吃列，同样的终端宽度下内容能多放四列。
+ *
+ * 三条硬规矩：
+ *
+ * - **底色块必须是实心的**。浮层压在对话上面，底块只要漏一行，底下的字就从缝里透出来 —— 那一行读起来
+ *   是「两段话叠在一起」。所以列宽给死、`paddingY` 上下各一行都铺底色，色条用 `backgroundColor` 而不是
+ *   `▌` 字符（字符只在有字的那一行才画得出来，空行会断）。
+ * - **面板里每句话都得自己给色**。底色块一铺，终端默认前景色（浅色主题下是黑的）就沉进去了。
+ *   `theme.assistant` 是这层底上的正文字色。
+ * - 行数自算是「除内容之外的固定行数」，见 `PANEL_CHROME_ROWS`：它同时被 `layout.ts` 的
+ *   `pickerLines` 用来算「这块屏最多能摆几条候选」，两处必须对得上，所以它是这里导出的常量。
+ */
+export const PANEL_BAR_WIDTH = 2;
+export const PANEL_PADDING_X = 2;
+/** 面板除内容之外的固定行数：上下内边距各一行 + 标题 + 内容前空行 + 提示前空行 + 提示行 */
+export const PANEL_CHROME_ROWS = 6;
+export const PANEL_MIN_WIDTH = 28;
+
+/**
+ * 面板该多宽：内容要多少给多少，夹在「最小宽度」与「终端宽度 − 2」之间（两侧各留一列，不贴着边缘）。
+ *
+ * 上限是硬上限、下限是软的：终端比 `PANEL_MIN_WIDTH` 还窄时跟着终端缩（宁可窄也不许撑出屏 ——
+ * 撑出去的那几列会被终端切掉，而切掉的是右边，读的人看不出来）。
+ */
+export function panelWidth(columns: number, contentWidth: number): number {
+  const widest = Math.max(8, columns - 2);
+  const wanted = contentWidth + PANEL_BAR_WIDTH + PANEL_PADDING_X * 2;
+  return Math.min(widest, Math.max(PANEL_MIN_WIDTH, wanted));
+}
+
+/** 面板里能放内容的那几列（外框宽度减掉色条与两侧内边距） */
+export function panelInnerWidth(width: number): number {
+  return Math.max(1, width - PANEL_BAR_WIDTH - PANEL_PADDING_X * 2);
+}
+
+/** 一行键位提示要占几列（键与说明之间一个空格，两条之间 `gap` 两列） */
+export function hintRowWidth(hints: readonly (readonly [string, string])[]): number {
+  return hints.reduce(
+    (total, [key, label], index) =>
+      total + displayWidth(key) + 1 + displayWidth(label) + (index === 0 ? 0 : 2),
+    0,
+  );
+}
+
+export interface PanelProps {
+  /** 色条与标题的颜色：一个语境的色调，选择器紫、表单黄、详情青 */
+  tone: string;
+  title: string;
+  /** 外框宽度（含色条与两侧内边距），来自 `panelWidth` */
+  width: number;
+  hints?: readonly (readonly [string, string])[];
+  children: ReactNode;
+}
+
+export function Panel({ tone, title, width, hints, children }: PanelProps) {
+  const inner = panelInnerWidth(width);
+  return (
+    <Box width={width} flexDirection="row" backgroundColor={theme.surface}>
+      <Box width={PANEL_BAR_WIDTH} flexShrink={0} backgroundColor={tone} />
+      <Box
+        flexDirection="column"
+        width={inner + PANEL_PADDING_X * 2}
+        paddingX={PANEL_PADDING_X}
+        paddingY={1}
+      >
+        {/* 标题折行、不裁：破坏性动作之前那一问的代价就在标题里（`/shutdown` 的「同机其他客户端也会断开」
+            落在后半截）——裁掉后半截等于少说一个事实。代价是长标题会把面板撑高几行，
+            `PANEL_CHROME_ROWS` 量的是「一行标题」那一种。 */}
+        <Text color={tone} bold wrap="wrap">
+          {title}
+        </Text>
+        <Box flexDirection="column" marginTop={1}>
+          {children}
+        </Box>
+        {hints && hints.length > 0 ? (
+          <Box marginTop={1} gap={2}>
+            {hints.map(([key, label]) => (
+              <Text key={key} wrap="truncate">
+                <Text color={theme.dim}>{key}</Text>
+                <Text color={theme.reasoning}>{` ${label}`}</Text>
+              </Text>
+            ))}
+          </Box>
+        ) : null}
+      </Box>
     </Box>
   );
 }

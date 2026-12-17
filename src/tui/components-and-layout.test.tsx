@@ -8,8 +8,16 @@
 // 交互相关（按键 → 状态迁移）在 `screens/*.test.tsx` 各自文件里，不在这里。
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render } from "ink-testing-library";
-import { Box } from "ink";
-import { StatusBar, statusBarRows, BottomMenu, SelectList } from "./components.js";
+import { Box, Text } from "ink";
+import {
+  StatusBar,
+  statusBarRows,
+  BottomMenu,
+  SelectList,
+  Panel,
+  PANEL_CHROME_ROWS,
+  panelWidth,
+} from "./components.js";
 import { truncate } from "../text.js";
 import {
   displayWidth,
@@ -28,6 +36,7 @@ import {
   deleteToLineEnd,
   deleteToLineStart,
   computeChatLayout,
+  pickerLines,
   pickerCapacity,
   moveCursorRow,
   AGENT_TABS_LINES,
@@ -350,8 +359,6 @@ describe("StatusBar", () => {
       transcript: [],
       input: "",
       hintCount: 0,
-      overlay: "none",
-      pickerItems: 0,
       statusBarLines: rows.length,
     });
     expect(layout.bottomLines).toBe(1 /* 分隔线 */ + 1 /* 输入 */ + rows.length);
@@ -1027,8 +1034,6 @@ describe("computeChatLayout（吸底 + 应用内翻页）", () => {
     transcript: [] as RLine[],
     input: "",
     hintCount: 0,
-    overlay: "none" as const,
-    pickerItems: 0,
   };
 
   it("空转录：会话区全部补齐，行数 = rows − 底部区域", () => {
@@ -1061,8 +1066,11 @@ describe("computeChatLayout（吸底 + 应用内翻页）", () => {
     expect(withNotice.bottomLines).toBe(without.bottomLines + 2);
   });
 
-  it("选择覆盖层替换输入区高度", () => {
-    expect(computeChatLayout({ ...base, overlay: "picker", pickerItems: 3 }).bottomLines).toBe(12);
+  it("浮层不进排版的账：面板浮在整屏上，不占对话的行", () => {
+    // 本用例对称地把「账」钉在它该在的地方：`computeChatLayout` 只认底部那几个区域，
+    // 浮层能不能放下由 `pickerCapacity` 那一侧管（面板行数 ≤ 整帧行数），两处各算各的。
+    expect(computeChatLayout(base).bottomLines).toBe(4);
+    expect(computeChatLayout({ ...base, hintCount: 0 }).bottomLines).toBe(4);
   });
 
   it("viewTop 指定时显示对应窗口，越界钳制", () => {
@@ -1123,10 +1131,11 @@ describe("computeChatLayout（吸底 + 应用内翻页）", () => {
     expect(few.bottomLines).toBe(7);
   });
 
-  it("覆盖层打开时菜单不占行（hintRows 归零）", () => {
-    expect(
-      computeChatLayout({ ...base, hintCount: 5, overlay: "picker", pickerItems: 3 }).hintRows,
-    ).toBe(0);
+  it("浮层打开时菜单不占行：这一格由主屏传 hintCount=0 关掉，布局层不另设开关", () => {
+    // `overlay` 那一格已经没有了（浮层不占行）。「浮层期间不外开菜单」是主屏的决定：
+    // 它把 `hintCount` 传成 0，这里量的是那条路的结果。
+    expect(computeChatLayout({ ...base, hintCount: 5 }).hintRows).toBe(5);
+    expect(computeChatLayout({ ...base, hintCount: 0 }).hintRows).toBe(0);
   });
 
   it("Agent 栏目占一行底部高度、压缩会话区（无子 Agent 时为 0）", () => {
@@ -1245,22 +1254,66 @@ describe("usableFrameRows（预留末行，避开 Ink 全屏分支）", () => {
 });
 
 /**
+ * `Panel` —— 浮层面板：**不画框线**，区块边界靠底色块 + 左侧色条划。
+ *
+ * 钉两件真会出事的事：长出来的行数必须与 `PANEL_CHROME_ROWS` 对得上（差一行，`pickerCapacity`
+ * 算出来的条数就会把面板撑出屏），以及不带框线字符（回到框线就是这次改动的反面）。
+ */
+describe("Panel（浮层面板）", () => {
+  const hints: [string, string][] = [
+    ["↑ ↓", "选择"],
+    ["Esc", "取消"],
+  ];
+
+  const renderPanel = (items: number) =>
+    render(
+      <Panel tone="#a78bfa" title="? 选一个" width={40} hints={hints}>
+        {Array.from({ length: items }, (_, i) => (
+          <Text key={i} color="#e2e8f0">{`第 ${i} 项`}</Text>
+        ))}
+      </Panel>,
+    );
+
+  it("长出来的行数 = PANEL_CHROME_ROWS + 内容行数", async () => {
+    for (const items of [1, 3, 7]) {
+      const panel = renderPanel(items);
+      await tick();
+      expect((panel.lastFrame() ?? "").split("\n")).toHaveLength(PANEL_CHROME_ROWS + items);
+      panel.unmount();
+    }
+  });
+
+  it("不画框线：竖线与角字符一个都没有", async () => {
+    const panel = renderPanel(2);
+    await tick();
+    const frame = panel.lastFrame() ?? "";
+    for (const glyph of ["╭", "╮", "╰", "╯", "│", "┌", "┐", "└", "┘", "─"]) {
+      expect(frame, glyph).not.toContain(glyph);
+    }
+    panel.unmount();
+  });
+
+  it("宽度自算：内容多宽就给多宽，夹在最小宽度与终端宽度 − 2 之间", () => {
+    // 内容 10 列 → 10 + 色条 2 + 内边距 4 = 16，不到最小宽度 28
+    expect(panelWidth(80, 10)).toBe(28);
+    // 内容 40 列 → 46
+    expect(panelWidth(80, 40)).toBe(46);
+    // 内容再宽也不贴边：最多到终端宽度 − 2
+    expect(panelWidth(80, 200)).toBe(78);
+    // 终端比最小宽度还窄：跟着终端缩，不撑出屏
+    expect(panelWidth(20, 200)).toBe(18);
+  });
+});
+
+/**
  * `pickerCapacity` —— 「终端能放下几条选择器候选」的唯一实现。
  *
- * 命令层只收结果，所以「装得下」必须在这里被量住：用
- * `computeChatLayout` 把那个条数摆上去，看整帧高度是不是真的不超。
+ * 命令层只收结果，所以「装得下」必须在这里被量住：浮层压在整屏上，判据是面板行数（`pickerLines`）
+ * 不超过整帧行数。
  */
 describe("pickerCapacity（选择器条数上限）", () => {
   const fits = (terminalRows: number, pickerItems: number): boolean =>
-    computeChatLayout({
-      columns: 80,
-      rows: terminalRows,
-      transcript: [],
-      input: "",
-      hintCount: 0,
-      overlay: "picker",
-      pickerItems,
-    }).bottomLines <= usableFrameRows(terminalRows);
+    pickerLines(pickerItems) <= usableFrameRows(terminalRows);
 
   it("给多少条就刚好装得下，多一条就装不下", () => {
     // 从 16 行起：再矮就轮到下面那条「不小于 1」的退化分支（容不下也要能选一个）
@@ -1272,8 +1325,8 @@ describe("pickerCapacity（选择器条数上限）", () => {
     }
   });
 
-  it("24 行终端：14 条（23 帧高 − 7 覆盖层固定行 − 2 状态栏）", () => {
-    expect(pickerCapacity(24)).toBe(14);
+  it("24 行终端：17 条（23 帧高 − 6 面板固定行）", () => {
+    expect(pickerCapacity(24)).toBe(17);
   });
 
   it("退化场景下不小于 1（再小也得能选一个）", () => {

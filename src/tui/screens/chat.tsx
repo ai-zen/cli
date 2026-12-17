@@ -91,7 +91,6 @@ import { messageToLines, transcriptLines } from "./messages-view.js";
 import { welcomeLines } from "./welcome.js";
 import { DetailOverlay, FormOverlay, PickerOverlay, detailWindow } from "./overlays.js";
 import { CursorInputRow, type CursorPosition } from "./input-row.js";
-import { schemaRows } from "./form-fields.js";
 import { NoticeChannel, noticeBarContent, type Notice } from "./notice.js";
 import { NoticeBar } from "./notice-bar.js";
 import { AgentTabs, type AgentTab } from "./agent-tabs.js";
@@ -1195,9 +1194,12 @@ export function Chat(props: ChatScreenProps) {
   }
 
   const cols = columns ?? 80;
+  const frameRows = usableFrameRows(rows ?? 24);
   const pickerRows = pickerCapacity(rows ?? 24);
   const formRowsMax = pickerRows;
   const detailLines = detailState ? detailWindow(detailState.lines, cols) : [];
+  /** 浮层是否开着。它不再吃排版的账（面板浮在整屏上），只决定两件事：快捷键菜单让位、光标藏起来 */
+  const overlayOpen = pickerState !== null || formState !== null || detailState !== null;
 
   const messages = session?.messages ?? [];
   const subAgents = session?.subAgents ?? [];
@@ -1312,21 +1314,15 @@ export function Chat(props: ChatScreenProps) {
 
   const layout = computeChatLayout({
     columns: cols,
-    rows: usableFrameRows(rows ?? 24),
+    rows: frameRows,
     transcript,
     input,
-    hintCount: menuWant,
+    hintCount: overlayOpen ? 0 : menuWant,
     noticeCount: noticeBar.height,
     attachmentLines,
     phaseLines,
     inboxLines,
     agentTabLines,
-    overlay: pickerState ? "picker" : formState ? "form" : detailState ? "detail" : "none",
-    pickerItems: pickerState ? Math.min(pickerState.items.length, pickerRows) : 0,
-    formRows: formState
-      ? Math.min(schemaRows(formState.schema, formState.buttons) + 1, formRowsMax)
-      : 0,
-    detailRows: detailState ? Math.min(detailLines.length, pickerRows) : 0,
     viewTop,
     statusBarLines: statusRows.length,
     anchor: showWelcome ? "center" : undefined,
@@ -1381,103 +1377,126 @@ export function Chat(props: ChatScreenProps) {
 
   animatingRef.current = state === "working" || agentTabs.some((tab) => tab.status === "working");
 
+  // 浮层是一个**浮在整屏上**的方块：底下的界面照画，它压在最上面居中。旧版是把底部那一块换成它
+  // （占掉 `pickerLines` 行，整屏对话被顶上去）—— 那不像弹窗，像换了一屏。
+  const overlay = pickerState ? (
+    <PickerOverlay
+      title={pickerState.title}
+      items={pickerState.items}
+      columns={cols}
+      maxRows={pickerRows}
+      onPick={answerPicker}
+    />
+  ) : formState ? (
+    <FormOverlay
+      title={formState.title}
+      schema={formState.schema}
+      columns={cols}
+      maxRows={formRowsMax}
+      buttons={formState.buttons}
+      onAnswer={answerForm}
+    />
+  ) : detailState ? (
+    <DetailOverlay
+      title={detailState.title}
+      lines={detailLines}
+      columns={cols}
+      maxRows={pickerRows}
+      onClose={closeDetail}
+    />
+  ) : null;
+
   return (
     <AnimationClock.Provider value={tick}>
-      <Box flexDirection="column" width={cols}>
+      {/*
+       * 高度给死（不是按内容算）：浮层是绝对定位的，它要一个确定的坐标系 —— root 的高度若由内容顶出来，
+       * 内容一短，居中那一块就被底面裁掉一部分。`frameRows` 就是排版层给这一屏算好的行数。
+       */}
+      <Box flexDirection="column" width={cols} height={frameRows}>
         {layout.lines.map((line) => (
           <LineView key={line.key} line={line} />
         ))}
 
-        {pickerState ? (
-          <PickerOverlay
-            title={pickerState.title}
-            items={pickerState.items}
-            columns={cols}
-            maxRows={pickerRows}
-            onPick={answerPicker}
-          />
-        ) : formState ? (
-          <FormOverlay
-            title={formState.title}
-            schema={formState.schema}
-            maxRows={formRowsMax}
-            buttons={formState.buttons}
-            onAnswer={answerForm}
-          />
-        ) : detailState ? (
-          <DetailOverlay
-            title={detailState.title}
-            lines={detailLines}
-            maxRows={pickerRows}
-            onClose={closeDetail}
-          />
-        ) : (
-          <Box flexDirection="column">
-            {agentTabs.length > 0 ? <AgentTabs tabs={agentTabs} activeId={activeTabId} /> : null}
-            <NoticeBar lines={noticeBar.lines} hint={noticeBar.hint} />
+        <Box flexDirection="column">
+          {agentTabs.length > 0 ? <AgentTabs tabs={agentTabs} activeId={activeTabId} /> : null}
+          <NoticeBar lines={noticeBar.lines} hint={noticeBar.hint} />
 
-            {attachmentLines > 0 ? <PastedImagesBar count={attachmentCount} /> : null}
+          {attachmentLines > 0 ? <PastedImagesBar count={attachmentCount} /> : null}
 
-            {menuWant > 0 ? (
-              <BottomMenu
-                items={menuItems}
-                selected={menuIndex}
-                maxRows={layout.hintRows}
-                columns={cols}
-                topLine={scanningFiles ? t("mention.scanning") : undefined}
-              />
-            ) : null}
+          {layout.hintRows > 0 ? (
+            <BottomMenu
+              items={menuItems}
+              selected={menuIndex}
+              maxRows={layout.hintRows}
+              columns={cols}
+              topLine={scanningFiles ? t("mention.scanning") : undefined}
+            />
+          ) : null}
 
-            {phaseText ? <PhaseLine label={phaseText} /> : null}
+          {phaseText ? <PhaseLine label={phaseText} /> : null}
 
-            <InboxArea items={inboxItems} />
-            <Box paddingX={1}>
-              <Text color={theme.border} wrap="truncate">
-                {"─".repeat(Math.max(1, cols - 2))}
-              </Text>
-            </Box>
-            <Box flexDirection="column" paddingX={1}>
-              {shownLines.map((line, i) => {
-                const prompt =
-                  i === 0 && inputWin.from === 0 ? (
-                    <Text color={theme.brand[0]} bold>
-                      {"❯ "}
-                    </Text>
-                  ) : (
-                    <Text>{"  "}</Text>
-                  );
-                if (isPlaceholder) {
-                  return (
-                    <Text key={i} wrap="truncate">
-                      {prompt}
-                      <Text color={theme.faint}>{line}</Text>
-                    </Text>
-                  );
-                }
-                if (i === cursorRowIndex) {
-                  return (
-                    <CursorInputRow
-                      key={i}
-                      firstLine={i === 0}
-                      before={cursorBefore}
-                      at={cursorAt}
-                      after={cursorAfter}
-                      onMeasure={onCursorMeasure}
-                    />
-                  );
-                }
+          <InboxArea items={inboxItems} />
+          <Box paddingX={1}>
+            <Text color={theme.border} wrap="truncate">
+              {"─".repeat(Math.max(1, cols - 2))}
+            </Text>
+          </Box>
+          <Box flexDirection="column" paddingX={1}>
+            {shownLines.map((line, i) => {
+              const prompt =
+                i === 0 && inputWin.from === 0 ? (
+                  <Text color={theme.brand[0]} bold>
+                    {"❯ "}
+                  </Text>
+                ) : (
+                  <Text>{"  "}</Text>
+                );
+              if (isPlaceholder) {
                 return (
                   <Text key={i} wrap="truncate">
                     {prompt}
-                    <Text>{line}</Text>
+                    <Text color={theme.faint}>{line}</Text>
                   </Text>
                 );
-              })}
-            </Box>
+              }
+              if (i === cursorRowIndex) {
+                return (
+                  <CursorInputRow
+                    key={i}
+                    firstLine={i === 0}
+                    before={cursorBefore}
+                    at={cursorAt}
+                    after={cursorAfter}
+                    onMeasure={onCursorMeasure}
+                  />
+                );
+              }
+              return (
+                <Text key={i} wrap="truncate">
+                  {prompt}
+                  <Text>{line}</Text>
+                </Text>
+              );
+            })}
           </Box>
-        )}
+        </Box>
 
         <StatusBar {...statusProps} />
+
+        {/* 浮层写在最后：ink 按渲染次序往格子坐标上盖字，后写的压住先写的 */}
+        {overlay === null ? null : (
+          <Box
+            position="absolute"
+            top={0}
+            left={0}
+            width={cols}
+            height={frameRows}
+            alignItems="center"
+            justifyContent="center"
+          >
+            {overlay}
+          </Box>
+        )}
       </Box>
     </AnimationClock.Provider>
   );

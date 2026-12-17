@@ -13,6 +13,14 @@ export const theme = {
   faint: "#475569",
   border: "#334155",
   highlight: "#c4b5fd",
+  /**
+   * 浮层面板的底色（slate-900）。面板不画框线，「这是一块浮起来的区域」全靠这层底块加上左边那条色条
+   * 划出来 —— 所以它得比常见终端底色深一档，否则底块与终端底色糊在一起。
+   *
+   * 代价写在 `components.tsx` 的 `Panel` 上：面板里每一句都得显式给色。终端的默认前景色在浅色主题下
+   * 是黑的，落在这块 #0f172a 上等于看不见。
+   */
+  surface: "#0f172a",
 };
 
 export interface TextStyle {
