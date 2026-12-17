@@ -1350,10 +1350,10 @@ describe("computeInputCursorPosition（IME 光标定位）", () => {
   });
 });
 
-describe("usableFrameRows（用满终端行数：键位提示落在最后一行）", () => {
-  it("整帧高度 = 终端行数", () => {
-    expect(usableFrameRows(24)).toBe(24);
-    expect(usableFrameRows(80)).toBe(80);
+describe("usableFrameRows（末行留着：用满会让 ink 每帧把屏幕滚一行）", () => {
+  it("整帧高度 = 终端行数 − 1", () => {
+    expect(usableFrameRows(24)).toBe(23);
+    expect(usableFrameRows(80)).toBe(79);
   });
   it("退化场景下不小于 1", () => {
     expect(usableFrameRows(1)).toBe(1);
@@ -1433,9 +1433,8 @@ describe("pickerCapacity（选择器条数上限）", () => {
     }
   });
 
-  it("24 行终端：18 条（24 帧高 − 6 面板固定行）", () => {
-    // 整帧现在用满终端行数（`usableFrameRows`，键位提示落在最后一行），所以是 24 − 6
-    expect(pickerCapacity(24)).toBe(18);
+  it("24 行终端：17 条（23 帧高 − 6 面板固定行）", () => {
+    expect(pickerCapacity(24)).toBe(17);
   });
 
   it("退化场景下不小于 1（再小也得能选一个）", () => {

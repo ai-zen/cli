@@ -667,14 +667,14 @@ describe("忙闲：阶段行、排队区与状态栏", () => {
     unmount();
   });
 
-  it("键位提示：前面空一行，自己落在整帧最后一行（底下不再留空行）", async () => {
+  it("键位提示：前面空一行，自己在末行之上那一行（末行留给终端，不让 ink 把屏滚走）", async () => {
     const { lastFrame, unmount } = mountChat();
     await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     // 末尾的换行不算行：只数真的有内容的那些格
     const rows = (lastFrame() ?? "").replace(/\n+$/, "").split("\n");
     const hint = rows.findIndex((row) => row.includes(t("input.hint.ready")));
     expect(hint).toBeGreaterThanOrEqual(0);
-    // 落在最后一行：整帧用满终端行数（`usableFrameRows`），底下那一个空行没有了
+    // 整帧 = 终端行数 − 1（`usableFrameRows`）：顶点着的那一行是整帧最后一行，终端末行空着
     expect(hint).toBe(rows.length - 1);
     // 前面空一行（把上面那块底色块与这一行分开）
     expect(rows[hint - 1]).toBe("");

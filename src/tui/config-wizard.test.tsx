@@ -365,10 +365,10 @@ describe("promptLayout（吸底留白 + IME 光标）", () => {
     lineText: "",
   };
 
-  it("内容总行数 + 顶部留白 = 终端行数（整帧用满，不再预留末行）", () => {
+  it("内容总行数 + 顶部留白 = 终端行数 − 1（末行留着，整帧用满会让 ink 把屏滚走）", () => {
     const layout = promptLayout(base);
     expect(layout.contentLines).toBe(7);
-    expect(layout.contentLines + layout.topPadding).toBe(24);
+    expect(layout.contentLines + layout.topPadding).toBe(23);
   });
 
   it("光标 x = 输入区左侧留白（3）+ 光标前文本显示宽度", () => {
