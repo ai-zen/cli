@@ -47,7 +47,17 @@ describe("会话命令元数据", () => {
       "handoff",
       "migrate",
     ]);
-    for (const name of ["new", "load", "sessions", "ws", "clear", "free", "agent", "config"]) {
+    for (const name of [
+      "new",
+      "load",
+      "sessions",
+      "ws",
+      "clear",
+      "free",
+      "low",
+      "agent",
+      "config",
+    ]) {
       expect(commandNeedsIdle(name), `${name} 不该被忙闲拦住`).toBe(false);
     }
     // 别名走同一张表
@@ -207,6 +217,40 @@ describe("会话命令元数据", () => {
     // 两条说明各说一件事（从前 `/clear` 那条同时说了清队列）
     expect(findCommand("clear")?.descriptionKey).toBe("cmd.clear.desc");
     expect(findCommand("free")?.descriptionKey).toBe("cmd.free.desc");
+  });
+
+  /**
+   * `/low`：把正文按低优先级投出去（等手上这一轮跑完再取）。它说的是排队区那一件事，所以排在
+   * `/free`（清收信箱）后面；也不按忙闲拦 —— 排队区就是忙时用的。
+   */
+  it("/low 已注册：菜单里能前缀命中，发的是低优先级、不按忙闲拦", () => {
+    expect(getCommandHints().map((hint) => hint.name)).toContain("low");
+    expect(canonicalCommandName("low")).toBe("low");
+    expect(canonicalCommandName("LOW")).toBe("low");
+    expect(findCommand("low")?.descriptionKey).toBe("cmd.low.desc");
+    expect(findCommand("low")?.aliases).toBeUndefined();
+    // 忙时照用：它不挂 `needsIdle`，也不拦输入（它不是会调模型的那一类）
+    expect(commandNeedsIdle("low")).toBe(false);
+    expect(commandBlocksInput("low")).toBe(false);
+    // 挨着 `/free`（同一个排队区），而 `/free` 仍紧跟在 `/clear` 后面
+    const mainNames = COMMAND_REGISTRY.map((command) => command.name);
+    expect(mainNames.indexOf("low")).toBe(mainNames.indexOf("free") + 1);
+    expect(mainNames.indexOf("free")).toBe(mainNames.indexOf("clear") + 1);
+    // 前缀命中：`/lo` 那一段还有 `/load`，所以拿整名当关键词（只它一条）
+    expect(matchCommandHints("low")).toEqual([
+      {
+        name: "low",
+        aliases: [],
+        label: "/low",
+        description: "把正文按低优先级发送",
+      },
+    ]);
+    setLocale("en");
+    expect(findCommand("low")?.descriptionKey).toBe("cmd.low.desc");
+    expect(getCommandHints().find((hint) => hint.name === "low")?.description).toBe(
+      "Send the text as a low-priority message",
+    );
+    setLocale("zh");
   });
 
   /**

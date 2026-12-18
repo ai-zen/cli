@@ -127,6 +127,8 @@ export const en: Record<string, string> = {
   "cmd.brief.brief": "Switched to brief mode",
   "cmd.brief.detailed": "Switched to detailed mode",
   "cmd.free.inboxCleared": "Cleared {n} message(s)",
+  "cmd.low.desc": "Send the text as a low-priority message",
+  "cmd.low.empty": "Nothing to send. Usage: /low <text>",
   "cmd.config.desc": "Open the configuration center: endpoints, models",
   "cmd.menuNeedsIdle": "unavailable while busy",
   "cmd.needsIdle":

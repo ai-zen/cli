@@ -1,5 +1,5 @@
 /**
- * 命令层回归：那 30 条规范命令（加别名共 35 个入口）在假连接 + 假会话上的行为。
+ * 命令层回归：那 32 条规范命令（加别名共 37 个入口）在假连接 + 假会话上的行为。
  *
  * 这一层最容易错的地方是「写错层 / 写错地方」，而它错得很安静：界面上显示「改好了」，请求里
  * 还是旧的，或者撤回成功了屏幕却一片空白。所以这份文件钉的是四类：
@@ -26,7 +26,13 @@ import { forgetFailures, recentFailures } from "../failure-ledger.js";
 import { DEFAULT_LOCALE, setLocale, t } from "../i18n/index.js";
 import { CLI_VERSION } from "../version.js";
 import type { AgentDefinition, AppConfig } from "../config.js";
-import type { ChatSession, SessionState, WorkspaceReload } from "../session.js";
+import type {
+  ChatSession,
+  SendOptions,
+  SendReceipt,
+  SessionState,
+  WorkspaceReload,
+} from "../session.js";
 import type { NoticeTone } from "../types/index.js";
 import type { CommandApi, CommandLiveSession, PickOptions } from "./types.js";
 import { appliedRows, settingRows } from "../test-support/settings.js";
@@ -266,6 +272,8 @@ interface SessionStub {
   get alive(): boolean | null;
   get inboxPending(): number;
   get messages(): readonly AgentNS.Message[];
+  /** 投一条消息（`/low` 走这一手）：记账留着，用例从 `calls` 里读「哪一句、哪一档」 */
+  send: (content: AgentNS.MessageContent, options?: SendOptions) => Promise<SendReceipt>;
   pin: (pinned?: boolean) => Promise<void>;
   rename: (name: string) => Promise<void>;
   retitle: () => Promise<TitleOutcome>;
@@ -333,6 +341,12 @@ function sessionStub(overrides: SessionOverrides = {}): SessionStub {
     get messages() {
       return this.hidden.messages;
     },
+    // `/low` 那一手：投进去那一条的身份（这一层只关心递给它什么，回执给一份完整形状）
+    send: vi.fn(async (_content: AgentNS.MessageContent, _options?: SendOptions) => ({
+      sessionId: stub.sessionId,
+      messageId: "m-sent",
+      warnings: [] as string[],
+    })),
     // 不给参数就是翻转（宿主那一条的口径）：替身照它办
     pin: vi.fn(async (value?: boolean) => {
       stub.hidden.pinned = value ?? !stub.hidden.pinned;
@@ -1367,6 +1381,60 @@ describe("/pin：仅生成 pinned 一个字段，顺序归宿主", () => {
 
     expect(notices.at(-1)).toEqual({
       text: t("cmd.failed", { name: "pin", error: "connection lost" }),
+      tone: "error",
+    });
+  });
+});
+
+/**
+ * `/low`：把正文按**低优先级**投出去（`SendOptions.priority`：等手上这一轮跑完再取）。
+ *
+ * 只钉三件事：正文就是 `/low` 后面那串、档位那一格是 `"low"`；空正文一条请求都不发（也不退回普通
+ * 发送）；发送失败原话上屏（走 `runCommand` 那道兜底，不吞）。
+ */
+describe("/low：正文按低优先级投出", () => {
+  it('`/low 内容`：`session.send` 收到（正文，`{ priority: "low" }`），宿主一条过程都不发', async () => {
+    const { host, session, calls } = createHost();
+
+    await runCommand("low", "/low 等一下再看这个", host);
+
+    // 正文就是后面那串；档位那一格只给 `priority`（不另带 source / idempotencyKey 那些）
+    expect(session.send).toHaveBeenCalledTimes(1);
+    expect(session.send).toHaveBeenCalledWith("等一下再看这个", { priority: "low" });
+    // 回执 / 镜像 / baseline 都在 `session.send` 那一层：命令层不再多发一条过程
+    expect(calls).toEqual([]);
+  });
+
+  it("正文里的空白按同一个尺子拼回来（与 `/rename` 一样：`args` 按空白切过再拼）", async () => {
+    const { host, session } = createHost();
+
+    await runCommand("low", "/low   先看一眼   再说  ", host);
+
+    expect(session.send).toHaveBeenCalledWith("先看一眼 再说", { priority: "low" });
+  });
+
+  it("空正文（`/low`）／只有空白：只说一句提示，一条请求都不发（不退回普通发送）", async () => {
+    for (const raw of ["/low", "/low   "]) {
+      const { host, session, notices, calls } = createHost();
+
+      await runCommand("low", raw, host);
+
+      expect(session.send, `${raw} 不该投出任何东西`).not.toHaveBeenCalled();
+      expect(calls).toEqual([]);
+      expect(texts(notices)).toBe(t("cmd.low.empty"));
+    }
+  });
+
+  it("发送抛错：原话上屏（走 runCommand 那道兜底），不吞", async () => {
+    const { host, session, notices } = createHost();
+    session.send = vi.fn(async () => {
+      throw new Error("connection lost");
+    });
+
+    await runCommand("low", "/low 等一下再看这个", host);
+
+    expect(notices.at(-1)).toEqual({
+      text: t("cmd.failed", { name: "low", error: "connection lost" }),
       tone: "error",
     });
   });

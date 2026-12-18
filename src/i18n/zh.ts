@@ -121,6 +121,8 @@ export const zh: Record<string, string> = {
   "cmd.brief.brief": "已切到简洁模式",
   "cmd.brief.detailed": "已切到详细模式",
   "cmd.free.inboxCleared": "已清空 {n} 条",
+  "cmd.low.desc": "把正文按低优先级发送",
+  "cmd.low.empty": "没有正文可发。用法：/low <正文>",
   "cmd.config.desc": "打开配置中心：端点、模型、助手定义",
   "cmd.menuNeedsIdle": "处理中不可用",
   "cmd.needsIdle":

@@ -44,6 +44,9 @@ const REGISTRY_ENTRIES = [
   { name: "editor", descriptionKey: "cmd.editor.desc" },
   { name: "clear", descriptionKey: "cmd.clear.desc" },
   { name: "free", descriptionKey: "cmd.free.desc" },
+  // 收发那一族：`/low` 把正文按低优先级投出（等手上这一轮跑完再取），摆在 `/free`（清收信箱）后面
+  // —— 两条说的是同一个排队区。不挂 `needsIdle`：排队区就是忙时用的
+  { name: "low", descriptionKey: "cmd.low.desc" },
   { name: "brief", descriptionKey: "cmd.brief.desc" },
   { name: "config", descriptionKey: "cmd.config.desc" },
   { name: "model", descriptionKey: "cmd.model.desc", needsIdle: true },

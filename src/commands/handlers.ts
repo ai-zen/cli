@@ -1,10 +1,11 @@
 /**
- * 斜杠命令的处理器，以及那把唯一的入口 `runCommand`（命令表在 `registry.ts`：30 条规范名，
- * 加 5 个别名共 35 个入口）。
+ * 斜杠命令的处理器，以及那把唯一的入口 `runCommand`（命令表在 `registry.ts`：32 条规范名，
+ * 加 5 个别名共 37 个入口）。
  *
  * 为什么存在：斜杠菜单出来的每一条命令都落在这一处 —— 命令名归命令名（`registry.ts`），一条命令
  * 要动什么归处理器。要动的东西只有两样：这一段会话的动作（`ChatSession`：`pin` / `rename` /
- * `retitle` / `rewind` / `setModel` / `reload` / `clearInbox` / `handoffStart` / `cost` / `remove`），
+ * `retitle` / `rewind` / `setModel` / `reload` / `clearInbox` / `handoffStart` / `cost` / `remove` /
+ * `send`），
  * 与宿主那几条过程（这段会话之外的：`session.list` / `session.open` / `session.close` / `workspace.*`
  * / `config.*` / `host.*`）。两样都从过程表与 `ChatSession` 那一面上取名字，这一层不抄任何一个。
  *
@@ -725,6 +726,23 @@ const cmdBrief: CommandHandler = async ({ toggleViewMode, push }) => {
 const cmdFree: CommandHandler = async ({ session, push }) => {
   const cleared = await session.clearInbox();
   if (cleared > 0) push(t("cmd.free.inboxCleared", { n: cleared }));
+};
+
+/**
+ * `/low <正文>`：把后面那串按**低优先级**投出去（`SendOptions.priority`：等手上这一轮跑完再取）。
+ *
+ * 只做一件事：把正文递到 `session.send`（回执、镜像、`baseline` 都在那一层，与普通发送同一套）。
+ * 不按忙闲拦：排队区就是忙时用的。发送失败不在这里接 —— 交给 `runCommand` 那道兜底（`cmd.failed`）。
+ */
+const cmdLow: CommandHandler = async ({ session, push, args }) => {
+  // 正文就是 `/low` 后面那串（与 `/rename` 同一把尺子：`args` 已经按空白切好，拼回来）
+  const body = args.join(" ").trim();
+  if (!body) {
+    // 空正文不发任何东西，也不退回普通发送 —— 那等于把一条空消息按缺省那一档投出去
+    push(t("cmd.low.empty"));
+    return;
+  }
+  await session.send(body, { priority: "low" });
 };
 
 const cmdConfig: CommandHandler = async ({ openWizard }) => {
@@ -1484,6 +1502,7 @@ const HANDLERS: Record<CommandName, CommandHandler> = {
   editor: cmdEditor,
   clear: cmdClear,
   free: cmdFree,
+  low: cmdLow,
   brief: cmdBrief,
   config: cmdConfig,
   model: cmdModel,
