@@ -68,7 +68,11 @@ export function computeChatLayout(input: ChatLayoutInput): ChatLayout {
   const maxTop = Math.max(0, totalLines - visibleRows);
   const top = input.viewTop == null ? maxTop : Math.min(Math.max(0, input.viewTop), maxTop);
   return {
-    lines: input.transcript.slice(top),
+    // 只交**这一屏放得下的那几行**（`top` 起、`visibleRows` 行）。从前是 `slice(top)` 把后面全交出去、
+    // 指望转录区的 `overflowY="hidden"` 裁 —— 那裁不掉：flex 子项的 `flex-shrink` 缺省是 1，行数一多，
+    // yoga 把每一行按比例压到 1 行以下，ink 于是把两行文字挤在同一行上（滚动时正文挤成一团、换行丢失）。
+    // 裁在这儿，`overflowY="hidden"` 就只是道保险。
+    lines: input.transcript.slice(top, top + visibleRows),
     totalLines,
     viewTop: top,
     maxTop,

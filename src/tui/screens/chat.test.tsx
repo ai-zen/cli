@@ -2272,6 +2272,48 @@ describe("图片：占位说事实，Ctrl+O 用本机默认程序打开", () => 
 // ═══════════════════════════════ 转录与滚动态 ═══════════════════════════════
 
 describe("转录：滚动态与显示起点", () => {
+  it("滚动态下正文逐行完整：不许把两行挤在同一行上、也不许有行被压没", async () => {
+    // 50 条消息 × 4 行（空行 / 「你」/ 正文第一行 / 正文第二行）远超一屏。从前排版层交出去的是
+    // `slice(top)` 后面**全部**行、指望转录区的 `overflowY="hidden"` 裁 —— 那裁不掉：flex 子项的
+    // `flex-shrink` 缺省是 1，yoga 把每行按比例压扁，ink 于是把「第二行 36」和「你」挤进同一行、
+    // 该有的一行凭空没了。现在只交这一屏放得下的那几行（`computeChatLayout`），这里逐行对。
+    const rig = makeRig();
+    const { stdin, lastFrame, unmount } = mountChat({ rig });
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
+    for (let i = 0; i < 50; i += 1) {
+      rig.emit({
+        sessionUpdate: "user_message",
+        message: {
+          id: `m${i}`,
+          createdAt: i,
+          role: AgentNS.Role.User,
+          content: `第 ${i} 行\n第二行 ${i}`,
+        },
+      });
+    }
+    await waitFor(() => (lastFrame() ?? "").includes("第 49 行"));
+
+    stdin.write("\u001b[5~"); // PgUp：切到滚动态（一屏行数比放得下的多，正是出事那一处）
+    await waitFor(() => (lastFrame() ?? "").includes(t("input.hint.scrolling")));
+    const rows = (lastFrame() ?? "").split("\n");
+    const transcriptRows = rows.slice(0, inputRowOf(rows.join("\n")));
+
+    // 每一条消息那几行都得是完整的：一条 `第 N 行` 后面紧跟的就是它的 `第二行 N`
+    const heads = transcriptRows.filter((row) => /^\s*第 \d+ 行$/.test(row));
+    expect(heads.length).toBeGreaterThan(0);
+    for (const head of heads) {
+      const n = /第 (\d+) 行/.exec(head)![1];
+      const at = transcriptRows.indexOf(head);
+      expect(transcriptRows[at + 1]?.trim()).toBe(`第二行 ${n}`);
+    }
+    // 每一条消息的头一行上面就是「你」（中间不被压掉一行）
+    for (const head of heads) {
+      const at = transcriptRows.indexOf(head);
+      expect(transcriptRows[at - 1]?.trim()).toBe("你");
+    }
+    unmount();
+  });
+
   it("PgUp 把视口切到滚动态（状态栏提示变更）", async () => {
     const rig = makeRig();
     const { stdin, lastFrame, unmount } = mountChat({ rig });

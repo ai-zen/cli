@@ -1149,10 +1149,17 @@ describe("computeChatLayout（从实测的可见行数切窗口）", () => {
     expect(layout.maxTop).toBe(12);
     expect(layout.viewTop).toBe(12);
     expect(layout.scrolled).toBe(false);
-    // 多出来的行交给 `overflowY="hidden"` 裁，布局这一层不再按预算切
     expect(layout.lines).toHaveLength(18);
     expect(layout.lines[0]!.text).toBe("L12");
     expect(layout.lines[17]!.text).toBe("L29");
+  });
+
+  it("只交这一屏放得下的那几行（多出来的不交给 `overflowY` 裁 —— 那裁不掉）", () => {
+    // flex 子项的 `flex-shrink` 缺省是 1：交出去的行数超过容器高，yoga 会把每一行按比例压扁，
+    // ink 于是把两行文字挤在同一行上（滚动态下正文挤成一团、换行丢失）。裁在这儿才对
+    const layout = computeChatLayout({ transcript, visibleRows: 18, viewTop: 0 });
+    expect(layout.lines).toHaveLength(18);
+    expect(layout.lines[17]!.text).toBe("L17");
   });
 
   it("viewTop 指定时显示对应窗口，越界钳制", () => {
