@@ -25,7 +25,6 @@ const HOST_ENTRY = join(AGENTS_ROOT, "packages/host/dist/cli.js");
 const CLI_ENTRY = join(CLI_ROOT, "dist/index.js");
 const DATA_ROOT = resolve(process.env.AI_ZEN_DIR ?? join(homedir(), ".ai-zen"));
 
-const READY_TIMEOUT_MS = 20_000;
 const STOP_GRACE_MS = 5_000;
 
 function fail(message) {
@@ -87,42 +86,59 @@ async function stopHost() {
   if (runningHost() !== undefined) fail(`无法停止本地宿主（pid ${running.pid}）`);
 }
 
-/** 起一台宿主，等它写出发现文件；返回那个子进程 */
+/**
+ * 起一台宿主：交给 `serve` 那一支，它退 0 就说明 App 已经在跑、发现文件也写好了。
+ *
+ * `serve` 不是宿主本体：它拉起 App（`app` 那一支，detached 的后台服务，自成一个进程组）之后自己就退场，
+ * 发现文件里的 pid 是那一台 App，不是这个子进程 —— 所以这里等的是 `serve` 的退出码，不是它的存活。
+ */
 async function startHost() {
-  const child = spawn(
-    process.execPath,
-    [HOST_ENTRY, "serve", "--ai-zen-dir", DATA_ROOT, "--port", "0"],
-    {
-      stdio: "inherit",
-      env: { ...process.env, AI_ZEN_DIR: DATA_ROOT },
-    },
-  );
-
-  const deadline = Date.now() + READY_TIMEOUT_MS;
-  while (Date.now() < deadline) {
-    if (child.exitCode !== null) fail(`本地宿主启动后立即退出（退出码 ${child.exitCode}）`);
-    // 只认这次起的那个 pid：发现文件里可能还是上一把留下的
-    if (runningHost()?.pid === child.pid) return child;
-    await sleep(100);
+  const code = await new Promise((done, failWith) => {
+    const serve = spawn(
+      process.execPath,
+      [HOST_ENTRY, "serve", "--ai-zen-dir", DATA_ROOT, "--port", "0"],
+      {
+        stdio: "inherit",
+        env: { ...process.env, AI_ZEN_DIR: DATA_ROOT },
+      },
+    );
+    serve.once("error", failWith);
+    serve.once("exit", (exitCode, signal) => done(signal === null ? exitCode : 1));
+  });
+  if (code !== 0) {
+    fail(
+      `本地宿主没起来：\`serve\` 的退出码 ${code}（App 自己那句错话在 stderr 上，日志在 ${appLog()}）`,
+    );
   }
-  child.kill("SIGKILL");
-  fail(`本地宿主在 ${READY_TIMEOUT_MS / 1000} 秒内未就绪`);
+  // `serve` 退 0 时 App 已经写完发现文件；这里再读一次只是认一下那一台还在
+  const found = runningHost();
+  if (found === undefined) {
+    fail(`本地宿主报已就绪，但发现文件里那一台已经不在了（看 ${appLog()}）`);
+  }
+}
+
+/** App 自己那一份日志：`<数据根>/v2/logs/app.log`，这里的落点与宿主那一侧同一格 */
+function appLog() {
+  return join(DATA_ROOT, "v2", "logs", "app.log");
 }
 
 /** 已经有宿主在跑就问一句：连接现有宿主 / 以本次构建重启 / 退出 */
 async function chooseHost(existing) {
-  if (existing === undefined) return await startHost();
+  if (existing === undefined) {
+    await startHost();
+    return;
+  }
 
   process.stdout.write(`本地宿主已在运行：${existing.url}（pid ${existing.pid}）\n`);
   // 没有人能回答时不替人停进程：连接现有宿主
-  if (!process.stdin.isTTY) return undefined;
+  if (!process.stdin.isTTY) return;
 
   const answer = await ask("  连接现有宿主（Enter）/ 以本次构建重启（r）/ 退出（q）：");
   if (/^q/i.test(answer)) process.exit(0);
-  if (!/^r/i.test(answer)) return undefined;
+  if (!/^r/i.test(answer)) return;
 
   await stopHost();
-  return await startHost();
+  await startHost();
 }
 
 try {
@@ -139,7 +155,7 @@ try {
   ]);
   discovery = { hostFile: pathsFor(DATA_ROOT).hostFile, isProcessAlive, readHostFile };
 
-  const host = await chooseHost(runningHost());
+  await chooseHost(runningHost());
 
   const cli = spawn(process.execPath, [CLI_ENTRY, ...process.argv.slice(2)], {
     stdio: "inherit",
@@ -147,8 +163,6 @@ try {
   });
 
   for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => process.exit(0));
-  // 宿主没了不等于该退：CLI 会落在连接屏，由人决定再起一台还是退出
-  host?.once("exit", (code) => process.stdout.write(`本地宿主已退出（退出码 ${code}）\n`));
   cli.once("exit", (code) => process.exit(code ?? 0));
 } catch (error) {
   fail(String(error?.message ?? error));
