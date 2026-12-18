@@ -503,6 +503,52 @@ describe("就绪与渲染", () => {
     unmount();
   });
 
+  it("开局只有 system 消息（真实宿主那两条）时仍然出欢迎块", async () => {
+    // 真实宿主建会话那一刻就往历史里写两条 system（助手定义那句提示词 + 一条 `hidden` 的用户级记忆，
+    // 见 `session.test.ts`），它们渲染成 0 行。判据若按「`messages` 是空的」算，空会话永远落不到
+    // 欢迎块上 —— 屏幕上是一片空白。判据读的是转录区**画得出来的行数**，这一条钉的就是它
+    const rig = makeRig({
+      reply: (procedure) =>
+        procedure === "session.open"
+          ? {
+              session: sessionRow("sess-1"),
+              messages: [
+                { id: "sys-prompt", createdAt: 1, role: AgentNS.Role.System, content: "你是助手" },
+                {
+                  id: "sys-memory",
+                  createdAt: 2,
+                  role: AgentNS.Role.System,
+                  content: "记忆",
+                  hidden: true,
+                },
+              ],
+              inbox: [],
+            }
+          : undefined,
+    });
+    const { lastFrame, unmount } = mountChat({ rig });
+    await waitFor(() => (lastFrame() ?? "").includes("终端 AI 协作台"));
+    expect(lastFrame() ?? "").toMatch(/█████╗|AI · ZEN/);
+    unmount();
+  });
+
+  it("Ctrl+L 清屏之后转录区空出来，欢迎块回来（不是一片空白）", async () => {
+    const rig = makeRig();
+    const { stdin, lastFrame, unmount } = mountChat({ rig });
+    await waitReady(lastFrame);
+    rig.emit({
+      sessionUpdate: "user_message",
+      message: { id: "u-hello", createdAt: 1, role: AgentNS.Role.User, content: "hello" },
+    });
+    await waitFor(() => (lastFrame() ?? "").includes("hello"));
+    expect(lastFrame() ?? "").not.toContain("终端 AI 协作台");
+
+    stdin.write("\u000c"); // Ctrl+L
+    await waitFor(() => (lastFrame() ?? "").includes("终端 AI 协作台"));
+    expect(lastFrame() ?? "").not.toContain("hello");
+    unmount();
+  });
+
   it("取不到那两样配置时说一句（不拿一个猜出来的值把状态栏填满）", async () => {
     const rig = makeRig({
       reply: (procedure) => {

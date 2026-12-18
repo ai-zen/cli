@@ -1274,7 +1274,12 @@ export function Chat(props: ChatScreenProps) {
     // 这条流上没有它们的片。
     activeSub || session === null ? undefined : (id: string) => session.streamOf(id),
   );
-  const showWelcome = !activeSub && !showPending && messages.length === 0;
+  // 欢迎块（logo + 标语 + 版本）什么时候摆出来：**转录区一行都画不出来**的时候 —— 不是
+  // 「`messages` 是空的」那一格。真实会话开局那两条 `system`（助手定义那句提示词 + 一条
+  // `hidden` 的用户级记忆，见 `session.test.ts`）就摆在 `messages` 里，它们渲染成 0 行；
+  // 按条数判的话空会话永远落不到欢迎块上，屏幕上是一片空白。`/clear` 之后（`transcriptFrom`
+  // 推到末尾）与整段都是 `hidden` 的会话是同一个空法，这一条判据一并覆盖。
+  const showWelcome = !activeSub && !showPending && transcript.length === 0;
   if (showWelcome) transcript.unshift(...welcomeLines({ columns: cols }));
   if (showPending) {
     const images = pendingUser!.images ?? [];
