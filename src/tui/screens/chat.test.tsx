@@ -104,6 +104,11 @@ const waitUntilEditable = async (
   stdin: { write: (data: string) => void },
   lastFrame: () => string | undefined,
 ) => {
+  // 输入行是拿状态栏那一格的模型名定位的（`inputRowOf`）：会话那一面还没进来时状态栏写的是「初始化中…」，
+  // 模型名那一格还没画出来 —— 那会儿敲进去的 z 其实已经进了草稿，只是 `inputLineOf` 认不出那一行，
+  // 于是重试再敲一个、退格只退一个，草稿里就留下一个 z。所以先等它就绪（那一格出来），再敲。
+  await waitReady(lastFrame);
+  await waitFor(() => rowOf(lastFrame() ?? "", MODEL_NAME) >= 0);
   // 一次只敲一个 z，然后**等到它上屏**再决定：写死一拍再敲第二个的话，帧还没出来就多敲了一个，
   // 而后面只退一格 —— 草稿里就留下一个 z（这一条曾经抖成过「看这两张z」）。
   for (let attempt = 0; attempt < 30; attempt++) {
