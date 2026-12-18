@@ -349,10 +349,13 @@ export interface BottomMenuProps {
   topLine?: string;
 }
 
-/** 与输入块同一个几何：整屏左右各留 2 列，块是 `columns - 4` 宽、左边 1 列竖线、块内左右各 2 列 */
+/** 与输入块同一个几何：整屏左右各留 2 列，块是 `columns - 4` 宽、左边 1 列竖线 */
 const MENU_SCREEN_INSET = 2;
 const MENU_BAR_WIDTH = 1;
-const MENU_PADDING_X = 2;
+/** 块内左内边距：比输入块少一列 —— 候选那两格选中标记自己就占了两列，再缩一格才不显得悬在中间 */
+const MENU_PADDING_LEFT = 1;
+/** 块内右内边距：与输入块那列对齐 */
+const MENU_PADDING_RIGHT = 2;
 /** 选中标记「▪ 」占两列 */
 const MENU_MARKER_WIDTH = 2;
 const MENU_GAP = 2;
@@ -369,13 +372,16 @@ function menuWidth(columns: number): number {
  * 它是**浮层**：由屏上那一层绝对定位在输入块上沿（`chat.tsx`），不占排版的行 —— 从前它摆在底部那一列里，
  * 一弹出来就把转录区挤矮几行，前面的正文被顶走。
  *
- * 样子照输入块来（左边一条实心竖线、比终端底色只亮一档的底块、块内左右各 2 列）：候选的文字与草稿的
+ * 样子照输入块来（左边一条实心竖线、比终端底色只亮一档的底块）：候选的文字与草稿的
  * 第一个字对齐，读起来是输入框往上长出来的一截。所以底色必须是实心的 —— 浮层压在正文上，底块漏一行，
  * 底下的字就从缝里透出来。上下不给内边距：每一条候选自己就是一行。
+ *
+ * 左内边距比输入块少一列（`MENU_PADDING_LEFT`）：输入块里那个字就摆在离竖线两列的地方，候选前面
+ * 还有两格选中标记，所以缩一列就刚好。
  */
 export function BottomMenu({ items, selected, maxRows, columns, tone, topLine }: BottomMenuProps) {
   const width = menuWidth(columns);
-  const inner = Math.max(1, width - MENU_BAR_WIDTH - MENU_PADDING_X * 2);
+  const inner = Math.max(1, width - MENU_BAR_WIDTH - MENU_PADDING_LEFT - MENU_PADDING_RIGHT);
   const innerRows = Math.max(0, maxRows - (topLine ? 1 : 0));
   const { from, to } = viewport(items.length, selected, innerRows);
   const active = Math.max(0, Math.min(selected, items.length - 1));
@@ -391,8 +397,8 @@ export function BottomMenu({ items, selected, maxRows, columns, tone, topLine }:
       <Box
         flexDirection="column"
         width={width - MENU_BAR_WIDTH}
-        paddingLeft={MENU_PADDING_X}
-        paddingRight={MENU_PADDING_X}
+        paddingLeft={MENU_PADDING_LEFT}
+        paddingRight={MENU_PADDING_RIGHT}
         backgroundColor={theme.surface}
       >
         {topLine && maxRows > 0 ? (

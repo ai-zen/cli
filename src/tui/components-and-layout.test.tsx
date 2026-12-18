@@ -588,16 +588,16 @@ describe("BottomMenu（候选浮层：`/` 的命令与 `@` 的文件共用）", 
 
   it("剩余宽度不够时整条描述不显示（不留半个省略号）", () => {
     const items = [{ key: "handoff", label: "/handoff", hint: "生成交接文档（不切换会话）" }];
-    // 24 列：块宽 20、块内 15、减标记 2 → 名字 8 + 间隔 2 之后只剩 5，不够描述（<4 是阀）… 取 24 列刚好把描述挤掉
+    // 22 列：块宽 18、块内 14、减标记 2 → 名字 8 + 间隔 2 之后只剩 2，不到 4 列的下限 → 描述整条不画
     const { lastFrame, unmount } = render(
-      <Box width={24}>
-        <BottomMenu items={items} selected={0} maxRows={1} columns={24} tone={theme.accent} />
+      <Box width={22}>
+        <BottomMenu items={items} selected={0} maxRows={1} columns={22} tone={theme.accent} />
       </Box>,
     );
     const row = (lastFrame() ?? "").split("\n")[0] ?? "";
     expect(row).toContain("/handoff");
-    expect(row).not.toContain("生成");
-    expect(displayWidth(row)).toBeLessThanOrEqual(24);
+    expect(row).not.toContain("生");
+    expect(displayWidth(row)).toBeLessThanOrEqual(22);
     unmount();
   });
 
@@ -744,8 +744,8 @@ describe("标题 + 说明：两列对齐", () => {
     // 视觉反转：下标大的在上面，所以 `/verylong` 是第 0 行
     const first = hintColumn(rows[0]!, "乙说明");
     expect(hintColumn(rows[1]!, "甲说明")).toBe(first);
-    // 5 格缩进（左侧色条 1 + 块内左内边距 2 + 选中标记 2）+ 最长的命令名 + 2 格间隔
-    expect(first).toBe(5 + displayWidth("/verylong") + 2);
+    // 4 格缩进（左侧色条 1 + 块内左内边距 1 + 选中标记 2）+ 最长的命令名 + 2 格间隔
+    expect(first).toBe(4 + displayWidth("/verylong") + 2);
     unmount();
   });
 });
