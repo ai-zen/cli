@@ -4,7 +4,7 @@
 // 因为 `isActive` 带 `!pickerState` 而失活 —— 浮层自己若只认 Esc，那习惯按 Ctrl+C
 // 的人在这段等待里就完全按不动（交接 / 迁移要先选执行者，正是最容易以为卡死的地方）。
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { render } from "ink-testing-library";
+import { render, waitUntilRenderFlush } from "../../test-support/ink.js";
 import { DEFAULT_LOCALE, setLocale } from "../../i18n/index.js";
 import { DetailOverlay, FormOverlay, PickerOverlay } from "./overlays.js";
 import { until } from "../../test-support/clock.js";
@@ -13,19 +13,6 @@ import { until } from "../../test-support/clock.js";
 // 共享一个模块图，最后一个锁了语言的文什就是下一个文件读到的语言（`src/app.test.ts` 断的是
 // 英文默认档）。
 afterEach(() => setLocale(DEFAULT_LOCALE));
-
-/**
- * 让出几拍宏任务 —— 让这一拍里排在后面的活先跑完。让的是执行顺序，不是一个时长。
- *
- * 为什么敲键之前要它：帧是在 commit 里画的，而 `useInput` 的订阅落在 passive effect 里，
- * 同一拍里排在画帧之后（React 的 Scheduler 在 Node 下走 `setImmediate`）。所以「帧里已经
- * 有浮层」还不等于「按键有人接」：这一刻塞进去的键会被直接丢掉，之后再睡多久都没用。
- */
-const settle = async (turns = 2) => {
-  for (let turn = 0; turn < turns; turn += 1) {
-    await new Promise((resolve) => setImmediate(resolve));
-  }
-};
 
 function mount() {
   const picked: (string | null)[] = [];
@@ -48,7 +35,7 @@ function mount() {
 async function mounted() {
   const p = mount();
   await until(() => p.frame().includes("选一个"), "选择浮层画出来");
-  await settle();
+  await waitUntilRenderFlush();
   return p;
 }
 
@@ -133,14 +120,14 @@ function mountForm(buttons?: ("accept" | "decline" | "cancel")[]) {
 async function mountedForm() {
   const p = mountForm();
   await until(() => p.frame().includes("填一下"), "表单浮层画出来");
-  await settle();
+  await waitUntilRenderFlush();
   return p;
 }
 
-/** 敲一个键，再等它被 ink 的序列判定吃掉（连续写方向键时会被合并成一条） */
+/** 敲一个键，再等这一次按键画出来的那一帧（{@link waitUntilRenderFlush}） */
 async function key(form: { stdin: { write: (data: string) => void } }, data: string) {
   form.stdin.write(data);
-  await new Promise((resolve) => setTimeout(resolve, 40));
+  await waitUntilRenderFlush();
 }
 
 describe("FormOverlay", () => {
@@ -203,7 +190,7 @@ describe("FormOverlay", () => {
   it("出表单方给空按钮表：一行按钮都不画，Esc 直接交 cancel", async () => {
     const form = mountForm([]);
     await until(() => form.frame().includes("填一下"), "表单浮层画出来");
-    await settle();
+    await waitUntilRenderFlush();
 
     // 空按钮表：连「同意」那一行也不该有（提示行里的「同意」是键说明，不算按钮行）
     expect(form.frame()).not.toContain("[同意]");
@@ -291,7 +278,7 @@ describe("FormOverlay：提示行", () => {
   it("编辑文本时不印「空格勾选」；编辑多选时才印", async () => {
     const form = mountThree();
     await until(() => form.frame().includes("提示"), "面板画出来");
-    await settle();
+    await waitUntilRenderFlush();
 
     // 焦点在文本上：没有空格提示，也没有「换选项」
     const onText = form.frame();
@@ -314,7 +301,7 @@ describe("FormOverlay：提示行", () => {
   it("浏览层停在布尔上才印「空格勾选」", async () => {
     const form = mountThree();
     await until(() => form.frame().includes("提示"), "面板画出来");
-    await settle();
+    await waitUntilRenderFlush();
 
     // 第一格是文本：没有空格提示
     expect(form.frame()).not.toContain("Space");
@@ -327,7 +314,7 @@ describe("FormOverlay：提示行", () => {
   it("落在按钮行上：回车说的是行内选中那一段，← → 换段时跟着换", async () => {
     const form = mountThree();
     await until(() => form.frame().includes("提示"), "面板画出来");
-    await settle();
+    await waitUntilRenderFlush();
 
     // ↓ 越过三个字段落在按钮行上：行内默认选中的是「同意」
     for (let step = 0; step < 3; step += 1) await key(form, "\u001b[B");
@@ -372,7 +359,7 @@ describe("DetailOverlay", () => {
     await until(() => detail.frame().includes("第 1 行"), "详情浮层画出来");
     expect(detail.frame()).not.toContain("最后一行");
 
-    await settle();
+    await waitUntilRenderFlush();
     detail.stdin.write("\u001b[6~");
     await until(() => detail.frame().includes("最后一行"), "往下翻到了末尾");
     detail.unmount();
@@ -382,7 +369,7 @@ describe("DetailOverlay", () => {
     const detail = mountDetail(["第 1 行"]);
 
     await until(() => detail.frame().includes("第 1 行"), "详情浮层画出来");
-    await settle();
+    await waitUntilRenderFlush();
     detail.stdin.write("\u001b");
     await until(() => detail.closed() > 0, "Esc 关掉了浮层");
     detail.unmount();

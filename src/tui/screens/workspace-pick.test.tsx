@@ -8,7 +8,7 @@
  *   3. 读不到清单不是「一个项目都没有」：那是两件事，各自一句自己的话。
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { render } from "ink-testing-library";
+import { render, waitUntilRenderFlush } from "../../test-support/ink.js";
 
 import { DEFAULT_LOCALE, setLocale } from "../../i18n/index.js";
 import { fakeHost } from "../../test-support/fake-connection.js";
@@ -18,13 +18,6 @@ import { until } from "../../test-support/clock.js";
 beforeEach(() => setLocale("zh"));
 // 语言是模块级状态（`vitest.config.ts` 的 `isolate: false`）：锁了就要还原
 afterEach(() => setLocale(DEFAULT_LOCALE));
-
-/** 让出几拍宏任务：让的是执行顺序，不是时长（敲键之前必须先让一拍） */
-const settle = async (turns = 2) => {
-  for (let turn = 0; turn < turns; turn += 1) {
-    await new Promise((resolve) => setImmediate(resolve));
-  }
-};
 
 const ENTER = "\r";
 const ESC = "\u001b";
@@ -62,9 +55,9 @@ describe("有项目：列出来让人挑", () => {
     expect(screen.frame()).toContain("另一台机器");
     expect(screen.frame()).toContain("新建项目");
 
-    await settle();
+    await waitUntilRenderFlush();
     screen.stdin.write("\u001b[B"); // ↓ 到 ws-2
-    await settle();
+    await waitUntilRenderFlush();
     screen.stdin.write(ENTER);
     await until(() => screen.results.length > 0, "选完的结局");
 
@@ -87,13 +80,13 @@ describe("有项目：列出来让人挑", () => {
     const screen = mountScreen(host);
 
     await until(() => screen.frame().includes("ws-1"), "清单上屏");
-    await settle();
+    await waitUntilRenderFlush();
     screen.stdin.write("\u001b[B"); // ↓ 到「新建项目…」
-    await settle();
+    await waitUntilRenderFlush();
     screen.stdin.write(ENTER);
     await until(() => screen.frame().includes("项目目录"), "填路径那一屏");
     screen.stdin.write("/srv/c");
-    await settle();
+    await waitUntilRenderFlush();
     screen.stdin.write(ENTER);
     await until(() => screen.results.length > 0, "登记完的结局");
 
@@ -111,9 +104,9 @@ describe("有项目：列出来让人挑", () => {
     const screen = mountScreen(host);
 
     await until(() => screen.frame().includes("项目目录"), "一个项目都没有 → 直接填路径");
-    await settle();
+    await waitUntilRenderFlush();
     screen.stdin.write(ENTER);
-    await settle();
+    await waitUntilRenderFlush();
 
     expect(screen.frame()).toContain("请填写宿主上的路径");
     expect(host.procedures()).toEqual(["workspace.list"]);
@@ -139,7 +132,7 @@ describe("读不到清单：那是另一件事", () => {
     const screen = mountScreen(host);
 
     await until(() => screen.frame().includes("ws-1"), "清单上屏");
-    await settle();
+    await waitUntilRenderFlush();
     screen.stdin.write(ESC);
     await until(() => screen.results.length > 0, "Esc 被处理成「退出」");
 

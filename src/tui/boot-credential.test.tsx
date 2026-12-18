@@ -13,8 +13,6 @@
  * 屏上的断言逐字比中文原文，而语言是模块级状态（`vitest.config.ts` 的 `isolate: false`）：
  * 锁了就要还原，不然这几句会漏给下一个跑到的文件。
  */
-import { EventEmitter } from "node:events";
-import { render as inkRender } from "ink";
 import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -24,88 +22,28 @@ import type { HostHandles } from "../server-client/index.js";
 import { ensureBootCredential, missingCredential } from "./boot-credential.js";
 import { appliedRows, settingRows } from "../test-support/settings.js";
 import { until } from "../test-support/clock.js";
+import { render, waitUntilRenderFlush } from "../test-support/ink.js";
+import type { Rendered } from "../test-support/ink.js";
 
 beforeEach(() => setLocale("zh"));
 afterEach(() => setLocale(DEFAULT_LOCALE));
-
-/** 让出几拍宏任务：让的是执行顺序，不是时长（敲键之前必须先让一拍） */
-const settle = async (turns = 2) => {
-  for (let turn = 0; turn < turns; turn += 1) {
-    await new Promise((resolve) => setImmediate(resolve));
-  }
-};
-
-/** 帧是在 commit 里画的，而 `useInput` 的订阅落在 passive effect 里（排在画帧之后）：先让一拍执行顺序，再计那 4ms 真时间 */
-const tick = async () => {
-  await settle(1);
-  await new Promise((r) => setTimeout(r, 4));
-};
 
 const DOWN = "\u001B[B";
 const ENTER = "\r";
 const ESC = "\u001B";
 
 /**
- * 一台假终端，与 `ink-testing-library` 那两格同形（列数 100、每一帧留下来）。
+ * 假 `mount`：真 ink 渲染、真的 `exit(value)` 通路（交回的就是屏退出去那一刻的值）。
  *
- * 为什么不用 `ink-testing-library` 的 `render`：这一册要的判据就是 `mount` 交回来的那一格
- * ——「屏退出去时 `exit(value)` 交的那个值」，只有 ink 自己的 `waitUntilExit` 给得出来。
+ * 屏那一份用台面的 {@link render}（三只假流与 ink 的 `waitUntilExit` 都是它的）：这一册要的判据
+ * 正是 `mount` 交回来的那一格 ——「屏退出去时 `exit(value)` 交的那个值」。
  */
-class FakeStdout extends EventEmitter {
-  get columns(): number {
-    return 100;
-  }
-  frames: string[] = [];
-  private last: string | undefined;
-  write = (frame: string): void => {
-    this.frames.push(frame);
-    this.last = frame;
-  };
-  lastFrame = (): string | undefined => this.last;
-}
-
-class FakeStdin extends EventEmitter {
-  isTTY = true;
-  private data: string | null = null;
-  write = (data: string): void => {
-    this.data = data;
-    this.emit("readable");
-    this.emit("data", data);
-  };
-  setEncoding = (): void => {};
-  setRawMode = (): void => {};
-  resume = (): void => {};
-  pause = (): void => {};
-  ref = (): void => {};
-  unref = (): void => {};
-  read = (): string | null => {
-    const { data } = this;
-    this.data = null;
-    return data;
-  };
-}
-
-interface Mounted {
-  readonly stdin: FakeStdin;
-  readonly stdout: FakeStdout;
-  readonly exited: Promise<unknown>;
-}
-
-/** 假 `mount`：真 ink 渲染、真的 `exit(value)` 通路（交回的就是屏退出去那一刻的值） */
 function harness() {
-  const screens: Mounted[] = [];
+  const screens: Rendered[] = [];
   const mount = (node: ReactElement): Promise<unknown> => {
-    const stdout = new FakeStdout();
-    const stdin = new FakeStdin();
-    const instance = inkRender(node, {
-      stdout: stdout as never,
-      stdin: stdin as never,
-      debug: true,
-      exitOnCtrlC: false,
-      patchConsole: false,
-    });
-    const exited = instance.waitUntilExit();
-    screens.push({ stdin, stdout, exited });
+    const view = render(node);
+    const exited = view.waitUntilExit();
+    screens.push(view);
     return exited;
   };
   return { mount, screens };
@@ -282,7 +220,7 @@ describe("ensureBootCredential：开会话之前那一趟", () => {
 
     const pending = ensureBootCredential({ host, workspaceId: "ws-1", agentId: "default", mount });
     await until(() => screens.length === 1, "上手那一屏挂上来");
-    await tick();
+    await waitUntilRenderFlush();
 
     const frame = screens[0]!.stdout.lastFrame() ?? "";
     expect(frame).toContain(t("wiz.onboard.title"));
@@ -322,26 +260,26 @@ describe("ensureBootCredential：开会话之前那一趟", () => {
 
     const pending = ensureBootCredential({ host, workspaceId: "ws-1", agentId: "default", mount });
     await until(() => screens.length === 1, "上手那一屏挂上来");
-    await tick();
+    await waitUntilRenderFlush();
     const screen = screens[0]!;
 
     // 第一下：那一个入口（不是 Esc）
     screen.stdin.write(ENTER);
-    await tick();
+    await waitUntilRenderFlush();
     expect(screen.stdout.lastFrame() ?? "").toContain(t("wiz.newEndpoint.nameTitle"));
 
     screen.stdin.write("网关");
-    await tick();
+    await waitUntilRenderFlush();
     screen.stdin.write(ENTER);
-    await tick();
+    await waitUntilRenderFlush();
     expect(screen.stdout.lastFrame() ?? "").toContain(t("wiz.newEndpoint.baseUrlTitle"));
 
     screen.stdin.write("https://gw.example.com/v1");
-    await tick();
+    await waitUntilRenderFlush();
     screen.stdin.write(ENTER);
-    await tick();
+    await waitUntilRenderFlush();
     screen.stdin.write("sk-gw");
-    await tick();
+    await waitUntilRenderFlush();
     screen.stdin.write(ENTER);
     await until(
       () => calls.some((call) => call.method === "models.endpoints.create"),
@@ -353,15 +291,15 @@ describe("ensureBootCredential：开会话之前那一趟", () => {
       () => (screen.stdout.lastFrame() ?? "").includes(t("wiz.models.createTitle")),
       "接着问那一条模型",
     );
-    await tick();
+    await waitUntilRenderFlush();
     screen.stdin.write("我的模型");
-    await tick();
+    await waitUntilRenderFlush();
     screen.stdin.write(ENTER);
-    await tick();
+    await waitUntilRenderFlush();
     expect(screen.stdout.lastFrame() ?? "").toContain(t("wiz.models.familyTitle"));
 
     screen.stdin.write("openai-chat");
-    await tick();
+    await waitUntilRenderFlush();
     screen.stdin.write(ENTER);
     await until(
       () => calls.some((call) => call.method === "models.text.create"),
@@ -379,7 +317,7 @@ describe("ensureBootCredential：开会话之前那一趟", () => {
       "回到上手那一屏",
     );
     // 新那一屏的键是在 passive effect 里订上的（排在画帧之后）：敲键前先让一拍
-    await tick();
+    await waitUntilRenderFlush();
     screen.stdin.write(ENTER);
     await until(() => calls.some((call) => call.method === "settings.set"), "默认项那一笔落地");
     expect(calls.find((call) => call.method === "settings.set")?.params).toEqual({
@@ -407,7 +345,7 @@ describe("ensureBootCredential：开会话之前那一趟", () => {
 
     const pending = ensureBootCredential({ host, workspaceId: "ws-1", agentId: "default", mount });
     await until(() => screens.length === 1, "上手那一屏挂上来");
-    await tick();
+    await waitUntilRenderFlush();
 
     const screen = screens[0]!;
     const list = screen.stdout.lastFrame() ?? "";
@@ -420,15 +358,15 @@ describe("ensureBootCredential：开会话之前那一趟", () => {
 
     // 选第二家（DeepSeek）→ 密钥那一屏 → 填上钥匙 → 保存后直接收尾
     screen.stdin.write(DOWN);
-    await tick();
+    await waitUntilRenderFlush();
     screen.stdin.write(ENTER);
-    await tick();
+    await waitUntilRenderFlush();
     expect(screen.stdout.lastFrame() ?? "").toContain(
       t("wiz.onboard.keyTitle", { name: "DeepSeek" }),
     );
 
     screen.stdin.write("sk-live");
-    await tick();
+    await waitUntilRenderFlush();
     screen.stdin.write(ENTER);
     await until(
       () => calls.some((call) => call.method === "models.endpoints.update"),

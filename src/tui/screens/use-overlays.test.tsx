@@ -3,23 +3,10 @@
 //
 // 探针按 `Chat` 的方式使用 hook：命令层 `push`，覆盖层组件作答。
 import { describe, expect, it } from "vitest";
-import { render } from "ink-testing-library";
+import { render, waitUntilRenderFlush } from "../../test-support/ink.js";
 import { Text, useInput } from "ink";
 import { useChatOverlays } from "./use-overlays.js";
 import { until } from "../../test-support/clock.js";
-
-/**
- * 让出几拍宏任务 —— 让这一拍里排在后面的活先跑完。让的是执行顺序，不是一个时长。
- *
- * 为什么敲键之前要它：帧是在 commit 里画的，而 `useInput` 的订阅落在 passive effect 里，
- * 同一拍里排在画帧之后（React 的 Scheduler 在 Node 下走 `setImmediate`）。所以「探针已经
- * 画出来了」还不等于「按键有人接」：这一刻塞进去的键会被直接丢掉，不是延后处理，是永远不到。
- */
-const settle = async (turns = 2) => {
-  for (let turn = 0; turn < turns; turn += 1) {
-    await new Promise((resolve) => setImmediate(resolve));
-  }
-};
 
 /** 一张空表：这一层只关心「有没有被问到、答了什么」，格子的形状无所谓 */
 const emptySchema = { type: "object", properties: {} } as const;
@@ -57,11 +44,11 @@ async function probe() {
   const frame = () => (lastFrame() ?? "").trim();
   await until(() => frame() === "top=null", "探针画出来");
   // 画出来 ≠ 有人接键：`useInput` 的订阅在这之后一拍才写进 messages
-  await settle();
+  await waitUntilRenderFlush();
   const press = async (char: string) => {
-    await settle();
+    await waitUntilRenderFlush();
     stdin.write(char);
-    await settle();
+    await waitUntilRenderFlush();
   };
   return { log, press, frame, unmount };
 }

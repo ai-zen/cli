@@ -9,7 +9,7 @@
 // `createdAt` 是 epoch 毫秒。
 import { afterEach, describe, expect, it } from "vitest";
 import { Box } from "ink";
-import { render } from "ink-testing-library";
+import { render } from "../../test-support/ink.js";
 import { DEFAULT_LOCALE, setLocale, t } from "../../i18n/index.js";
 import {
   InboxArea,

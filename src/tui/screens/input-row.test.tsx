@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { Box, Text } from "ink";
-import { render } from "ink-testing-library";
+import { render, waitUntilRenderFlush } from "../../test-support/ink.js";
 import { CursorInputRow, type CursorPosition } from "./input-row.js";
 
 /**
@@ -41,7 +41,7 @@ function renderRow(input: {
 describe("CursorInputRow（渲染器实测的光标坐标）", () => {
   it("x = 左侧 padding(1) + 光标前文本宽度（输入行不再有提示符）", async () => {
     const { measured, frame } = renderRow({ before: "abc", at: "d", after: "ef" });
-    await new Promise((r) => setTimeout(r, 20));
+    await waitUntilRenderFlush();
     expect(measured.at(-1)).toEqual({ x: 4, y: 0 });
     expect(frame.lastFrame()).toContain("abcdef");
     frame.unmount();
@@ -49,21 +49,21 @@ describe("CursorInputRow（渲染器实测的光标坐标）", () => {
 
   it("宽字符按渲染器的 2 列计（中文 → 4 列）", async () => {
     const { measured, frame } = renderRow({ before: "中文", at: "a", after: "b" });
-    await new Promise((r) => setTimeout(r, 20));
+    await waitUntilRenderFlush();
     expect(measured.at(-1)).toEqual({ x: 5, y: 0 });
     frame.unmount();
   });
 
   it("y 跟随所在行的位置（前面 3 行 → y=3）", async () => {
     const { measured, frame } = renderRow({ before: "ab", at: "c", after: "", filler: 3 });
-    await new Promise((r) => setTimeout(r, 20));
+    await waitUntilRenderFlush();
     expect(measured.at(-1)?.y).toBe(3);
     frame.unmount();
   });
 
   it("超宽内容不会把行顶成两行（溢出让可截断的邻段吸收）", async () => {
     const { measured, frame } = renderRow({ before: "x".repeat(60), at: "c", after: "zzz" });
-    await new Promise((r) => setTimeout(r, 20));
+    await waitUntilRenderFlush();
     const lines = (frame.lastFrame() ?? "").split("\n");
     expect(lines).toHaveLength(1);
     // 光标被钳在可用区边缘，而不是溢出到屏幕外
@@ -75,7 +75,7 @@ describe("CursorInputRow（渲染器实测的光标坐标）", () => {
   it("⚡ 这类宽符号按 Ink 的排版算（⚡ 占 2 列）", async () => {
     // "ab⚡cd"：⚡ 在 Unicode 里是 East Asian Wide，Ink（string-width）按 2 列排
     const { measured, frame } = renderRow({ before: "ab⚡cd", at: "e", after: "" });
-    await new Promise((r) => setTimeout(r, 20));
+    await waitUntilRenderFlush();
     // 左侧 padding 1 + 「ab⚡cd」（⚡ 按 2 列）= 7
     expect(measured.at(-1)?.x).toBe(7);
     frame.unmount();
@@ -96,16 +96,16 @@ describe("CursorInputRow（渲染器实测的光标坐标）", () => {
       </Box>
     );
     const frame = render(view("ab"));
-    await new Promise((r) => setTimeout(r, 20));
+    await waitUntilRenderFlush();
     const countAfterFirst = measured.length;
     expect(countAfterFirst).toBe(1);
     // 内容不变的重渲染：坐标相同 → 不再上报
     frame.rerender(view("ab"));
-    await new Promise((r) => setTimeout(r, 20));
+    await waitUntilRenderFlush();
     expect(measured).toHaveLength(1);
     // 内容变化 → 重新上报
     frame.rerender(view("abcd"));
-    await new Promise((r) => setTimeout(r, 20));
+    await waitUntilRenderFlush();
     expect(measured.length).toBe(2);
     frame.unmount();
   });

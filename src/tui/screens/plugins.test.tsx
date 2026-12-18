@@ -5,7 +5,7 @@
  * 这一屏不认任何插件 id、也不把 `reason` / `stateError` 译一遍：它们已经是宿主在交出来那一刻按
  * 用户语言渲染好的成品话。用例里虚构的 id 与虚构的成品句就是钉这一条的 —— 认 id 或再译一次都会红。
  */
-import { render } from "ink-testing-library";
+import { render, waitUntilRenderFlush } from "../../test-support/ink.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DEFAULT_LOCALE, setLocale, t } from "../../i18n/index.js";
@@ -20,11 +20,6 @@ const SIZE = { columns: 100, rows: 24 };
 const DOWN = "\u001B[B";
 const ENTER = "\r";
 const ESC = "\u001B";
-
-const tick = async () => {
-  await new Promise((resolve) => setImmediate(resolve));
-  await new Promise((resolve) => setTimeout(resolve, 4));
-};
 
 /** 一屏 + 一本开关账（每次按下记下 `{ id, enabled }`） */
 function mount(
@@ -61,7 +56,7 @@ function mount(
 describe("插件那一屏：出厂只读、用户带开关", () => {
   it("一份表进来：两行都在，出厂那行印只读、用户那行印开关与本次结果", async () => {
     const { lastFrame, unmount } = mount();
-    await tick();
+    await waitUntilRenderFlush();
     const frame = lastFrame() ?? "";
     expect(frame).toContain("handoff");
     expect(frame).toContain("smoke");
@@ -75,14 +70,14 @@ describe("插件那一屏：出厂只读、用户带开关", () => {
 
   it("出厂那行按 Enter 不发调用；用户那行按 Enter 发的是它自己那一颗的新愿望", async () => {
     const { stdin, toggled, unmount } = mount();
-    await tick();
+    await waitUntilRenderFlush();
     // 第一行是出厂 handoff：按下去安静无动作
     stdin.write(ENTER);
-    await tick();
+    await waitUntilRenderFlush();
     expect(toggled).toEqual([]);
     // 第二行是用户 smoke：按下去发 `!enabled`（true → false）
     stdin.write(DOWN);
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER);
     await until(() => toggled.length > 0, "用户那一行的开关调用落地");
     expect(toggled).toEqual([{ id: "smoke", enabled: false }]);
@@ -94,7 +89,7 @@ describe("插件那一屏：出厂只读、用户带开关", () => {
     const { lastFrame, unmount } = mount({
       plugins: pluginRows({ smoke: { enabled: false, state: "failed", reason } }),
     });
-    await tick();
+    await waitUntilRenderFlush();
     const frame = lastFrame() ?? "";
     expect(frame).toContain(t("plugins.state.failed"));
     expect(frame).toContain(reason);
@@ -107,7 +102,7 @@ describe("两格分开：enabled 是愿望、state 是本次启动的结果", ()
     const { lastFrame, unmount } = mount({
       plugins: pluginRows({ smoke: { enabled: false, state: "installed" } }),
     });
-    await tick();
+    await waitUntilRenderFlush();
     const frame = lastFrame() ?? "";
     expect(frame).toContain(t("plugins.pending.disable"));
     expect(frame).not.toContain(t("plugins.pending.enable"));
@@ -118,7 +113,7 @@ describe("两格分开：enabled 是愿望、state 是本次启动的结果", ()
     const { lastFrame, unmount } = mount({
       plugins: pluginRows({ smoke: { enabled: true, state: "disabled" } }),
     });
-    await tick();
+    await waitUntilRenderFlush();
     const frame = lastFrame() ?? "";
     expect(frame).toContain(t("plugins.pending.enable"));
     expect(frame).not.toContain(t("plugins.pending.disable"));
@@ -127,7 +122,7 @@ describe("两格分开：enabled 是愿望、state 是本次启动的结果", ()
 
   it("两格一致（愿望开、实际 installed）：不说待重启", async () => {
     const { lastFrame, unmount } = mount();
-    await tick();
+    await waitUntilRenderFlush();
     const frame = lastFrame() ?? "";
     expect(frame).not.toContain(t("plugins.pending.enable"));
     expect(frame).not.toContain(t("plugins.pending.disable"));
@@ -142,7 +137,7 @@ describe("顶层 stateError 与失败", () => {
       plugins: pluginRows({ smoke: { state: "failed" } }),
       stateError,
     });
-    await tick();
+    await waitUntilRenderFlush();
     const frame = lastFrame() ?? "";
     expect(frame).toContain(stateError);
     expect(frame).toContain("handoff");
@@ -154,9 +149,9 @@ describe("顶层 stateError 与失败", () => {
     const { stdin, lastFrame, unmount } = mount({
       onToggle: async () => failure,
     });
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(DOWN);
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER);
     await until(() => (lastFrame() ?? "").includes(failure), "宿主那一句原话上屏");
     unmount();
@@ -164,7 +159,7 @@ describe("顶层 stateError 与失败", () => {
 
   it("Esc 退出去：交回给外面那一层", async () => {
     const { stdin, onBack, unmount } = mount();
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ESC);
     await until(() => onBack.mock.calls.length > 0, "Esc 交回给外面");
     unmount();

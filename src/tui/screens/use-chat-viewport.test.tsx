@@ -4,7 +4,7 @@
 // 读它），从真 stdin 发键，再断言 `viewTop` 的值 —— 这样测的是 hook 的实际行为，
 // 而不是把内部实现抄一遍。
 import { describe, expect, it } from "vitest";
-import { render } from "ink-testing-library";
+import { render, waitUntilRenderFlush } from "../../test-support/ink.js";
 import { Text, useInput } from "ink";
 import { useChatViewport } from "./use-chat-viewport.js";
 import { WHEEL_STEP } from "../mouse.js";
@@ -34,27 +34,23 @@ function Probe({ totalLines, visibleRows }: { totalLines: number; visibleRows: n
   return <Text>top={vp.viewTop === null ? "null" : String(vp.viewTop)}</Text>;
 }
 
-/** 等到帧真正变化：先给 2ms（覆盖绝大多数按键），没变再逐毫秒轮询到 ~26ms（覆盖 lone ESC） */
-const waitFrame = async (getFrame: () => string) => {
-  const start = getFrame();
-  await new Promise((resolve) => setTimeout(resolve, 2));
-  if (getFrame() !== start) return;
-  for (let i = 0; i < 24; i += 1) {
-    await new Promise((resolve) => setTimeout(resolve, 1));
-    if (getFrame() !== start) return;
-  }
-};
-
 /** 挂载探针，返回「发键 + 读当前 top」的小工具 */
 async function probe(totalLines: number, visibleRows: number) {
   const { stdin, lastFrame, unmount } = render(
     <Probe totalLines={totalLines} visibleRows={visibleRows} />,
   );
-  await new Promise((resolve) => setTimeout(resolve, 5));
+  await waitUntilRenderFlush();
   const top = () => (lastFrame() ?? "").trim();
+  /**
+   * 发一串键，等这一下画出来的那一帧（{@link waitUntilRenderFlush}）。
+   *
+   * 单发一个 `Esc` 要另算：ink 得先等 ~20ms 才能判定它不是某个转义序列的开头，那一下没有渲染可等，
+   * 等过那一个定时器之后再等它画出来。
+   */
   const press = async (seq: string) => {
     stdin.write(seq);
-    await waitFrame(top);
+    if (seq === "\u001b") await new Promise((resolve) => setTimeout(resolve, 25));
+    await waitUntilRenderFlush();
   };
   return { top, press, unmount };
 }

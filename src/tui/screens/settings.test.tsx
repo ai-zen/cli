@@ -10,7 +10,7 @@
  *
  * 四种控件各一条（开关 / 一列里挑一个 / 数 / 文本），再加一条「写失败原话上屏、不换屏」。
  */
-import { render } from "ink-testing-library";
+import { render, waitUntilRenderFlush } from "../../test-support/ink.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SettingRowWithLayer } from "@ai-zen/agents-sdk";
 
@@ -59,20 +59,10 @@ function mount(
   return { ...view, written, onBack };
 }
 
-const settle = async (turns = 2) => {
-  for (let turn = 0; turn < turns; turn += 1) {
-    await new Promise((resolve) => setImmediate(resolve));
-  }
-};
-const tick = async () => {
-  await settle(1);
-  await new Promise((r) => setTimeout(r, 4));
-};
-
 describe("设置那一屏：一行一格，照登记表长出来", () => {
   it("十格逐行都在，那一句人话就是行上那个 label", async () => {
     const { lastFrame, unmount } = mount();
-    await tick();
+    await waitUntilRenderFlush();
     const frame = lastFrame() ?? "";
     for (const row of settingRows()) expect(frame).toContain(row.label);
     unmount();
@@ -95,7 +85,7 @@ describe("设置那一屏：一行一格，照登记表长出来", () => {
       layer: "default",
     };
     const { lastFrame, unmount } = mount({ settings: [...settingRows(), extra] });
-    await tick();
+    await waitUntilRenderFlush();
     const frame = lastFrame() ?? "";
     expect(frame).toContain("某个新加的那一格（用例里编的）");
     // 它自己那一档也显示出来（`value` 是 low）
@@ -107,7 +97,7 @@ describe("设置那一屏：一行一格，照登记表长出来", () => {
     const { stdin, written, unmount } = mount({
       settings: [settingRows().find((row) => row.key === "autoTitle")!],
     });
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER);
     await until(() => written.length > 0, "写那一格落地");
     expect(written[0]).toEqual({ key: "autoTitle", value: false });
@@ -118,11 +108,11 @@ describe("设置那一屏：一行一格，照登记表长出来", () => {
     const { stdin, written, lastFrame, unmount } = mount({
       settings: [settingRows().find((row) => row.key === "abortedMessageStrategy")!],
     });
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER); // 进那一列
     await until(() => (lastFrame() ?? "").includes("drop"), "那一列画出来了");
     stdin.write(DOWN); // keep → drop
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER);
     await until(() => written.length > 0, "写那一格落地");
     expect(written[0]).toEqual({ key: "abortedMessageStrategy", value: "drop" });
@@ -133,13 +123,13 @@ describe("设置那一屏：一行一格，照登记表长出来", () => {
     const { stdin, written, lastFrame, unmount } = mount({
       settings: [settingRows({ language: "zh" }).find((row) => row.key === "language")!],
     });
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER); // 进那一列（en / zh / 恢复默认）
     await until(() => (lastFrame() ?? "").includes(t("settings.reset")), "「恢复默认」那一项在");
     stdin.write(DOWN);
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(DOWN); // 末尾那一项
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER);
     await until(() => written.length > 0, "恢复默认落地");
     expect(written[0]).toEqual({ key: "language", value: null });
@@ -150,13 +140,13 @@ describe("设置那一屏：一行一格，照登记表长出来", () => {
     const { stdin, written, unmount } = mount({
       settings: [settingRows().find((row) => row.key === "maxToolOutput")!],
     });
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER); // 进输入屏
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write("\u0015"); // Ctrl+U 清空
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write("4096");
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER);
     await until(() => written.length > 0, "写那一格落地");
     expect(written[0]).toEqual({ key: "maxToolOutput", value: 4096 });
@@ -167,13 +157,13 @@ describe("设置那一屏：一行一格，照登记表长出来", () => {
     const { stdin, written, lastFrame, unmount } = mount({
       settings: [settingRows().find((row) => row.key === "maxToolOutput")!],
     });
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER);
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write("\u0015");
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write("很多");
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER);
     await until(
       () => (lastFrame() ?? "").includes(t("settings.notANumber")),
@@ -187,13 +177,13 @@ describe("设置那一屏：一行一格，照登记表长出来", () => {
     const { stdin, written, lastFrame, unmount } = mount({
       settings: [settingRows({ defaultModel: null }).find((row) => row.key === "defaultModel")!],
     });
-    await tick();
+    await waitUntilRenderFlush();
     // 那一行此刻没指：右边印「（未设置）」
     expect(lastFrame() ?? "").toContain(t("settings.unset"));
     stdin.write(ENTER);
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write("m-1");
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER);
     await until(() => written.length > 0, "写那一格落地");
     expect(written[0]).toEqual({ key: "defaultModel", value: "m-1" });
@@ -205,7 +195,7 @@ describe("设置那一屏：一行一格，照登记表长出来", () => {
       settings: [settingRows().find((row) => row.key === "autoTitle")!],
       onSet: async () => "设置「autoTitle」收不下：它只能收 true 或 false",
     });
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER);
     await until(() => (lastFrame() ?? "").includes("只能收 true 或 false"), "宿主那一句原话上屏");
     unmount();
@@ -213,7 +203,7 @@ describe("设置那一屏：一行一格，照登记表长出来", () => {
 
   it("Esc 退出去：交回给外面那一层（这一屏自己不猜退到哪儿）", async () => {
     const { stdin, onBack, unmount } = mount();
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ESC);
     await until(() => onBack.mock.calls.length > 0, "Esc 交回给外面");
     unmount();
@@ -272,7 +262,7 @@ describe("choices：那一行有候选清单时画成一列", () => {
       settings: [pickRow()],
       choiceLists: { models },
     });
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER);
     await until(() => (lastFrame() ?? "").includes("DeepSeek-V4-Flash"), "那一列候选画出来了");
     const frame = lastFrame() ?? "";
@@ -287,11 +277,11 @@ describe("choices：那一行有候选清单时画成一列", () => {
       settings: [pickRow()],
       choiceLists: { models },
     });
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER);
     await until(() => (lastFrame() ?? "").includes("DeepSeek-V4-Flash"), "那一列候选画出来了");
     stdin.write(DOWN); // 第一项 → 第二项
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER);
     await until(() => written.length > 0, "写那一格落地");
     expect(written[0]).toEqual({ key: "acmePick", value: "gpt-6.1-sol" });
@@ -306,7 +296,7 @@ describe("choices：那一行有候选清单时画成一列", () => {
         models,
       },
     });
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER);
     await until(() => (lastFrame() ?? "").includes("默认助手定义"), "那一列问的是 agents 那一张");
     expect(lastFrame() ?? "").not.toContain("DeepSeek-V4-Flash");
@@ -318,7 +308,7 @@ describe("choices：那一行有候选清单时画成一列", () => {
       settings: [pickRow()],
       choiceLists: { agents: [] },
     });
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER);
     await until(
       () => (lastFrame() ?? "").includes(t("settings.reset")),
@@ -353,7 +343,7 @@ describe("设置那一屏：只有 workspace 的行带那句「来自项目那�
     const { lastFrame, unmount } = mount({
       settings: [rowAt("workspace", "acmeA", "甲格"), rowAt("user", "acmeB", "乙格")],
     });
-    await tick();
+    await waitUntilRenderFlush();
     const lines = (lastFrame() ?? "").split("\n");
     const a = lines.find((line) => line.includes("甲格")) ?? "";
     const b = lines.find((line) => line.includes("乙格")) ?? "";
@@ -367,7 +357,7 @@ describe("设置那一屏：只有 workspace 的行带那句「来自项目那�
   it("user 与 default 的行都不带那句（常态，不标）", async () => {
     for (const layer of ["user", "default"] as const) {
       const { lastFrame, unmount } = mount({ settings: [rowAt(layer, "acmeA", "甲格")] });
-      await tick();
+      await waitUntilRenderFlush();
       expect(lastFrame() ?? "").not.toContain(t("settings.fromWorkspace"));
       unmount();
     }

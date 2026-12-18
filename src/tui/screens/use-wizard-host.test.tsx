@@ -3,7 +3,7 @@
 // 依赖全部注入（通知 / 是否有会话 / 重启 / 重载），契约那一面只有一个假的 `api`（tRPC 客户端
 // 按路径分派），于是这段逻辑第一次可以在没有真终端、没有真连接的情况下被断言。
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render } from "ink-testing-library";
+import { render, waitUntilRenderFlush } from "../../test-support/ink.js";
 import { Text, useInput } from "ink";
 import { DEFAULT_LOCALE, setLocale, t } from "../../i18n/index.js";
 import type { HostHandles } from "../../server-client/index.js";
@@ -128,19 +128,6 @@ function make(path: string[]): unknown {
   });
 }
 
-/**
- * 让出几拍宏任务 —— 让这一拍里排在后面的活先跑完。让的是执行顺序，不是一个时长。
- *
- * 为什么敲键之前要它：帧是在 commit 里画的，而 `useInput` 的订阅落在 passive effect 里，
- * 同一拍里排在画帧之后（React 的 Scheduler 在 Node 下走 `setImmediate`）。所以「探针已经
- * 画出来了」还不等于「按键有人接」：这一刻塞进去的键会被直接丢掉，不是延后处理，是永远不到。
- */
-const settle = async (turns = 2) => {
-  for (let turn = 0; turn < turns; turn += 1) {
-    await new Promise((resolve) => setImmediate(resolve));
-  }
-};
-
 /** 出厂宿主装齐的那四颗（`TRD.md` §9）；单条用例要验「没装 mcp」就自己给一份 */
 const HOST_MODULES = ["handoff", "guard", "mcp", "upgrades"] as const;
 
@@ -198,11 +185,11 @@ async function probe(hasSession = true, modules: readonly string[] = HOST_MODULE
   const idle = "step=null config=null agents=null servers=null counts=null";
   await until(() => frame() === idle, "探针画出来");
   // 画出来 ≠ 有人接键：`useInput` 的订阅在这之后一拍才写进 messages
-  await settle();
+  await waitUntilRenderFlush();
   const press = async (char: string) => {
-    await settle();
+    await waitUntilRenderFlush();
     stdin.write(char);
-    await settle();
+    await waitUntilRenderFlush();
   };
   return { press, frame, idle, unmount };
 }

@@ -4,7 +4,7 @@
 // 读配置 / 建 Agent / 连 MCP）。而「只显示最后一条」这个 bug 恰恰就出在这一层之上
 // （单槽 state），所以渲染映射必须可测。
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { render } from "ink-testing-library";
+import { render } from "../../test-support/ink.js";
 import { DEFAULT_LOCALE, setLocale } from "../../i18n/index.js";
 import { theme } from "../theme.js";
 import { displayWidth } from "../text.js";
@@ -13,7 +13,7 @@ import { noticeBarContent, noticeTextWidth, type Notice } from "./notice.js";
 
 // 钉住语言：断的那一行是给人看的那句话，而这句话的长短是文案事实。`noticeBarContent(notices, 80)`
 // 按 80 列算出来的提示，中文那一句 71 列、英文那一句 102 列，而 `render(<NoticeBar/>)` 落在
-// `ink-testing-library` 的 100 列 stdout 上（栏位左右各 1 列 padding，可用 98）—— 英文那一句会被
+// 台面那只假终端的 100 列 stdout 上（栏位左右各 1 列 padding，可用 98）—— 英文那一句会被
 // Ink 截成 `Ctrl+X clears this session'…`，`expect(frame).toContain(content.hint!)` 于是必红。
 // 也不能跟着前一个文件的语言走：本仓全部文件共享一个模块图（`vitest.config.ts` 的 `isolate: false`）。
 beforeEach(() => setLocale("zh"));

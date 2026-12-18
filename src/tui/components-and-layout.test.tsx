@@ -7,7 +7,7 @@
 //
 // 交互相关（按键 → 状态迁移）在 `screens/*.test.tsx` 各自文件里，不在这里。
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render } from "ink-testing-library";
+import { render, waitUntilRenderFlush } from "../test-support/ink.js";
 import { Box, Text } from "ink";
 import {
   StatusBar,
@@ -54,8 +54,6 @@ import { setLocale, t, DEFAULT_LOCALE } from "../i18n/index.js";
 import { statusBlocksOf, type StatusBlock } from "../status-blocks.js";
 import { theme } from "./theme.js";
 import { LineView } from "./screens/render.js";
-
-const tick = () => new Promise((r) => setTimeout(r, 25));
 
 // 这一份的断言大多是中文文案（标题字、占位提示、占位那块那几行），所以整个文件锁 zh，
 // 每一条用例前后各钉一次：`vitest.config.ts` 的 `isolate: false` 让全部文件共享一个模块图，
@@ -215,7 +213,7 @@ describe("StatusBar", () => {
   });
 
   it("身份块只有两段：模型 · 思考 档位（「当前助手」那一格已经从状态栏拿掉）", () => {
-    // 内容断言走纯函数：`ink-testing-library` 的终端只有 100 列，超宽的行会被裁掉
+    // 内容断言走纯函数：台面那只假终端只有 100 列，超宽的行会被裁掉
     const rows = plainRows({ blocks: blocksOf() }, 400);
     const identity = rows.join("\n");
     expect(identity).toContain("deepseek-v4-flash · 思考 高");
@@ -763,9 +761,9 @@ describe("SelectList", () => {
       />,
     );
     stdin.write("\x1b[B");
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write("\r");
-    await tick();
+    await waitUntilRenderFlush();
     expect(onSelect).toHaveBeenCalledWith("b");
     unmount();
   });
@@ -788,14 +786,14 @@ describe("SelectList", () => {
       />,
     );
     stdin.write("\x1b[B");
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write("\x1b[B"); // 光标到末项（index 2）
-    await tick();
+    await waitUntilRenderFlush();
 
     rerender(<SelectList items={[{ label: "甲", value: "a" }]} onSelect={onSelect} />);
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write("\r");
-    await tick();
+    await waitUntilRenderFlush();
     expect(onSelect).toHaveBeenCalledWith("a");
     unmount();
   });
@@ -815,7 +813,7 @@ describe("SelectList", () => {
     const { lastFrame, unmount } = render(
       <SelectList items={manyItems} onSelect={() => {}} maxRows={5} />,
     );
-    await tick();
+    await waitUntilRenderFlush();
     const rows = (lastFrame() ?? "").split("\n").filter((row) => row.trim() !== "");
     expect(rows).toHaveLength(5);
     // 顶部就是第一条（窗口自顶部锚定），所以只有末尾那行说「下面还有」
@@ -834,7 +832,7 @@ describe("SelectList", () => {
     for (let i = 0; i < 19; i += 1) {
       stdin.write("\x1b[B");
     }
-    await tick();
+    await waitUntilRenderFlush();
     const rows = (lastFrame() ?? "").split("\n").filter((row) => row.trim() !== "");
     expect(rows).toHaveLength(5);
     // 末页贴底：窗口里是 16～20 条，光标在最后一条
@@ -844,7 +842,7 @@ describe("SelectList", () => {
     expect(rows.join("\n")).not.toContain("第 15 条");
 
     stdin.write("\r");
-    await tick();
+    await waitUntilRenderFlush();
     expect(onSelect).toHaveBeenCalledWith("v19");
     unmount();
   });
@@ -1255,7 +1253,7 @@ describe("Panel（浮层面板）", () => {
   it("长出来的行数 = PANEL_CHROME_ROWS + 内容行数", async () => {
     for (const items of [1, 3, 7]) {
       const panel = renderPanel(items);
-      await tick();
+      await waitUntilRenderFlush();
       expect((panel.lastFrame() ?? "").split("\n")).toHaveLength(PANEL_CHROME_ROWS + items);
       panel.unmount();
     }
@@ -1263,7 +1261,7 @@ describe("Panel（浮层面板）", () => {
 
   it("不画框线：竖线与角字符一个都没有", async () => {
     const panel = renderPanel(2);
-    await tick();
+    await waitUntilRenderFlush();
     const frame = panel.lastFrame() ?? "";
     for (const glyph of ["╭", "╮", "╰", "╯", "│", "┌", "┐", "└", "┘", "─"]) {
       expect(frame, glyph).not.toContain(glyph);

@@ -1,6 +1,6 @@
 // 附件行（已附加的图那一条）的渲染。
 import { afterEach, describe, expect, it } from "vitest";
-import { render } from "ink-testing-library";
+import { render } from "../../test-support/ink.js";
 import { PastedImagesBar } from "../components.js";
 import { DEFAULT_LOCALE, setLocale } from "../../i18n/index.js";
 

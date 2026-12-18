@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { writeFileSync } from "node:fs";
 import { Message } from "@ai-zen/agents-core";
-import { render } from "ink-testing-library";
+import { render, waitUntilRenderFlush } from "../test-support/ink.js";
 import type { AgentDefinition, AppConfig, McpEntry } from "../config.js";
 import type { HostHandles } from "../server-client/index.js";
 import {
@@ -23,25 +23,6 @@ beforeEach(() => setLocale("zh"));
 // 不然这一句会漏给下一个跑到的文件（同一仓同一口径，见 `src/app.test.ts` 与 `screens/overlays.test.tsx`）
 afterEach(() => setLocale(DEFAULT_LOCALE));
 
-/** 让出几拍宏任务：让的是执行顺序，不是时长（敲键之前必须先让一拍，见 {@link tick}） */
-const settle = async (turns = 2) => {
-  for (let turn = 0; turn < turns; turn += 1) {
-    await new Promise((resolve) => setImmediate(resolve));
-  }
-};
-
-// 普通按键的帧变化实测 0.5~3.4ms；单独 ESC 要 20ms（ink 对 lone ESC 的序列判定）
-//
-// 为什么不是单纯的 `setTimeout(4)`：帧是在 commit 里画的，而 `useInput` 的订阅落在 passive
-// effect 里，同一拍里排在画帧之后（React 的 Scheduler 在 Node 下走 `setImmediate`）。事件循环
-// 被占着时，`setTimeout(4)`（timers 阶段）会先于 Scheduler 的回调（check 阶段）醒 —— 那一刻
-// 敲进去的键会被丢掉（不是延后处理，是永远不到）。所以先让一拍执行顺序，再计那 4ms 真
-// 时间（后者留给 ink 的 lone-ESC 判定这类真的按时间来的事）。
-const tick = async () => {
-  await settle(1);
-  await new Promise((r) => setTimeout(r, 4));
-};
-
 const DOWN = "\u001B[B";
 const ENTER = "\r";
 const ESC = "\u001B";
@@ -49,7 +30,7 @@ const TAB = "\t";
 
 /**
  * 固定终端尺寸：`ConfigWizard` 的「吸底」帧高由终端行数决定，
- * 而 ink-testing-library 的假 stdout 未提供 rows，ink 会回退探测真实终端。
+ * 而台面那只假 stdout（后几条那一格）未提供 rows，ink 会回退探测真实终端。
  */
 const SIZE = { columns: 100, rows: 24 };
 
@@ -265,16 +246,16 @@ describe("PromptScreen（凭据输入屏）", () => {
         onCancel={noop}
       />,
     );
-    await tick();
+    await waitUntilRenderFlush();
     expect(lastFrame()).toContain("设置 API Key");
 
     stdin.write("sk-secret");
-    await tick();
+    await waitUntilRenderFlush();
     expect(lastFrame()).toContain("•••••••••");
     expect(lastFrame()).not.toContain("sk-secret");
 
     stdin.write(ENTER);
-    await tick();
+    await waitUntilRenderFlush();
     expect(onSubmit).toHaveBeenCalledWith("sk-secret");
     unmount();
   });
@@ -293,9 +274,9 @@ describe("PromptScreen（凭据输入屏）", () => {
       />,
     );
     stdin.write("abc");
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(TAB);
-    await tick();
+    await waitUntilRenderFlush();
     // 密钥一律掩码：屏幕上只有点，`Tab` 不再是「揭示」那个键
     expect(lastFrame()).not.toContain("abc");
     expect(lastFrame()).toContain("•••");
@@ -319,9 +300,9 @@ describe("PromptScreen（凭据输入屏）", () => {
         onCancel={noop}
       />,
     );
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write("[?0u");
-    await tick();
+    await waitUntilRenderFlush();
     expect(lastFrame()).not.toContain("[?0u");
     unmount();
   });
@@ -338,15 +319,15 @@ describe("PromptScreen（凭据输入屏）", () => {
         onCancel={noop}
       />,
     );
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write("\u007F"); // Backspace：删掉 "1"
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write("\u001B[H"); // Home：光标到行首
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write("X");
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER);
-    await tick();
+    await waitUntilRenderFlush();
     expect(onSubmit).toHaveBeenCalledWith("Xhttps://a/v");
     unmount();
   });
@@ -390,7 +371,7 @@ describe("promptLayout（吸底留白 + IME 光标）", () => {
 describe("配置中心菜单", () => {
   it("每一行都印契约给的现成事实（端点 / 模型 / MCP 两层 / 设置）", async () => {
     const { lastFrame, unmount } = mount();
-    await tick();
+    await waitUntilRenderFlush();
     const frame = lastFrame() ?? "";
     expect(frame).toContain("配置中心");
     expect(frame).toContain("DeepSeek ✓"); // 端点摘要（✓ = 那一格非空）
@@ -410,7 +391,7 @@ describe("配置中心菜单", () => {
 
   it("宿主没装 mcp 那一颗：MCP 那一项不露（调用会答 procedure-missing，入口先画出来更差）", async () => {
     const without = mount({ modules: ["handoff", "guard", "upgrades"] });
-    await tick();
+    await waitUntilRenderFlush();
     const frame = without.lastFrame() ?? "";
     // 别的项照旧在：没装那一颗只影响这一项
     expect(frame).toContain(t("wiz.menu.endpoints"));
@@ -420,14 +401,14 @@ describe("配置中心菜单", () => {
     without.unmount();
 
     const withModule = mount({ modules: ["handoff", "guard", "mcp", "upgrades"] });
-    await tick();
+    await waitUntilRenderFlush();
     expect(withModule.lastFrame() ?? "").toContain(t("wiz.menu.mcp"));
     withModule.unmount();
   });
 
   it("整帧高度 = 终端行数 − 1，内容贴底", async () => {
     const { lastFrame, unmount } = mount();
-    await tick();
+    await waitUntilRenderFlush();
     const lines = (lastFrame() ?? "").split("\n");
     expect(lines.length).toBeGreaterThanOrEqual(23);
     expect(lines.length).toBeLessThanOrEqual(24);
@@ -438,7 +419,7 @@ describe("配置中心菜单", () => {
 
   it("没有任何写入时关闭：回传 dirty=false", async () => {
     const { stdin, onClose, unmount } = mount();
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ESC);
     await until(() => onClose.mock.calls.length > 0, "Esc 关闭真的发生了");
     expect(onClose).toHaveBeenCalledWith({ dirty: false, summary: [] });
@@ -449,7 +430,7 @@ describe("配置中心菜单", () => {
 describe("列表屏布局", () => {
   it("列表步骤同样贴底且不超帧", async () => {
     const { lastFrame, unmount } = mount({ initialStep: { kind: "endpoints" } });
-    await tick();
+    await waitUntilRenderFlush();
     const lines = (lastFrame() ?? "").split("\n");
     expect(lines.length).toBeLessThanOrEqual(24);
     const titleIndex = lines.findIndex((line) => line.includes("端点管理"));
@@ -461,7 +442,7 @@ describe("列表屏布局", () => {
 describe("端点", () => {
   it("列表上印掩码与「未配置密钥」，两处分开说", async () => {
     const { lastFrame, unmount } = mount({ initialStep: { kind: "endpoints" } });
-    await tick();
+    await waitUntilRenderFlush();
     const frame = lastFrame() ?? "";
     expect(frame).toContain("sk-…9f3a");
     expect(frame).toContain("（未配置密钥）");
@@ -475,18 +456,18 @@ describe("端点", () => {
         "models.endpoints.update": () => ({ config: makeConfig() }),
       },
     });
-    await tick();
+    await waitUntilRenderFlush();
     // 屏上显示的是掩码，不是明文
     expect(lastFrame()).toContain("sk-…9f3a");
 
     stdin.write(DOWN); // → Base URL
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(DOWN); // → API Key
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER); // 进入编辑
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write("sk-new-key");
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER); // 提交
     // 等的是那次写入真的写进 messages（异步结果），不是「16ms 大概够了」
     await until(() => calls.length > 0, "保存端点的那次写入落地");
@@ -507,17 +488,17 @@ describe("端点", () => {
         "models.endpoints.update": () => ({ config: makeConfig() }),
       },
     });
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(DOWN);
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(DOWN);
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(DOWN); // → 描述
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER);
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write("主端点");
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER);
     await until(() => calls.length > 0, "带描述的那次写入落地");
 
@@ -538,10 +519,10 @@ describe("端点", () => {
         },
       },
     });
-    await tick();
+    await waitUntilRenderFlush();
     for (let i = 0; i < 4; i += 1) {
       stdin.write(DOWN); // 走到「删除端点」动作行
-      await tick();
+      await waitUntilRenderFlush();
     }
     stdin.write(ENTER); // 二次确认
     // 代价在事前摆出来（宿主那句拒绝是事后）：模型 id 就在这句话里
@@ -550,7 +531,7 @@ describe("端点", () => {
       "「还有谁挂着」那句话上屏",
     );
     expect(lastFrame() ?? "").toContain("deepseek-v4-flash");
-    await tick(); // 让确认屏的按键订阅接上（与别处同一类等待）
+    await waitUntilRenderFlush(); // 让确认屏的按键订阅接上（与别处同一类等待）
     stdin.write(ENTER); // 确认
     // 宿主的拒绝是一次异步结果：等那句拒绝真的上屏（它带的是模型标题，代价那一句带的是 id）
     await until(
@@ -566,10 +547,10 @@ describe("端点", () => {
     const { stdin, lastFrame, unmount } = mount({
       initialStep: { kind: "endpoint", endpointId: "openai" },
     });
-    await tick();
+    await waitUntilRenderFlush();
     for (let i = 0; i < 4; i += 1) {
       stdin.write(DOWN);
-      await tick();
+      await waitUntilRenderFlush();
     }
     stdin.write(ENTER); // 二次确认
     await until(
@@ -592,16 +573,16 @@ describe("端点", () => {
         },
       },
     });
-    await tick();
+    await waitUntilRenderFlush();
     for (let i = 0; i < 4; i += 1) {
       stdin.write(DOWN);
-      await tick();
+      await waitUntilRenderFlush();
     }
     stdin.write(ENTER); // 二次确认
     await until(() => (lastFrame() ?? "").includes("仍有 1 个模型挂在该端点上"), "代价那一句上屏");
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(DOWN); // 从「确认删除端点」移到「取消」
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER);
     // 回到详情屏（代价那一句消失）才是按键真的被处理过的证据
     await until(() => !(lastFrame() ?? "").includes("仍有 1 个模型挂在该端点上"), "回到详情屏");
@@ -614,15 +595,15 @@ describe("端点", () => {
     const { stdin, calls, lastFrame, unmount } = mount({
       initialStep: { kind: "endpoint", endpointId: "deepseek" },
     });
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(DOWN); // → Base URL
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER);
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write("\u0015");
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write("ftp://nope");
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER);
     // 「一次写都不发」是负向断言：先等「校验没过的那句话」上屏 —— 它才是回车真的被处理过的
     // 证据。没有它，`calls` 为空也可能只是「什么都没发生」（键被丢掉也会绿）。
@@ -643,15 +624,15 @@ describe("端点", () => {
         "models.endpoints.create": () => ({ config: makeConfig() }),
       },
     });
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write("My Gateway");
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER);
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write("https://gw.example.com/v1");
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER);
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER); // API Key 留空 = 先不配（`add` 收整条，这一格给空串）
     await until(() => calls.length > 0, "新建端点的那次写入落地");
 
@@ -682,7 +663,7 @@ describe("模型", () => {
     const { lastFrame, unmount } = mount({
       initialStep: { kind: "models-of-endpoint", endpointId: "openai" },
     });
-    await tick();
+    await waitUntilRenderFlush();
 
     const frame = lastFrame() ?? "";
     // 只列 OpenAI 那一家底下的（它的模型不在出厂清单里也要列），其余端点的不出现
@@ -703,15 +684,15 @@ describe("模型", () => {
       initialStep: { kind: "model", modelId: "deepseek-v4-flash" },
       handlers: { "models.text.update": () => ({ config: makeConfig() }) },
     });
-    await tick();
+    await waitUntilRenderFlush();
     expect(lastFrame() ?? "").toContain(t("wiz.models.detailCatalogNote"));
 
     // 每一行都敲回车：名称 / 端点 / 模型名 / 档位 / 视觉 / 描述 都不该进入编辑
     for (let i = 0; i < 6; i += 1) {
       stdin.write(ENTER);
-      await tick();
+      await waitUntilRenderFlush();
       stdin.write(DOWN);
-      await tick();
+      await waitUntilRenderFlush();
     }
     expect(calls).toEqual([]);
     unmount();
@@ -723,20 +704,20 @@ describe("模型", () => {
       initialStep: { kind: "models-of-endpoint", endpointId: "gw-mine" },
       handlers: { "models.text.create": () => ({ config }) },
     });
-    await tick();
+    await waitUntilRenderFlush();
     expect(lastFrame() ?? "").toContain(t("wiz.models.newItem"));
 
     stdin.write(ENTER);
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write("My Model");
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER);
     // 第二步：选族（`family` 必填）。先让一拍，等新屏挂上再敲键
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write("openai-chat");
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER);
-    await tick();
+    await waitUntilRenderFlush();
     await until(() => calls.length > 0, "新建模型的那次写入落地");
 
     expect(calls[0]).toEqual({
@@ -760,18 +741,18 @@ describe("模型", () => {
         "config.agents.update": () => ({ definition: makeAgents()[0]! }),
       },
     });
-    await tick();
+    await waitUntilRenderFlush();
     for (let i = 0; i < 4; i += 1) {
       stdin.write(DOWN); // 名称/描述/模型/思考档位 → 交接阈值
-      await tick();
+      await waitUntilRenderFlush();
     }
     stdin.write(ENTER);
-    await tick();
+    await waitUntilRenderFlush();
     // 清掉原值再输入
     stdin.write("\u0015"); // Ctrl+U
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write("120000");
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER);
     await until(() => calls.length > 0, "改交接阈值的那次写入落地");
 
@@ -800,17 +781,17 @@ describe("模型", () => {
         },
       },
     });
-    await tick();
+    await waitUntilRenderFlush();
     for (let i = 0; i < 4; i += 1) {
       stdin.write(DOWN);
-      await tick();
+      await waitUntilRenderFlush();
     }
     stdin.write(ENTER);
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write("\u0015");
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write("400000");
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER);
     await until(
       () => (lastFrame() ?? "").includes("交接阈值必须小于阻断阈值"),
@@ -827,13 +808,13 @@ describe("模型", () => {
         "models.text.reset": () => ({ config: makeConfig() }),
       },
     });
-    await tick();
+    await waitUntilRenderFlush();
     for (let i = 0; i < 6; i += 1) {
       stdin.write(DOWN); // 6 个字段之后是「恢复出厂设置」
-      await tick();
+      await waitUntilRenderFlush();
     }
     stdin.write(ENTER);
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER);
     await until(() => calls.length > 0, "恢复出厂的那次写入落地");
     expect(calls).toHaveLength(1);
@@ -870,10 +851,10 @@ describe("模型", () => {
       config,
       initialStep: { kind: "model", modelId: "gw-a" },
     });
-    await tick();
+    await waitUntilRenderFlush();
     for (let i = 0; i < 7; i += 1) {
       stdin.write(DOWN); // 6 个字段之后是「恢复出厂设置」，再一格是「删除模型」
-      await tick();
+      await waitUntilRenderFlush();
     }
     stdin.write(ENTER); // 二次确认
     await until(() => (lastFrame() ?? "").includes("默认模型将被改为指向"), "代价里点出默认项");
@@ -893,19 +874,19 @@ describe("模型", () => {
       },
       initialStep: { kind: "model", modelId: "mine-model" },
     });
-    await tick();
+    await waitUntilRenderFlush();
     for (let i = 0; i < 7; i += 1) {
       stdin.write(DOWN);
-      await tick();
+      await waitUntilRenderFlush();
     }
     stdin.write(ENTER);
     await until(
       () => (lastFrame() ?? "").includes("默认模型将被清空"),
       "代价里点出「改指不成会被清空」",
     );
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(DOWN); // 移到「取消」
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER);
     await until(() => !(lastFrame() ?? "").includes("默认模型将被清空"), "回到详情屏");
     expect(calls).toEqual([]);
@@ -920,13 +901,13 @@ describe("模型", () => {
         "models.text.create": () => ({ config: makeConfig() }),
       },
     });
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write("My GPT");
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER);
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write("deepseek-chat");
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER);
     await until(() => calls.length > 0, "新建模型的那次写入落地");
     expect(calls).toHaveLength(1);
@@ -954,17 +935,17 @@ describe("模型", () => {
         "models.text.create": () => ({ config: makeConfig() }),
       },
     });
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write("First");
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER);
 
     // 第二步：选族（`family` 必填）。先让一拍，等新屏挂上再敲键
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write("deepseek-chat");
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER);
-    await tick();
+    await waitUntilRenderFlush();
     await until(() => calls.length > 0, "新建模型的那次写入落地");
     expect(calls.map((call) => call.method)).toEqual(["models.text.create"]);
     expect((calls[0]!.params as { model: { id: string } }).model.id).toBe("first");
@@ -984,7 +965,7 @@ describe("图片模型", () => {
         "models.image.update": () => ({ config: makeConfig() }),
       },
     });
-    await tick();
+    await waitUntilRenderFlush();
     // 出厂那一条给的是「恢复出厂」而不是「删除」：删了它下次启动会回来，那是骗人；
     // 但它可以编辑 —— 改了就是用户的那一条
     expect(lastFrame() ?? "").toContain(t("wiz.imageModels.restore"));
@@ -992,12 +973,12 @@ describe("图片模型", () => {
 
     for (let i = 0; i < 3; i += 1) {
       stdin.write(DOWN); // 名称/端点/模型名 → 尺寸
-      await tick();
+      await waitUntilRenderFlush();
     }
     stdin.write(ENTER);
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write("1024x1024");
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER);
     await until(() => calls.length > 0, "图片模型的那次写入落地");
     expect(calls[0]).toEqual({
@@ -1009,7 +990,7 @@ describe("图片模型", () => {
 
   it("图片模型列表永远给「新建」：出厂端点上的也一样（端点由用户填）", async () => {
     const { lastFrame, unmount } = mount({ initialStep: { kind: "image-models" } });
-    await tick();
+    await waitUntilRenderFlush();
     expect(lastFrame() ?? "").toContain(t("wiz.imageModels.newItem"));
     unmount();
   });
@@ -1032,13 +1013,13 @@ describe("图片模型", () => {
         },
       },
     });
-    await tick();
+    await waitUntilRenderFlush();
     for (let i = 0; i < 6; i += 1) {
       stdin.write(DOWN); // 6 个字段之后是删除动作
-      await tick();
+      await waitUntilRenderFlush();
     }
     stdin.write(ENTER);
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER);
     await until(() => (lastFrame() ?? "").includes("未先迁移或删除这些模型时"), "宿主的拒绝上屏");
     unmount();
@@ -1054,7 +1035,7 @@ describe("MCP", () => {
       { scope: "userAgents", server: { id: "home", transport: "stdio", command: "y" } },
     ];
     const user = mount({ servers, initialStep: { kind: "mcp", scope: "user" } });
-    await tick();
+    await waitUntilRenderFlush();
     const userFrame = user.lastFrame() ?? "";
     expect(userFrame).toContain("socket-pty");
     expect(userFrame).not.toContain("shared");
@@ -1062,7 +1043,7 @@ describe("MCP", () => {
     user.unmount();
 
     const project = mount({ servers, initialStep: { kind: "mcp", scope: "workspace" } });
-    await tick();
+    await waitUntilRenderFlush();
     const projectFrame = project.lastFrame() ?? "";
     // 项目可写的那一层（`.ai-zen/mcp.json`）现在是空的
     expect(projectFrame).toContain("0 个");
@@ -1072,7 +1053,7 @@ describe("MCP", () => {
 
   it("已有条目带着传输方式印出来，且照样能新建", async () => {
     const { lastFrame, unmount } = mount({ initialStep: { kind: "mcp", scope: "user" } });
-    await tick();
+    await waitUntilRenderFlush();
     const frame = lastFrame() ?? "";
     expect(frame).toContain("socket-pty");
     // InboxEntry 行印的是「启用状态 · 传输方式与它的目标 · 描述」
@@ -1090,13 +1071,13 @@ describe("MCP", () => {
         }),
       },
     });
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(DOWN); // 切换作用域是第 1 项，新建是第 2 项
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER);
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write("github");
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER);
     await until(() => calls.length > 0, "新建 MCP 的那次写入落地");
 
@@ -1120,17 +1101,17 @@ describe("MCP", () => {
         "config.mcp.update": () => ({ servers: makeServers() }),
       },
     });
-    await tick();
+    await waitUntilRenderFlush();
     for (let i = 0; i < 4; i += 1) {
       stdin.write(DOWN); // id → transport → enabled → description → command
-      await tick();
+      await waitUntilRenderFlush();
     }
     stdin.write(ENTER);
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write("\u0015"); // 清掉原来的 npx
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write("node");
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER);
     await until(() => calls.length > 0, "改 MCP 命令的那次写入落地");
 
@@ -1160,11 +1141,11 @@ describe("MCP", () => {
         "config.mcp.update": () => ({ servers: makeServers() }),
       },
     });
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(DOWN);
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(DOWN); // → enabled
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER); // bool：直接切换
     await until(() => calls.length > 0, "切换 enabled 的那次写入落地");
 
@@ -1201,7 +1182,7 @@ describe("MCP", () => {
       servers: serversWithOauth(),
       initialStep: { kind: "mcp-server", scope: "user", serverName: "remote-oauth" },
     });
-    await tick();
+    await waitUntilRenderFlush();
     const frame = lastFrame() ?? "";
     expect(frame).toContain("客户端密钥：oau…9f3a");
     expect(frame).not.toContain(OAUTH_SECRET);
@@ -1216,17 +1197,17 @@ describe("MCP", () => {
         "config.mcp.update": () => ({ servers: serversWithOauth() }),
       },
     });
-    await tick();
+    await waitUntilRenderFlush();
     for (let i = 0; i < 4; i += 1) {
       stdin.write(DOWN); // id → transport → enabled → description → url
-      await tick();
+      await waitUntilRenderFlush();
     }
     stdin.write(ENTER);
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write("\u0015"); // 清掉原来的地址
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write("https://api2.example/mcp");
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER);
     await until(() => calls.length > 0, "改 MCP 地址的那次写入落地");
 
@@ -1262,13 +1243,13 @@ describe("MCP", () => {
         "config.mcp.delete": () => ({ servers: [] }),
       },
     });
-    await tick();
+    await waitUntilRenderFlush();
     for (let i = 0; i < 7; i += 1) {
       stdin.write(DOWN); // 七个字段之后是「删除服务器」动作行
-      await tick();
+      await waitUntilRenderFlush();
     }
     stdin.write(ENTER); // 进入二次确认
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER); // 确认
     await until(() => calls.length > 0, "删 MCP 的那次写入落地");
 
@@ -1288,13 +1269,13 @@ describe("MCP", () => {
         "config.mcp.delete": () => ({ servers: makeServers() }),
       },
     });
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER); // id 字段进入编辑
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write("\u0015");
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write("pty");
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER);
     await until(() => calls.length === 2, "改名的一对写入（save + remove）落地");
 
@@ -1312,7 +1293,7 @@ describe("MCP", () => {
 describe("Agent", () => {
   it("列表上印「默认 / 出厂内置」这两件事（定义 + 配置给的事实）", async () => {
     const { lastFrame, unmount } = mount({ initialStep: { kind: "agents" } });
-    await tick();
+    await waitUntilRenderFlush();
     const frame = lastFrame() ?? "";
     expect(frame).toContain("默认助手定义");
     expect(frame).toContain("审阅助手定义");
@@ -1325,7 +1306,7 @@ describe("Agent", () => {
     const { lastFrame, unmount } = mount({
       initialStep: { kind: "agent", agentId: "reviewer" },
     });
-    await tick();
+    await waitUntilRenderFlush();
     const frame = lastFrame() ?? "";
     // 提示词是单行 → 直接印出来
     expect(frame).toContain("系统提示词");
@@ -1341,20 +1322,20 @@ describe("Agent", () => {
       openEditor: fakeEditor("新的系统提示词\n 第二行"),
       handlers: { "config.agents.update": () => ({ definition: makeAgents()[0]! }) },
     });
-    await tick();
+    await waitUntilRenderFlush();
     // 名称 / 描述 / 模型 / 思考强度 / 交接阈值 / 守卫阈值 → 系统提示词
     for (let i = 0; i < 6; i += 1) {
       stdin.write(DOWN);
-      await tick();
+      await waitUntilRenderFlush();
     }
     expect(lastFrame()).toContain("你是默认助手定义 · Enter 打开编辑器");
     stdin.write(ENTER); // 进多行编辑屏
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER); // 打开系统编辑器（假实现直接把新内容写进临时文件）
     // 改的是定义：写之前先出一次确认，文案说影响面不说字段名
     await until(() => (lastFrame() ?? "").includes("确认修改该助手定义"), "改定义的二次确认上屏");
     expect(lastFrame() ?? "").toContain("当前回答会中断");
-    await tick(); // 让确认屏的按键订阅接上
+    await waitUntilRenderFlush(); // 让确认屏的按键订阅接上
     stdin.write(ENTER); // 确认
     await until(() => calls.length > 0, "改提示词的那次写入落地");
 
@@ -1379,16 +1360,16 @@ describe("Agent", () => {
       openEditor: fakeEditor(""),
       handlers: { "config.agents.update": () => ({ definition: makeAgents()[0]! }) },
     });
-    await tick();
+    await waitUntilRenderFlush();
     for (let i = 0; i < 6; i += 1) {
       stdin.write(DOWN);
-      await tick();
+      await waitUntilRenderFlush();
     }
     stdin.write(ENTER);
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER);
     await until(() => (lastFrame() ?? "").includes("确认修改该助手定义"), "改定义的二次确认上屏");
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER);
     await until(() => calls.length > 0, "改提示词的那次写入落地");
 
@@ -1405,14 +1386,15 @@ describe("Agent", () => {
       initialStep: { kind: "agent", agentId: "reviewer" },
       openEditor: fakeEditor("这份内容不该被写进去"),
     });
-    await tick();
+    await waitUntilRenderFlush();
     for (let i = 0; i < 5; i += 1) {
       stdin.write(DOWN);
-      await tick();
+      await waitUntilRenderFlush();
     }
     stdin.write(ENTER); // 进参数 schema 编辑屏
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ESC); // 直接返回
+    // 单发一个 Esc 没有渲染可等：ink 得先等 ~20ms 才能判定它不是某个转义序列的开头（按时间的那一道）
     await new Promise((r) => setTimeout(r, 30));
     expect(lastFrame()).toContain("审阅助手定义");
     expect(calls).toEqual([]);
@@ -1426,15 +1408,15 @@ describe("Agent", () => {
         "config.agents.update": () => ({ definition: makeAgents()[1]! }),
       },
     });
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(DOWN); // 名称 → 描述
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(DOWN); // → 模型
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER); // 进子屏：第一级是端点
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER); // 只有 deepseek 挂着模型
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER); // 第二级：这一家的第一条（DeepSeek-V4-Flash）
     await until(() => calls.length > 0, "设置模型的那次写入落地");
     expect(calls).toHaveLength(1);
@@ -1452,15 +1434,15 @@ describe("Agent", () => {
         "config.agents.update": () => ({ definition: makeAgents()[0]! }),
       },
     });
-    await tick();
+    await waitUntilRenderFlush();
     for (let i = 0; i < 3; i += 1) {
       stdin.write(DOWN); // 名称/描述/模型 → 思考档位
-      await tick();
+      await waitUntilRenderFlush();
     }
     stdin.write(ENTER); // 候选
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(DOWN); // low → high
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER);
     await until(() => calls.length > 0, "改思考档位的那次写入落地");
     expect(calls[0]).toEqual({
@@ -1481,15 +1463,15 @@ describe("Agent", () => {
         "config.agents.update": () => ({ definition: makeAgents()[1]! }),
       },
     });
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER); // 第一维（工具）
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write("allow: *");
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER);
     // 权限也是定义的一部分：写之前先出一次确认（与提示词同一句口径）
     await until(() => (lastFrame() ?? "").includes("确认修改该助手定义"), "改权限的二次确认上屏");
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER); // 确认
     await until(() => calls.length > 0, "改权限的那次写入落地");
     expect(calls[0]).toEqual({
@@ -1504,9 +1486,9 @@ describe("Agent", () => {
       initialStep: { kind: "agent-new" },
       handlers: { "config.agents.create": () => ({ definition: makeAgents()[0]! }) },
     });
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write("Coder");
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER);
     await until(() => calls.length > 0, "新建助手定义的那次写入落地");
     expect(calls).toHaveLength(1);
@@ -1530,14 +1512,14 @@ describe("Agent", () => {
         "settings.get": () => ({ settings: settingRows() }),
       },
     });
-    await tick();
+    await waitUntilRenderFlush();
     // 五个字段（名称/描述/模型/提示词/权限）之后是删除动作
     for (let i = 0; i < 7; i += 1) {
       stdin.write(DOWN);
-      await tick();
+      await waitUntilRenderFlush();
     }
     stdin.write(ENTER);
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER);
     // 删完之后重读那一份配置：三份清单各问一条 + 偏好那条 + 助手清单那条（共五次）
     await until(() => calls.length === 5, "删助手定义之后的那几次调用都落地了");
@@ -1558,10 +1540,10 @@ describe("Agent", () => {
       // 向导宿主用 `workspace.list` + `session.list` 数出来的那一份
       sessionsByAgent: { default: 5, reviewer: 3 },
     });
-    await tick();
+    await waitUntilRenderFlush();
     for (let i = 0; i < 7; i += 1) {
       stdin.write(DOWN);
-      await tick();
+      await waitUntilRenderFlush();
     }
     stdin.write(ENTER); // 二次确认
     await until(
@@ -1578,10 +1560,10 @@ describe("Agent", () => {
       // 缺省 = 数不出来（读失败 / 没读）：这时候不许编一个数
       sessionsByAgent: null,
     });
-    await tick();
+    await waitUntilRenderFlush();
     for (let i = 0; i < 7; i += 1) {
       stdin.write(DOWN);
-      await tick();
+      await waitUntilRenderFlush();
     }
     stdin.write(ENTER);
     await until(
@@ -1597,11 +1579,11 @@ describe("Agent", () => {
       initialStep: { kind: "agent", agentId: "default" },
       sessionsByAgent: {},
     });
-    await tick();
+    await waitUntilRenderFlush();
     // default 这个 AgentDefinition 有六个字段（没有函数定义那两格：它不是子 Agent），之后是删除动作
     for (let i = 0; i < 8; i += 1) {
       stdin.write(DOWN);
-      await tick();
+      await waitUntilRenderFlush();
     }
     stdin.write(ENTER);
     await until(() => (lastFrame() ?? "").includes("它仍是默认助手"), "默认项将被清空那一句上屏");
@@ -1618,9 +1600,9 @@ describe("首启引导 / `/key`", () => {
         "models.endpoints.update": () => ({ config: makeConfig() }),
       },
     });
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write("sk-boot");
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER);
     await until(() => calls.length > 0, "首启保存密钥的那次写入落地");
 
@@ -1666,7 +1648,7 @@ describe("首启引导：选服务商 → 填密钥 → 定首要模型", () => 
       initialStep: { kind: "onboarding" },
       closeOnSave: true,
     });
-    await tick();
+    await waitUntilRenderFlush();
 
     const frame = lastFrame() ?? "";
     expect(frame).toContain(t("wiz.onboard.title"));
@@ -1687,17 +1669,17 @@ describe("首启引导：选服务商 → 填密钥 → 定首要模型", () => 
         "models.endpoints.update": () => ({ config: bootConfig() }),
       },
     });
-    await tick();
+    await waitUntilRenderFlush();
 
     // 第二项是 OpenAI（清单顺序 = 配置里端点的顺序）
     stdin.write(DOWN);
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER);
-    await tick();
+    await waitUntilRenderFlush();
     expect(lastFrame() ?? "").toContain(t("wiz.onboard.keyTitle", { name: "OpenAI" }));
 
     stdin.write("sk-openai");
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER);
     await until(() => onClose.mock.calls.length > 0, "填完密钥自动关闭");
 
@@ -1730,7 +1712,7 @@ describe("首启引导：选服务商 → 填密钥 → 定首要模型", () => 
         "settings.set": () => ({ settings: settingRows({ defaultModel: "deepseek-v4-flash" }) }),
       },
     });
-    await tick();
+    await waitUntilRenderFlush();
 
     stdin.write(ENTER); // 第一项：DeepSeek（已有密钥）
     await until(() => onClose.mock.calls.length > 0, "定完首要模型自动关闭");
@@ -1760,14 +1742,14 @@ describe("首启引导：选服务商 → 填密钥 → 定首要模型", () => 
         "models.endpoints.update": () => ({ config }),
       },
     });
-    await tick();
+    await waitUntilRenderFlush();
 
     stdin.write(DOWN); // OpenAI（缺钥匙）
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER);
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write("sk-only");
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER);
     await until(() => onClose.mock.calls.length > 0, "保存后关闭");
 
@@ -1784,7 +1766,7 @@ describe("首启引导：选服务商 → 填密钥 → 定首要模型", () => 
       initialStep: { kind: "onboarding" },
       closeOnSave: true,
     });
-    await tick();
+    await waitUntilRenderFlush();
 
     stdin.write(ESC);
     await until(() => onClose.mock.calls.length > 0, "Esc 放弃并退出");
@@ -1804,13 +1786,15 @@ describe("插件那一屏（经配置向导）", () => {
    */
   async function openPlugins(handlers: Record<string, (params: unknown) => unknown>) {
     const view = mount({ handlers });
-    await tick();
+    await waitUntilRenderFlush();
     for (let i = 0; i < 6; i += 1) {
       view.stdin.write(DOWN);
-      await tick();
+      await waitUntilRenderFlush();
     }
     view.stdin.write(ENTER);
     await until(() => (view.lastFrame() ?? "").includes(t("plugins.readonly")), "插件那一屏画出来");
+    // 换上来那一屏自己的 `useInput` 在 passive effect 里才装上：`until` 看见字只说明它画出来了
+    await waitUntilRenderFlush();
     return view;
   }
 
@@ -1823,10 +1807,10 @@ describe("插件那一屏（经配置向导）", () => {
         },
       },
     });
-    await tick();
+    await waitUntilRenderFlush();
     for (let i = 0; i < 6; i += 1) {
       view.stdin.write(DOWN);
-      await tick();
+      await waitUntilRenderFlush();
     }
     view.stdin.write(ENTER);
     await until(() => (view.lastFrame() ?? "").includes(message), "读失败那一句上屏");
@@ -1846,7 +1830,7 @@ describe("插件那一屏（经配置向导）", () => {
     });
     // 第一行是出厂 handoff → DOWN 到用户行 smoke
     stdin.write(DOWN);
-    await tick();
+    await waitUntilRenderFlush();
     stdin.write(ENTER);
     await until(
       () => calls.some((call) => call.method === "plugins.setEnabled"),
@@ -1888,7 +1872,7 @@ describe("插件那一屏（经配置向导）", () => {
         },
       });
       stdin.write(DOWN);
-      await tick();
+      await waitUntilRenderFlush();
       stdin.write(ENTER);
       await until(
         () => (lastFrame() ?? "").includes(failure.message),

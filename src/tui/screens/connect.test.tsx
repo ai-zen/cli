@@ -1,7 +1,7 @@
 /**
  * 连接屏：选本机 / 远端（地址 + 令牌 + 要不要记住）、连不上把真原因摆出来、退出。
  *
- * 这一组用 ink-testing-library 真渲染（键盘操作只有真按键能验），结局用注入的办法接住 —— 屏本身
+ * 这一组用真 ink 渲染（键盘操作只有真按键能验），结局用注入的办法接住 —— 屏本身
  * 走的是 ink 的 `exit`，而用例要读的是它交出去的那一份。
  *
  * 三条钉的是 PRD 4.5 的那两句：
@@ -11,7 +11,7 @@
  *   选错一次的代价只是下次再填一遍，反过来是把凭据悄悄写到盘上。
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { render } from "ink-testing-library";
+import { render, waitUntilRenderFlush } from "../../test-support/ink.js";
 
 import type { ConnectPlan } from "../../connect-plan.js";
 import { DEFAULT_LOCALE, setLocale } from "../../i18n/index.js";
@@ -22,13 +22,6 @@ import { until } from "../../test-support/clock.js";
 beforeEach(() => setLocale("zh"));
 // 语言是模块级状态（`vitest.config.ts` 的 `isolate: false`）：锁了就要还原
 afterEach(() => setLocale(DEFAULT_LOCALE));
-
-/** 让出几拍宏任务：让的是执行顺序，不是时长（敲键之前必须先让一拍） */
-const settle = async (turns = 2) => {
-  for (let turn = 0; turn < turns; turn += 1) {
-    await new Promise((resolve) => setImmediate(resolve));
-  }
-};
 
 const ENTER = "\r";
 const ESC = "\u001b";
@@ -90,7 +83,7 @@ describe("选本机：把那一格交回去，连不连由门外那一层做", (
       },
     });
 
-    await settle();
+    await waitUntilRenderFlush();
     screen.stdin.write(ENTER);
     await until(() => screen.results.length > 0, "选了本机的结局");
 
@@ -104,18 +97,18 @@ describe("选远端：地址 → 令牌 → 要不要记住 → 连", () => {
     const screen = mountScreen();
 
     // 远端 → 地址
-    await settle();
+    await waitUntilRenderFlush();
     screen.stdin.write("\u001b[B"); // ↓
-    await settle();
+    await waitUntilRenderFlush();
     screen.stdin.write(ENTER);
     await until(() => screen.frame().includes("宿主地址"), "地址那一屏");
     // 裸 host:port 也认（按 ws:// 读）
     screen.stdin.write("10.0.0.5:8790");
-    await settle();
+    await waitUntilRenderFlush();
     screen.stdin.write(ENTER);
     await until(() => screen.frame().includes("访问令牌"), "令牌那一屏");
     screen.stdin.write("tok-new");
-    await settle();
+    await waitUntilRenderFlush();
     screen.stdin.write(ENTER);
     await until(() => screen.frame().includes("记住这一串令牌吗"), "记住那一问");
     // 默认高亮的是「不记」：带着选中标记 `❯` 的那一行就是它（选错一次的代价只是下次再填一遍）
@@ -144,21 +137,21 @@ describe("选远端：地址 → 令牌 → 要不要记住 → 连", () => {
   it("在记住那一问上选「记住」：交回去的是 `rememberToken: true`", async () => {
     const screen = mountScreen();
 
-    await settle();
+    await waitUntilRenderFlush();
     screen.stdin.write("\u001b[B");
-    await settle();
+    await waitUntilRenderFlush();
     screen.stdin.write(ENTER);
     await until(() => screen.frame().includes("宿主地址"), "地址那一屏");
     screen.stdin.write("wss://ai-zen.example.com");
-    await settle();
+    await waitUntilRenderFlush();
     screen.stdin.write(ENTER);
     await until(() => screen.frame().includes("访问令牌"), "令牌那一屏");
     screen.stdin.write("tok-new");
-    await settle();
+    await waitUntilRenderFlush();
     screen.stdin.write(ENTER);
     await until(() => screen.frame().includes("记住这一串令牌吗"), "记住那一问");
     screen.stdin.write("\u001b[B"); // ↓ 到「记住」
-    await settle();
+    await waitUntilRenderFlush();
     screen.stdin.write(ENTER);
     await until(() => screen.results.length > 0, "连上的结局");
 
@@ -173,15 +166,15 @@ describe("选远端：地址 → 令牌 → 要不要记住 → 连", () => {
       },
     });
 
-    await settle();
+    await waitUntilRenderFlush();
     screen.stdin.write("\u001b[B");
-    await settle();
+    await waitUntilRenderFlush();
     screen.stdin.write(ENTER);
     await until(() => screen.frame().includes("宿主地址"), "地址那一屏");
     screen.stdin.write("ftp://example.com");
-    await settle();
+    await waitUntilRenderFlush();
     screen.stdin.write(ENTER);
-    await settle();
+    await waitUntilRenderFlush();
 
     // 屏上还是地址那一屏，并且带着那一句错（原串在里面，人认得出自己敲了什么）
     expect(screen.frame()).toContain("ftp://example.com");
@@ -198,17 +191,17 @@ describe("选远端：地址 → 令牌 → 要不要记住 → 连", () => {
       },
     });
 
-    await settle();
+    await waitUntilRenderFlush();
     screen.stdin.write("\u001b[B");
-    await settle();
+    await waitUntilRenderFlush();
     screen.stdin.write(ENTER);
     await until(() => screen.frame().includes("宿主地址"), "地址那一屏");
     screen.stdin.write("wss://ai-zen.example.com");
-    await settle();
+    await waitUntilRenderFlush();
     screen.stdin.write(ENTER);
     await until(() => screen.frame().includes("访问令牌"), "令牌那一屏");
     screen.stdin.write("tok-bad");
-    await settle();
+    await waitUntilRenderFlush();
     screen.stdin.write(ENTER);
     await until(() => screen.frame().includes("记住这一串令牌吗"), "记住那一问");
     screen.stdin.write(ENTER);
@@ -228,7 +221,7 @@ describe("选远端：地址 → 令牌 → 要不要记住 → 连", () => {
       },
     });
 
-    await settle();
+    await waitUntilRenderFlush();
     screen.stdin.write(ESC);
     await until(() => screen.results.length > 0, "Esc 被处理成「退出」");
 

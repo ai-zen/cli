@@ -3,7 +3,7 @@
 // 探针把每个编辑动作绑到一个字母键上，从真 stdin 驱动，再读回 `[草稿]@光标 `。
 // 这样测的是用户能感觉到的行为（删掉哪几个字素簇、光标停在哪），而不是把实现抄一遍。
 import { afterEach, describe, expect, it } from "vitest";
-import { render } from "ink-testing-library";
+import { render, waitUntilRenderFlush } from "../../test-support/ink.js";
 import { Text, useInput } from "ink";
 import { DEFAULT_LOCALE, setLocale } from "../../i18n/index.js";
 import { useInputEditing } from "./use-input-editing.js";
@@ -14,19 +14,6 @@ import { until } from "../../test-support/clock.js";
 // 共享一个模块图，最后一个锁了语言的文什就是下一个文件读到的语言（`src/app.test.ts` 断的是
 // 英文默认档）。
 afterEach(() => setLocale(DEFAULT_LOCALE));
-
-/**
- * 让出几拍宏任务，让这一拍里排在后面的活先跑完。让出的是执行顺序，不是一个时长。
- *
- * 为什么敲键之前要它：帧是在 commit 里画的，而 `useInput` 的订阅落在 passive effect 里，
- * 同一拍里排在画帧之后（React 的 Scheduler 在 Node 下走 `setImmediate`）。所以「探针已经
- * 画出来了」不等于「按键有人接」：这一刻塞进去的键会被直接丢掉，不是延后处理，是永远不到。
- */
-const settle = async (turns = 2) => {
-  for (let turn = 0; turn < turns; turn += 1) {
-    await new Promise((resolve) => setImmediate(resolve));
-  }
-};
 
 function Probe({
   initialText,
@@ -124,11 +111,11 @@ async function probe(initialText?: string) {
   const frame = () => (lastFrame() ?? "").trim();
   // 先等第一帧真的画出来，再让一拍：画完 ≠ 有人接键（`useInput` 的订阅在 passive effect 里）
   await until(() => frame().startsWith("["), "探针画出来");
-  await settle();
+  await waitUntilRenderFlush();
   const press = async (char: string) => {
-    await settle();
+    await waitUntilRenderFlush();
     stdin.write(char);
-    await settle();
+    await waitUntilRenderFlush();
   };
   const type = async (text: string) => {
     for (const ch of text) await press(ch);
