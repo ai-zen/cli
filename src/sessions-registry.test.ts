@@ -22,7 +22,7 @@ import { AgentNS } from "@ai-zen/agents-core";
 import { DEFAULT_LOCALE, setLocale } from "./i18n/index.js";
 import { useTempAiZenDir } from "./test-support/temp-dir.js";
 import { fakeHost, noticeRow, sessionRow } from "./test-support/fake-connection.js";
-import type { FakeHost } from "./test-support/fake-connection.js";
+import type { FakeHost, FakeSessionRow } from "./test-support/fake-connection.js";
 import { ChatSession } from "./session.js";
 import { SessionRegistry } from "./sessions-registry.js";
 import type { LiveSession, SessionSink } from "./sessions-registry.js";
@@ -550,6 +550,195 @@ describe("SessionRegistry：接着上次那一句聊（`last-session.json`）", 
 
     expect(await recallSession("ws-other", warn)).toBe("sess-keep");
     expect(await recallSession(WORKSPACE, warn)).toBe("sess-new");
+    registry.disposeAll();
+  });
+});
+
+/**
+ * 续接优先打开**人类建的**那一段（`lineage === null`），而不是子会话。
+ *
+ * 依据是行上现成的那一格 `lineage`：`null` = 人类建的，非 `null` = 那一段的子会话（值是开它的那段
+ * 会话 id）。先把这个项目的行 `session.list` 问一份，再按行判；一个子会话都拉不起来时不拦启动。
+ */
+describe("SessionRegistry：续接优先人类建的那一段（`lineage`）", () => {
+  /** 这个项目里那几行（`lineage` 缺省是 `null` = 人类建的） */
+  const hostWith = (
+    sessions: readonly FakeSessionRow[],
+    reply?: (procedure: string, params: unknown) => unknown,
+  ): FakeHost =>
+    fakeHost({
+      sessions,
+      ...(reply === undefined ? {} : { reply }),
+    });
+
+  it("记着的那一段是子会话：开的是它的根（人类那一段），不建新行；记忆随后指着根", async () => {
+    await rememberSession(WORKSPACE, "sess-child", warn);
+    const host = hostWith([
+      sessionRow("sess-root", { name: "人类建的那段" }),
+      sessionRow("sess-child", { name: "子会话", lineage: "sess-root" }),
+    ]);
+    const registry = new SessionRegistry(host.handles, warn);
+
+    const chat = await registry.enter({ workspaceId: WORKSPACE, resume: true }, screen().sink);
+
+    // 开的是根：不把用户丢进子会话里
+    expect(chat.sessionId).toBe("sess-root");
+    // 不建新行
+    expect(host.procedures()).not.toContain("session.create");
+    // 行是问这个项目的（入参就是当前工作区，不多问也不少问）
+    expect(host.calls.find((call) => call.procedure === "session.list")?.params).toEqual({
+      workspaceId: WORKSPACE,
+    });
+    // 记着的那一格换成根了：下一次启动开的就是它
+    expect(await recallSession(WORKSPACE, warn)).toBe("sess-root");
+    // 一路顺：不该有谁说一句「不行了」
+    expect(warnings).toEqual([]);
+    registry.disposeAll();
+  });
+
+  it("两层以上血缘（孙 → 子 → 根）：一路走到根", async () => {
+    await rememberSession(WORKSPACE, "sess-grand", warn);
+    const host = hostWith([
+      sessionRow("sess-root"),
+      sessionRow("sess-child", { lineage: "sess-root" }),
+      sessionRow("sess-grand", { lineage: "sess-child" }),
+    ]);
+    const registry = new SessionRegistry(host.handles, warn);
+
+    const chat = await registry.enter({ workspaceId: WORKSPACE, resume: true }, screen().sink);
+
+    expect(chat.sessionId).toBe("sess-root");
+    expect(host.procedures()).not.toContain("session.create");
+    expect(await recallSession(WORKSPACE, warn)).toBe("sess-root");
+    registry.disposeAll();
+  });
+
+  it("记得的是子会话而根不在列表里（被删了）：开列表里第一个人类会话，不是子会话", async () => {
+    await rememberSession(WORKSPACE, "sess-child", warn);
+    const host = hostWith([
+      // 第 0 行本身就是个子会话；它那位根不在这份列表里
+      sessionRow("sess-child", { lineage: "sess-root" }),
+      sessionRow("sess-other", { name: "另一个人建的" }),
+      sessionRow("sess-sib", { lineage: "sess-other" }),
+    ]);
+    const registry = new SessionRegistry(host.handles, warn);
+
+    const chat = await registry.enter({ workspaceId: WORKSPACE, resume: true }, screen().sink);
+
+    // 退回第一个 `lineage === null` 的行（不是列表第一行）
+    expect(chat.sessionId).toBe("sess-other");
+    expect(host.procedures()).not.toContain("session.create");
+    expect(await recallSession(WORKSPACE, warn)).toBe("sess-other");
+    registry.disposeAll();
+  });
+
+  it("列表里一个人类会话都没有（全是子会话、根也不在）：照旧开一段新的", async () => {
+    await rememberSession(WORKSPACE, "sess-child", warn);
+    const host = hostWith([
+      sessionRow("sess-child", { lineage: "sess-root" }),
+      sessionRow("sess-child-2", { lineage: "sess-root" }),
+    ]);
+    const registry = new SessionRegistry(host.handles, warn);
+
+    const chat = await registry.enter({ workspaceId: WORKSPACE, resume: true }, screen().sink);
+
+    expect(chat.sessionId).toBe("sess-new");
+    expect(host.procedures()).toContain("session.create");
+    registry.disposeAll();
+  });
+
+  it("`lineage` 成环（A 的子是 B、B 的子是 A）：不死循环，落到第一个人类会话", async () => {
+    await rememberSession(WORKSPACE, "sess-a", warn);
+    const host = hostWith([
+      sessionRow("sess-a", { lineage: "sess-b" }),
+      sessionRow("sess-b", { lineage: "sess-a" }),
+      sessionRow("sess-human", { name: "人类建的那段" }),
+    ]);
+    const registry = new SessionRegistry(host.handles, warn);
+
+    const chat = await registry.enter({ workspaceId: WORKSPACE, resume: true }, screen().sink);
+
+    expect(chat.sessionId).toBe("sess-human");
+    expect(host.procedures()).not.toContain("session.create");
+    registry.disposeAll();
+  });
+
+  it("`lineage` 成环而列表里没有人类会话：同样不死循环，照旧开一段新的", async () => {
+    await rememberSession(WORKSPACE, "sess-a", warn);
+    const host = hostWith([
+      sessionRow("sess-a", { lineage: "sess-b" }),
+      sessionRow("sess-b", { lineage: "sess-a" }),
+    ]);
+    const registry = new SessionRegistry(host.handles, warn);
+
+    const chat = await registry.enter({ workspaceId: WORKSPACE, resume: true }, screen().sink);
+
+    expect(chat.sessionId).toBe("sess-new");
+    expect(host.procedures()).toContain("session.create");
+    registry.disposeAll();
+  });
+
+  it("记着的那一段不在这一份列表里（被删了）：照旧按原路试它，打不开就 warn + 新开", async () => {
+    await rememberSession(WORKSPACE, "sess-gone", warn);
+    const host = hostWith([sessionRow("sess-1"), sessionRow("sess-2")]);
+    const registry = new SessionRegistry(host.handles, warn);
+
+    const chat = await registry.enter({ workspaceId: WORKSPACE, resume: true }, screen().sink);
+
+    // 那一行的血缘判不出来：不拿列表里别的人类会话顶上（那就是另一件事了）
+    expect(chat.sessionId).toBe("sess-new");
+    expect(host.procedures()).toContain("session.create");
+    expect(warnings.join("\n")).toContain("没能续接上一次那一段");
+    registry.disposeAll();
+  });
+
+  it("`session.list` 那一次问话抛了：不拦启动，照旧按记着的那一段试开", async () => {
+    await rememberSession(WORKSPACE, "sess-2", warn);
+    const host = hostWith(
+      // 行上确实是子会话，但列表这一问问不出来
+      [sessionRow("sess-1"), sessionRow("sess-2", { lineage: "sess-1" })],
+      (procedure) =>
+        procedure === "session.list" ? new Error("宿主没答 session.list") : undefined,
+    );
+    const registry = new SessionRegistry(host.handles, warn);
+
+    const chat = await registry.enter({ workspaceId: WORKSPACE, resume: true }, screen().sink);
+
+    // 判不出血缘就按记着的那一段来（这里就是它自己）：启动不炸、也不新开
+    expect(chat.sessionId).toBe("sess-2");
+    expect(host.procedures()).not.toContain("session.create");
+    // 但问话失败要有一句解释
+    expect(warnings.join("\n")).toContain("没能问到这个项目的会话列表");
+    registry.disposeAll();
+  });
+
+  it("`session.list` 抛了且记着的那一段也打不开：还是原来的 warn + 新开一段", async () => {
+    await rememberSession(WORKSPACE, "sess-gone", warn);
+    const host = hostWith([sessionRow("sess-1")], (procedure) =>
+      procedure === "session.list" ? new Error("宿主没答 session.list") : undefined,
+    );
+    const registry = new SessionRegistry(host.handles, warn);
+
+    const chat = await registry.enter({ workspaceId: WORKSPACE, resume: true }, screen().sink);
+
+    expect(chat.sessionId).toBe("sess-new");
+    expect(host.procedures()).toContain("session.create");
+    const said = warnings.join("\n");
+    expect(said).toContain("没能问到这个项目的会话列表");
+    expect(said).toContain("没能续接上一次那一段");
+    registry.disposeAll();
+  });
+
+  it("本机没记过哪一段：不问问话 list，照旧开一段新的", async () => {
+    const host = hostWith([sessionRow("sess-1")]);
+    const registry = new SessionRegistry(host.handles, warn);
+
+    const chat = await registry.enter({ workspaceId: WORKSPACE, resume: true }, screen().sink);
+
+    // 没有「上次那一段」就没有血缘可走：不问列表、直接把新那一段开出来
+    expect(chat.sessionId).toBe("sess-new");
+    expect(host.procedures()).not.toContain("session.list");
+    expect(host.procedures()).toContain("session.create");
     registry.disposeAll();
   });
 });

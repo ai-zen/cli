@@ -28,6 +28,7 @@
  */
 import { ChatSession } from "./session.js";
 import type { SessionState } from "./session.js";
+import type { SessionView } from "@ai-zen/agents-sdk";
 import { failureLogText } from "./failure.js";
 import { phaseLine } from "./session-phase.js";
 import type { HostHandles, SessionMirrorSnapshot } from "./server-client/index.js";
@@ -74,7 +75,12 @@ export interface EnterSessionRequest {
   readonly workspaceId?: string;
   /** 新那一段用哪个助手；不给就由宿主取配置里的默认助手 */
   readonly agentId?: string;
-  /** 接着这个项目上次打开的那一段聊（续接不上就新开一段，并往 `warn` 上说一句） */
+  /**
+   * 接着这个项目上次打开的那一段聊（续接不上就新开一段，并往 `warn` 上说一句）。
+   *
+   * 「上次那一段」是子会话时往上走到它那个人类建的那一段（见 {@link resumeTarget}）：
+   * 下一次启动落在根上，不把人扔进宿主自己另起的子会话里。
+   */
   readonly resume?: boolean;
   /**
    * 打开之后写不写「上次打开的是哪一段」（`last-session.json`）。
@@ -262,13 +268,16 @@ export class SessionRegistry implements SessionHub {
     if (request.resume === true) {
       const remembered = await recallSession(workspaceId, this.warn);
       if (remembered !== null) {
-        try {
-          return await this.openOne(remembered, channel);
-        } catch (error) {
-          // 续接不上不拦启动（照旧开一段新的），但「旧消息不见了」不能没有解释：记一句，带上原话
-          this.warn(
-            `没能续接上一次那一段（${remembered}）：${failureLogText(error)}（这次开一段新的）`,
-          );
+        const target = await this.resumeTargetOf(workspaceId, remembered);
+        if (target !== null) {
+          try {
+            return await this.openOne(target, channel);
+          } catch (error) {
+            // 续接不上不拦启动（照旧开一段新的），但「旧消息不见了」不能没有解释：记一句，带上原话
+            this.warn(
+              `没能续接上一次那一段（${target}）：${failureLogText(error)}（这次开一段新的）`,
+            );
+          }
         }
       }
     }
@@ -279,6 +288,25 @@ export class SessionRegistry implements SessionHub {
     return await this.openOne(session.id, channel);
   }
 
+  /**
+   * 这一次续接该开哪一段：先问一份这个项目的行，再按 {@link resumeTarget} 判。
+   *
+   * 那一次问话抛了不拦启动：照旧按 `remembered` 试（试不成还是原来那条「warn + 新开」的路）。
+   * 这一层不为了一格判断把启动打崩 —— 那条路本来开得了。
+   */
+  private async resumeTargetOf(workspaceId: string, remembered: string): Promise<string | null> {
+    let rows: readonly SessionView[];
+    try {
+      rows = (await this.host.api["session.list"].query({ workspaceId })).sessions;
+    } catch (error) {
+      this.warn(
+        `没能问到这个项目的会话列表（${failureLogText(error)}）：这次按记着的那一段续接（${remembered}）`,
+      );
+      return remembered;
+    }
+    return resumeTarget(rows, remembered);
+  }
+
   private async openOne(sessionId: string, channel: Channel): Promise<ChatSession> {
     return await ChatSession.open(this.host, sessionId, (snapshot) => {
       channel.sink?.(snapshot);
@@ -287,4 +315,41 @@ export class SessionRegistry implements SessionHub {
       if (snapshot.session === null) this.drop(sessionId);
     });
   }
+}
+
+/**
+ * 这一次「接着上次那一句聊」该开哪一段（`resume` 那一支的判据）。
+ *
+ * 依据是行上现成的那一格 `lineage`（`session.list` 每一行都带着，不用求宿主再加格）：`null` 是
+ * 人类建的那一段，非 `null` 是那一段的子会话（值就是开它的那段会话 id）。子会话是宿主自己另起
+ * 的（交接那一类），把下一次启动丢进去等于开局少看一段上下文 —— 所以向上走到根。
+ *
+ * 三条规则，次序就是它们的次序：
+ *
+ * 1. `remembered` 那一行在、且 `lineage === null` → 就开它（旧行为，一字不改）；
+ * 2. 那一行在、且 `lineage !== null` → 顺着 `lineage` 往上走，走到第一个 `lineage === null` 的
+ *    祖先就开它（两层以上一样走：孙 → 子 → 根）。**防环**：走过的 id 记一份，回到走过的、或者
+ *    中途那一段不在这一份列表里（根被删了、或者在别的项目里）就停，落回第 3 条；
+ * 3. 退回：这一份列表里**第一个** `lineage === null` 的行（次序照宿主给的那一份：置顶优先 +
+ *    最后动过的倒序，所以那就是最近动过的人类会话）。一个都没有 → `null`（新开一段）。
+ *
+ * `remembered` 自己不在这一份列表里时返回 `remembered`：那一次 `session.list` 只是快照，那一段
+ * 可能还在宿主上（或者刚被建出来）—— 照旧按原路试它，试不成还是「warn + 新开」那条老路。
+ */
+function resumeTarget(rows: readonly SessionView[], remembered: string): string | null {
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const own = byId.get(remembered);
+  if (own === undefined) return remembered;
+  if (own.lineage === null) return own.id;
+  const seen = new Set<string>([own.id]);
+  let cursor: string | null = own.lineage;
+  while (cursor !== null) {
+    if (seen.has(cursor)) break;
+    seen.add(cursor);
+    const row = byId.get(cursor);
+    if (row === undefined) break;
+    if (row.lineage === null) return row.id;
+    cursor = row.lineage;
+  }
+  return rows.find((row) => row.lineage === null)?.id ?? null;
 }

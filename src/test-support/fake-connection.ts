@@ -162,6 +162,16 @@ export function fakeHost(options: FakeHostOptions = {}): FakeHost {
 
   const defaultAnswer = async (procedure: string, params: unknown): Promise<unknown> => {
     switch (procedure) {
+      // 库里那几行按插入次序交回去（宿主那一条的排序是「置顶优先 + 最后动过倒序」，这一台假宿主
+      // 不排 —— 次序本身就是用例写进去的那一份；要给别的次序就在 `reply` 里给）
+      case "session.list": {
+        const { workspaceId } = params as { workspaceId?: string };
+        return {
+          sessions: [...rows.values()].filter(
+            (row) => workspaceId === undefined || row.workspaceId === workspaceId,
+          ),
+        };
+      }
       case "session.open": {
         const { sessionId } = params as { sessionId: string };
         const row = rows.get(sessionId);
