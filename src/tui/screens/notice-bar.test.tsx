@@ -11,11 +11,8 @@ import { displayWidth } from "../text.js";
 import { NoticeBar, noticeBarWidth, noticeToneBar } from "./notice-bar.js";
 import { noticeBarContent, noticeTextWidth, type Notice } from "./notice.js";
 
-// 钉住语言：断的那一行是给人看的那句话，而这句话的长短是文案事实。`noticeBarContent(notices, 80)`
-// 按 80 列算出来的提示，中文那一句 71 列、英文那一句 102 列，而 `render(<NoticeBar/>)` 落在
-// 台面那只假终端的 100 列 stdout 上（栏位左右各 1 列 padding，可用 98）—— 英文那一句会被
-// Ink 截成 `Ctrl+X clears this session'…`，`expect(frame).toContain(content.hint!)` 于是必红。
-// 也不能跟着前一个文件的语言走：本仓全部文件共享一个模块图（`vitest.config.ts` 的 `isolate: false`）。
+// 钉住语言：断言里那两句正文是中文的。也不能跟着前一个文件的语言走：本仓全部文件共享一个
+// 模块图（`vitest.config.ts` 的 `isolate: false`）。
 beforeEach(() => setLocale("zh"));
 afterEach(() => setLocale(DEFAULT_LOCALE));
 
@@ -28,9 +25,7 @@ const notice = (text: string, tone: "info" | "error" = "info", seq = 1): Notice 
 
 const draw = (notices: Notice[], columns = 80): string => {
   const content = noticeBarContent(notices, columns);
-  const { lastFrame, unmount } = render(
-    <NoticeBar lines={content.lines} hint={content.hint} columns={columns} />,
-  );
+  const { lastFrame, unmount } = render(<NoticeBar lines={content.lines} columns={columns} />);
   const frame = lastFrame() ?? "";
   unmount();
   return frame;
@@ -67,17 +62,16 @@ describe("NoticeBar（通知栏渲染）", () => {
   });
 });
 
-describe("NoticeBar（全部清空的入口）", () => {
-  it("有通知时「全部清空」的提示跟着栏位一起上屏", () => {
-    const content = noticeBarContent([notice("配置已更新")], 80);
+describe("NoticeBar（这一栏只说通知，不说键位）", () => {
+  it("清通知那几条键不画在栏内（归输入块下面那行键位提示）", () => {
     const frame = draw([notice("配置已更新")]);
     expect(frame).toContain("配置已更新");
-    // 提示文字就是栏位那一行（键位在 common-keys 的 handleClearNoticesKey）
-    expect(content.hint).not.toBeNull();
-    expect(frame).toContain(content.hint!);
+    expect(frame).not.toContain("Ctrl+X");
+    // 栏里只剩正文那一行：多出一行就会被读成「又多了一条通知」
+    expect(frame.split("\n")).toHaveLength(1);
   });
 
-  it("没有通知时既不画正文，也不画入口（空栏位上按什么也没有可清的）", () => {
+  it("没有通知时什么都不画（空栏位上按什么也没有可清的）", () => {
     expect(draw([])).toBe("");
   });
 });

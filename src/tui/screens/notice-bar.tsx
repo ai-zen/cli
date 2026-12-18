@@ -16,6 +16,9 @@ import type { NoticeLine, NoticeTone } from "./notice.js";
  * - **上下不给内边距**：通知栏压在输入块上面，它一高一低都在挤对话区。左右各 2 列照输入块来 ——
  *   正文的起点因此与输入块里那一列对齐。
  *
+ * 这一栏只有通知正文：键位提示（「Ctrl+X 清除…」那一句）不在这里，在输入块下面那行键位提示里。
+ * 写在栏内的话，浅色条 ＋ 暗字会看起来像又多了一条通知，而它说的是键盘。
+ *
  * 正文一律用 `theme.assistant`（底色块上的正文字色，与输入块里的草稿同一个色）：档位由色条说，
  * 字不再自己染一遍色 —— 两处都在说同一件事，读起来只是花。
  */
@@ -30,9 +33,6 @@ const TONE_BAR: Record<NoticeTone, string> = {
   error: theme.error,
 };
 
-/** 「Ctrl+X 清空…」那行提示不是通知，色条给最暗那一档：它在那儿，但不像一条消息 */
-const HINT_BAR = theme.faint;
-
 /** 某一档的色条颜色（三种档位三种颜色 —— 这是这一栏里唯一说「这是什么档」的信号） */
 export function noticeToneBar(tone: NoticeTone): string {
   return TONE_BAR[tone];
@@ -45,13 +45,12 @@ export function noticeBarWidth(columns: number): number {
 
 export interface NoticeBarProps {
   lines: readonly NoticeLine[];
-  hint?: string | null;
-  /** 整屏列数：外框宽度与块内宽度都从它算（与输入块同一个几何） */
+  /** 整屏列数：外层宽度与块内宽度都从它算（与输入块同一个几何） */
   columns: number;
   dim?: boolean;
 }
 
-export function NoticeBar({ lines, hint, columns, dim }: NoticeBarProps) {
+export function NoticeBar({ lines, columns, dim }: NoticeBarProps) {
   if (lines.length === 0) return null;
   const width = noticeBarWidth(columns);
   return (
@@ -61,7 +60,6 @@ export function NoticeBar({ lines, hint, columns, dim }: NoticeBarProps) {
           // 空的 Box 不给高度就是 0 行（什么也画不出来）：一格一行得自己说
           <Box key={i} height={1} backgroundColor={TONE_BAR[line.tone]} />
         ))}
-        {hint ? <Box height={1} backgroundColor={HINT_BAR} /> : null}
       </Box>
       <Box
         flexDirection="column"
@@ -75,11 +73,6 @@ export function NoticeBar({ lines, hint, columns, dim }: NoticeBarProps) {
             {line.text}
           </Text>
         ))}
-        {hint ? (
-          <Text color={theme.dim} wrap="truncate" dimColor={dim}>
-            {hint}
-          </Text>
-        ) : null}
       </Box>
     </Box>
   );

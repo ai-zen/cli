@@ -1,4 +1,3 @@
-import { t } from "../../i18n/index.js";
 import type { NoticeOrigin, NoticeTone } from "../../types/index.js";
 import { wrapText } from "../text.js";
 
@@ -94,12 +93,16 @@ export function noticeLines(notices: readonly Notice[], columns: number): Notice
 
 export interface NoticeBarContent {
   lines: NoticeLine[];
-  hint: string | null;
   height: number;
 }
 
+/**
+ * 通知栏里画什么：只有通知正文（折好的那几行），不带任何键位提示。
+ *
+ * 那几句键（`notice.deleteAllHint`）画在输入块下面那一行键位提示里，不在这里：这一栏是通知正文的地方，
+ * 色条上多一格浅色、块内多一句暗字，看起来就像又多出了一条通知 —— 而它说的是键盘，不是通知。
+ */
 export function noticeBarContent(notices: readonly Notice[], columns: number): NoticeBarContent {
   const lines = noticeLines(notices, columns);
-  if (lines.length === 0) return { lines, hint: null, height: 0 };
-  return { lines, hint: t("notice.deleteAllHint"), height: lines.length + 1 };
+  return { lines, height: lines.length };
 }

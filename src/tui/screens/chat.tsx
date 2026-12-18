@@ -1286,9 +1286,14 @@ export function Chat(props: ChatScreenProps) {
   ];
   // 元信息那一行坐在块里（块内宽：整屏宽减两侧 2 列留白、1 列竖线、两侧 2 列内边距）
   const metaColumns = Math.max(12, cols - 6);
-  // 键位提示在块下面、终端底色上：宽度是整屏减两侧留白，再减它自己那一列内边距
-  const hintLines =
-    statusProps.hint === undefined ? [] : wrapText(statusProps.hint, Math.max(8, cols - 6));
+  // 键位提示在块下面、终端底色上：宽度是整屏减两侧留白，再减它自己那一列内边距。
+  // 通知那几条键也画在这里，不画在通知栏里（那一栏只有通知正文）：有通知时多一行 ——
+  // 没有通知就没有可清的，不占那一行。
+  const hintTexts = [
+    ...(statusProps.hint === undefined ? [] : [statusProps.hint]),
+    ...(noticeBar.lines.length === 0 ? [] : [t("notice.deleteAllHint")]),
+  ];
+  const hintLines = hintTexts.flatMap((text) => wrapText(text, Math.max(8, cols - 6)));
   // 键位提示前面垫一个空行（把上面那块底块与这一行分开）
   const hintPadLines = hintLines.length > 0 ? 1 : 0;
 
@@ -1418,12 +1423,7 @@ export function Chat(props: ChatScreenProps) {
            * 浮层开着时底下这整片压暗：ink 没有 alpha，压暗是 opencode 那个半透明 scrim 的等价物。
            */}
           <Box ref={bottomBoxRef} flexDirection="column" flexShrink={0}>
-            <NoticeBar
-              lines={noticeBar.lines}
-              hint={noticeBar.hint}
-              columns={cols}
-              dim={overlayOpen}
-            />
+            <NoticeBar lines={noticeBar.lines} columns={cols} dim={overlayOpen} />
 
             {attachmentCount > 0 ? (
               <PastedImagesBar count={attachmentCount} dim={overlayOpen} />

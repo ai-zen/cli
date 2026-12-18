@@ -69,7 +69,7 @@ export const en: Record<string, string> = {
   "notice.pressCtrlDAgain": "Press Ctrl+D again to exit",
   "notice.languageChanged": "Interface language switched to English",
   "notice.deleteAllHint":
-    "Ctrl+X clears this session's notices; Ctrl+G clears all; /error shows the last failure's original text",
+    "Ctrl+X clears this session's notices · Ctrl+G clears all · /error shows the last failure",
   "notice.deleteAllFailed": "Could not clear the notices: {error}",
   "notice.mentionNoWorkspace": "No workspace entered yet: @ completion is unavailable",
   "notice.deleteAllAllTitle":

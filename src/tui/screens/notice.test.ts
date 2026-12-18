@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from "vitest";
-import { t } from "../../i18n/index.js";
 import {
   MAX_NOTICE_HISTORY,
   MAX_NOTICE_LINES,
@@ -149,23 +148,24 @@ describe("noticeLines（通知栏文本行）", () => {
   });
 });
 
-describe("noticeBarContent（正文 + 入口提示 + 高度）", () => {
-  it("栏位空着时不画提示、也不占高度", () => {
-    expect(noticeBarContent([], 80)).toEqual({ lines: [], hint: null, height: 0 });
-    expect(noticeBarContent([notice("")], 80)).toEqual({ lines: [], hint: null, height: 0 });
+describe("noticeBarContent（只有正文 + 高度）", () => {
+  it("栏位空着时什么也不画、也不占高度", () => {
+    expect(noticeBarContent([], 80)).toEqual({ lines: [], height: 0 });
+    expect(noticeBarContent([notice("")], 80)).toEqual({ lines: [], height: 0 });
   });
 
-  it("有通知时末尾多一行提示，高度把那一行算进去", () => {
+  it("有通知时的行就是正文那些行，高度按正文行数算（键位提示不在这一栏里）", () => {
     const content = noticeBarContent([notice("就绪")], 80);
     expect(texts(content.lines)).toEqual(["就绪"]);
-    expect(content.hint).toBe(t("notice.deleteAllHint"));
-    // 布局与硬件光标都按 `height` 预留：少算一行，输入框就会整体偏上
-    expect(content.height).toBe(content.lines.length + 1);
+    // 布局与硬件光标都按 `height` 预留：多算一行，输入框就会整体偏高
+    expect(content.height).toBe(content.lines.length);
+    // 通知那几条键现在归输入块下面那行键位提示（`chat.tsx`），不在这里
+    expect(JSON.stringify(content)).not.toContain("Ctrl+X");
   });
 
-  it("提示不吃正文的行数上限（那个上限说的是「通知最多占几行」）", () => {
+  it("高度不含任何提示行：封顶的那 8 行就是全部", () => {
     const content = noticeBarContent([notice("长".repeat(200))], 20);
     expect(content.lines).toHaveLength(MAX_NOTICE_LINES);
-    expect(content.height).toBe(MAX_NOTICE_LINES + 1);
+    expect(content.height).toBe(MAX_NOTICE_LINES);
   });
 });
