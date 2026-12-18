@@ -85,16 +85,10 @@ const AGENTS = agentListOf([
 ]);
 
 describe("listAgentChoices：选择器的行", () => {
-  it("只列主助手（子 Agent 不是入口），带上它会用的模型名", () => {
+  it("列出全部助手，带上它会用的模型名", () => {
     const list = agentListOf([
       definitionOf(),
       definitionOf({ id: "coder", name: "编程 Agent", modelId: "m2" }),
-      // 有 `function` 的就是子 Agent
-      definitionOf({
-        id: "helper",
-        name: "子助手",
-        function: { name: "helper", description: "子", parameters: { type: "object" } },
-      }),
     ]);
 
     const choices = listAgentChoices(configOf(), list);
@@ -165,17 +159,4 @@ describe("checkAgentSwitch：只校验、不写配置", () => {
     });
   });
 
-  it("子 Agent 不是主助手：选不到它", () => {
-    const list = agentListOf([
-      definitionOf(),
-      definitionOf({
-        id: "helper",
-        function: { name: "helper", description: "子", parameters: { type: "object" } },
-      }),
-    ]);
-
-    const check = checkAgentSwitch({ config: configOf(), list, targetAgentId: "helper" });
-
-    expect(check.ok).toBe(false);
-  });
 });

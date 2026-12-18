@@ -6,8 +6,7 @@
  * 镜像那一列的别名），不抄第二份 —— 抄漏一格不报错，只让界面安静地少一个字段。
  *
  * 已经有人声明的那几格不在这里：`InboxItem` / `WorkspaceFiles` / `FileEntry` 在 `session.ts`，
- * 子代理那一栏（`SubAgentColumn`）与排队区、表单在 `server-client/mirror.ts`，会话状态三档是内核的
- * `AgentNS.AgentState`。
+ * 排队区与表单在 `server-client/mirror.ts`，会话状态三档是内核的 `AgentNS.AgentState`。
  */
 import type { AgentNS } from "@ai-zen/agents-core";
 

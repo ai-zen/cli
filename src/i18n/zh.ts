@@ -65,10 +65,6 @@ export const zh: Record<string, string> = {
   "notice.inputCleared": "已清空输入 · 再次按 Ctrl+C 退出",
   "notice.handoffBlocksInput": "正在交接，该消息未发送。Esc 放弃交接并恢复到交接前状态",
   "notice.handoffAborted": "交接已中断，已退回交接前的状态",
-  "notice.subAgentDone": "子 Agent {name} 已完成",
-  "notice.subAgentFailed": "子 Agent {name} 未能完成",
-  "notice.subAgentFailedWhy": "子 Agent {name} 未能完成：{error}",
-  "notice.subAgentAborted": "子 Agent {name} 已被中断",
   "notice.resumeFailed": "无法恢复会话：{error}",
   "notice.pressCtrlDAgain": "再次按 Ctrl+D 退出",
   "notice.languageChanged": "界面语言已切换为中文",
@@ -297,7 +293,6 @@ export const zh: Record<string, string> = {
   "cmd.migrate.started": "已开始交接 · 完成后这一段会换成新上下文 · 原来那段存成一段新会话",
   "cmd.unknown": "未知命令：{cmd}（输入 /help 查看可用命令）",
 
-  "agentTabs.main": "主助手",
   "chat.configReadFailed": "无法读取配置：{error}",
   "chat.modelNoEndpoint": "模型 {id} 没有可用端点",
   "chat.configUpdated": "配置已更新：{line}",

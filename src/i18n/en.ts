@@ -65,10 +65,6 @@ export const en: Record<string, string> = {
   "notice.handoffBlocksInput":
     "Handing off, so this message was not sent. Esc aborts the handoff and rolls back to the state before it",
   "notice.handoffAborted": "Handoff interrupted; the session is back to where it was",
-  "notice.subAgentDone": "Sub-agent {name} finished",
-  "notice.subAgentFailed": "Sub-agent {name} did not finish",
-  "notice.subAgentFailedWhy": "Sub-agent {name} did not finish: {error}",
-  "notice.subAgentAborted": "Sub-agent {name} was stopped",
   "notice.resumeFailed": "Could not resume this session: {error}",
   "notice.pressCtrlDAgain": "Press Ctrl+D again to exit",
   "notice.languageChanged": "Interface language switched to English",
@@ -321,7 +317,6 @@ export const en: Record<string, string> = {
     "Handing off · this session switches to a new context when done · the current one is kept as a separate session",
   "cmd.unknown": "Unknown command: {cmd} (type /help to see them all)",
 
-  "agentTabs.main": "MAIN",
   "chat.configReadFailed": "Could not read the config: {error}",
   "chat.modelNoEndpoint": "Model {id} has no usable endpoint",
   "chat.configUpdated": "Config updated: {line}",

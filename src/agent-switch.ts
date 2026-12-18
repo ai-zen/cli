@@ -1,5 +1,4 @@
 import type { AgentList } from "./agents-store.js";
-import { topLevelAgents } from "./agents-store.js";
 import type { AppConfig } from "./config.js";
 import { findModel } from "./config-editor.js";
 import { t } from "./i18n/index.js";
@@ -12,7 +11,7 @@ export interface AgentChoice {
 }
 
 export function listAgentChoices(config: AppConfig, list: AgentList): AgentChoice[] {
-  return topLevelAgents(list).map((agent) => {
+  return list.agents.map((agent) => {
     const modelId = agent.modelId ?? config.defaultModel ?? undefined;
     const model = findModel(config, modelId);
     return {

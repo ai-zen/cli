@@ -102,12 +102,11 @@ describe("statusBlocksOf", () => {
     expect(keys).toEqual({ id: "keys" });
   });
 
-  it("上下文占用 / 目录 / 在跑的工具 / subagent 仍然不进来（阶段行与页签里已经有了）", () => {
+  it("上下文占用 / 目录 / 在跑的工具 仍然不进来（阶段行里已经有了）", () => {
     const ids = statusBlocksOf(facts()).map((block) => block.id);
     expect(ids).toHaveLength(5);
     expect(ids).not.toContain("context");
     expect(ids).not.toContain("folder");
     expect(ids).not.toContain("tools");
-    expect(ids).not.toContain("subagent");
   });
 });

@@ -123,19 +123,18 @@ export interface ImageModelDefinition {
 /** 一维权限的那一格：`allow` 与 `deny` 二选一（两列同现是坏文件，宿主按那一维全拒读） */
 export type PermissionRule = { allow: string[] } | { deny: string[] };
 
-/** 助手定义上的四维权限。缺一维 = 那一维一个都不放行（宿主的 `DENY_ALL`） */
+/** 助手定义上的三维权限。缺一维 = 那一维一个都不放行（宿主的 `DENY_ALL`） */
 export interface AgentPermissions {
   tools?: PermissionRule;
   skills?: PermissionRule;
   mcps?: PermissionRule;
-  subagents?: PermissionRule;
 }
 
 /**
  * 一条助手定义（`<数据根>/agents/<id>.json` 那一份文档，也是 `config.agents.list` 的每一行）。
  *
  * 与 SDK 的 `AgentDefinition` 不是一回事（见文件头）：那一份是宿主折出来给运行期用的四格，这一份
- * 是编辑器读写的那一整份文件 —— `messages` 里的提示词、`function` 那一格、两个时间戳都在这里。
+ * 是编辑器读写的那一整份文件 —— `messages` 里的提示词、两个时间戳都在这里。
  */
 export interface AgentDefinition {
   id: string;
@@ -150,8 +149,6 @@ export interface AgentDefinition {
   /** 这一条定义自己的模型参数覆盖，盖在模型的 `defaultParams` 上 */
   modelParams?: ChatParams;
   permissions?: AgentPermissions;
-  /** 有这一格就是子 Agent（`agentKindLabel` 与 `topLevelAgents` 按它分） */
-  function?: AgentNS.FunctionDefine;
   createdAt?: string;
   updatedAt?: string;
   version?: number;

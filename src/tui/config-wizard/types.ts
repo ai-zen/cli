@@ -38,7 +38,7 @@ export type ImageModelChange = Partial<Omit<ImageModelDefinition, "id">>;
 
 export type EndpointField = "apiKey" | "baseUrl";
 
-export type AgentTextField = "prompt" | "function-description" | "function-parameters";
+export type AgentTextField = "prompt";
 
 export type WizardStep =
   | { kind: "menu" }

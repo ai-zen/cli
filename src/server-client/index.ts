@@ -21,5 +21,4 @@ export type {
   SessionMirrorSnapshot,
   SessionOpenView,
   StreamEnd,
-  SubAgentColumn,
 } from "./mirror.js";

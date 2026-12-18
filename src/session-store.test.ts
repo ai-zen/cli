@@ -11,7 +11,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { AgentNS, sumUsage, addUsage } from "@ai-zen/agents-core";
+import { AgentNS } from "@ai-zen/agents-core";
 
 import { ChatSession } from "./session.js";
 import type { SessionMirrorSnapshot } from "./server-client/index.js";
@@ -42,11 +42,6 @@ const assistantMessage = (
   ...overrides,
 });
 
-const usage = (completion: number): AgentNS.Usage => ({
-  prompt_tokens: 10,
-  completion_tokens: completion,
-  total_tokens: 10 + completion,
-});
 
 /** 打开那一段（默认 `sess-1`，一行有活物、闸开着） */
 async function open(
@@ -284,44 +279,6 @@ describe("ChatSession.waitForReply：等这一句有了下文", () => {
     const chat = await open(host);
 
     await expect(chat.waitForReply()).resolves.toBeUndefined();
-    chat.dispose();
-  });
-});
-
-describe("ChatSession：用量那一格", () => {
-  it("`totalTokens` 含委派那一栏；已经写进 `subAgentUsage` 的同一份委派不再算一遍", async () => {
-    const host = fakeHost();
-    const chat = await open(host);
-
-    host.emit(SESSION, {
-      sessionUpdate: "agent_message",
-      message: assistantMessage("a-1", { usage: usage(4) }),
-    });
-    host.emit(SESSION, {
-      sessionUpdate: "_subagent",
-      toolCallId: "tool-1",
-      message: assistantMessage("s-1", { usage: usage(6) }),
-      done: true,
-    });
-    // 30 = 主线那条的 14 + 那一栏那条的 16（各自都含 10 个 prompt）
-    expect(chat.totalTokens).toBe(30);
-
-    // 同一次委派已经记在主那条工具消息的 `subAgentUsage` 上：那一栏就不再另加一遍
-    host.emit(SESSION, {
-      sessionUpdate: "agent_message",
-      message: {
-        id: "t-1",
-        createdAt: 1,
-        role: AgentNS.Role.Tool,
-        tool_call_id: "tool-1",
-        content: "ok",
-        status: AgentNS.MessageStatus.Completed,
-        subAgentUsage: usage(6),
-      },
-    });
-    // 主线那一份现在是 14 + 16 = 30，那一栏被认过之后跳过 —— 仍是多少就是多少，不重复加
-    expect(chat.totalTokens).toBe(sumUsage(chat.messages).total_tokens);
-    expect(chat.totalTokens).toBe(addUsage(usage(4), usage(6)).total_tokens);
     chat.dispose();
   });
 });

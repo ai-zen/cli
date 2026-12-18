@@ -70,8 +70,6 @@ const TITLE = "假会话名";
 const USER_NAME = "用户起的名字";
 /** 排队那一条说的那一句：预览要逐字对它（正文里没有空白要折） */
 const QUEUED_TEXT = "压着的那一句";
-/** 子代理说的那一句（它从不入库，所以主那一份里永远找不到它） */
-const SUB_AGENT_TEXT = "子代理说的一句话";
 /** 头像那一张图的字节：假端点不回图，这里只用它走一遍上传那一格 */
 const IMAGE_BYTES = Buffer.from("假装这是一张图", "utf-8");
 /** 叫醒之后再说的一句 */
@@ -454,7 +452,6 @@ describe("会话动作层", () => {
       expect(chat.inbox).toEqual([]);
       expect(chat.inboxPending).toBe(0);
       expect(chat.forms).toEqual([]);
-      expect(chat.subAgents).toEqual([]);
       expect(chat.totalTokens).toBeNull();
       expect(chat.lastTokens).toBeNull();
       expect(chat.openedMessageId).toBeNull();
@@ -542,59 +539,6 @@ describe("会话动作层", () => {
       );
       expect(chat.messages.filter((message) => message.role === "assistant")).toHaveLength(2);
       expect(chat.inbox).toEqual([]);
-    } finally {
-      chat.dispose();
-    }
-  });
-
-  it("子代理那一栏：按委派那次工具调用的 id 归位，名字从主那一份消息里认得出来", async () => {
-    const bench = await makeBench([
-      {
-        role: "assistant",
-        // 委派：工具名是出厂那份子代理定义上的 `function.name`，id 由剧本显式给（分栏靠它）
-        toolCalls: [
-          { id: "call_delegate", name: "sub_agent_default", arguments: { task: "读一下这两行" } },
-        ],
-      },
-      // 子代理自己那一次请求
-      { role: "assistant", content: SUB_AGENT_TEXT },
-      // 主这一轮接着回
-      REPLY_TURN,
-    ]);
-    const host = await openOn(bench);
-    const { sessionId } = await createSession(host, bench.project);
-    const chat = await openChat(bench, await ChatSession.open(host, sessionId, () => {}));
-    try {
-      await chat.send(USER_TEXT);
-      await until(
-        () => chat.subAgents.length === 1 && chat.subAgents[0]!.done,
-        "等不到子代理那一栏定稿",
-        30_000,
-      );
-
-      const column = chat.subAgents[0]!;
-      expect(column.toolCallId).toBe("call_delegate");
-      // 名字是委派那一次工具调用的（主那一份消息里 `tool_calls[].function.name`）
-      expect(column.name).toBe("sub_agent_default");
-      // 那一栏里那几条就是 `subAgentMessages` 交回的那几条
-      expect(chat.subAgentMessages("call_delegate").map((message) => message.id)).toEqual(
-        column.messages.map((message) => message.id),
-      );
-      expect(column.messages.some((message) => message.content === SUB_AGENT_TEXT)).toBe(true);
-      // 子代理手上那一条从不进这一段的正文（两边没有同一个 id 的消息）：主那一份里只有那一条工具结果
-      // —— 它揾的是子代理的答案，不是子代理那条消息本身
-      expect(
-        column.messages.every((message) => !chat.messages.some((item) => item.id === message.id)),
-      ).toBe(true);
-      // 而委派那一次调用在主那一份里 —— 名字就是从那里认出来的
-      expect(
-        chat.messages.some((message) =>
-          (message.tool_calls ?? []).some((call) => call.id === "call_delegate"),
-        ),
-      ).toBe(true);
-      // 认不出那一次调用就没有名字，不编一个
-      expect(chat.subAgents.length).toBe(1);
-      expect(chat.subAgentMessages("没有这一次委派")).toEqual([]);
     } finally {
       chat.dispose();
     }

@@ -184,7 +184,6 @@ const makeAgents = (): AgentDefinition[] => [
     messages: [Message.System("")],
     modelParams: {},
     tokenThresholds: { handoff: 100_000, guard: 200_000 },
-    function: { name: "review", description: "审稿", parameters: { type: "object" } },
     createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
   },
@@ -399,7 +398,7 @@ describe("配置中心菜单", () => {
     expect(frame).toContain("端点管理");
     expect(frame).toContain("模型管理");
     expect(frame).toContain("用户 1 · 工作区 0"); // MCP 两个可写层各自的条数
-    expect(frame).toContain("1 个 · 子助手 1 个");
+    expect(frame).toContain("1 个");
     // 偏好那几格全在设置那一屏里：菜单这一层只剩一个入口，不再为某一格画一行、也不再报某一格的值
     expect(frame).toContain(t("wiz.menu.settings"));
     expect(frame).toContain(t("wiz.menu.settingsSummary"));
@@ -1322,19 +1321,15 @@ describe("Agent", () => {
     unmount();
   });
 
-  it("详情把提示词与函数定义摆成一行摘要（多行内容不撑破详情列表）", async () => {
+  it("详情把提示词摆成一行摘要（多行内容不撑破详情列表）", async () => {
     const { lastFrame, unmount } = mount({
       initialStep: { kind: "agent", agentId: "reviewer" },
     });
     await tick();
     const frame = lastFrame() ?? "";
-    // 提示词是单行 → 直接印出来；函数说明同理；参数 schema 是格式化后的 JSON → 印行数
+    // 提示词是单行 → 直接印出来
     expect(frame).toContain("系统提示词");
     expect(frame).toContain("（空）· Enter 打开编辑器");
-    expect(frame).toContain("函数说明");
-    expect(frame).toContain("审稿 · Enter 打开编辑器");
-    expect(frame).toContain("参数 schema");
-    expect(frame).toContain("3 行 · Enter 打开编辑器");
     expect(frame).toContain("思考强度");
     expect(frame).toContain("权限");
     unmount();
@@ -1402,70 +1397,6 @@ describe("Agent", () => {
     };
     // 空串就是空串：客户端既不拦也不编一句默认提示词
     expect(params.change.messages[0]!.content).toBe("");
-    unmount();
-  });
-
-  it("改函数说明：function 整份提交（只改 description，parameters 原样带上）", async () => {
-    const { stdin, calls, lastFrame, unmount } = mount({
-      initialStep: { kind: "agent", agentId: "reviewer" },
-      openEditor: fakeEditor("审稿（加强版）"),
-      handlers: { "config.agents.update": () => ({ definition: makeAgents()[1]! }) },
-    });
-    await tick();
-    // 名称 / 描述 / 模型 / 系统提示词 → 函数说明
-    for (let i = 0; i < 6; i += 1) {
-      stdin.write(DOWN);
-      await tick();
-    }
-    stdin.write(ENTER);
-    await tick();
-    stdin.write(ENTER);
-    await until(() => (lastFrame() ?? "").includes("确认修改该助手定义"), "改定义的二次确认上屏");
-    await tick();
-    stdin.write(ENTER);
-    await until(() => calls.length > 0, "改函数 schema 的那次写入落地");
-
-    // 宿主对 `function` 也是整份替换：只发改的那一项会把 `parameters` 冲掉
-    expect(calls[0]).toEqual({
-      method: "config.agents.update",
-      params: {
-        agentId: "reviewer",
-        change: {
-          function: {
-            name: "review",
-            description: "审稿（加强版）",
-            parameters: { type: "object" },
-          },
-        },
-      },
-    });
-    unmount();
-  });
-
-  it("参数 schema 不是合法 JSON：当场拦下，一次写都不发", async () => {
-    const { stdin, calls, lastFrame, unmount } = mount({
-      initialStep: { kind: "agent", agentId: "reviewer" },
-      openEditor: fakeEditor('{ "type": "object",'),
-    });
-    await tick();
-    // 名称 / 描述 / 模型 / 系统提示词 / 函数说明 → 参数 schema
-    for (let i = 0; i < 7; i += 1) {
-      stdin.write(DOWN);
-      await tick();
-    }
-    stdin.write(ENTER);
-    await tick();
-    stdin.write(ENTER);
-    // 先确认、后校验：非法 JSON 是在确认之后才发现的（校验在写口那一侧）
-    await until(() => (lastFrame() ?? "").includes("确认修改该助手定义"), "改定义的二次确认上屏");
-    await tick();
-    stdin.write(ENTER);
-    // 「一次写都不发」是负向断言：先等「解析失败」上屏 —— 那是回车真的被处理过的证据
-    const parseFailure = t("err.jsonParseFailed", { error: "" }).slice(0, 8);
-    await until(() => (lastFrame() ?? "").includes(parseFailure), "解析失败提示上屏");
-
-    expect(calls).toEqual([]);
-    expect(lastFrame()).toContain(parseFailure);
     unmount();
   });
 
@@ -1600,8 +1531,8 @@ describe("Agent", () => {
       },
     });
     await tick();
-    // 七个字段（名称/描述/模型/提示词/函数说明/参数 schema/权限）之后是删除动作
-    for (let i = 0; i < 9; i += 1) {
+    // 五个字段（名称/描述/模型/提示词/权限）之后是删除动作
+    for (let i = 0; i < 7; i += 1) {
       stdin.write(DOWN);
       await tick();
     }
@@ -1628,7 +1559,7 @@ describe("Agent", () => {
       sessionsByAgent: { default: 5, reviewer: 3 },
     });
     await tick();
-    for (let i = 0; i < 9; i += 1) {
+    for (let i = 0; i < 7; i += 1) {
       stdin.write(DOWN);
       await tick();
     }
@@ -1648,7 +1579,7 @@ describe("Agent", () => {
       sessionsByAgent: null,
     });
     await tick();
-    for (let i = 0; i < 9; i += 1) {
+    for (let i = 0; i < 7; i += 1) {
       stdin.write(DOWN);
       await tick();
     }

@@ -19,22 +19,7 @@ export function agentListOf(
   };
 }
 
-export function isSubAgent(agent: AgentDefinition): boolean {
-  return agent.function !== undefined;
-}
-
-export function agentKindLabel(agent: AgentDefinition): string {
-  return isSubAgent(agent) ? "Sub-agent" : "Agent";
-}
-
-export function topLevelAgents(list: AgentList): AgentDefinition[] {
-  return list.agents.filter((agent) => !isSubAgent(agent));
-}
-
-export function subAgentList(list: AgentList): AgentDefinition[] {
-  return list.agents.filter(isSubAgent);
-}
-
+/** 所有助手定义都在这一张表里（`agents/*.json` 那一份） */
 export function findAgent(list: AgentList, id: string | undefined): AgentDefinition | undefined {
   if (!id) return undefined;
   return list.agents.find((agent) => agent.id === id);

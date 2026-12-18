@@ -6,7 +6,6 @@ import type {
   ModelDefinition,
 } from "./config.js";
 import { t } from "./i18n/index.js";
-import { failureText } from "./failure.js";
 
 /**
  * 按 id 找一条模型。`modelId` 收 `null`：那一格（默认项 / 定义上那一格）的「没指」就是 `null`
@@ -251,8 +250,8 @@ export function kvSummary(map: Record<string, string> | undefined): string {
   return t("common.kvSummary", { n: keys.length, keys: keys.join(", ") });
 }
 
-/** Agent 四维权限的维度顺序 */
-export const PERMISSION_DIMENSIONS = ["tools", "skills", "mcps", "subagents"] as const;
+/** Agent 三维权限的维度顺序 */
+export const PERMISSION_DIMENSIONS = ["tools", "skills", "mcps"] as const;
 export type PermissionDimension = (typeof PERMISSION_DIMENSIONS)[number];
 /** 一条权限策略（`allow: [...]` 或 `deny: [...]`） */
 export type PermissionPolicy = NonNullable<
@@ -294,7 +293,7 @@ export function formatAgentPermission(
   return formatPermission(permissions?.[dim]);
 }
 
-/** 权限总览：列出已配置的维度（如 `4 维（tools, skills, mcps, subagents）`） */
+/** 权限总览：列出已配置的维度（如 `3 维（tools, skills, mcps）`） */
 export function summarizePermissions(permissions: AgentDefinition["permissions"] | null): string {
   const set = PERMISSION_DIMENSIONS.filter((dim) => permissions?.[dim]);
   if (set.length === 0) return t("common.unset");
@@ -317,16 +316,6 @@ export function patchPermission(
   else delete next[dim];
   return next;
 }
-
-/**
- * 一条 AgentDefinition 的函数定义。
- *
- * 只有子 Agent 才有（`AgentDefinition.function` 不在 = 不是子 Agent）。
- */
-export type AgentFunction = NonNullable<AgentDefinition["function"]>;
-
-/** 函数参数 schema（SDK 那边是 JSON Schema）。客户端只当「一个 JSON 对象」搬运，不解释语义 */
-export type AgentParameters = AgentFunction["parameters"];
 
 /**
  * 读提示词：首条 system 消息的纯文本。
@@ -359,36 +348,3 @@ export function withAgentPrompt(
   return list;
 }
 
-/**
- * 改写函数定义的若干项。
- *
- * 宿主对 `function` 是整份替换（`definedOnly` 只把 `undefined` 当「这一项不改」，不做深
- * 合并），所以每次都在这条定义现有的那份上盖一项 —— 只发 `{ description }` 会把
- * `parameters` 一起冲掉，反过来也一样。
- */
-export function withAgentFunction(fn: AgentFunction, patch: Partial<AgentFunction>): AgentFunction {
-  return { ...fn, ...patch };
-}
-
-/**
- * 参数 schema 文本 → 契约里的 JSON 对象；有格式问题就返回一句人话。
- *
- * 与 `parsePermission` 同一个口径：能当场判的格式（空 / 不是 JSON / 不是对象）在客户端判，
- * 「这份 schema 语义上是否成立」归宿主 —— 这里再实现一套只会漂的规则。
- */
-export function parseFunctionParameters(raw: string): AgentParameters | string {
-  const text = raw.trim();
-  if (!text) return t("err.paramsSchemaEmpty");
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch (cause: unknown) {
-    return t("err.jsonParseFailed", {
-      error: failureText(cause),
-    });
-  }
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    return t("err.paramsSchemaNotObject");
-  }
-  return parsed as AgentParameters;
-}

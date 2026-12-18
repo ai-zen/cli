@@ -1,7 +1,7 @@
 import { Box, useCursor, useInput } from "ink";
 import { theme } from "../theme.js";
 import { SelectList, KeyHints, SelectItem } from "../components.js";
-import { subAgentList, topLevelAgents, type AgentList } from "../../agents-store.js";
+import type { AgentList } from "../../agents-store.js";
 import { summarizeEndpoints } from "../../config-editor.js";
 import type { AppConfig, McpEntry } from "../../config.js";
 import { mcpEntriesOf } from "../../mcp-command.js";
@@ -78,10 +78,7 @@ export function MenuStep({
     {
       label: t("wiz.menu.agents"),
       value: "agents",
-      hint: t("wiz.menu.agentsSummary", {
-        agent: topLevelAgents(agents).length,
-        sub: subAgentList(agents).length,
-      }),
+      hint: t("wiz.menu.agentsSummary", { agent: agents.agents.length }),
     },
     {
       // 偏好那几格全在设置那一屏里（行从 `settings.get` 那张登记表长出来）：这一项只是进那一屏，

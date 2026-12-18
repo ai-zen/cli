@@ -36,7 +36,7 @@
  * {@link ChatSession.attach} 得在订阅被拒时**先 wake 再订** —— 那一段代码里写着为什么、以及为什么失败
  * 是「收场」而不是「抛」。
  */
-import { AgentNS, addUsage, sumUsage } from "@ai-zen/agents-core";
+import { AgentNS, sumUsage } from "@ai-zen/agents-core";
 import { ClientError, CONNECTION_LOST_CODE, clientErrorOf } from "@ai-zen/agents-sdk";
 import type {
   AssetRow,
@@ -53,7 +53,6 @@ import type {
   HostHandles,
   MessageStream,
   SessionMirrorSnapshot,
-  SubAgentColumn,
 } from "./server-client/index.js";
 
 /**
@@ -359,23 +358,6 @@ export class ChatSession {
     return this.mirror.streamOf(messageId);
   }
 
-  /**
-   * 子代理那一栏：一次委派一栏，按委派那次工具调用的 id 归位。
-   *
-   * 每一栏带 `name`（委派那一次工具调用的名字，界面拿它当分页标签）、`done`（这一栏写完了没有，
-   * 由 `_subagent` 那一片直接报）与它手上那几条消息。旧版的 `SubAgentFact` 是另一份形状
-   * （`{ toolCallId, name, state: "working" | "ended" }`，`state` 由「委派那条工具结果回来了没有」
-   * 现推）：`state === "working"` 对应这里的 `done === false`。
-   */
-  get subAgents(): readonly SubAgentColumn[] {
-    return this.mirror.subAgents;
-  }
-
-  /** 某一栏里那几条消息；没有这一栏就是空数组（界面上「没有」与「空」是一回事） */
-  subAgentMessages(toolCallId: string): readonly AgentNS.Message[] {
-    return this.mirror.subAgent(toolCallId);
-  }
-
   /** 排队区，入队次序（那几句就按这个次序被取走）。条数就是「还压着几条」 */
   get inbox(): readonly InboxItem[] {
     return this.mirror.inbox.map(inboxItemOf);
@@ -404,27 +386,11 @@ export class ChatSession {
     return this.mirror.openRequest;
   }
 
-  /** 这一段已经用掉多少 token（主那一份 + 委派那一栏里没记在 `subAgentUsage` 上的那几份）；没有用量就是 `null` */
+  /** 这一段已经用掉多少 token（主那一份）；没有用量就是 `null` */
   get totalTokens(): number | null {
     const main = this.mirror.messages;
-    let total = sumUsage(main);
-    let seen = main.some(carriesUsage);
-    // 委派那一栏的用量如果已经记在主那条工具消息的 `subAgentUsage` 上，就不要再加一遍
-    const accounted = new Set<string>();
-    for (const message of main) {
-      if (message.subAgentUsage !== undefined && message.tool_call_id !== undefined) {
-        accounted.add(message.tool_call_id);
-      }
-    }
-    for (const column of this.mirror.subAgents) {
-      if (accounted.has(column.toolCallId)) continue;
-      for (const message of column.messages) {
-        if (!carriesUsage(message)) continue;
-        seen = true;
-        if (message.usage !== undefined) total = addUsage(total, message.usage);
-      }
-    }
-    return seen ? total.total_tokens : null;
+    const total = sumUsage(main);
+    return main.some(carriesUsage) ? total.total_tokens : null;
   }
 
   /** 最后一条带用量的助手消息报了多少 token（状态栏「这一轮用了多少」那一格）；没有就是 `null` */
@@ -1121,7 +1087,7 @@ function fileEntryOf(path: string): FileEntry {
   return { path, name: at < 0 ? path : path.slice(at + 1), kind: "file" };
 }
 
-/** 这条消息身上带不带用量（主用或委派那两格任一） */
+/** 这条消息身上带不带用量 */
 function carriesUsage(message: AgentNS.Message): boolean {
-  return message.usage !== undefined || message.subAgentUsage !== undefined;
+  return message.usage !== undefined;
 }

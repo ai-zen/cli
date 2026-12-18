@@ -28,7 +28,6 @@ import {
   modelParamsWithLevel,
   thinkingView,
 } from "../../reasoning-effort.js";
-import { agentKindLabel } from "../../agents-store.js";
 import { t } from "../../i18n/index.js";
 import type { DetailField } from "./detail.js";
 import type {
@@ -46,7 +45,6 @@ const PERMISSION_DIMENSION_LABEL_KEY: Record<PermissionDimension, string> = {
   tools: "perm.tools",
   skills: "perm.skills",
   mcps: "perm.mcps",
-  subagents: "perm.subagents",
 };
 
 function summarizeMultiline(text: string): string {
@@ -399,7 +397,7 @@ export function createFieldBuilders(deps: FieldBuilderDeps): FieldBuilders {
   };
 
   const agentFields = (agent: AgentDefinition): DetailField[] => {
-    const kindName = agentKindLabel(agent);
+    const kindName = "Agent";
     const save = (change: AgentChange, label: string) =>
       writers.updateAgent(
         agent.id,
@@ -485,25 +483,6 @@ export function createFieldBuilders(deps: FieldBuilderDeps): FieldBuilders {
       value: summarizeMultiline(agentPromptText(agent.messages)),
       open: () => go({ kind: "agent-text", agentId: agent.id, field: "prompt" }),
     });
-    const fn = agent.function;
-    if (fn) {
-      fields.push(
-        {
-          key: "functionDescription",
-          label: t("field.functionDescription"),
-          kind: "open",
-          value: summarizeMultiline(fn.description),
-          open: () => go({ kind: "agent-text", agentId: agent.id, field: "function-description" }),
-        },
-        {
-          key: "parameters",
-          label: t("field.paramsSchema"),
-          kind: "open",
-          value: summarizeMultiline(JSON.stringify(fn.parameters ?? {}, null, 2)),
-          open: () => go({ kind: "agent-text", agentId: agent.id, field: "function-parameters" }),
-        },
-      );
-    }
     fields.push({
       key: "permissions",
       label: t("field.permissions"),
@@ -515,7 +494,7 @@ export function createFieldBuilders(deps: FieldBuilderDeps): FieldBuilders {
   };
 
   const agentPermFields = (agent: AgentDefinition): DetailField[] => {
-    const kindName = agentKindLabel(agent);
+    const kindName = "Agent";
     const confirm = { title: t("wiz.agentWrite.confirmTitle"), cost: [t("wiz.agentWrite.cost")] };
     return PERMISSION_DIMENSIONS.map((dim) => ({
       key: dim,

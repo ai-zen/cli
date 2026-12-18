@@ -3,7 +3,6 @@ export const en: Record<string, string> = {
   "perm.tools": "Tools",
   "perm.skills": "Skills",
   "perm.mcps": "MCP",
-  "perm.subagents": "Sub-agents",
   "field.description": "Description",
   "field.endpoint": "Endpoint",
   "field.modelName": "Model name",
@@ -14,8 +13,6 @@ export const en: Record<string, string> = {
   "field.size": "Size",
   "field.quality": "Quality",
   "field.prompt": "System prompt",
-  "field.functionDescription": "Function description",
-  "field.paramsSchema": "Params schema",
 
   "common.yes": "Yes",
   "common.no": "No",
@@ -33,9 +30,6 @@ export const en: Record<string, string> = {
   "err.modelNameRequired": "Model name cannot be empty",
   "err.mcpNameTaken": "A server named {name} already exists",
   "err.noEndpoint": "No usable endpoint — add one under Endpoints first",
-  "err.paramsSchemaEmpty": "Params schema cannot be empty (use {} for no parameters)",
-  "err.paramsSchemaNotObject": "Params schema must be a JSON object (like {})",
-  "err.jsonParseFailed": "Cannot parse the JSON: {error}",
 
   "field.transport": "Transport",
   "field.command": "Command",
@@ -102,7 +96,7 @@ export const en: Record<string, string> = {
   "wiz.menu.count": "{n}",
   "wiz.menu.imageModelsSummary": "{n} · default {name}",
   "wiz.menu.mcpSummary": "user {user} · workspace {workspace}",
-  "wiz.menu.agentsSummary": "{agent} · {sub} sub-agent(s)",
+  "wiz.menu.agentsSummary": "{agent}",
   "wiz.menu.doneReturn": "Done, go back",
   "common.unsetPlain": "not set",
   "wiz.pickTitle": "{label} · Select",
@@ -285,7 +279,6 @@ export const en: Record<string, string> = {
   "wiz.agent.newPromptNote": 'The prompt starts empty — fill in "System prompt" after creating it',
   "wiz.agent.editorSubtitle":
     "Enter opens the system editor ($EDITOR / notepad); saving writes to disk",
-  "wiz.agent.fnParamsSubtitle": "JSON object · Enter opens an external editor",
   "wiz.agentThinkingUpdated": "Agent {id}: reasoning effort → {level}",
   "wiz.imageModels.modelNameHint": "The model name starts as the same name",
   "wiz.endpoint.noKey": "(no API key)",

@@ -231,7 +231,7 @@ function reloadReport(overrides: Partial<WorkspaceReload> = {}): WorkspaceReload
     reread: { config: true, definitions: true },
     errors: [],
     sources: [],
-    available: { tools: 0, skills: 1, subagents: 0, mcps: 2 },
+    available: { tools: 0, skills: 1, mcps: 2 },
     notRefreshed: [],
     ...overrides,
   };

@@ -38,7 +38,7 @@
  */
 import { render, type Instance } from "ink";
 
-import { agentListOf, topLevelAgents } from "../agents-store.js";
+import { agentListOf } from "../agents-store.js";
 import { preferencesOf, readConfig as readSettingsConfig } from "../settings.js";
 import type { CliEnv } from "../env.js";
 import { failureText } from "../failure.js";
@@ -138,7 +138,7 @@ async function resolveTarget(host: HostHandles, workspaceId: string): Promise<Ch
   const agentId = list.defaultAgentId;
   if (agentId === null) {
     throw new Error(
-      topLevelAgents(list).length === 0 ? t("app.noAgents") : t("app.noDefaultAgent"),
+      list.agents.length === 0 ? t("app.noAgents") : t("app.noDefaultAgent"),
     );
   }
   return { agentId, workspaceId };

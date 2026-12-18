@@ -65,11 +65,6 @@ import { phaseLine, type PhaseFacts } from "../../session-phase.js";
 import { SessionRateSampler, sessionStatusOf } from "../../session-status.js";
 import type { ChatSession, FileEntry } from "../../session.js";
 import type { SessionSink, SessionHub } from "../../sessions-registry.js";
-import {
-  markSubAgentEndingSpoken,
-  subAgentEndingOf,
-  subAgentStatusOf,
-} from "../../subagent-status.js";
 import { rememberWorkspace, workspaceHost } from "../../workspace.js";
 import type { HostHandles, SessionMirrorSnapshot } from "../../server-client/index.js";
 import {
@@ -101,7 +96,6 @@ import { DetailOverlay, FormOverlay, PickerOverlay, detailWindow } from "./overl
 import { CursorInputRow, type CursorPosition } from "./input-row.js";
 import { NoticeChannel, noticeBarContent, type Notice } from "./notice.js";
 import { NoticeBar } from "./notice-bar.js";
-import { AgentTabs, type AgentTab } from "./agent-tabs.js";
 import { useChatViewport } from "./use-chat-viewport.js";
 import { useChatOverlays } from "./use-overlays.js";
 import { useWizardHost } from "./use-wizard-host.js";
@@ -300,7 +294,6 @@ export function Chat(props: ChatScreenProps) {
     () => props.initialAssetIds ?? [],
   );
   const [transcriptFrom, setTranscriptFrom] = useState(0);
-  const [activeAgentId, setActiveAgentId] = useState("main");
 
   const pasteRef = useRef<PasteAssembler | null>(null);
   if (pasteRef.current == null) pasteRef.current = new PasteAssembler();
@@ -670,7 +663,6 @@ export function Chat(props: ChatScreenProps) {
     const ownsWorking = !working;
     clearDraft();
     scrollToBottom();
-    setActiveAgentId("main");
     clearNoticesOnSend();
 
     const command = options.asMessage ? null : parseCommandInput(trimmed);
@@ -771,49 +763,6 @@ export function Chat(props: ChatScreenProps) {
       await rememberWorkspace(hostKey, workspaceId, deps.logger);
     },
   });
-
-  const subAgentViews = session?.subAgents ?? [];
-  const subAgentStates = subAgentViews.map((item) => ({
-    fact: item,
-    status: subAgentStatusOf(item, session?.subAgentMessages(item.toolCallId) ?? []),
-  }));
-  /** 那一栏叫给用户听的名字：宿主给的名字认不出来（`null`）就用它自己的 id，不编一个 */
-  const subAgentName = (item: { toolCallId: string; name: string | null }): string =>
-    item.name ?? item.toolCallId;
-  const subAgentStateSignature = subAgentStates
-    .map(({ fact, status }) => `${fact.toolCallId}:${status}`)
-    .join(",");
-  useEffect(() => {
-    for (const { fact } of subAgentStates) {
-      const ending = subAgentEndingOf(fact, session?.subAgentMessages(fact.toolCallId) ?? []);
-      if (!ending) continue;
-      if (!markSubAgentEndingSpoken(ending.key)) continue;
-      const name = subAgentName(fact);
-      if (ending.ending === "error") {
-        noticeChannel.push(
-          ending.reason === undefined
-            ? t("notice.subAgentFailed", { name })
-            : t("notice.subAgentFailedWhy", { name, error: ending.reason }),
-          "error",
-        );
-      } else if (ending.ending === "abort") {
-        noticeChannel.push(t("notice.subAgentAborted", { name }));
-      } else {
-        noticeChannel.push(t("notice.subAgentDone", { name }));
-      }
-    }
-  }, [subAgentStateSignature]);
-  useEffect(() => {
-    if (state !== "working" && activeAgentId !== "main") setActiveAgentId("main");
-  }, [state, activeAgentId]);
-
-  const switchAgentView = (dir: -1 | 1) => {
-    if (state !== "working") return;
-    const ids = ["main", ...subAgentViews.map((item) => item.toolCallId)];
-    const current = Math.max(0, ids.indexOf(activeAgentId));
-    setActiveAgentId(ids[(current + dir + ids.length) % ids.length]!);
-    scrollToBottom();
-  };
 
   const scrollKeys = { scrollByWheel, scrollByPage, scrollByLine };
   const ctrlDExit = {
@@ -1112,10 +1061,6 @@ export function Chat(props: ChatScreenProps) {
         else historyNext();
         return;
       }
-      if ((key.leftArrow || key.rightArrow) && input.length === 0 && subAgentViews.length > 0) {
-        switchAgentView(key.leftArrow ? -1 : 1);
-        return;
-      }
       if (key.leftArrow) {
         if (key.ctrl || key.super) moveCursorByWord(-1);
         else moveCursor(-1);
@@ -1246,41 +1191,31 @@ export function Chat(props: ChatScreenProps) {
   const overlayOpen = pickerState !== null || formState !== null || detailState !== null;
 
   const messages = session?.messages ?? [];
-  const subAgents = session?.subAgents ?? [];
   const generating = state === "working";
   const working = generating || blockingCommand !== null;
-  const subAgentsSettled = !generating;
   const phaseFacts: PhaseFacts = {
     status: state,
     messages,
     openedMessageId: session?.openedMessageId ?? null,
     handingOff,
   };
-  const activeSub = subAgentsSettled
-    ? null
-    : (subAgents.find((item) => item.toolCallId === activeAgentId) ?? null);
-
   const userCount = messages.filter((m) => m.role === AgentNS.Role.User).length;
-  const showPending = !activeSub && pendingUser != null && userCount <= pendingUser.base;
+  const showPending = pendingUser != null && userCount <= pendingUser.base;
 
-  const subTranscript: readonly AgentNS.Message[] = activeSub
-    ? (session?.subAgentMessages(activeSub.toolCallId) ?? [])
-    : [];
   const transcriptStart = transcriptFrom > messages.length ? 0 : transcriptFrom;
   const transcript = transcriptLines(
-    [...(activeSub ? subTranscript : messages.slice(transcriptStart))],
+    [...messages.slice(transcriptStart)],
     cols,
     // 正在写的那一条的字在镜像的增量那一格上，不在消息对象上（`messages-view.ts` 文件头写着
-    // 为什么那一条读增量、定稿之后读整条）。子代理那一栏不读：那几栏的消息是整条整条来的，
-    // 这条流上没有它们的片。
-    activeSub || session === null ? undefined : (id: string) => session.streamOf(id),
+    // 为什么那一条读增量、定稿之后读整条）。
+    session === null ? undefined : (id: string) => session.streamOf(id),
   );
   // 欢迎块（logo + 标语 + 版本）什么时候摆出来：**转录区一行都画不出来**的时候 —— 不是
   // 「`messages` 是空的」那一格。真实会话开局那两条 `system`（助手定义那句提示词 + 一条
   // `hidden` 的用户级记忆，见 `session.test.ts`）就摆在 `messages` 里，它们渲染成 0 行；
   // 按条数判的话空会话永远落不到欢迎块上，屏幕上是一片空白。`/clear` 之后（`transcriptFrom`
   // 推到末尾）与整段都是 `hidden` 的会话是同一个空法，这一条判据一并覆盖。
-  const showWelcome = !activeSub && !showPending && transcript.length === 0;
+  const showWelcome = !showPending && transcript.length === 0;
   if (showWelcome) transcript.unshift(...welcomeLines({ columns: cols }));
   if (showPending) {
     const images = pendingUser!.images ?? [];
@@ -1307,19 +1242,6 @@ export function Chat(props: ChatScreenProps) {
   }
 
   const noticeBar = noticeBarContent(notices, cols);
-
-  const agentTabs: AgentTab[] =
-    subAgents.length > 0 && !subAgentsSettled
-      ? [
-          { id: "main", label: t("agentTabs.main") },
-          ...subAgentStates.map(({ fact, status }) => ({
-            id: fact.toolCallId,
-            label: subAgentName(fact),
-            status,
-          })),
-        ]
-      : [];
-  const activeTabId = activeSub ? activeSub.toolCallId : "main";
 
   // 状态栏那五块：每帧现算一次（`sessionStatusOf` 是纯函数，无缓存）。会话那一面**原样**交进去 ——
   // 那四样里带的「这一段读过什么」全从镜像派生，这里不另存一份，也不自己配一份配置。
@@ -1413,7 +1335,7 @@ export function Chat(props: ChatScreenProps) {
     setCursorPosition(undefined);
   }
 
-  animatingRef.current = state === "working" || agentTabs.some((tab) => tab.status === "working");
+  animatingRef.current = state === "working";
 
   /**
    * 输入框那个箭头的颜色随状态走：闲时品牌青、生成中蓝、收信那一闸拉上时黄。
@@ -1496,9 +1418,6 @@ export function Chat(props: ChatScreenProps) {
            * 浮层开着时底下这整片压暗：ink 没有 alpha，压暗是 opencode 那个半透明 scrim 的等价物。
            */}
           <Box ref={bottomBoxRef} flexDirection="column" flexShrink={0}>
-            {agentTabs.length > 0 ? (
-              <AgentTabs tabs={agentTabs} activeId={activeTabId} dim={overlayOpen} />
-            ) : null}
             <NoticeBar
               lines={noticeBar.lines}
               hint={noticeBar.hint}

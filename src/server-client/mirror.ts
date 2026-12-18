@@ -53,31 +53,6 @@ export type MirrorState = Omit<
   "sessionUpdate"
 >;
 
-/** 子代理那一栏：挂在哪一次委派上，以及它手上那几条消息 */
-export interface SubAgentColumn {
-  /** 那次工具调用的 id（界面按它在输入框上方分页） */
-  readonly toolCallId: string;
-  /**
-   * 委派那一次工具调用的名字（`tool_calls[].function.name`）：界面拿它当那一页的标题。
-   *
-   * 这一格由镜像从主那一份消息里认出来，而不是自己存一份：那一次调用与这一栏是同一件事的两头，
-   * 各自存一份，撤销（`_message_removed` 把那一次调用摘掉）之后名字还挂在栏上，界面就给一条已经
-   * 不在的调用画标题。认不出那一次（历史里没有它，或者那一次没有名字）就是 `null` —— 不编一个。
-   */
-  readonly name: string | null;
-  /** 这一栏里的消息，按 `message.id` 覆盖（同一条会来好几片：出生、还在写、定稿） */
-  readonly messages: readonly WholeMessage[];
-  /**
-   * 这一栏此刻写完了没有：最后一片 `_subagent` 带来的 `done`。
-   * 一栏通常一次只写一条消息，所以这一格按栏记；一栏里先后两条的情形（委派之后再委派）这一格
-   * 说的是最后那一条的状态。
-   */
-  readonly done: boolean;
-}
-
-/** 一栏里真正存着的那几格：`name` 不在里面，它是读的时候从消息上认出来的（见 {@link SubAgentColumn.name}） */
-type StoredColumn = Omit<SubAgentColumn, "name">;
-
 /** 正文与推理两路已经拼起来的那一段：两条增量流各拼各的，不合成一格（合成之后分不出「想完了开始说」） */
 export interface MessageStream {
   /** `agent_message_chunk` 拼起来的那一段正文 */
@@ -110,7 +85,6 @@ export interface SessionMirrorSnapshot {
   /** 这一段的整行；`null` 是这一行已经没了（`session.delete`） */
   readonly session: SessionRowView | null;
   readonly messages: readonly WholeMessage[];
-  readonly subAgents: readonly SubAgentColumn[];
   readonly status: MirrorState | null;
   /** 输入闸关着没有；`null` = 没有活物，这一格没有可答的（不是「没关」） */
   readonly inputPaused: boolean | null;
@@ -149,7 +123,6 @@ export class SessionMirror {
    * 原地改一个数组会让它看起来没变过。
    */
   private messagesValue: WholeMessage[] = [];
-  private subAgentsValue = new Map<string, StoredColumn>();
   /** 正文与推理两路已经拼起来的那两段，按消息 id 存 */
   private streamsValue = new Map<string, MessageStream>();
   private statusValue: MirrorState | null = null;
@@ -175,15 +148,6 @@ export class SessionMirror {
 
   get messages(): readonly WholeMessage[] {
     return this.messagesValue;
-  }
-
-  get subAgents(): readonly SubAgentColumn[] {
-    if (this.subAgentsValue.size === 0) return [];
-    const names = this.delegationNames();
-    return [...this.subAgentsValue.values()].map((column) => ({
-      ...column,
-      name: names.get(column.toolCallId) ?? null,
-    }));
   }
 
   get inbox(): readonly InboxEntry[] {
@@ -224,11 +188,6 @@ export class SessionMirror {
 
   get ended(): StreamEnd | null {
     return this.endValue;
-  }
-
-  /** 某一栏子代理此刻有哪几条消息；没这一栏就是空数组（不是 `undefined`：界面上「没有」与「空」是一回事） */
-  subAgent(toolCallId: string): readonly WholeMessage[] {
-    return this.subAgentsValue.get(toolCallId)?.messages ?? [];
   }
 
   /**
@@ -297,7 +256,6 @@ export class SessionMirror {
       sessionId: this.sessionId,
       session: this.rowValue,
       messages: this.messagesValue,
-      subAgents: this.subAgents,
       status: this.statusValue,
       inputPaused: this.inputPausedValue,
       outputPaused: this.outputPausedValue,
@@ -325,7 +283,6 @@ export class SessionMirror {
    * | `_notice` | `notices` 按 id 覆盖（同一条通知改写也走这一片） |
    * | `_handoff` | `handingOff` |
    * | `_request_open` | `openRequest` |
-   * | `_subagent` | `subAgents[toolCallId]` 里按 `message.id` 覆盖，`done` 按片记 |
    * | `_inbox` | `inbox` 整份换 |
    * | `_paused` | `inputPaused` / `outputPaused` 按 `side` |
    * | `_session` | 行整份换（`null` 是行没了），顺带那几格活物事实 |
@@ -361,9 +318,6 @@ export class SessionMirror {
         return;
       case "_request_open":
         this.openRequestValue = update.messageId;
-        return;
-      case "_subagent":
-        this.putSubAgent(update.toolCallId, update.message, update.done);
         return;
       case "_inbox":
         this.inboxValue = [...update.entries];
@@ -455,33 +409,7 @@ export class SessionMirror {
     this.noticesValue = next;
   }
 
-  /** 子代理那一栏：按 `toolCallId` 分栏、栏里按 `message.id` 覆盖 */
-  private putSubAgent(toolCallId: string, message: WholeMessage, done: boolean): void {
-    const column = this.subAgentsValue.get(toolCallId);
-    const messages = column === undefined ? [] : [...column.messages];
-    const index =
-      message.id === undefined ? -1 : messages.findIndex((item) => item.id === message.id);
-    if (index < 0) messages.push(message);
-    else messages[index] = message;
-    this.subAgentsValue.set(toolCallId, { toolCallId, messages, done });
-  }
 
-  /**
-   * 这一次委派是哪一把工具（`tool_calls[].function.name`）：主那一份消息里认出来的。
-   *
-   * 认的是**手上这份消息**，不是某一片里带过的东西：同一条调用会来好几帧（出生、还在写、定稿），
-   * 而撤销那一片会把它整条摘掉 —— 读的时候现认，两条都自动成立。
-   */
-  private delegationNames(): Map<string, string> {
-    const names = new Map<string, string>();
-    for (const message of this.messagesValue) {
-      for (const call of message.tool_calls ?? []) {
-        if (call.id === undefined || call.function?.name === undefined) continue;
-        names.set(call.id, call.function.name);
-      }
-    }
-    return names;
-  }
 
   /**
    * 会话的整行（`_session` 那一片，与 `session.open` 的 `session` 那一格同形）：整份换，不按哪几格
@@ -504,7 +432,6 @@ export class SessionMirror {
       this.handingOffValue = false;
       this.messagesValue = [];
       this.streamsValue.clear();
-      this.subAgentsValue.clear();
       this.inboxValue = [];
       this.formsValue = [];
       this.openRequestValue = null;

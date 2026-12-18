@@ -2,16 +2,14 @@ import type { AppConfig } from "../../config.js";
 import { ReactNode } from "react";
 import { Message } from "@ai-zen/agents-core";
 import { SelectItem } from "../components.js";
-import { agentKindLabel, subAgentList, topLevelAgents } from "../../agents-store.js";
+
 import {
   agentPromptText,
   endpointKeyState,
   findEndpoint,
   findModel,
   modelsUsingEndpoint,
-  parseFunctionParameters,
   uniqueAgentId,
-  withAgentFunction,
   withAgentPrompt,
 } from "../../config-editor.js";
 import { agentThinkingOf, isAdjustable, thinkingView } from "../../reasoning-effort.js";
@@ -67,7 +65,7 @@ export function renderAgentsStep(ctx: WizardContext): ReactNode {
           label: agent.name || agent.id,
           value: agent.id,
           hint: t("wiz.agents.itemHint", {
-            kind: agentKindLabel(agent),
+            kind: "Agent",
             id: agent.id,
             factory: agent.custom === true ? "" : t("wiz.agent.factorySuffix"),
             default: agents.defaultAgentId === agent.id ? t("wiz.agents.defaultSuffix") : "",
@@ -81,10 +79,7 @@ export function renderAgentsStep(ctx: WizardContext): ReactNode {
         columns={cols}
         rows={rows}
         title={t("wiz.agents.title")}
-        subtitle={t("wiz.menu.agentsSummary", {
-          agent: topLevelAgents(agents).length,
-          sub: subAgentList(agents).length,
-        })}
+        subtitle={t("wiz.menu.agentsSummary", { agent: agents.agents.length })}
         warning={error ?? undefined}
         items={items}
         onPick={(value) =>
@@ -97,7 +92,7 @@ export function renderAgentsStep(ctx: WizardContext): ReactNode {
 
   if (activeStep.kind === "agent") {
     const agent = agents.agents.find((item) => item.id === activeStep.agentId)!;
-    const kindName = agentKindLabel(agent);
+    const kindName = "Agent";
     const thinking = agentThinkingOf(agent, config);
     const model = findModel(config, agent.modelId ?? config.defaultModel);
     const key = model ? endpointKeyState(config, model) : null;
@@ -168,7 +163,7 @@ export function renderAgentsStep(ctx: WizardContext): ReactNode {
         columns={cols}
         rows={rows}
         title={t("wiz.agent.subscreenTitle", {
-          kind: agentKindLabel(agent),
+          kind: "Agent",
           id: agent.id,
           label: t("field.permissions"),
         })}
@@ -182,7 +177,7 @@ export function renderAgentsStep(ctx: WizardContext): ReactNode {
 
   if (activeStep.kind === "agent-model") {
     const agent = agents.agents.find((item) => item.id === activeStep.agentId)!;
-    const kindName = agentKindLabel(agent);
+    const kindName = "Agent";
     const back = () => go({ kind: "agent", agentId: agent.id });
     const commit = (modelId: string): Promise<string | null> =>
       modelId === agent.modelId
@@ -262,11 +257,10 @@ export function renderAgentsStep(ctx: WizardContext): ReactNode {
   if (activeStep.kind === "agent-text") {
     const { agentId, field } = activeStep;
     const agent = agents.agents.find((item) => item.id === agentId)!;
-    const kindName = agentKindLabel(agent);
+    const kindName = "Agent";
     const back = () => go({ kind: "agent", agentId: agent.id });
     const message = (label: string) =>
       t("wiz.agentFieldUpdated", { kind: kindName, id: agent.id, label, suffix: "" });
-    const fn = agent.function;
 
     if (field === "prompt") {
       return (
@@ -295,62 +289,6 @@ export function renderAgentsStep(ctx: WizardContext): ReactNode {
       );
     }
 
-    if (!fn) return null;
-
-    if (field === "function-description") {
-      return (
-        <PromptEditorScreen
-          openEditor={props.openEditor}
-          columns={cols}
-          rows={rows}
-          title={t("wiz.agent.subscreenTitle", {
-            kind: kindName,
-            id: agent.id,
-            label: t("field.functionDescription"),
-          })}
-          subtitle={t("wiz.agent.editorSubtitle")}
-          text={fn.description}
-          notice={notice}
-          confirm={definitionConfirm}
-          onSave={(value) =>
-            updateAgent(
-              agent.id,
-              { function: withAgentFunction(fn, { description: value }) },
-              message(t("field.functionDescription")),
-            )
-          }
-          onBack={back}
-        />
-      );
-    }
-
-    return (
-      <PromptEditorScreen
-        openEditor={props.openEditor}
-        columns={cols}
-        rows={rows}
-        title={t("wiz.agent.subscreenTitle", {
-          kind: kindName,
-          id: agent.id,
-          label: t("field.paramsSchema"),
-        })}
-        subtitle={t("wiz.agent.fnParamsSubtitle")}
-        text={JSON.stringify(fn.parameters ?? {}, null, 2)}
-        ext="json"
-        notice={notice}
-        confirm={definitionConfirm}
-        onSave={(value) => {
-          const parsed = parseFunctionParameters(value);
-          if (typeof parsed === "string") return Promise.resolve(parsed);
-          return updateAgent(
-            agent.id,
-            { function: withAgentFunction(fn, { parameters: parsed }) },
-            message(t("field.paramsSchema")),
-          );
-        }}
-        onBack={back}
-      />
-    );
   }
 
   if (activeStep.kind === "agent-new") {

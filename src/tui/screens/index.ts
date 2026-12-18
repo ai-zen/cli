@@ -62,8 +62,6 @@ export { welcomeLines } from "./welcome.js";
 export { NoticeChannel, noticeLines, MAX_NOTICE_LINES } from "./notice.js";
 export type { Notice } from "./notice.js";
 
-export { AgentTabs } from "./agent-tabs.js";
-export type { AgentTab, AgentTabsProps } from "./agent-tabs.js";
 
 export { Chat, resolveSubmitText, workingSpinnerLabel } from "./chat.js";
 export type { ChatDeps, ChatDepsInput, ChatExitValue, ChatScreenProps } from "./chat.js";

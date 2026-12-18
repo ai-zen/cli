@@ -20,7 +20,6 @@ import {
   maskSecret,
   modelsUsingEndpoint,
   parseArgs,
-  parseFunctionParameters,
   parseKvInput,
   parsePermission,
   patchPermission,
@@ -31,7 +30,6 @@ import {
   uniqueEndpointId,
   uniqueImageModelId,
   uniqueModelId,
-  withAgentFunction,
   withAgentPrompt,
 } from "./config-editor.js";
 import { DEFAULT_LOCALE, setLocale } from "./i18n/index.js";
@@ -294,25 +292,4 @@ describe("助手提示词与函数定义", () => {
     expect(next[0]!.content).toBe("");
   });
 
-  it("withAgentFunction 是在现有那份上盖一项（function 是整份替换，不能只发改的那项）", () => {
-    const fn = { name: "review", description: "审稿", parameters: { type: "object" } } as const;
-    expect(withAgentFunction({ ...fn }, { description: "新说明" })).toEqual({
-      name: "review",
-      description: "新说明",
-      parameters: { type: "object" },
-    });
-  });
-
-  it("parseFunctionParameters：合法对象直接给，其余都给一句人话", () => {
-    expect(parseFunctionParameters('{"type":"object","properties":{}}')).toEqual({
-      type: "object",
-      properties: {},
-    });
-    expect(parseFunctionParameters("")).toBe("参数 schema 不能为空（没有参数就写 {}）");
-    expect(typeof parseFunctionParameters('{"type":')).toBe("string");
-    // 数组 / null / 标量都不是「一个 JSON 对象」
-    expect(parseFunctionParameters("[1,2]")).toBe("参数 schema 必须是一个 JSON 对象（形如 {}）");
-    expect(parseFunctionParameters("null")).toBe("参数 schema 必须是一个 JSON 对象（形如 {}）");
-    expect(parseFunctionParameters('"text"')).toBe("参数 schema 必须是一个 JSON 对象（形如 {}）");
-  });
 });
