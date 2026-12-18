@@ -1448,6 +1448,10 @@ describe("Esc 的优先级：忙 > 闸关 > 清草稿", () => {
     const { stdin, lastFrame, unmount } = mountChat({ rig });
     await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     stdin.write("\u001b");
+    // 单发一个 `Esc` 没有渲染可等：ink 得先等 ~20ms 才能判定它不是某个转义序列的开头（按时间的那一道）——
+    // 这一处又**只**断言「没发生什么」，没个正信号可等，所以那一拍不许省（`waitUntilRenderFlush` 只管帧，
+    // 不管 ink 的输入解析器）
+    await new Promise((resolve) => setTimeout(resolve, 30));
     await waitUntilRenderFlush();
     expect(rig.procedures()).not.toContain("session.continue");
     expect(rig.procedures()).not.toContain("session.cancel");
