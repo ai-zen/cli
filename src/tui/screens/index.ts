@@ -32,6 +32,13 @@ export {
   transcriptLines,
   messageText,
   entersContext,
+  ReasoningClock,
+  EMPTY_MESSAGE_STREAM,
+} from "./messages-view.js";
+export type {
+  MessageViewMode,
+  MessageRenderOptions,
+  TranscriptRenderOptions,
 } from "./messages-view.js";
 
 export {
@@ -61,7 +68,6 @@ export { welcomeLines } from "./welcome.js";
 
 export { NoticeChannel, noticeLines, MAX_NOTICE_LINES } from "./notice.js";
 export type { Notice } from "./notice.js";
-
 
 export { Chat, resolveSubmitText, workingSpinnerLabel } from "./chat.js";
 export type { ChatDeps, ChatDepsInput, ChatExitValue, ChatScreenProps } from "./chat.js";

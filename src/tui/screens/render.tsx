@@ -14,6 +14,8 @@ function baseColor(kind: LineKind): string | undefined {
       return theme.tool;
     case "content":
       return undefined;
+    case "brief":
+      return theme.dim;
     case "notice":
       return theme.dim;
     case "error":
@@ -90,6 +92,12 @@ export function LineView({ line, dim }: { line: RLine; dim?: boolean }) {
     case "content":
       return (
         <Text strikethrough={struck} dimColor={dim} wrap="truncate">
+          {text}
+        </Text>
+      );
+    case "brief":
+      return (
+        <Text color={theme.dim} strikethrough={struck} dimColor={dim} wrap="truncate">
           {text}
         </Text>
       );

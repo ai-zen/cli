@@ -44,6 +44,7 @@ const REGISTRY_ENTRIES = [
   { name: "editor", descriptionKey: "cmd.editor.desc" },
   { name: "clear", descriptionKey: "cmd.clear.desc" },
   { name: "free", descriptionKey: "cmd.free.desc" },
+  { name: "brief", descriptionKey: "cmd.brief.desc" },
   { name: "config", descriptionKey: "cmd.config.desc" },
   { name: "model", descriptionKey: "cmd.model.desc", needsIdle: true },
   { name: "think", aliases: ["effort"], descriptionKey: "cmd.think.desc", needsIdle: true },

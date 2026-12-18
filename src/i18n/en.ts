@@ -124,6 +124,9 @@ export const en: Record<string, string> = {
   "cmd.editor.desc": "Compose a long message in your editor",
   "cmd.clear.desc": "Clear the screen",
   "cmd.free.desc": "Clear the inbox",
+  "cmd.brief.desc": "Toggle brief / detailed mode",
+  "cmd.brief.brief": "Switched to brief mode",
+  "cmd.brief.detailed": "Switched to detailed mode",
   "cmd.free.inboxCleared": "Cleared {n} message(s)",
   "cmd.config.desc": "Open the configuration center: endpoints, models",
   "cmd.menuNeedsIdle": "unavailable while busy",
@@ -335,6 +338,8 @@ export const en: Record<string, string> = {
   "msg.inlineFile": "inline file",
   "msg.userHeader": "You",
   "msg.aiHeader": "AI",
+  "msg.briefThought": "Thought for {seconds}s",
+  "msg.briefTools": "Called {tools} tools",
 
   "effort.followDefault": "follow the model default",
   "effort.quoted": '"{label}"',

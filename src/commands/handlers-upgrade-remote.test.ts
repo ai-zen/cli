@@ -142,6 +142,7 @@ function chatHostOf(input: {
     logger: () => {},
     notice: (text, tone) => input.notices.push({ text, tone }),
     clearTranscript: vi.fn(),
+    toggleViewMode: vi.fn(() => "brief" as const),
     exit: (value) => input.exits.push(value),
     suspendTerminal: async (fn) => {
       await fn();

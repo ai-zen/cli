@@ -418,6 +418,7 @@ function createHost(
   const calls: CallRecord[] = [];
   const session = sessionStub(options.session);
   const routes = { ...baseRoutes(), ...options.routes };
+  let viewMode: "detailed" | "brief" = "detailed";
   const host: ChatCommandHost = {
     session: session as unknown as ChatSession,
     api: fakeApi(routes, calls),
@@ -425,6 +426,10 @@ function createHost(
     logger: (line) => logs.push(line),
     notice: (text, tone) => notices.push({ text, tone }),
     clearTranscript: vi.fn(),
+    toggleViewMode: vi.fn(() => {
+      viewMode = viewMode === "brief" ? "detailed" : "brief";
+      return viewMode;
+    }),
     exit: vi.fn(),
     suspendTerminal: async (fn: () => void | Promise<void>) => {
       await fn();
@@ -2802,6 +2807,32 @@ describe("/clear：只清屏", () => {
 
     expect(host.clearTranscript).toHaveBeenCalledTimes(1);
     expect(session.clearInbox).not.toHaveBeenCalled();
+  });
+});
+
+describe("/brief：翻简洁 / 详细模式", () => {
+  it("每按一次翻一档，并把翻完之后的档位说一句出来（不碰宿主）", async () => {
+    const { host, notices, calls } = createHost();
+
+    await runCommand("brief", "/brief", host);
+
+    expect(host.toggleViewMode).toHaveBeenCalledTimes(1);
+    expect(notices.at(-1)).toEqual({ text: t("cmd.brief.brief"), tone: "info" });
+    expect(calls).toEqual([]);
+
+    await runCommand("brief", "/brief", host);
+
+    expect(host.toggleViewMode).toHaveBeenCalledTimes(2);
+    expect(notices.at(-1)).toEqual({ text: t("cmd.brief.detailed"), tone: "info" });
+    expect(calls).toEqual([]);
+  });
+
+  it("忙时也能切（档位只是这一屏的画法，不改本轮请求）", async () => {
+    const { host } = createHost({ session: { state: "working" } });
+
+    await runCommand("brief", "/brief", host);
+
+    expect(host.toggleViewMode).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -946,6 +946,92 @@ describe("命令层：接到会话那一面与宿主的过程表上", () => {
   }, 20_000);
 });
 
+// ═══════════════════════════ 简洁 / 详细模式 ═══════════════════════════
+
+describe("简洁 / 详细模式：/brief 在同一屏里换画法", () => {
+  const msg = (): AgentNS.Message =>
+    ({
+      id: "a-brief",
+      createdAt: 1,
+      role: AgentNS.Role.Assistant,
+      status: AgentNS.MessageStatus.Completed,
+      reasoning: { text: "先想一段\n最后一段想法" },
+      tool_calls: [
+        {
+          index: 0,
+          id: "t1",
+          type: "function",
+          function: { name: "read", arguments: '{"path":"a"}' },
+        },
+        {
+          index: 1,
+          id: "t2",
+          type: "function",
+          function: { name: "grep", arguments: '{"q":"x"}' },
+        },
+      ],
+      content: "最终答案",
+    }) as unknown as AgentNS.Message;
+
+  it("默认详细；/brief 当场收成简洁（不重开、不发宿主过程），再 /brief 翻回详细", async () => {
+    const rig = makeRig();
+    const { stdin, lastFrame, unmount } = mountChat({ rig });
+    await waitReady(lastFrame);
+
+    rig.emit({ sessionUpdate: "agent_message", message: msg() });
+    await waitFor(() => (lastFrame() ?? "").includes("最后一段想法"));
+    const detailed = lastFrame() ?? "";
+    // 详细档：思考整段 + 每次工具一块都在屏上
+    expect(detailed).toContain("先想一段");
+    expect(detailed).toContain("最后一段想法");
+    expect(detailed).toContain("⚙ read");
+    expect(detailed).toContain("⚙ grep");
+    expect(detailed).toContain("最终答案");
+    expect(detailed).not.toContain(t("msg.briefTools", { tools: 2 }));
+
+    const opensBefore = rig.procedures().filter((name) => name === "session.open").length;
+    const commandCallsBefore = rig.commandCalls.length;
+
+    await submit(stdin, lastFrame, "/brief");
+    await waitFor(() => (lastFrame() ?? "").includes(t("msg.briefTools", { tools: 2 })));
+    const brief = lastFrame() ?? "";
+    expect(brief).toContain(t("cmd.brief.brief"));
+    // 换屏：思考整段与两次工具块都不在了，只留一行摘要；正文照常
+    expect(brief).not.toContain("先想一段");
+    expect(brief).not.toContain("最后一段想法");
+    expect(brief).not.toContain("⚙ read");
+    expect(brief).not.toContain("⚙ grep");
+    expect(brief).toContain("最终答案");
+    // 同一条会话、不重开；命令层/宿主过程表没有被叫过（只走本地状态）
+    expect(rig.procedures().filter((name) => name === "session.open")).toHaveLength(opensBefore);
+    expect(rig.procedures()).not.toContain("session.create");
+    expect(rig.commandCalls).toHaveLength(commandCallsBefore);
+
+    await submit(stdin, lastFrame, "/brief");
+    await waitFor(() => (lastFrame() ?? "").includes(t("cmd.brief.detailed")));
+    await waitFor(() => (lastFrame() ?? "").includes("最后一段想法"));
+    const back = lastFrame() ?? "";
+    expect(back).toContain("先想一段");
+    expect(back).toContain("⚙ read");
+    expect(back).toContain("⚙ grep");
+    expect(back).not.toContain(t("msg.briefTools", { tools: 2 }));
+    expect(rig.procedures().filter((name) => name === "session.open")).toHaveLength(opensBefore);
+    expect(rig.commandCalls).toHaveLength(commandCallsBefore);
+    unmount();
+  });
+
+  it("简洁档下空会话仍是欢迎块（摘要行不会把空会话判成有内容）", async () => {
+    const rig = makeRig();
+    const { stdin, lastFrame, unmount } = mountChat({ rig });
+    await waitFor(() => (lastFrame() ?? "").includes("终端 AI 协作台"));
+
+    await submit(stdin, lastFrame, "/brief");
+    await waitFor(() => (lastFrame() ?? "").includes(t("cmd.brief.brief")));
+    expect(lastFrame() ?? "").toContain("终端 AI 协作台");
+    unmount();
+  });
+});
+
 // ═══════════════════════════════ 通知 ═══════════════════════════════
 
 describe("通知栏", () => {

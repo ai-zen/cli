@@ -90,7 +90,13 @@ import { chatInputWidth, inputWindow } from "./input.js";
 import { TRANSCRIPT_GAP_LINES, computeChatLayout, pickerCapacity } from "./layout.js";
 import { FrameBuffer } from "./frame-buffer.js";
 import { LineView } from "./render.js";
-import { messageToLines, transcriptLines } from "./messages-view.js";
+import {
+  EMPTY_MESSAGE_STREAM,
+  ReasoningClock,
+  messageToLines,
+  transcriptLines,
+  type MessageViewMode,
+} from "./messages-view.js";
 import { welcomeLines } from "./welcome.js";
 import { DetailOverlay, FormOverlay, PickerOverlay, detailWindow } from "./overlays.js";
 import { CursorInputRow, type CursorPosition } from "./input-row.js";
@@ -294,6 +300,22 @@ export function Chat(props: ChatScreenProps) {
     () => props.initialAssetIds ?? [],
   );
   const [transcriptFrom, setTranscriptFrom] = useState(0);
+  /**
+   * 简洁 / 详细模式：只活在当前进程的这一屏里（缺省详细），不落盘、不动宿主 settings。
+   * `/brief` 那条命令通过 `commandHost` 里的 `toggleViewMode` 把它翻一格；切档只改这一格，
+   * 同一条会话当场换屏（不重开、不发任何宿主过程）。
+   */
+  const [viewMode, setViewMode] = useState<MessageViewMode>("detailed");
+  const viewModeRef = useRef<MessageViewMode>("detailed");
+  const toggleViewMode = (): MessageViewMode => {
+    const next: MessageViewMode = viewModeRef.current === "brief" ? "detailed" : "brief";
+    viewModeRef.current = next;
+    setViewMode(next);
+    return next;
+  };
+  /** 这一屏自己量的思考秒数（按消息 id）；没亲眼见过的那些消息永远量不到 */
+  const reasoningClockRef = useRef<ReasoningClock | null>(null);
+  if (reasoningClockRef.current == null) reasoningClockRef.current = new ReasoningClock();
 
   const pasteRef = useRef<PasteAssembler | null>(null);
   if (pasteRef.current == null) pasteRef.current = new PasteAssembler();
@@ -724,6 +746,7 @@ export function Chat(props: ChatScreenProps) {
     logger: deps.logger,
     notice: (text, tone) => noticeChannel.push(text, tone),
     clearTranscript,
+    toggleViewMode,
     exit: (value?: CommandExitValue) => exit(value),
     suspendTerminal,
     openWizard: async (step: WizardEntryStep) => {
@@ -1203,12 +1226,26 @@ export function Chat(props: ChatScreenProps) {
   const showPending = pendingUser != null && userCount <= pendingUser.base;
 
   const transcriptStart = transcriptFrom > messages.length ? 0 : transcriptFrom;
+  // 思考秒数在这一屏的墙上时钟里量：只在看着一条消息从 working 走到收口时才有起点。
+  // 先喂一眼再做行，收口那一帧就能直接带上量到的秒数（历史 / 重连进来的量不到，`secondsOf` 给 null）。
+  const streamOf = session === null ? undefined : (id: string) => session.streamOf(id);
+  reasoningClockRef.current!.observe(
+    messages,
+    (id) => (session === null ? EMPTY_MESSAGE_STREAM : session.streamOf(id)),
+    generating,
+    Date.now(),
+  );
   const transcript = transcriptLines(
     [...messages.slice(transcriptStart)],
     cols,
     // 正在写的那一条的字在镜像的增量那一格上，不在消息对象上（`messages-view.ts` 文件头写着
     // 为什么那一条读增量、定稿之后读整条）。
-    session === null ? undefined : (id: string) => session.streamOf(id),
+    streamOf,
+    {
+      mode: viewMode,
+      working,
+      reasoningSecondsOf: (id) => reasoningClockRef.current!.secondsOf(id),
+    },
   );
   // 欢迎块（logo + 标语 + 版本）什么时候摆出来：**转录区一行都画不出来**的时候 —— 不是
   // 「`messages` 是空的」那一格。真实会话开局那两条 `system`（助手定义那句提示词 + 一条

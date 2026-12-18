@@ -10,6 +10,7 @@ export type LineKind =
   | "reasoning"
   | "tool"
   | "content"
+  | "brief"
   | "notice"
   | "error";
 

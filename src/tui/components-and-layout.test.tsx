@@ -26,6 +26,8 @@ import {
   messageToLines,
   cachedMessageToLines,
   transcriptLines,
+  ReasoningClock,
+  innerWidth,
   inputLines,
   inputWindow,
   INPUT_MAX_ROWS,
@@ -1074,6 +1076,302 @@ describe("messageToLines（直接按 messages 渲染）", () => {
     expect(texts).toContain("看这张");
     expect(texts.some((text) => text.includes("图片 1") && text.includes("Ctrl+O"))).toBe(true);
     expect(texts).toContain("尺寸：4 × 5");
+  });
+});
+
+describe("简洁档（brief）与详细档", () => {
+  const sample = (overrides: Partial<AgentNS.Message> = {}): AgentNS.Message =>
+    msg({
+      role: AgentNS.Role.Assistant,
+      status: AgentNS.MessageStatus.Completed,
+      reasoning: { text: "先想一段\n最后一段想法" },
+      tool_calls: [
+        {
+          index: 0,
+          id: "t1",
+          type: "function",
+          function: { name: "read", arguments: '{"path":"a"}' },
+        },
+        {
+          index: 1,
+          id: "t2",
+          type: "function",
+          function: { name: "grep", arguments: '{"q":"x"}' },
+        },
+      ],
+      content: "最终答案",
+      ...overrides,
+    } as Partial<AgentNS.Message> & { role: AgentNS.Role });
+
+  it("详细档维持今天的输出：思考整段 + 每个工具一块 + 正文，逐行不变", () => {
+    const message = sample();
+    const lines = messageToLines(message, 80);
+    expect(lines.map((line) => `${line.kind}|${line.text}`)).toEqual([
+      "gap| ",
+      "ai-header|AI",
+      "reasoning|先想一段",
+      "reasoning|最后一段想法",
+      "gap| ",
+      'tool|⚙ read({"path":"a"})',
+      'tool|⚙ grep({"q":"x"})',
+      "gap| ",
+      "content|最终答案",
+    ]);
+    // 显式传 detailed 与不传是同一份（今天的行为）
+    expect(messageToLines(message, 80, undefined, { mode: "detailed" })).toEqual(lines);
+  });
+
+  it("简洁档进行中：只有一行回显（最后动作在前、最后一段思考在后），不折行、不补省略号", () => {
+    const message = sample({
+      status: AgentNS.MessageStatus.Writing,
+      reasoning: { text: "早先的想法" },
+      content: "正在说的答案",
+    });
+    const stream = { text: "正在说的答案", reasoning: "早先的想法\n最后一段想法" };
+    const lines = messageToLines(message, 80, stream, { mode: "brief" });
+    const briefLines = lines.filter((line) => line.kind === "brief");
+    expect(briefLines).toHaveLength(1);
+    const echo = briefLines[0]!;
+    expect(echo.text).toContain("最后一段想法");
+    expect(echo.text).toContain("⚙ grep");
+    // 顺序是动作在前、思考片段在后
+    expect(echo.text.indexOf("⚙ grep")).toBeLessThan(echo.text.indexOf("最后一段想法"));
+    // 不是整段思考：前一段不在这行回显里
+    expect(echo.text).not.toContain("早先的想法");
+    // 正文照常
+    expect(lines.some((line) => line.kind === "content" && line.text === "正在说的答案")).toBe(
+      true,
+    );
+    // 不出现摘要（还没收口）
+    expect(lines.some((line) => line.kind === "brief" && line.text.includes("思考"))).toBe(false);
+    expect(displayWidth(echo.text)).toBeLessThanOrEqual(innerWidth(80));
+    expect(echo.text).not.toContain("…");
+  });
+
+  it("简洁档的回显行按显示宽裁切：不补省略号、不折成两行", () => {
+    const message = sample({
+      status: AgentNS.MessageStatus.Writing,
+      reasoning: { text: "最后一段想法" },
+      tool_calls: [
+        {
+          index: 0,
+          id: "t1",
+          type: "function",
+          function: {
+            name: "some_really_long_tool_name",
+            arguments: '{"path":"a/very/long/path"}',
+          },
+        },
+      ],
+      content: "",
+    });
+    const lines = messageToLines(message, 24, undefined, { mode: "brief" });
+    const briefLines = lines.filter((line) => line.kind === "brief");
+    expect(briefLines).toHaveLength(1);
+    expect(displayWidth(briefLines[0]!.text)).toBeLessThanOrEqual(innerWidth(24));
+    expect(briefLines[0]!.text).not.toContain("…");
+  });
+
+  it("简洁档收口后：换成一行摘要；量不到秒数时只写「调用了 M 个工具」", () => {
+    const message = sample();
+    const lines = messageToLines(message, 80, undefined, { mode: "brief" });
+    expect(lines.map((line) => `${line.kind}|${line.text}`)).toEqual([
+      "gap| ",
+      "ai-header|AI",
+      `brief|${t("msg.briefTools", { tools: 2 })}`,
+      "content|最终答案",
+    ]);
+    expect(lines.some((line) => line.kind === "reasoning" || line.kind === "tool")).toBe(false);
+    const summary = lines.find((line) => line.kind === "brief")!.text;
+    expect(summary).not.toContain("思考");
+    expect(summary).not.toMatch(/\d+\s*秒/);
+    expect(summary).not.toContain("…");
+  });
+
+  it("简洁档收口且量到秒数：摘要按片段拼，有两者就写「思考 N 秒 · 调用了 M 个工具」", () => {
+    const lines = messageToLines(sample(), 80, undefined, { mode: "brief", reasoningSeconds: 4 });
+    expect(lines.find((line) => line.kind === "brief")?.text).toBe(
+      [t("msg.briefThought", { seconds: 4 }), t("msg.briefTools", { tools: 2 })].join(" · "),
+    );
+  });
+
+  it("简洁档收口：只有思考、有秒数时摘要只写「思考 N 秒」，不写 0 个工具", () => {
+    const message = sample({ tool_calls: undefined });
+    const lines = messageToLines(message, 80, undefined, { mode: "brief", reasoningSeconds: 4 });
+    const summary = lines.find((line) => line.kind === "brief")?.text;
+    expect(summary).toBe(t("msg.briefThought", { seconds: 4 }));
+    expect(summary).not.toContain("工具");
+    expect(summary).not.toContain("·");
+    expect(lines.some((line) => line.kind === "content" && line.text === "最终答案")).toBe(true);
+  });
+
+  it("简洁档收口：只有思考、量不到秒数时不画摘要行（只剩 AI 标题 + 正文）", () => {
+    const message = sample({ tool_calls: undefined });
+    const lines = messageToLines(message, 80, undefined, { mode: "brief" });
+    expect(lines.map((line) => `${line.kind}|${line.text}`)).toEqual([
+      "gap| ",
+      "ai-header|AI",
+      "content|最终答案",
+    ]);
+    expect(lines.some((line) => line.kind === "brief")).toBe(false);
+  });
+
+  it("只有动作或只有思考时只显示那一个；正文照常", () => {
+    const onlyThought = messageToLines(
+      sample({
+        status: AgentNS.MessageStatus.Writing,
+        reasoning: { text: "只有想法" },
+        tool_calls: undefined,
+        content: "",
+      }),
+      80,
+      undefined,
+      { mode: "brief" },
+    );
+    expect(onlyThought.find((line) => line.kind === "brief")?.text).toBe("只有想法");
+
+    const onlyAction = messageToLines(
+      sample({
+        status: AgentNS.MessageStatus.Writing,
+        reasoning: undefined,
+        tool_calls: [
+          {
+            index: 0,
+            id: "t1",
+            type: "function",
+            function: { name: "read", arguments: '{"path":"a"}' },
+          },
+        ],
+        content: "",
+      }),
+      80,
+      undefined,
+      { mode: "brief" },
+    );
+    expect(onlyAction.find((line) => line.kind === "brief")?.text).toBe('⚙ read({"path":"a"})');
+  });
+
+  it("没有思考与工具的正文消息不在简洁档多出摘要行；空消息仍然是 0 行", () => {
+    const contentOnly = messageToLines(
+      sample({ reasoning: undefined, tool_calls: undefined, content: "只说话" }),
+      80,
+      undefined,
+      { mode: "brief" },
+    );
+    expect(contentOnly.some((line) => line.kind === "brief")).toBe(false);
+    expect(contentOnly.some((line) => line.kind === "content" && line.text === "只说话")).toBe(
+      true,
+    );
+    expect(
+      messageToLines(msg({ role: AgentNS.Role.Assistant }), 80, undefined, { mode: "brief" }),
+    ).toEqual([]);
+  });
+});
+
+describe("简洁档转录：收口与缓存", () => {
+  it("工具结果回来之前仍是回显；结果回齐后才换摘要（缓存跟着失效）", () => {
+    const assistant = msg({
+      role: AgentNS.Role.Assistant,
+      status: AgentNS.MessageStatus.Completed,
+      reasoning: { text: "想清楚" },
+      tool_calls: [
+        { index: 0, id: "t1", type: "function", function: { name: "read", arguments: "{}" } },
+        { index: 1, id: "t2", type: "function", function: { name: "grep", arguments: "{}" } },
+      ],
+      content: "" as unknown as string,
+    } as Partial<AgentNS.Message> & { role: AgentNS.Role });
+    const result1 = msg({
+      role: AgentNS.Role.Tool,
+      tool_call_id: "t1",
+      status: AgentNS.MessageStatus.Pending,
+      content: "ok",
+    } as unknown as Partial<AgentNS.Message> & { role: AgentNS.Role });
+    const result2 = msg({
+      role: AgentNS.Role.Tool,
+      tool_call_id: "t2",
+      status: AgentNS.MessageStatus.Pending,
+      content: "ok",
+    } as unknown as Partial<AgentNS.Message> & { role: AgentNS.Role });
+    const messages = [assistant, result1, result2];
+    const before = transcriptLines(messages, 80, undefined, { mode: "brief", working: true });
+    const beforeBrief = before.find((line) => line.kind === "brief")!;
+    expect(beforeBrief.text).toContain("⚙ grep");
+    expect(beforeBrief.text).toContain("想清楚");
+
+    result1.status = AgentNS.MessageStatus.Completed;
+    result2.status = AgentNS.MessageStatus.Completed;
+    const after = transcriptLines(messages, 80, undefined, { mode: "brief", working: true });
+    expect(after.find((line) => line.kind === "brief")?.text).toBe(
+      t("msg.briefTools", { tools: 2 }),
+    );
+  });
+
+  it("档位进缓存键：同一条消息从详细切到简洁必须重算", () => {
+    const message = msg({
+      role: AgentNS.Role.Assistant,
+      status: AgentNS.MessageStatus.Completed,
+      reasoning: { text: "想" },
+      tool_calls: [{ index: 0, id: "t1", function: { name: "read", arguments: "{}" } }],
+      content: "答",
+    } as Partial<AgentNS.Message> & { role: AgentNS.Role });
+    const detailed = cachedMessageToLines(message, 80);
+    const brief = cachedMessageToLines(message, 80, undefined, { mode: "brief" });
+    expect(brief).not.toBe(detailed);
+    expect(detailed.some((line) => line.kind === "reasoning")).toBe(true);
+    expect(brief.some((line) => line.kind === "brief")).toBe(true);
+    expect(brief.some((line) => line.kind === "reasoning" || line.kind === "tool")).toBe(false);
+  });
+});
+
+describe("ReasoningClock（按消息 id 量思考秒数）", () => {
+  const noStream = () => ({ text: "", reasoning: "" });
+  const assistant = (overrides: Partial<AgentNS.Message>): AgentNS.Message =>
+    msg({
+      role: AgentNS.Role.Assistant,
+      status: AgentNS.MessageStatus.Writing,
+      ...overrides,
+    } as Partial<AgentNS.Message> & { role: AgentNS.Role });
+
+  it("从消息进入 working 到开始调工具取整到秒", () => {
+    const clock = new ReasoningClock();
+    const message = assistant({ id: "a-live" });
+    clock.observe([message], noStream, true, 10_000);
+    expect(clock.secondsOf("a-live")).toBeNull();
+    message.reasoning = { text: "想" };
+    clock.observe([message], noStream, true, 11_000);
+    expect(clock.secondsOf("a-live")).toBeNull();
+    message.tool_calls = [{ index: 0, id: "t1", function: { name: "read" } }];
+    clock.observe([message], noStream, true, 13_400);
+    expect(clock.secondsOf("a-live")).toBe(3);
+  });
+
+  it("消息定稿也结束计时；取整到秒", () => {
+    const clock = new ReasoningClock();
+    const message = assistant({ id: "a-done" });
+    clock.observe([message], noStream, true, 20_000);
+    message.reasoning = { text: "想" };
+    message.status = AgentNS.MessageStatus.Completed;
+    clock.observe([message], noStream, false, 22_600);
+    expect(clock.secondsOf("a-done")).toBe(3);
+  });
+
+  it("历史消息 / 打开时已经带着思考的在写消息量不到，不拿 createdAt 编一个数", () => {
+    const clock = new ReasoningClock();
+    const historical = assistant({
+      id: "a-hist",
+      status: AgentNS.MessageStatus.Completed,
+      reasoning: { text: "想" },
+    });
+    clock.observe([historical], noStream, false, 50_000);
+    clock.observe([historical], noStream, true, 60_000);
+    expect(clock.secondsOf("a-hist")).toBeNull();
+
+    // 打开 / 重连时已经在写且整条里带着半截思考：起点不在这块屏上
+    const resumed = assistant({ id: "a-resumed", reasoning: { text: "已经想的半截" } });
+    clock.observe([resumed], noStream, true, 70_000);
+    resumed.status = AgentNS.MessageStatus.Completed;
+    clock.observe([resumed], noStream, false, 75_000);
+    expect(clock.secondsOf("a-resumed")).toBeNull();
   });
 });
 

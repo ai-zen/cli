@@ -117,6 +117,9 @@ export const zh: Record<string, string> = {
   "cmd.editor.desc": "使用外部编辑器撰写长消息",
   "cmd.clear.desc": "清屏",
   "cmd.free.desc": "清空收信箱",
+  "cmd.brief.desc": "切换简洁 / 详细模式",
+  "cmd.brief.brief": "已切到简洁模式",
+  "cmd.brief.detailed": "已切到详细模式",
   "cmd.free.inboxCleared": "已清空 {n} 条",
   "cmd.config.desc": "打开配置中心：端点、模型、助手定义",
   "cmd.menuNeedsIdle": "处理中不可用",
@@ -310,6 +313,8 @@ export const zh: Record<string, string> = {
   "msg.inlineFile": "内联文件",
   "msg.userHeader": "你",
   "msg.aiHeader": "AI",
+  "msg.briefThought": "思考 {seconds} 秒",
+  "msg.briefTools": "调用了 {tools} 个工具",
 
   "effort.followDefault": "跟随模型默认",
   "effort.quoted": "「{label}」",

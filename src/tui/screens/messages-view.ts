@@ -19,10 +19,42 @@
  */
 import { AgentNS } from "@ai-zen/agents-core";
 import { RLine, contentLines, clipSpans, toolSpans, spanLine, innerWidth } from "./lines.js";
-import { stripCwdNote } from "../text.js";
+import { clipCells, stripCwdNote } from "../text.js";
 import { t } from "../../i18n/index.js";
 import { imagePlaceholderLines, type ImageSection } from "./message-images.js";
 import type { MessageStream } from "../../server-client/index.js";
+
+/** 消息的两种画法：详细是今天的画法（思考整段 + 每次工具一块），简洁是一条回显 / 一行摘要 */
+export type MessageViewMode = "detailed" | "brief";
+
+export interface MessageRenderOptions {
+  /** 画法；不给就是详细（今天的行为） */
+  mode?: MessageViewMode;
+  /** 这条消息量到的思考秒数；`null` / `undefined` = 没量到，摘要里不写秒数 */
+  reasoningSeconds?: number | null;
+  /** 这条消息此刻算不算收口；不给就按消息自己的状态判（非 Pending / Writing 即收口） */
+  closed?: boolean;
+}
+
+export interface TranscriptRenderOptions {
+  mode?: MessageViewMode;
+  /** 按消息 id 取量到的思考秒数（没有就 `null` / `undefined`） */
+  reasoningSecondsOf?: (messageId: string) => number | null | undefined;
+  /** 这一轮还在跑（会话状态 working）：工具结果还没回来的助手消息仍算没收口 */
+  working?: boolean;
+}
+
+function messageOptionsOf(
+  options: MessageRenderOptions | MessageViewMode | undefined,
+): MessageRenderOptions {
+  return typeof options === "string" ? { mode: options } : (options ?? {});
+}
+
+function transcriptOptionsOf(
+  options: TranscriptRenderOptions | MessageViewMode | undefined,
+): TranscriptRenderOptions {
+  return typeof options === "string" ? { mode: options } : (options ?? {});
+}
 
 export function messageText(content: AgentNS.MessageContent | undefined): string {
   if (content == null) return "";
@@ -95,9 +127,10 @@ export function messageToLines(
   message: AgentNS.Message,
   columns: number,
   stream?: MessageStream,
+  options: MessageRenderOptions | MessageViewMode = {},
 ): RLine[] {
   if (message.hidden) return [];
-  const lines = renderMessageLines(message, columns, stream);
+  const lines = renderMessageLines(message, columns, stream, messageOptionsOf(options));
   if (entersContext(message) || isInFlight(message)) return lines;
   return lines.map((line) => (line.kind === "gap" ? line : { ...line, struck: true }));
 }
@@ -106,6 +139,7 @@ function renderMessageLines(
   message: AgentNS.Message,
   columns: number,
   stream: MessageStream | undefined,
+  options: MessageRenderOptions,
 ): RLine[] {
   const key = `m${message.id}`;
   const width = innerWidth(columns);
@@ -137,6 +171,38 @@ function renderMessageLines(
       { key: `${key}-gap`, kind: "gap", text: " " },
       { key: `${key}-h`, kind: "ai-header", text: t("msg.aiHeader") },
     ];
+    if ((options.mode ?? "detailed") === "brief") {
+      // 简洁档：思考与工具压成一行（进行中 = 最后动作 + 最后一段思考；收口 = 一行摘要），
+      // 正文照常显示。这一行按输入块那套显示宽裁切（`clipCells`，不补 `…`、也不折行）。
+      if (reasoning || tools.length > 0) {
+        const closed = options.closed ?? !isInFlight(message);
+        if (closed) {
+          const measured =
+            typeof options.reasoningSeconds === "number" &&
+            Number.isFinite(options.reasoningSeconds)
+              ? options.reasoningSeconds
+              : null;
+          const summary = briefSummaryLine(tools.length, measured);
+          if (summary) {
+            lines.push({
+              key: `${key}-summary`,
+              kind: "brief",
+              text: clipCells(summary, width),
+            });
+          }
+        } else {
+          lines.push({
+            key: `${key}-echo`,
+            kind: "brief",
+            text: clipCells(briefEchoLine(reasoning, tools), width),
+          });
+        }
+      }
+      if (content) {
+        lines.push(...contentLines("content", `${key}-c`, content, width));
+      }
+      return lines;
+    }
     if (reasoning) {
       lines.push(...contentLines("reasoning", `${key}-r`, reasoning, width));
     }
@@ -159,14 +225,50 @@ function renderMessageLines(
   return [];
 }
 
+function lastReasoningSnippet(reasoning: string): string {
+  const paragraphs = reasoning
+    .split(/\n+/)
+    .map((line) => line.replace(/\s+/g, " ").trim())
+    .filter((line) => line.length > 0);
+  return paragraphs[paragraphs.length - 1] ?? "";
+}
+
+function briefActionText(tool: AgentNS.ToolCall | undefined): string {
+  if (tool === undefined) return "";
+  const name = tool.function?.name ?? "";
+  const args = tool.function?.arguments ?? "";
+  return toolSpans(name, args)
+    .map((span) => span.text)
+    .join("");
+}
+
+function briefEchoLine(reasoning: string, tools: readonly AgentNS.ToolCall[]): string {
+  const action = briefActionText(tools[tools.length - 1]);
+  const thought = reasoning ? lastReasoningSnippet(reasoning) : "";
+  return [action, thought].filter((part) => part.length > 0).join(" · ");
+}
+
+function briefSummaryLine(tools: number, seconds: number | null): string {
+  const thought = seconds === null ? "" : t("msg.briefThought", { seconds });
+  const toolPart = tools > 0 ? t("msg.briefTools", { tools }) : "";
+  return [thought, toolPart].filter((part) => part.length > 0).join(" · ");
+}
+
 /**
  * 这条消息画出来会是什么：缓存命中与否就按这几个数判。
  *
  * 增量那两格必须算进来 —— 它在镜像上而不在 `message` 上，漏了它，同一片再拼一次签名一模一样，
  * 缓存照样命中，屏上就停在第一个字。记长度就够：镜像那一处只往后接（`SessionMirror` 的
  * `appendStream`），长了就一定变了。
+ *
+ * 档位（`detailed` / `brief`）与简洁档依赖的两格（收口了没有、量到的秒数）也算进来：
+ * 缓存原来是「同一份消息内容 → 同一组行」，切档或收口之后内容没变，漏了这几格屏上就不会换。
  */
-function signature(message: AgentNS.Message, stream: MessageStream | undefined): string {
+function signature(
+  message: AgentNS.Message,
+  stream: MessageStream | undefined,
+  options: MessageRenderOptions,
+): string {
   const reasoning = message.reasoning?.text?.length ?? 0;
   const content =
     typeof message.content === "string"
@@ -180,7 +282,10 @@ function signature(message: AgentNS.Message, stream: MessageStream | undefined):
       0,
     ) ?? 0;
   const delta = `${stream?.text.length ?? 0}/${stream?.reasoning.length ?? 0}`;
-  return `${reasoning}:${content}:${tools}:${message.status ?? ""}:${message.omit ? "omit" : ""}:${delta}`;
+  const mode = options.mode ?? "detailed";
+  const closed = options.closed === undefined ? "" : options.closed ? "1" : "0";
+  const seconds = typeof options.reasoningSeconds === "number" ? options.reasoningSeconds : "";
+  return `${reasoning}:${content}:${tools}:${message.status ?? ""}:${message.omit ? "omit" : ""}:${delta}:${mode}:${closed}:${seconds}`;
 }
 
 const messageLineCache = new WeakMap<
@@ -192,13 +297,61 @@ export function cachedMessageToLines(
   message: AgentNS.Message,
   columns: number,
   stream?: MessageStream,
+  options: MessageRenderOptions | MessageViewMode = {},
 ): RLine[] {
-  const sig = signature(message, stream);
+  const normalized = messageOptionsOf(options);
+  const sig = signature(message, stream, normalized);
   const hit = messageLineCache.get(message);
   if (hit && hit.columns === columns && hit.sig === sig) return hit.lines;
-  const lines = messageToLines(message, columns, stream);
+  const lines = messageToLines(message, columns, stream, normalized);
   messageLineCache.set(message, { columns, sig, lines });
   return lines;
+}
+
+function isSettledInTranscript(message: AgentNS.Message): boolean {
+  return !isInFlight(message);
+}
+
+/**
+ * 简洁档下这条消息收口了没有：定稿了（状态不再是 Pending / Writing）还不算完 —— 带工具调用的
+ * 那条在工具跑的那一段已经 `completed`，要等它的工具结果都回来（或者后面已经翻到下一轮 / 这一轮
+ * 已经不在跑）才算收口。
+ */
+function isClosedInTranscript(
+  message: AgentNS.Message,
+  messages: readonly AgentNS.Message[],
+  index: number,
+  working: boolean,
+): boolean {
+  if (message.role !== AgentNS.Role.Assistant) return true;
+  if (isSettledInTranscript(message) === false) return false;
+  if (
+    message.status === AgentNS.MessageStatus.Aborted ||
+    message.status === AgentNS.MessageStatus.Error
+  ) {
+    return true;
+  }
+  const tools = (message.tool_calls ?? []).filter((tool) => tool?.function?.name);
+  if (tools.length === 0) return true;
+  // 后面已经有下一条 assistant / user 消息：这一轮已经翻过去了
+  for (let later = index + 1; later < messages.length; later += 1) {
+    const role = messages[later]?.role;
+    if (role === AgentNS.Role.Assistant || role === AgentNS.Role.User) return true;
+  }
+  const settled = new Map<string, boolean>();
+  for (const candidate of messages) {
+    if (candidate.role !== AgentNS.Role.Tool) continue;
+    const callId = candidate.tool_call_id;
+    if (callId === undefined) continue;
+    const done = isSettledInTranscript(candidate);
+    settled.set(callId, (settled.get(callId) ?? true) && done);
+  }
+  const allDone = tools.every((tool) =>
+    tool.id === undefined ? false : settled.get(tool.id) === true,
+  );
+  if (allDone) return true;
+  // 还没有结果回来：这一轮还在跑就是还没收口；不在跑（历史里工具结果不落库）就按定稿算
+  return !working;
 }
 
 /**
@@ -209,11 +362,87 @@ export function transcriptLines(
   messages: AgentNS.Message[],
   columns: number,
   streamOf?: (messageId: string) => MessageStream,
+  options: TranscriptRenderOptions | MessageViewMode = {},
 ): RLine[] {
   const out: RLine[] = [];
-  for (const message of messages) {
+  const resolved = transcriptOptionsOf(options);
+  const mode = resolved.mode ?? "detailed";
+  for (let index = 0; index < messages.length; index += 1) {
+    const message = messages[index]!;
     const stream = message.id === undefined ? undefined : streamOf?.(message.id);
-    out.push(...cachedMessageToLines(message, columns, stream));
+    const renderOptions: MessageRenderOptions =
+      mode === "brief"
+        ? {
+            mode,
+            closed: isClosedInTranscript(message, messages, index, resolved.working === true),
+            reasoningSeconds:
+              message.id === undefined ? null : (resolved.reasoningSecondsOf?.(message.id) ?? null),
+          }
+        : { mode };
+    out.push(...cachedMessageToLines(message, columns, stream, renderOptions));
   }
   return out;
 }
+
+/** 没有任何增量片来过的消息那两格（与 `SessionMirror.streamOf` 缺省同一份形状） */
+const NO_STREAM: MessageStream = { text: "", reasoning: "" };
+
+/**
+ * 按消息 id 记「这条消息的思考花了多少秒」的墙上时钟。
+ *
+ * 这个数宿主与消息对象上都没有（`AgentNS.Message` 只有 `createdAt`），只能由客户端自己量：
+ *
+ * - **起点**：这条消息进入 working（`pending` / `writing`）且这一轮在跑（或已经吐出了推理）；
+ * - **终点**：开始调工具（`tool_calls` / `finish_reason: tool_calls`）或消息定稿（状态不再是
+ *   `pending` / `writing`）；
+ * - **取整到秒**：`Math.round((终点 - 起点) / 1000)`。
+ *
+ * 量不到的就一直留在 `null`：打开历史会话、重连之后、同一条消息从来没在这块屏上被观察过 ——
+ * 那些情形没有起点，不许拿 `createdAt` 编一个数出来。
+ */
+export class ReasoningClock {
+  private readonly startedAt = new Map<string, number>();
+  private readonly measured = new Map<string, number>();
+  /** 一打开就已经在写、还带着半截思考的那种消息：没看到起点，宁可量不到也不编数 */
+  private readonly unmeasurable = new Set<string>();
+
+  observe(
+    messages: readonly AgentNS.Message[],
+    streamOf: (messageId: string) => MessageStream,
+    working: boolean,
+    now: number,
+  ): void {
+    for (const message of messages) {
+      if (message.role !== AgentNS.Role.Assistant) continue;
+      const id = message.id;
+      if (id === undefined || this.measured.has(id) || this.unmeasurable.has(id)) continue;
+      const inFlight = isInFlight(message);
+      if (!this.startedAt.has(id)) {
+        if (!inFlight) continue;
+        const stream = streamOf(id);
+        const streamReasoning = stream.reasoning !== "";
+        const wholeReasoning = (message.reasoning?.text ?? "") !== "";
+        if (!streamReasoning && wholeReasoning) {
+          // 打开 / 重连时整条里已经带着思考：起点不在这块屏上
+          this.unmeasurable.add(id);
+          continue;
+        }
+        if (!streamReasoning && !working) continue;
+        this.startedAt.set(id, now);
+      }
+      const start = this.startedAt.get(id)!;
+      const startedTools =
+        (message.tool_calls?.length ?? 0) > 0 ||
+        message.finish_reason === AgentNS.FinishReason.ToolCalls;
+      if (startedTools || !inFlight) {
+        this.measured.set(id, Math.max(0, Math.round((now - start) / 1000)));
+      }
+    }
+  }
+
+  secondsOf(messageId: string): number | null {
+    return this.measured.get(messageId) ?? null;
+  }
+}
+
+export const EMPTY_MESSAGE_STREAM: MessageStream = NO_STREAM;

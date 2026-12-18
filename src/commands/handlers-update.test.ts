@@ -170,6 +170,7 @@ function createHost(scenario: Scenario = {}) {
     logger: () => {},
     notice: (text, tone) => notices.push({ text, tone }),
     clearTranscript: vi.fn(),
+    toggleViewMode: vi.fn(() => "brief" as const),
     exit: vi.fn(),
     suspendTerminal: async (fn: () => void | Promise<void>) => {
       await fn();

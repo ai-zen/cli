@@ -66,6 +66,7 @@ import {
   type CommandName,
 } from "./registry.js";
 import type { CommandApi, CommandLiveSession, SelectItem, WizardEntryStep } from "./types.js";
+import type { MessageViewMode } from "../tui/screens/messages-view.js";
 
 export interface ChatCommandHost {
   /** 当前这一段会话：读口与动作都在这一面上 */
@@ -76,6 +77,8 @@ export interface ChatCommandHost {
   logger: (line: string) => void;
   notice: (text: string, tone?: NoticeTone) => void;
   clearTranscript: () => void;
+  /** 翻一下简洁 / 详细模式，返回翻完之后是哪一档（`/brief` 用；档位归屏自己的状态） */
+  toggleViewMode: () => MessageViewMode;
 
   exit: (value?: CommandExitValue) => void;
   suspendTerminal: (fn: () => void | Promise<void>) => Promise<void>;
@@ -673,6 +676,12 @@ const cmdEditor: CommandHandler = async ({ suspendTerminal, setInputText }) => {
 
 const cmdClear: CommandHandler = async ({ clearTranscript }) => {
   clearTranscript();
+};
+
+const cmdBrief: CommandHandler = async ({ toggleViewMode, push }) => {
+  const next = toggleViewMode();
+  if (next === "brief") push(t("cmd.brief.brief"));
+  else push(t("cmd.brief.detailed"));
 };
 
 const cmdFree: CommandHandler = async ({ session, push }) => {
@@ -1437,6 +1446,7 @@ const HANDLERS: Record<CommandName, CommandHandler> = {
   editor: cmdEditor,
   clear: cmdClear,
   free: cmdFree,
+  brief: cmdBrief,
   config: cmdConfig,
   model: cmdModel,
   think: cmdThink,

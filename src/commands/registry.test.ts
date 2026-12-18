@@ -176,6 +176,28 @@ describe("会话命令元数据", () => {
    * 一条命令一件事：`/clear` 只清屏、`/free` 只清排队区，两条各自是主名（不是别名关系，
    * 因为它们是两件事），且排序上紧挨着 —— 斜杠菜单里看到 `/clear` 就看得见 `/free`。
    */
+  it("/brief 已注册：菜单里能前缀命中，切档不按忙闲拦", () => {
+    expect(getCommandHints().map((hint) => hint.name)).toContain("brief");
+    expect(canonicalCommandName("brief")).toBe("brief");
+    expect(canonicalCommandName("BRIEF")).toBe("brief");
+    expect(findCommand("brief")?.descriptionKey).toBe("cmd.brief.desc");
+    expect(commandNeedsIdle("brief")).toBe(false);
+    expect(matchCommandHints("bri")).toEqual([
+      {
+        name: "brief",
+        aliases: [],
+        label: "/brief",
+        description: "切换简洁 / 详细模式",
+      },
+    ]);
+    setLocale("en");
+    expect(findCommand("brief")?.descriptionKey).toBe("cmd.brief.desc");
+    expect(getCommandHints().find((hint) => hint.name === "brief")?.description).toBe(
+      "Toggle brief / detailed mode",
+    );
+    setLocale("zh");
+  });
+
   it("/free 挨着 /clear（拆成两条主名命令，一条命令一件事）", () => {
     const mainNames = COMMAND_REGISTRY.map((command) => command.name);
     expect(mainNames.indexOf("free")).toBe(mainNames.indexOf("clear") + 1);
