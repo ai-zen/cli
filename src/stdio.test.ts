@@ -97,7 +97,7 @@ describe("stdio 那一档", () => {
     );
     expect(launched[0]).toBe(process.execPath);
     expect(launched[1]).toBe(HOST_CLI);
-    expect(launched[2]).toBe("serve");
+    expect(launched[2]).toBe("app");
     expect(launched).not.toContain(process.argv[1]);
     // 这一档不建会话行：跑完再连上去看，库里还是一张空表（`runOnce` 的全部意义就在这一格）
     const host = await openHost({ dataRoot: bench.dataRoot, entry: HOST_CLI });

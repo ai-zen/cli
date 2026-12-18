@@ -110,7 +110,7 @@ describe("连接层", () => {
     const launched = launchArgs(info.pid);
     expect(launched[0]).toBe(process.execPath);
     expect(launched[1]).toBe(HOST_CLI);
-    expect(launched[2]).toBe("serve");
+    expect(launched[2]).toBe("app");
     expect(launched).not.toContain(process.argv[1]);
   });
 

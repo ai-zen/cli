@@ -112,7 +112,7 @@ describe("会话动作层", () => {
     );
     expect(launched[0]).toBe(process.execPath);
     expect(launched[1]).toBe(HOST_CLI);
-    expect(launched[2]).toBe("serve");
+    expect(launched[2]).toBe("app");
     expect(launched).not.toContain(process.argv[1]);
 
     // 起手那一份：这一段在库里有行，但没有活物（`session.create` 不叫醒）
