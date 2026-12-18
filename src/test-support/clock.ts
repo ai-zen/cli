@@ -39,7 +39,7 @@ export async function until(
   check: () => boolean,
   what: string,
   timeoutMs = 8_000,
-  pollMs = 5,
+  pollMs = 20,
   clock: BenchClock = benchClock,
 ): Promise<void> {
   const deadline = clock.now() + timeoutMs;
