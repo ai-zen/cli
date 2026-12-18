@@ -28,7 +28,7 @@ import { CLI_VERSION } from "../version.js";
 import type { AgentDefinition, AppConfig } from "../config.js";
 import type { ChatSession, SessionState, WorkspaceReload } from "../session.js";
 import type { NoticeTone } from "../types/index.js";
-import type { CommandApi, CommandLiveSession } from "./types.js";
+import type { CommandApi, CommandLiveSession, PickOptions } from "./types.js";
 import { appliedRows, settingRows } from "../test-support/settings.js";
 import { useTempAiZenDir } from "../test-support/temp-dir.js";
 
@@ -470,12 +470,16 @@ function capturePick(host: ChatCommandHost, answer: string | null) {
     // `value` 也记一份：有些项的值是命令层自己定的哨兵（比如「清掉」），用例要从这儿取回来，
     // 而不是把哨兵值在用例里再写一遍
     values: [] as string[],
+    // 第三格（附加项）：`/sessions` 与 `/load` 拿 `initialValue` 把光标先放到当前那一段上，
+    // 其余选择器不传（`undefined`）
+    options: undefined as PickOptions | undefined,
   };
-  host.pick = async (title, items) => {
+  host.pick = async (title, items, options) => {
     seen.title = title;
     seen.labels = items.map((item) => item.label);
     seen.hints = items.map((item) => item.hint);
     seen.values = items.map((item) => item.value);
+    seen.options = options;
     return answer;
   };
   return seen;
@@ -488,14 +492,16 @@ function capturePicks(host: ChatCommandHost, answers: Array<string | null>) {
     labels: string[];
     hints: (string | undefined)[];
     values: string[];
+    options: PickOptions | undefined;
   }> = [];
   let index = 0;
-  host.pick = async (title, items) => {
+  host.pick = async (title, items, options) => {
     seen.push({
       title,
       labels: items.map((item) => item.label),
       hints: items.map((item) => item.hint),
       values: items.map((item) => item.value),
+      options,
     });
     return answers[index++] ?? null;
   };
@@ -558,8 +564,17 @@ describe("/sessions：列会话与切换", () => {
     ]);
   });
 
-  it("行从 `session.list` 来（按当前项目）；状态那一格只说本进程挂着的那一段，其余不猜", async () => {
+  it("行从 `session.list` 来（按当前项目）；挂着的那一段多说出具体那一句（`phaseText`）", async () => {
     const { host, calls } = createHost({
+      routes: {
+        // 行上那几格是宿主现算的：`sess-2` 正在跑
+        "session.list": () => ({
+          sessions: [
+            sessionView({ id: "sess-1", sessionId: "sess-1", name: "会话一" }),
+            sessionView({ id: "sess-2", sessionId: "sess-2", name: "会话二", state: "working" }),
+          ],
+        }),
+      },
       liveSessions: [
         {
           sessionId: "sess-2",
@@ -579,13 +594,187 @@ describe("/sessions：列会话与切换", () => {
     expect(calls).toEqual([
       { method: "session.list", verb: "query", params: { workspaceId: "ws-1" } },
     ]);
-    // 挂着的那一段（`sess-2`）说得出它在干什么、还压着几条
+    // 挂着的那一段（`sess-2`）说得出正在跑的具体那一句，还有本地压着的条数
     expect(seen.hints[1]).toContain("正在写回复");
     expect(seen.hints[1]).toContain(t("cmd.sessions.inboxPending", { n: 2 }));
-    // 没挂着的那一段（`sess-1`）：只印行上有的那几格，不猜它在干什么
+    // 没挂着的那一段（`sess-1`）：行上说我活着、没在干活（`state` 那一格没出现），
+    // 于是状态那一段一个字也不说 —— 不猜它在干什么
     expect(seen.hints[0]).not.toContain(t("cmd.sessions.working"));
     expect(seen.hints[0]).not.toContain(t("cmd.sessions.inboxPending", { n: 2 }));
     expect(seen.hints[0]).not.toContain(t("cmd.sessions.workspace", { name: "项目一" }));
+  });
+
+  /**
+   * 每一段都要说出自己此刻在干什么：事实读的是 `session.list` 那一行上现算的那几格
+   * （`alive` / `state` / `queued`），不是只认本进程 enter 过的那几段（`liveSessions` 里那几段 ——
+   * 没切过去过的行在那里根本没有，而它们就在表上占着一行）。
+   */
+  it("不在本进程那一批里的行也带状态（行上的 alive / state / queued 就是「此刻」）", async () => {
+    const { host } = createHost({
+      routes: {
+        "session.list": () => ({
+          sessions: [
+            sessionView({ id: "s-1", name: "在跑的那段", state: "working" }),
+            sessionView({ id: "s-2", name: "等活的那段", state: "pending", queued: 2 }),
+            sessionView({ id: "s-3", name: "闲着的那段", state: "idle" }),
+            sessionView({ id: "s-4", name: "没起来的那段", alive: false }),
+            sessionView({ id: "s-5", name: "正在交接的那段", state: "idle", handingOff: true }),
+          ],
+        }),
+      },
+    });
+    // `liveSessions` 是空的：这五行本进程一段都没开过
+    const seen = capturePick(host, null);
+
+    await runCommand("sessions", "/sessions", host);
+
+    expect(seen.hints[0]).toContain(t("cmd.sessions.working"));
+    expect(seen.hints[1]).toContain(t("cmd.sessions.queued"));
+    // 行上那个 `queued` 就是「还压着几条」：不在本进程里的行也说得出
+    expect(seen.hints[1]).toContain(t("cmd.sessions.inboxPending", { n: 2 }));
+    expect(seen.hints[2]).toContain(t("cmd.sessions.idle"));
+    // 没起来的那一段：说「未运行」，不说「闲着」，也不说压着几条
+    expect(seen.hints[2]).not.toContain(t("cmd.sessions.dead"));
+    expect(seen.hints[3]).toContain(t("cmd.sessions.dead"));
+    expect(seen.hints[3]).not.toContain(t("cmd.sessions.idle"));
+    expect(seen.hints[3]).not.toContain(t("cmd.sessions.inboxPending"));
+    // 正在交接：借用现成那一句（没有就另造一条词的事不在这里干）
+    expect(seen.hints[4]).toContain(t("phase.handoff"));
+  });
+
+  it("本地那一段带着 `phaseText` 就优先用它那句；不在本进程里的行退回通用的「处理中」", async () => {
+    const { host } = createHost({
+      routes: {
+        "session.list": () => ({
+          sessions: [
+            sessionView({
+              id: "sess-1",
+              sessionId: "sess-1",
+              name: "本进程那段",
+              state: "working",
+            }),
+            sessionView({
+              id: "sess-2",
+              sessionId: "sess-2",
+              name: "别处跑的那段",
+              state: "working",
+            }),
+          ],
+        }),
+      },
+      liveSessions: [
+        {
+          sessionId: "sess-1",
+          name: "本进程那段",
+          state: "working",
+          alive: true,
+          phaseText: "正在调用工具…",
+          inboxPending: 0,
+        },
+      ],
+    });
+    const seen = capturePick(host, null);
+
+    await runCommand("sessions", "/sessions", host);
+
+    expect(seen.hints[0]).toContain("正在调用工具…");
+    expect(seen.hints[0]).not.toContain(t("cmd.sessions.working"));
+    expect(seen.hints[1]).toContain(t("cmd.sessions.working"));
+  });
+
+  it("排队条数：本地 `inboxPending > 0` 优先，否则才读行上的 `queued`", async () => {
+    const { host } = createHost({
+      routes: {
+        "session.list": () => ({
+          sessions: [
+            sessionView({
+              id: "sess-1",
+              sessionId: "sess-1",
+              name: "本进程那段",
+              state: "working",
+              queued: 5,
+            }),
+            sessionView({
+              id: "sess-2",
+              sessionId: "sess-2",
+              name: "别处那段",
+              state: "working",
+              queued: 4,
+            }),
+          ],
+        }),
+      },
+      liveSessions: [
+        {
+          sessionId: "sess-1",
+          name: "本进程那段",
+          state: "working",
+          alive: true,
+          phaseText: null,
+          inboxPending: 2,
+        },
+      ],
+    });
+    const seen = capturePick(host, null);
+
+    await runCommand("sessions", "/sessions", host);
+
+    // 本地那一份比行上的快照更贴近此刻：有就报它，不把两个数都印出来
+    expect(seen.hints[0]).toContain(t("cmd.sessions.inboxPending", { n: 2 }));
+    expect(seen.hints[0]).not.toContain(t("cmd.sessions.inboxPending", { n: 5 }));
+    // 本地压着 0 条时退回行上的 `queued`
+    expect(seen.hints[1]).toContain(t("cmd.sessions.inboxPending", { n: 4 }));
+  });
+
+  /** 默认项：`/sessions` 的第三个参数里带着当前那一段的 id（光标先压在它自己身上） */
+  it("默认选中当前这一段：把当前会话的 id 作为 `initialValue` 交给选择器", async () => {
+    const { host, notices } = createHost();
+    const seen = capturePick(host, "sess-1");
+
+    await runCommand("sessions", "/sessions", host);
+
+    expect(seen.options).toEqual({ initialValue: "sess-1" });
+    // 回车即落在它自己身上：走「已是当前会话」那条分支，不重挂载
+    expect(texts(notices)).toBe(t("cmd.sessions.already"));
+    expect(host.exit).not.toHaveBeenCalled();
+  });
+
+  it("`--all` 也一样：当前那一段排在哪儿都默认压在它上面", async () => {
+    const { host } = createHost({
+      routes: {
+        "session.list": () => ({
+          sessions: [
+            sessionView({ id: "s-1", name: "一号", workspaceId: "ws-1" }),
+            sessionView({ id: "sess-1", name: "当前那段", workspaceId: "ws-1" }),
+          ],
+        }),
+      },
+    });
+    const seen = capturePick(host, null);
+
+    await runCommand("sessions", "/sessions --all", host);
+
+    expect(seen.options).toEqual({ initialValue: "sess-1" });
+  });
+
+  it("当前那一段不在列表里时：`initialValue` 依旧是它，而它不在 `values` 里（选择器退回第一行）", async () => {
+    const { host } = createHost({
+      routes: {
+        // 跨项目没搜到 / 它被删了：表上就是没有 `sess-1`
+        "session.list": () => ({
+          sessions: [
+            sessionView({ id: "s-1", name: "一号" }),
+            sessionView({ id: "s-2", name: "二号" }),
+          ],
+        }),
+      },
+    });
+    const seen = capturePick(host, null);
+
+    await runCommand("sessions", "/sessions", host);
+
+    expect(seen.options?.initialValue).toBe("sess-1");
+    expect(seen.values).not.toContain(seen.options?.initialValue);
   });
 
   /**
@@ -689,6 +878,15 @@ describe("/sessions：列会话与切换", () => {
   /** 死掉的那一段（`alive === false`）也在列表里：切过去只是看，要发话才会重新叫起来 */
   it("死掉的那一段也在列表里（切过去只是看，要发话才会重新叫起来）", async () => {
     const { host } = createHost({
+      routes: {
+        // 行上那几格是宿主现算的那一份：`sess-2` 没有活物
+        "session.list": () => ({
+          sessions: [
+            sessionView({ id: "sess-1", sessionId: "sess-1", name: "会话一" }),
+            sessionView({ id: "sess-2", sessionId: "sess-2", name: "会话二", alive: false }),
+          ],
+        }),
+      },
       liveSessions: [
         {
           sessionId: "sess-2",
@@ -731,6 +929,8 @@ describe("/back：按消息 id 撤回，内容回填输入框", () => {
 
     expect(seen.values).toEqual(["u-2", "u-1"]);
     expect(seen.labels).toEqual(["第二条", "第一条"]);
+    // 其它选择器不传默认项（第 0 行）：只有会话切换那两处（`/sessions` / `/load`）带了 `initialValue`
+    expect(seen.options).toBeUndefined();
   });
 
   /**
@@ -858,6 +1058,37 @@ describe("/load：列表来自 session.list，选中后换会话", () => {
       { method: "session.list", verb: "query", params: { workspaceId: "ws-1" } },
     ]);
     expect(seen.values).toEqual(["sess-1", "sess-2"]);
+  });
+
+  /** 默认项：`/load`（含 `--all`）也把光标先压在当前那一段上，回车即落在它自己身上 */
+  it("默认选中当前这一段：把当前会话的 id 作为 `initialValue` 交给选择器", async () => {
+    for (const raw of ["/load", "/load --all", "/load -a"]) {
+      const { host } = createHost();
+      const seen = capturePick(host, "sess-1");
+
+      await runCommand("load", raw, host);
+
+      expect(seen.options).toEqual({ initialValue: "sess-1" });
+    }
+  });
+
+  it("当前那一段不在列表里时：`initialValue` 依旧是它，而它不在 `values` 里（选择器退回第一行）", async () => {
+    const { host } = createHost({
+      routes: {
+        "session.list": () => ({
+          sessions: [
+            sessionView({ id: "s-1", name: "一号" }),
+            sessionView({ id: "s-2", name: "二号" }),
+          ],
+        }),
+      },
+    });
+    const seen = capturePick(host, null);
+
+    await runCommand("load", "/load", host);
+
+    expect(seen.options?.initialValue).toBe("sess-1");
+    expect(seen.values).not.toContain(seen.options?.initialValue);
   });
 
   it("`--all` / `-a`：一次不带项目的 `session.list` 就是全仓（宿主没有「全库列会话」这条口的年代过去了）", async () => {

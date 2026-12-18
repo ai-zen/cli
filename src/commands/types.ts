@@ -21,6 +21,21 @@ export interface SelectItem<T> {
   icon?: string;
 }
 
+/**
+ * 选择器那一屏的附加项（`pick(title, items, options)` 的第三格）。
+ *
+ * 这一格只说「先选哪个」，不上屏、不改行：它是调用方给的一句「光标先停在这一个 `value` 上」
+ * —— 调用方知道的是自己那批值的含义（当前会话那一段的 id），不知道下标，也不该自己数下标
+ * （数出来的那一份与选择器手里的次序迟早不是同一份）。
+ */
+export interface PickOptions {
+  /**
+   * 打开时光标压的那一格（按 `value` 认）：`/sessions` 与 `/load` 拿它把光标先放到当前那一段上。
+   * 不传就是第 0 行；传了而这一个 `value` 不在列表里（跨项目没搜到、被删了）也退回第 0 行。
+   */
+  initialValue?: string;
+}
+
 export type WizardEntryStep =
   | { kind: "menu" }
   | { kind: "mcp"; scope: McpEditableScope }

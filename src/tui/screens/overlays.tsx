@@ -48,6 +48,7 @@ export function PickerOverlay({
   items,
   columns,
   maxRows,
+  initialValue,
   onPick,
 }: {
   title: string;
@@ -55,6 +56,13 @@ export function PickerOverlay({
   /** 终端宽度：面板按它算自己该多宽、最多能有多宽 */
   columns: number;
   maxRows: number;
+  /**
+   * 打开时光标先停在哪一行，按 `value` 认（`/sessions` 与 `/load` 拿它把光标先放到当前那一段上）。
+   *
+   * 不传就是第 0 行；传了而它不在 `items` 里（跨项目没搜到、它被删了）也退回第 0 行 ——
+   * 光标总得压在一行上，而「那一行没了」不是能报给人的一声错。
+   */
+  initialValue?: string;
   onPick: (value: string | null) => void;
 }) {
   useInput((input, key) => {
@@ -66,6 +74,10 @@ export function PickerOverlay({
     ["Esc", t("ui.cancel")],
   ];
   const titleText = `? ${title}`;
+  // 默认选中的那一行：按 `value` 认。没给与找不到（`-1`）同一条路 —— 都落回第 0 行
+  const found =
+    initialValue === undefined ? -1 : items.findIndex((item) => item.value === initialValue);
+  const initialIndex = Math.max(0, found);
   const width = panelWidth(
     columns,
     Math.max(pickerContentWidth(items), hintRowWidth(hints), displayWidth(titleText)),
@@ -76,6 +88,7 @@ export function PickerOverlay({
         items={items}
         columns={panelInnerWidth(width)}
         maxRows={maxRows}
+        initialIndex={initialIndex}
         onSelect={(v) => onPick(v)}
       />
     </Panel>

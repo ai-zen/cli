@@ -946,6 +946,50 @@ describe("命令层：接到会话那一面与宿主的过程表上", () => {
   }, 20_000);
 });
 
+// ═════════════════════════ 会话选择器：默认选中当前那一段 ═════════════════════════
+
+describe("会话选择器：默认选中当前那一段", () => {
+  /**
+   * 全链那一条：命令层递 `{ initialValue }` 给 `pick` → `pushPicker` → 覆盖层 → `PickerOverlay`
+   * 算成 `SelectList.initialIndex`。
+   *
+   * 三个文件各自有用例钉自己那一格（`handlers.test.ts` 钉递出去的默认项、`overlays.test.tsx` 钉
+   * 默认项算成那一行），这一条钉的是「接上了」：当前那一段摆在**第二行**，一级回车就落在它自己
+   * 身上 —— 走「已是当前会话」那条分支，不换屏、不重挂载。
+   */
+  it("`/sessions`：当前那一段在第二行，一级回车就选中它（只报一句「已是当前会话」）", async () => {
+    const rig = makeRig();
+    const calls: CommandCall[] = [];
+    const commandApi = fakeCommandApi(
+      {
+        // 顺序照宿主给的：当前那一段排在后面（光标默认不该压在它上面）
+        "session.list": () => ({
+          sessions: [
+            sessionRow("sess-2", { name: "别的一段" }),
+            sessionRow("sess-1", { name: "当前那段" }),
+          ],
+        }),
+        "workspace.list": () => [],
+      },
+      calls,
+    );
+    const { stdin, lastFrame, unmount } = mountChat({ rig, deps: { commandApi } });
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
+
+    await submit(stdin, lastFrame, "/sessions");
+    await waitFor(() => (lastFrame() ?? "").includes(t("cmd.sessions.title")));
+
+    // 画出来 ≠ 有人接键：浮层的 `useInput` 订阅在这之后一拍才写进 messages
+    await waitUntilRenderFlush();
+
+    // 一下回车就结算：选中的是当前那一段（否则会交给 `exit({ load })` 换屏，那一条不上屏）
+    stdin.write("\r");
+    await waitFor(() => (lastFrame() ?? "").includes(t("cmd.sessions.already")));
+    expect(rig.procedures()).not.toContain("session.create");
+    unmount();
+  });
+});
+
 // ═══════════════════════════ 简洁 / 详细模式 ═══════════════════════════
 
 describe("简洁 / 详细模式：/brief 在同一屏里换画法", () => {

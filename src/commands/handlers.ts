@@ -65,7 +65,13 @@ import {
   parseCommandArgs,
   type CommandName,
 } from "./registry.js";
-import type { CommandApi, CommandLiveSession, SelectItem, WizardEntryStep } from "./types.js";
+import type {
+  CommandApi,
+  CommandLiveSession,
+  PickOptions,
+  SelectItem,
+  WizardEntryStep,
+} from "./types.js";
 import type { MessageViewMode } from "../tui/screens/messages-view.js";
 
 export interface ChatCommandHost {
@@ -86,7 +92,18 @@ export interface ChatCommandHost {
   openKeyEditor: () => Promise<unknown>;
   ensureKey: (endpointId: string) => Promise<boolean>;
   doExit: () => void;
-  pick: (title: string, items: SelectItem<string>[]) => Promise<string | null>;
+  /**
+   * 弹一屏选择器，交回选中的那一个 `value`（取消就是 `null`）。
+   *
+   * 第三格是附加项（{@link PickOptions}）：今天只有一格 `initialValue` —— 光标先停在哪一行
+   * （按 `value` 认，`/sessions` 与 `/load` 拿它把光标先放到当前会话那一段上）。不传就是第 0 行，
+   * 别的选择器（`/ws` / `/model` / `/agent` / `/think` …）就是那样。
+   */
+  pick: (
+    title: string,
+    items: SelectItem<string>[],
+    options?: PickOptions,
+  ) => Promise<string | null>;
   askForm: (title: string, schema: FormSchemaView) => Promise<FormAnswerView | null>;
   runNpm?: RunNpm;
   newSession: () => Promise<string>;
@@ -283,7 +300,9 @@ const cmdLoad: CommandHandler = async ({ session, api, push, args, exit, pick })
       : item.id,
   }));
   const title = allWorkspaces ? t("cmd.load.titleAll") : t("cmd.load.titleReplacing");
-  const choice = await pick(title, allItems);
+  // 光标先落在当前这一段上（那行标着「（当前）」）：回车即落在它自己身上。它不在这一份列表里
+  // （跨项目没搜到、被删了）时由选择器退回第一行
+  const choice = await pick(title, allItems, { initialValue: session.sessionId });
   if (choice == null) {
     push(t("cmd.load.cancelled"));
     return;
@@ -338,7 +357,9 @@ const cmdSessions: CommandHandler = async ({
     value: row.session.id,
     hint: sessionHint(row),
   }));
-  const choice = await pick(t("cmd.sessions.title"), items);
+  // 光标先落在当前这一段上（`--all` 那一档它排在哪儿都不一定）：回车即落在它自己身上，
+  // 走「已是当前会话」那条分支。它不在列表里时由选择器退回第一行
+  const choice = await pick(t("cmd.sessions.title"), items, { initialValue: currentId });
   if (choice == null) {
     push(t("cmd.sessions.cancelled"));
     return;
@@ -353,7 +374,7 @@ const cmdSessions: CommandHandler = async ({
 function sessionHint(row: SessionListRow): string {
   const parts: string[] = [];
   if (row.session.pinned) parts.push(t("cmd.sessions.pinned"));
-  if (row.live !== null) parts.push(...activityHint(row.live));
+  parts.push(...activityHint(row));
   parts.push(shortId(row.session.id));
   parts.push(
     row.session.modelId === null
@@ -370,17 +391,34 @@ function sessionHint(row: SessionListRow): string {
 /**
  * 这一段此刻在干什么，人话那一句。
  *
- * 三档读的是 `state`（`working` / `pending` / `idle`，会话那一面折出来的），不是 `status`：`status` 是
- * 流上那一片（`running` / `idle` / `unknown`），它的 `unknown` 不是第三档运行态 —— 把它画成一个状态灯，
- * 界面上就会出现一句「这一段不知道在干什么」，而真相是这条路上看不见它了。所以 `null` 那一档什么都不说。
+ * 事实读的是**行上那几格**（`session.list` 打开这一屏那一刻问回来的快照）：`alive` / `state` /
+ * `queued` 是宿主按活在的那一段现算的（`records.ts` 的 `sessionViewOf`），所以表上**每一段**都说得出
+ * 自己此刻在干什么 —— 不再只限本进程 enter 过的那几段（`row.live` 是本进程挂着的，切走的那一段
+ * 照旧开着，但没切过去过的那些行在它里面根本没有）。
+ *
+ * 三档读的是 `state`（`working` / `pending` / `idle`），不是 `status`：`status` 是流上那一片
+ * （`running` / `idle` / `unknown`），它的 `unknown` 不是第三档运行态 —— 把它画成一个状态灯，界面上
+ * 就会出现一句「这一段不知道在干什么」，而真相是这条路上看不见它了。所以没有活物（`state` 那一格
+ * 不出现）时这一句什么都不说，与 `alive: true` 的「在，但看不出在干什么」不是一回事。
+ *
+ * 本地那一段（`row.live !== null`）仍多知道两件行上说不出的：
+ * - 正在跑的那一步的**具体句子**（`phaseText`：「调用工具…」）；行上只给得出通用的「处理中」，
+ *   所以有它就优先用那一句 —— 它只在行上说的是 `working` 时才有意义（行上不忙，那句话就是旧的）。
+ * - 压着的条数：`inboxPending` 比行上的 `queued` 更贴近此刻（本地这一份是流上来的，行上是快照），
+ *   它大于 0 就报它，否则才退回行上的 `queued`。
  */
-function activityHint(live: CommandLiveSession): string[] {
+function activityHint(row: SessionListRow): string[] {
   const parts: string[] = [];
-  if (live.alive === false) parts.push(t("cmd.sessions.dead"));
-  else if (live.state === "working") parts.push(live.phaseText ?? t("cmd.sessions.working"));
-  else if (live.state === "pending") parts.push(t("cmd.sessions.queued"));
-  else if (live.state === "idle") parts.push(t("cmd.sessions.idle"));
-  if (live.inboxPending > 0) parts.push(t("cmd.sessions.inboxPending", { n: live.inboxPending }));
+  const { session, live } = row;
+  if (!session.alive) parts.push(t("cmd.sessions.dead"));
+  else if (session.state === "working") {
+    parts.push(live?.phaseText ?? t("cmd.sessions.working"));
+  } else if (session.state === "pending") parts.push(t("cmd.sessions.queued"));
+  else if (session.state === "idle") parts.push(t("cmd.sessions.idle"));
+  // 正在交接那一段：借用现成的那一句（`phase.handoff`），不另造一条词
+  if (session.handingOff) parts.push(t("phase.handoff"));
+  const pending = live !== null && live.inboxPending > 0 ? live.inboxPending : session.queued;
+  if (pending > 0) parts.push(t("cmd.sessions.inboxPending", { n: pending }));
   return parts;
 }
 

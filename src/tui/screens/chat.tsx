@@ -761,7 +761,7 @@ export function Chat(props: ChatScreenProps) {
       return endpointHasKey(parseConfigDocument({ endpoints }), endpointId);
     },
     doExit,
-    pick: (title, items) => pushPicker(title, items),
+    pick: (title, items, options) => pushPicker(title, items, options),
     askForm: (title, schema) => pushForm({ message: title, requestedSchema: schema }),
     newSession: () => deps.sessions.newSegment(),
     liveSessions: deps.sessions.list().map((live) => ({
@@ -1399,6 +1399,9 @@ export function Chat(props: ChatScreenProps) {
       items={pickerState.items}
       columns={cols}
       maxRows={pickerRows}
+      {...(pickerState.initialValue === undefined
+        ? {}
+        : { initialValue: pickerState.initialValue })}
       onPick={answerPicker}
     />
   ) : formState ? (

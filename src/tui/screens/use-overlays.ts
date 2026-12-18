@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import type { FormActionView, FormAnswerView, FormSchemaView } from "../../types/index.js";
 import type { SelectItem } from "../components.js";
+import type { PickOptions } from "../../commands/types.js";
 
 export interface AskedForm {
   message: string;
@@ -13,6 +14,8 @@ export type OverlayLayer =
       kind: "picker";
       title: string;
       items: SelectItem<string>[];
+      /** 打开时光标先压在哪一行（按 `value` 认）；没有就是第 0 行 */
+      initialValue?: string;
       resolve: (value: string | null) => void;
     }
   | {
@@ -31,7 +34,11 @@ export type OverlayLayer =
 
 export interface ChatOverlays {
   top: OverlayLayer | null;
-  pushPicker: (title: string, items: SelectItem<string>[]) => Promise<string | null>;
+  pushPicker: (
+    title: string,
+    items: SelectItem<string>[],
+    options?: PickOptions,
+  ) => Promise<string | null>;
   pushForm: (request: AskedForm) => Promise<FormAnswerView>;
   pushDetail: (title: string, lines: readonly string[]) => Promise<void>;
   answerPicker: (value: string | null) => void;
@@ -51,8 +58,14 @@ export function useChatOverlays(): ChatOverlays {
   );
 
   const pushPicker = useCallback(
-    (title: string, items: SelectItem<string>[]) =>
-      push<string | null>((resolve) => ({ kind: "picker", title, items, resolve })),
+    (title: string, items: SelectItem<string>[], options?: PickOptions) =>
+      push<string | null>((resolve) => ({
+        kind: "picker",
+        title,
+        items,
+        ...(options?.initialValue === undefined ? {} : { initialValue: options.initialValue }),
+        resolve,
+      })),
     [push],
   );
 

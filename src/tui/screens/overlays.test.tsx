@@ -14,7 +14,7 @@ import { until } from "../../test-support/clock.js";
 // 英文默认档）。
 afterEach(() => setLocale(DEFAULT_LOCALE));
 
-function mount() {
+function mount(initialValue?: string) {
   const picked: (string | null)[] = [];
   const { stdin, lastFrame, unmount } = render(
     <PickerOverlay
@@ -25,6 +25,7 @@ function mount() {
       ]}
       columns={80}
       maxRows={10}
+      {...(initialValue === undefined ? {} : { initialValue })}
       onPick={(value) => picked.push(value)}
     />,
   );
@@ -32,8 +33,8 @@ function mount() {
 }
 
 /** 浮层画出来、并且「按键有人接」的状态 —— 敲任何键之前都要先到这个状态 */
-async function mounted() {
-  const p = mount();
+async function mounted(initialValue?: string) {
+  const p = mount(initialValue);
   await until(() => p.frame().includes("选一个"), "选择浮层画出来");
   await waitUntilRenderFlush();
   return p;
@@ -59,6 +60,27 @@ describe("PickerOverlay", () => {
 
   it("回车选中高亮项（Ctrl+C 不误伤正常选择）", async () => {
     const p = await mounted();
+    p.stdin.write("\r");
+    await until(() => p.picked.length > 0, "回车被结算成选中");
+    expect(p.picked).toEqual(["a"]);
+    p.unmount();
+  });
+
+  /**
+   * 默认项（`initialValue`）：`/sessions` 与 `/load` 拿它把光标先压在当前那一段上 —— 一级回车就
+   * 落在它自己身上，不用先按好几下 ↓。这里钉的是「按 value 认，算成 `SelectList` 的 `initialIndex`」。
+   */
+  it("给了默认项（`initialValue`）：第一下回车就交回那一个 value", async () => {
+    const p = await mounted("b");
+    p.stdin.write("\r");
+    await until(() => p.picked.length > 0, "回车被结算成选中");
+    expect(p.picked).toEqual(["b"]);
+    p.unmount();
+  });
+
+  /** 默认项不在列表里（跨项目没搜到、它被删了）：退回第 0 行，不报错也不空着手 */
+  it("默认项不在列表里：退回第 0 行", async () => {
+    const p = await mounted("no-such-value");
     p.stdin.write("\r");
     await until(() => p.picked.length > 0, "回车被结算成选中");
     expect(p.picked).toEqual(["a"]);
