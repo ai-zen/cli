@@ -9,9 +9,17 @@ import { t } from "../../i18n/index.js";
  */
 export const CHAT_INPUT_PREFIX_WIDTH = 5;
 
-/** 折行宽度：终端宽减左边那 5 列（整屏留白 2 + 竖线 1 + 块内边距 2），右边再让出块的内边距 2 列 */
+/**
+ * 右边让出几列：块内边距 2 列 + 整屏留白 2 列 = 4。
+ *
+ * 从前这里只减了块的那 2 列（`columns - 7`），漏掉整屏右侧留白那 2 列：折行按比真实内容区宽 2 列算，
+ * 到渲染时 overflow 就由 ink 的 `wrap="truncate"` 兜底，末尾补出来的 `…` 会把光标前一个字顶掉。
+ */
+export const CHAT_INPUT_SUFFIX_WIDTH = 4;
+
+/** 折行宽度：终端宽减左右两侧留白、竖线与块内边距（左 5 + 右 4） */
 export function chatInputWidth(columns: number): number {
-  return Math.max(4, columns - CHAT_INPUT_PREFIX_WIDTH - 2);
+  return Math.max(4, columns - CHAT_INPUT_PREFIX_WIDTH - CHAT_INPUT_SUFFIX_WIDTH);
 }
 
 export function inputLines(text: string, columns: number): string[] {

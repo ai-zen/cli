@@ -51,7 +51,7 @@ import {
   type StatusBarProps,
   type StatusBlock,
 } from "../components.js";
-import { graphemes, layoutInput, usableFrameRows, wrapText } from "../text.js";
+import { clipCells, graphemes, layoutInput, usableFrameRows, wrapText } from "../text.js";
 import type { NoticeView } from "../../types/index.js";
 import { toDefinition } from "../../agents-store.js";
 import type { AgentDefinition, AppConfig } from "../../config.js";
@@ -1307,10 +1307,11 @@ export function Chat(props: ChatScreenProps) {
   // 候选浮层能吃几行：底部那一列上面还剩几行（整帧 − 底部实测）。它浮在正文上，不占排版的行
   const menuCapacity = Math.max(1, frameRows - chrome.bottom);
   const isPlaceholder = input.length === 0;
+  const inputWidth = chatInputWidth(cols);
   const inputLayout = layoutInput(
     isPlaceholder ? t("input.placeholder") : input,
     isPlaceholder ? 0 : cursor,
-    chatInputWidth(cols),
+    inputWidth,
   );
   const bodyLines = inputLayout.lines;
   const inputWin = inputWindow(bodyLines.length, inputLayout.cursorRow);
@@ -1453,10 +1454,11 @@ export function Chat(props: ChatScreenProps) {
                 >
                   {shownLines.map((line, i) => {
                     if (isPlaceholder) {
+                      // 占位符那一行也不交给 ink 的 truncate：宽了按显示宽裁掉，绝不补第二个 `…`
                       return (
-                        <Text key={i} wrap="truncate" dimColor={overlayOpen}>
+                        <Text key={i} dimColor={overlayOpen}>
                           <Text color={theme.dim} dimColor={overlayOpen}>
-                            {line}
+                            {clipCells(line, inputWidth)}
                           </Text>
                         </Text>
                       );
@@ -1467,6 +1469,7 @@ export function Chat(props: ChatScreenProps) {
                           key={i}
                           tone={promptTone}
                           dim={overlayOpen}
+                          width={inputWidth}
                           before={cursorBefore}
                           at={cursorAt}
                           after={cursorAfter}
@@ -1475,8 +1478,8 @@ export function Chat(props: ChatScreenProps) {
                       );
                     }
                     return (
-                      <Text key={i} color={theme.assistant} wrap="truncate" dimColor={overlayOpen}>
-                        {line}
+                      <Text key={i} color={theme.assistant} dimColor={overlayOpen}>
+                        {clipCells(line, inputWidth)}
                       </Text>
                     );
                   })}

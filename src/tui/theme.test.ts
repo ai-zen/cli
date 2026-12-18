@@ -15,6 +15,8 @@ import {
   LOGO_WIDE,
   LOGO_WIDE_WIDTH,
   LOGO_COMPACT,
+  contrastRatio,
+  readableTextOn,
 } from "./theme.js";
 
 describe("颜色工具", () => {
@@ -123,6 +125,22 @@ describe("终端底色 → 灰阶（surfaceRamp）", () => {
       theme.surface = before.surface;
       theme.surfaceRaised = before.surfaceRaised;
     }
+  });
+});
+
+describe("readableTextOn（按底色挑前景色）", () => {
+  it("三档光标底色都挑出 >= 4.5 对比度的前景；深底挑浅墨、浅底挑深墨", () => {
+    for (const tone of [theme.brand[0], theme.running, theme.warn]) {
+      const fg = readableTextOn(tone);
+      expect(contrastRatio(fg, tone), tone).toBeGreaterThanOrEqual(4.5);
+      // 这三个 tone 都是亮底：应挑那支深墨
+      expect(parseHex(fg)[0]).toBeLessThan(0x40);
+    }
+    // 深色终端推出来的 surface / 亮色终端推出来的 surface 都能读
+    expect(contrastRatio(readableTextOn("#262626"), "#262626")).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(readableTextOn("#f0f0f0"), "#f0f0f0")).toBeGreaterThanOrEqual(4.5);
+    expect(parseHex(readableTextOn("#262626"))[0]).toBeGreaterThan(0xc0);
+    expect(parseHex(readableTextOn("#f0f0f0"))[0]).toBeLessThan(0x40);
   });
 });
 

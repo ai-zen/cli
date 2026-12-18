@@ -1707,6 +1707,40 @@ describe("输入框：历史与多行草稿", () => {
     expect(frame).not.toContain("L10");
     unmount();
   });
+
+  it("空草稿占位符那一行照常显示，且只有文案自带那一个省略号（不再叠截断补的）", async () => {
+    const { lastFrame, unmount } = mountChat();
+    await waitReady(lastFrame);
+    const frame = lastFrame() ?? "";
+    const inputLine = inputLineOf(frame);
+    expect(inputLine).toContain(t("input.placeholder"));
+    expect(countOf(inputLine, "…")).toBe(1);
+    expect(frame.split("\n").length).toBeLessThanOrEqual(24);
+    unmount();
+  });
+
+  it("长草稿含中文与宽符号：输入块不出现省略号、整帧行数不炸；光标在行尾与行中都一样", async () => {
+    const draft = "中文⚡".repeat(25);
+    const { stdin, lastFrame, unmount } = mountChat({ props: { initialInput: draft } });
+    await waitReady(lastFrame);
+    await waitUntilRenderFlush();
+    let frame = lastFrame() ?? "";
+    // 草稿确实折成了多行（按输入块内宽 91 列折，不是整串挤在一行里）
+    expect(frame.split("\n").filter((row) => row.includes("中文")).length).toBeGreaterThan(1);
+    expect(frame).not.toContain("…");
+    const endRows = frame.split("\n").length;
+    expect(endRows).toBeLessThanOrEqual(24);
+
+    // 光标从行尾往左挪 4 个字素 → 停在第二行行中（前后都有字），再插一个标记确认它真在那儿
+    for (let i = 0; i < 4; i += 1) stdin.write("\u001b[D");
+    await waitUntilRenderFlush();
+    stdin.write("★");
+    await waitFor(() => (lastFrame() ?? "").includes("★"));
+    frame = lastFrame() ?? "";
+    expect(frame).not.toContain("…");
+    expect(frame.split("\n").length).toBeLessThanOrEqual(endRows);
+    unmount();
+  });
 });
 
 describe("续接意图透传（resume）", () => {

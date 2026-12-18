@@ -1,5 +1,14 @@
 import { describe, it, expect } from "vitest";
-import { clusterWidth, displayWidth, graphemes, layoutInput, wrapText, clipWidth } from "./text.js";
+import {
+  clusterWidth,
+  displayWidth,
+  graphemes,
+  layoutInput,
+  wrapText,
+  clipWidth,
+  clipCells,
+  clipCellsStart,
+} from "./text.js";
 
 /**
  * 字素簇（grapheme cluster）与显示宽度。
@@ -176,5 +185,27 @@ describe("wrapText / displayWidth：纯文本折行（CJK 与换行）", () => {
     expect(displayWidth("中文")).toBe(4);
     expect(wrapText("中文中文中文", 4)).toEqual(["中文", "中文", "中文"]);
     expect(wrapText("a\nb", 10)).toEqual(["a", "b"]);
+  });
+});
+
+describe("clipCells / clipCellsStart：按显示宽裁、不补省略号", () => {
+  it("裁到不超宽、不拆宽字符与 emoji 簇，也不追加 …", () => {
+    expect(clipCells("中文⚡✌️", 5)).toBe("中文");
+    expect(clipCells("中文⚡✌️", 7)).toBe("中文⚡");
+    expect(clipCells("中文⚡✌️", 2)).toBe("中");
+    expect(clipCells("abc", 10)).toBe("abc");
+    expect(clipCells("abc", 0)).toBe("");
+    for (const out of [clipCells("中文⚡✌️", 5), clipCellsStart("中文⚡✌️", 5)]) {
+      expect(out).not.toContain("…");
+      expect(displayWidth(out)).toBeLessThanOrEqual(5);
+      // 裁出来仍是完整字素簇（不是半个 ✌️ / 中文）
+      expect(graphemes(out).join("")).toBe(out);
+    }
+  });
+
+  it("clipCellsStart 保留右侧尾巴（离光标最近的那几个簇）", () => {
+    expect(clipCellsStart("abcd", 2)).toBe("cd");
+    expect(clipCellsStart("中文⚡", 4)).toBe("文⚡");
+    expect(clipCellsStart("中文", 10)).toBe("中文");
   });
 });

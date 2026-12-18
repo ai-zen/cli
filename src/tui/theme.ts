@@ -121,6 +121,40 @@ export function toHex([r, g, b]: RGB): string {
   return `#${c(r)}${c(g)}${c(b)}`;
 }
 
+/** WCAG 相对亮度（sRGB 线性化）：挑前景色时看的是这个，不是 0.299/0.587/0.114 那张近似表 */
+function relativeLuminance(hex: string): number {
+  const [r, g, b] = parseHex(hex).map((channel) => {
+    const c = channel / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+}
+
+/** 两色的对比度（1–21，WCAG 的算法） */
+export function contrastRatio(a: string, b: string): number {
+  const first = relativeLuminance(a);
+  const second = relativeLuminance(b);
+  return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
+}
+
+/**
+ * 坐在某块底色上的字该用什么前景色：在深墨与浅墨里挑对比度高的那个。
+ *
+ * 虚拟光标那一格用 `tone` 当底色（闲时品牌青、生成中蓝、收信闸拉上时黄），若固定挑一个近白或近黑，
+ * 总有一档（或浅色终端里由 OSC 11 推出来的那层灰底）读不出来；真按底色算才不会挑瞎。
+ *
+ * 这两个墨色**不进 theme 档位**：它们只给「拿某个背景现算前景」用，不是可换肤的语义槽。用带一点蓝的
+ * 近黑 / 近白而不是纯黑纯白，是让它跟这套 slate 色板坐在一起；实际对比度对整套 tone 都 >= 6.8。
+ */
+const DARK_INK = "#0b1220";
+const LIGHT_INK = "#f8fafc";
+
+export function readableTextOn(background: string): string {
+  return contrastRatio(background, DARK_INK) >= contrastRatio(background, LIGHT_INK)
+    ? DARK_INK
+    : LIGHT_INK;
+}
+
 export function mixColor(a: string, b: string, t: number): string {
   const [r1, g1, b1] = parseHex(a);
   const [r2, g2, b2] = parseHex(b);
