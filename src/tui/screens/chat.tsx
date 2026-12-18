@@ -1179,26 +1179,27 @@ export function Chat(props: ChatScreenProps) {
    * 底下那几块占几行、转录区剩几行 —— **量出来的**，不是按内容预演出来的。
    *
    * 三格各是什么：`transcript` = 转录区（`flexGrow` 的那个盒子）此刻的高，它同时就是一屏能放几行；
-   * `bottom` = 底部那一整列（输入块 + 状态栏 + 键位提示 + 菜单…）自然排下来占的高；`menu` = 其中
-   * 快捷键菜单那一段占的高。菜单能吃几行 = 整帧行数 −（底部 − 菜单自己）。
+   * `bottom` = 底部那一整列（通知栏 + 排队区 + 输入块 + 键位提示…）自然排下来占的高；`foot` = 其中
+   * 「输入块 + 键位提示」那一截 —— 候选浮层的下沿就贴在它的上沿（输入块的上沿）。
+   * 菜单能吃几行 = 整帧行数 − 底部那一整列：从输入块上沿往上，最远到转录区的顶。
    *
    * 为什么不按内容算：输入折几行、通知折几行、状态栏折几行都得跟 ink 各算一遍，两边一分叉就出事。
    * 这里只量 ink 排完的结果。
    */
   const transcriptBoxRef = useRef<DOMElement | null>(null);
   const bottomBoxRef = useRef<DOMElement | null>(null);
-  const menuBoxRef = useRef<DOMElement | null>(null);
-  const [chrome, setChrome] = useState({ transcript: 0, bottom: 0, menu: 0 });
+  const footBoxRef = useRef<DOMElement | null>(null);
+  const [chrome, setChrome] = useState({ transcript: 0, bottom: 0, foot: 0 });
   useEffect(() => {
     const measured = {
       transcript: transcriptBoxRef.current ? measureElement(transcriptBoxRef.current).height : 0,
       bottom: bottomBoxRef.current ? measureElement(bottomBoxRef.current).height : 0,
-      menu: menuBoxRef.current ? measureElement(menuBoxRef.current).height : 0,
+      foot: footBoxRef.current ? measureElement(footBoxRef.current).height : 0,
     };
     setChrome((prev) =>
       prev.transcript === measured.transcript &&
       prev.bottom === measured.bottom &&
-      prev.menu === measured.menu
+      prev.foot === measured.foot
         ? prev
         : measured,
     );
@@ -1376,8 +1377,8 @@ export function Chat(props: ChatScreenProps) {
   // 转录区能放几行是**量出来的**（`chrome.transcript`）：首帧还没量到就当 0 行，量完自动重排一次
   const layout = computeChatLayout({ transcript, viewTop, visibleRows: chrome.transcript });
   layoutRef.current = layout;
-  // 快捷键菜单能吃几行：整帧行数 −（底部实测 − 菜单自己那几行）
-  const menuCapacity = Math.max(1, frameRows - (chrome.bottom - chrome.menu));
+  // 候选浮层能吃几行：底部那一列上面还剩几行（整帧 − 底部实测）。它浮在正文上，不占排版的行
+  const menuCapacity = Math.max(1, frameRows - chrome.bottom);
   const isPlaceholder = input.length === 0;
   const inputLayout = layoutInput(
     isPlaceholder ? t("input.placeholder") : input,
@@ -1509,82 +1510,100 @@ export function Chat(props: ChatScreenProps) {
               <PastedImagesBar count={attachmentCount} dim={overlayOpen} />
             ) : null}
 
-            {!overlayOpen && menuWant > 0 ? (
-              <Box ref={menuBoxRef} flexDirection="column">
-                <BottomMenu
-                  items={menuItems}
-                  selected={menuIndex}
-                  maxRows={menuCapacity}
-                  columns={cols}
-                  topLine={scanningFiles ? t("mention.scanning") : undefined}
-                  dim={overlayOpen}
-                />
-              </Box>
-            ) : null}
-
             <InboxArea items={inboxItems} columns={cols} dim={overlayOpen} />
 
             {/*
              * 输入块（照 opencode 的 Prompt）：左边一条实心色块当竖线（颜色说的是此刻什么状态），右边是
              * 比终端底色只亮一档的底块，块内左右各 2 列、上下各 1 行内边距；模型/用量那几格就在块里
              * （opencode 的 PromptFooter 也在块里）。块下面不画收边字符 —— 底色块的边自己就是边。
+             *
+             * 输入块与键位提示包成一截（`footBoxRef`）：那两样实测加起来有多高，候选浮层的下沿就量到
+             * 哪儿（`bottom={chrome.foot}` = 输入块的上沿）。
              */}
-            <Box flexDirection="row" width={cols - 4}>
-              <Box width={1} flexShrink={0} backgroundColor={promptTone} />
-              <Box
-                flexDirection="column"
-                width={cols - 5}
-                paddingLeft={2}
-                paddingRight={2}
-                paddingTop={1}
-                paddingBottom={1}
-                backgroundColor={theme.surface}
-              >
-                {shownLines.map((line, i) => {
-                  if (isPlaceholder) {
-                    return (
-                      <Text key={i} wrap="truncate" dimColor={overlayOpen}>
-                        <Text color={theme.dim} dimColor={overlayOpen}>
-                          {line}
+            <Box ref={footBoxRef} flexDirection="column">
+              <Box flexDirection="row" width={cols - 4}>
+                <Box width={1} flexShrink={0} backgroundColor={promptTone} />
+                <Box
+                  flexDirection="column"
+                  width={cols - 5}
+                  paddingLeft={2}
+                  paddingRight={2}
+                  paddingTop={1}
+                  paddingBottom={1}
+                  backgroundColor={theme.surface}
+                >
+                  {shownLines.map((line, i) => {
+                    if (isPlaceholder) {
+                      return (
+                        <Text key={i} wrap="truncate" dimColor={overlayOpen}>
+                          <Text color={theme.dim} dimColor={overlayOpen}>
+                            {line}
+                          </Text>
                         </Text>
+                      );
+                    }
+                    if (i === cursorRowIndex) {
+                      return (
+                        <CursorInputRow
+                          key={i}
+                          tone={promptTone}
+                          dim={overlayOpen}
+                          before={cursorBefore}
+                          at={cursorAt}
+                          after={cursorAfter}
+                          onMeasure={onCursorMeasure}
+                        />
+                      );
+                    }
+                    return (
+                      <Text key={i} color={theme.assistant} wrap="truncate" dimColor={overlayOpen}>
+                        {line}
                       </Text>
                     );
-                  }
-                  if (i === cursorRowIndex) {
-                    return (
-                      <CursorInputRow
-                        key={i}
-                        tone={promptTone}
-                        dim={overlayOpen}
-                        before={cursorBefore}
-                        at={cursorAt}
-                        after={cursorAfter}
-                        onMeasure={onCursorMeasure}
-                      />
-                    );
-                  }
-                  return (
-                    <Text key={i} color={theme.assistant} wrap="truncate" dimColor={overlayOpen}>
-                      {line}
-                    </Text>
-                  );
-                })}
-                <StatusBar blocks={metaBlocks} columns={metaColumns} dim={overlayOpen} inset={0} />
+                  })}
+                  <StatusBar
+                    blocks={metaBlocks}
+                    columns={metaColumns}
+                    dim={overlayOpen}
+                    inset={0}
+                  />
+                </Box>
               </Box>
-            </Box>
 
-            {/* 键位提示在块下面、终端底色上（opencode 最下面那行  esc interrupt …  ctrl+p commands），
-                与上面那块之间空一行 —— 上面是「块」，这一行是「块外面的话」，不留一行分不开 */}
-            {hintPadLines > 0 ? <Box height={1} /> : null}
-            {hintLines.map((line, i) => (
-              <Box key={i} paddingX={1}>
-                <Text color={theme.dim} wrap="truncate" dimColor={overlayOpen}>
-                  {line}
-                </Text>
-              </Box>
-            ))}
+              {/* 键位提示在块下面、终端底色上（opencode 最下面那行  esc interrupt …  ctrl+p commands），
+                  与上面那块之间空一行 —— 上面是「块」，这一行是「块外面的话」，不留一行分不开 */}
+              {hintPadLines > 0 ? <Box height={1} /> : null}
+              {hintLines.map((line, i) => (
+                <Box key={i} paddingX={1}>
+                  <Text color={theme.dim} wrap="truncate" dimColor={overlayOpen}>
+                    {line}
+                  </Text>
+                </Box>
+              ))}
+            </Box>
           </Box>
         </Box>
+
+        {/*
+         * 候选浮层（`/` 的命令提示与 `@` 的文件提示）：绝对定位在输入块的上沿（`bottom={chrome.foot}`
+         * 量的是「输入块 + 键位提示」那一截的实测高），往上生长。
+         *
+         * 为什么不摆在底部那一列里：那一列的每一行都从转录区的口袋里掏 —— 候选一弹出来，正文就被顶走
+         * 几行。浮在正文上、不进排版账，写的时候看的是同一条消息、同一条命令。
+         * 它与选择器 / 表单 / 详情那层浮层互斥（那几层开着时候选让位），所以写在它们前面。
+         */}
+        {!overlayOpen && menuWant > 0 ? (
+          <Box position="absolute" left={2} bottom={chrome.foot}>
+            <BottomMenu
+              items={menuItems}
+              selected={menuIndex}
+              maxRows={menuCapacity}
+              columns={cols}
+              tone={promptTone}
+              topLine={scanningFiles ? t("mention.scanning") : undefined}
+            />
+          </Box>
+        ) : null}
 
         {/* 浮层写在最后：ink 按渲染次序往格子坐标上盖字，后写的压住先写的 */}
         {overlay === null ? null : (

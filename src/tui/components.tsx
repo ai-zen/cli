@@ -344,55 +344,85 @@ export interface BottomMenuProps {
   selected: number;
   maxRows: number;
   columns: number;
+  /** 左侧那条竖线的颜色（与输入块那条同一个色：`promptTone`） */
+  tone: string;
   topLine?: string;
-  dim?: boolean;
 }
 
-const MENU_INDENT = 4;
+/** 与输入块同一个几何：整屏左右各留 2 列，块是 `columns - 4` 宽、左边 1 列竖线、块内左右各 2 列 */
+const MENU_SCREEN_INSET = 2;
+const MENU_BAR_WIDTH = 1;
+const MENU_PADDING_X = 2;
+/** 选中标记「▪ 」占两列 */
+const MENU_MARKER_WIDTH = 2;
 const MENU_GAP = 2;
 const MENU_HINT_MIN = 4;
 
-export function BottomMenu({ items, selected, maxRows, columns, topLine, dim }: BottomMenuProps) {
+/** 候选块的外框宽度：与输入块同宽 */
+function menuWidth(columns: number): number {
+  return Math.max(8, columns - MENU_SCREEN_INSET * 2);
+}
+
+/**
+ * 候选块（`/` 的命令提示与 `@` 的文件提示共用）。
+ *
+ * 它是**浮层**：由屏上那一层绝对定位在输入块上沿（`chat.tsx`），不占排版的行 —— 从前它摆在底部那一列里，
+ * 一弹出来就把转录区挤矮几行，前面的正文被顶走。
+ *
+ * 样子照输入块来（左边一条实心竖线、比终端底色只亮一档的底块、块内左右各 2 列）：候选的文字与草稿的
+ * 第一个字对齐，读起来是输入框往上长出来的一截。所以底色必须是实心的 —— 浮层压在正文上，底块漏一行，
+ * 底下的字就从缝里透出来。上下不给内边距：每一条候选自己就是一行。
+ */
+export function BottomMenu({ items, selected, maxRows, columns, tone, topLine }: BottomMenuProps) {
+  const width = menuWidth(columns);
+  const inner = Math.max(1, width - MENU_BAR_WIDTH - MENU_PADDING_X * 2);
   const innerRows = Math.max(0, maxRows - (topLine ? 1 : 0));
   const { from, to } = viewport(items.length, selected, innerRows);
   const active = Math.max(0, Math.min(selected, items.length - 1));
   const rows = alignColumns(
     items.slice(from, to),
-    Math.max(1, columns - MENU_INDENT),
+    Math.max(1, inner - MENU_MARKER_WIDTH),
     MENU_GAP,
     MENU_HINT_MIN,
   );
   return (
-    <Box flexDirection="column" paddingLeft={2}>
-      {topLine && maxRows > 0 ? (
-        <Text color={theme.faint} wrap="truncate" dimColor={dim}>
-          {topLine}
-        </Text>
-      ) : null}
-      {items
-        .slice(from, to)
-        .reverse()
-        .map((item, i) => {
-          const isActive = to - 1 - i === active;
-          const row = rows[to - 1 - i - from]!;
-          return (
-            <Box key={item.key}>
-              <Text wrap="truncate" dimColor={dim}>
-                <Text color={isActive ? theme.brand[0] : theme.dim} dimColor={dim}>
-                  {isActive ? "▪ " : "  "}
-                </Text>
-                <Text bold color={isActive ? theme.highlight : theme.assistant} dimColor={dim}>
-                  {row.label}
-                </Text>
-                {row.hint ? (
-                  <Text color={theme.dim} dimColor={dim}>
-                    {`${NBSP.repeat(MENU_GAP)}${row.hint}`}
+    <Box flexDirection="row" width={width} flexShrink={0}>
+      <Box width={MENU_BAR_WIDTH} flexShrink={0} backgroundColor={tone} />
+      <Box
+        flexDirection="column"
+        width={width - MENU_BAR_WIDTH}
+        paddingLeft={MENU_PADDING_X}
+        paddingRight={MENU_PADDING_X}
+        backgroundColor={theme.surface}
+      >
+        {topLine && maxRows > 0 ? (
+          <Text color={theme.faint} wrap="truncate">
+            {topLine}
+          </Text>
+        ) : null}
+        {items
+          .slice(from, to)
+          .reverse()
+          .map((item, i) => {
+            const isActive = to - 1 - i === active;
+            const row = rows[to - 1 - i - from]!;
+            return (
+              <Box key={item.key}>
+                <Text wrap="truncate">
+                  <Text color={isActive ? theme.brand[0] : theme.dim}>
+                    {isActive ? "▪ " : "  "}
                   </Text>
-                ) : null}
-              </Text>
-            </Box>
-          );
-        })}
+                  <Text bold color={isActive ? theme.highlight : theme.assistant}>
+                    {row.label}
+                  </Text>
+                  {row.hint ? (
+                    <Text color={theme.dim}>{`${NBSP.repeat(MENU_GAP)}${row.hint}`}</Text>
+                  ) : null}
+                </Text>
+              </Box>
+            );
+          })}
+      </Box>
     </Box>
   );
 }

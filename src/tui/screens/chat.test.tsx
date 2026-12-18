@@ -2364,6 +2364,33 @@ describe("转录：滚动态与显示起点", () => {
     unmount();
   });
 
+  it("候选是浮层：弹出来不顶走正文（转录区那几行一条不矮），下沿贴着输入块上沿", async () => {
+    const rig = makeRig();
+    const { stdin, lastFrame, unmount } = mountChat({ rig });
+    await waitReady(lastFrame);
+    for (let i = 0; i < 30; i += 1) {
+      rig.emit({
+        sessionUpdate: "user_message",
+        message: { id: `m${i}`, createdAt: i, role: AgentNS.Role.User, content: `第 ${i} 行` },
+      });
+    }
+    await waitFor(() => (lastFrame() ?? "").includes("第 29 行"));
+    const before = (lastFrame() ?? "").split("\n");
+    const bottomBefore = inputRowOf(before.join("\n"));
+
+    stdin.write("/c");
+    await waitFor(() => (lastFrame() ?? "").includes("/clear"));
+    const after = (lastFrame() ?? "").split("\n");
+
+    // 转录区顶那一行没动：候选若是排进底部那一列的（挤掉转录区几行），这一行会换成更后面的一句
+    expect(after[0]).toBe(before[0]);
+    // 底部那一段也没被顶走
+    expect(inputRowOf(after.join("\n"))).toBe(bottomBefore);
+    // 候选的下沿就贴在输入块上沿（中间只隔输入块自己那一行上内边距）
+    expect(inputRowOf(after.join("\n"))).toBe(rowOf(after.join("\n"), "/clear") + 2);
+    unmount();
+  });
+
   it("斜杠菜单自底部锚定：首项紧贴输入框，其余候选向上生长", async () => {
     const { stdin, lastFrame, unmount } = mountChat();
     await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));

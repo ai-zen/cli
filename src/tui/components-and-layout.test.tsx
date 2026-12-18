@@ -483,7 +483,7 @@ describe("StatusBar", () => {
   });
 });
 
-describe("BottomMenu（底部锚定菜单：`/` 与 `@` 共用）", () => {
+describe("BottomMenu（候选浮层：`/` 的命令与 `@` 的文件共用）", () => {
   const mk = (n: number) =>
     Array.from({ length: n }, (_, i) => ({ key: `k${i}`, label: `item${i}`, hint: `hint${i}` }));
   /** 只取非空行：ink 会把尾部空行也拼进 lastFrame */
@@ -491,7 +491,7 @@ describe("BottomMenu（底部锚定菜单：`/` 与 `@` 共用）", () => {
 
   it("第一项紧贴输入框（渲染在最底行），往上依次生长", () => {
     const { lastFrame, unmount } = render(
-      <BottomMenu items={mk(3)} selected={0} maxRows={3} columns={100} />,
+      <BottomMenu items={mk(3)} selected={0} maxRows={3} columns={100} tone={theme.accent} />,
     );
     const rows = rowsOf(lastFrame() ?? "");
     expect(rows).toHaveLength(3);
@@ -504,7 +504,7 @@ describe("BottomMenu（底部锚定菜单：`/` 与 `@` 共用）", () => {
 
   it("默认高亮最底部那一项（`hints[0]`）", () => {
     const { lastFrame, unmount } = render(
-      <BottomMenu items={mk(3)} selected={0} maxRows={3} columns={100} />,
+      <BottomMenu items={mk(3)} selected={0} maxRows={3} columns={100} tone={theme.accent} />,
     );
     const rows = rowsOf(lastFrame() ?? "");
     expect(rows[2]).toContain("▪");
@@ -515,7 +515,7 @@ describe("BottomMenu（底部锚定菜单：`/` 与 `@` 共用）", () => {
 
   it("放不下的从顶部丢弃：只保留前 maxRows 项，最远的候选先消失", () => {
     const { lastFrame, unmount } = render(
-      <BottomMenu items={mk(10)} selected={0} maxRows={4} columns={100} />,
+      <BottomMenu items={mk(10)} selected={0} maxRows={4} columns={100} tone={theme.accent} />,
     );
     const frame = lastFrame() ?? "";
     const rows = rowsOf(frame);
@@ -529,7 +529,7 @@ describe("BottomMenu（底部锚定菜单：`/` 与 `@` 共用）", () => {
 
   it("选中项越过窗口后连续滚动，且始终可见", () => {
     const { lastFrame, unmount } = render(
-      <BottomMenu items={mk(30)} selected={12} maxRows={8} columns={100} />,
+      <BottomMenu items={mk(30)} selected={12} maxRows={8} columns={100} tone={theme.accent} />,
     );
     const rows = rowsOf(lastFrame() ?? "");
     expect(rows).toHaveLength(8);
@@ -543,7 +543,14 @@ describe("BottomMenu（底部锚定菜单：`/` 与 `@` 共用）", () => {
 
   it("副标题行（`@` 的「扫描中…」）占用同一份高度预算，且位于菜单顶端", () => {
     const { lastFrame, unmount } = render(
-      <BottomMenu items={mk(10)} selected={0} maxRows={4} columns={100} topLine="扫描中…" />,
+      <BottomMenu
+        items={mk(10)}
+        selected={0}
+        maxRows={4}
+        columns={100}
+        topLine="扫描中…"
+        tone={theme.accent}
+      />,
     );
     const rows = rowsOf(lastFrame() ?? "");
     expect(rows).toHaveLength(4);
@@ -555,7 +562,7 @@ describe("BottomMenu（底部锚定菜单：`/` 与 `@` 共用）", () => {
 
   it("布局没给高度（maxRows 0）时一行都不渲染", () => {
     const { lastFrame, unmount } = render(
-      <BottomMenu items={mk(5)} selected={0} maxRows={0} columns={100} />,
+      <BottomMenu items={mk(5)} selected={0} maxRows={0} columns={100} tone={theme.accent} />,
     );
     expect(rowsOf(lastFrame() ?? "")).toHaveLength(0);
     unmount();
@@ -567,7 +574,7 @@ describe("BottomMenu（底部锚定菜单：`/` 与 `@` 共用）", () => {
     ];
     const { lastFrame, unmount } = render(
       <Box width={40}>
-        <BottomMenu items={items} selected={0} maxRows={1} columns={40} />
+        <BottomMenu items={items} selected={0} maxRows={1} columns={40} tone={theme.accent} />
       </Box>,
     );
     const row = (lastFrame() ?? "").split("\n")[0] ?? "";
@@ -581,15 +588,16 @@ describe("BottomMenu（底部锚定菜单：`/` 与 `@` 共用）", () => {
 
   it("剩余宽度不够时整条描述不显示（不留半个省略号）", () => {
     const items = [{ key: "handoff", label: "/handoff", hint: "生成交接文档（不切换会话）" }];
+    // 24 列：块宽 20、块内 15、减标记 2 → 名字 8 + 间隔 2 之后只剩 5，不够描述（<4 是阀）… 取 24 列刚好把描述挤掉
     const { lastFrame, unmount } = render(
-      <Box width={16}>
-        <BottomMenu items={items} selected={0} maxRows={1} columns={16} />
+      <Box width={24}>
+        <BottomMenu items={items} selected={0} maxRows={1} columns={24} tone={theme.accent} />
       </Box>,
     );
     const row = (lastFrame() ?? "").split("\n")[0] ?? "";
     expect(row).toContain("/handoff");
     expect(row).not.toContain("生成");
-    expect(displayWidth(row)).toBeLessThanOrEqual(16);
+    expect(displayWidth(row)).toBeLessThanOrEqual(24);
     unmount();
   });
 
@@ -597,7 +605,7 @@ describe("BottomMenu（底部锚定菜单：`/` 与 `@` 共用）", () => {
     const items = [{ key: "long", label: "/verylongcommand", hint: "说明" }];
     const { lastFrame, unmount } = render(
       <Box width={14}>
-        <BottomMenu items={items} selected={0} maxRows={1} columns={14} />
+        <BottomMenu items={items} selected={0} maxRows={1} columns={14} tone={theme.accent} />
       </Box>,
     );
     const row = (lastFrame() ?? "").split("\n")[0] ?? "";
@@ -606,7 +614,7 @@ describe("BottomMenu（底部锚定菜单：`/` 与 `@` 共用）", () => {
     unmount();
   });
 
-  it("描述再长也不会折行（每项恒占一行，否则输入框被顶出屏幕）", () => {
+  it("描述再长也不会折行（每项恒占一行，否则候选块会把输入框盖掉）", () => {
     const items = Array.from({ length: 3 }, (_, i) => ({
       key: `k${i}`,
       label: `/cmd${i}`,
@@ -614,7 +622,7 @@ describe("BottomMenu（底部锚定菜单：`/` 与 `@` 共用）", () => {
     }));
     const { lastFrame, unmount } = render(
       <Box width={30}>
-        <BottomMenu items={items} selected={0} maxRows={3} columns={30} />
+        <BottomMenu items={items} selected={0} maxRows={3} columns={30} tone={theme.accent} />
       </Box>,
     );
     expect(rowsOf(lastFrame() ?? "")).toHaveLength(3);
@@ -636,6 +644,7 @@ describe("BottomMenu（底部锚定菜单：`/` 与 `@` 共用）", () => {
           maxRows={maxRows}
           columns={100}
           topLine={scanning ? "扫描中…" : undefined}
+          tone={theme.accent}
         />,
       );
       const expected = Math.min(total + (scanning ? 1 : 0), maxRows);
@@ -728,14 +737,15 @@ describe("标题 + 说明：两列对齐", () => {
         selected={0}
         maxRows={2}
         columns={60}
+        tone={theme.accent}
       />,
     );
     const rows = (lastFrame() ?? "").split("\n").filter((row) => row.trim().length > 0);
     // 视觉反转：下标大的在上面，所以 `/verylong` 是第 0 行
     const first = hintColumn(rows[0]!, "乙说明");
     expect(hintColumn(rows[1]!, "甲说明")).toBe(first);
-    // 4 格缩进（左留白 2 + 光标 2）+ 最长的命令名 + 2 格间隔
-    expect(first).toBe(4 + displayWidth("/verylong") + 2);
+    // 5 格缩进（左侧色条 1 + 块内左内边距 2 + 选中标记 2）+ 最长的命令名 + 2 格间隔
+    expect(first).toBe(5 + displayWidth("/verylong") + 2);
     unmount();
   });
 });
