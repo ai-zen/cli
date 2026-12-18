@@ -66,7 +66,7 @@ export const zh: Record<string, string> = {
   "notice.resumeFailed": "无法恢复会话：{error}",
   "notice.pressCtrlDAgain": "再次按 Ctrl+D 退出",
   "notice.languageChanged": "界面语言已切换为中文",
-  "notice.deleteAllHint": "Ctrl+X 清除本会话的通知 · Ctrl+G 清除全部 · /error 看最近一次失败的原文",
+  "notice.deleteAllHint": "Ctrl+X 清除本会话的通知 · Ctrl+G 清除全部",
   "notice.deleteAllFailed": "无法清空通知：{error}",
   "notice.mentionNoWorkspace": "尚未进入工作区：@ 补全暂不可用",
   "notice.deleteAllAllTitle": "清空全部 {n} 条通知（含全局通知与其他会话的通知）？不可撤销。",

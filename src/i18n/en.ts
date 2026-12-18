@@ -66,8 +66,7 @@ export const en: Record<string, string> = {
   "notice.resumeFailed": "Could not resume this session: {error}",
   "notice.pressCtrlDAgain": "Press Ctrl+D again to exit",
   "notice.languageChanged": "Interface language switched to English",
-  "notice.deleteAllHint":
-    "Ctrl+X clears this session's notices · Ctrl+G clears all · /error shows the last failure",
+  "notice.deleteAllHint": "Ctrl+X clears this session's notices · Ctrl+G clears all",
   "notice.deleteAllFailed": "Could not clear the notices: {error}",
   "notice.mentionNoWorkspace": "No workspace entered yet: @ completion is unavailable",
   "notice.deleteAllAllTitle":
