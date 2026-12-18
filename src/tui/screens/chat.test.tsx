@@ -1028,8 +1028,10 @@ describe("简洁 / 详细模式：/brief 在同一屏里换画法", () => {
     // 详细档：思考整段 + 每次工具一块都在屏上
     expect(detailed).toContain("先想一段");
     expect(detailed).toContain("最后一段想法");
-    expect(detailed).toContain("⚙ read");
-    expect(detailed).toContain("⚙ grep");
+    expect(detailed).toContain('read({"path":"a"})');
+    expect(detailed).toContain('grep({"q":"x"})');
+    // 工具调用那行不再带前缀符号
+    expect(detailed).not.toContain("⚙");
     expect(detailed).toContain("最终答案");
     expect(detailed).not.toContain(t("msg.briefTools", { tools: 2 }));
 
@@ -1043,8 +1045,8 @@ describe("简洁 / 详细模式：/brief 在同一屏里换画法", () => {
     // 换屏：思考整段与两次工具块都不在了，只留一行摘要；正文照常
     expect(brief).not.toContain("先想一段");
     expect(brief).not.toContain("最后一段想法");
-    expect(brief).not.toContain("⚙ read");
-    expect(brief).not.toContain("⚙ grep");
+    expect(brief).not.toContain('read({"path":"a"})');
+    expect(brief).not.toContain('grep({"q":"x"})');
     expect(brief).toContain("最终答案");
     // 同一条会话、不重开；命令层/宿主过程表没有被叫过（只走本地状态）
     expect(rig.procedures().filter((name) => name === "session.open")).toHaveLength(opensBefore);
@@ -1056,8 +1058,8 @@ describe("简洁 / 详细模式：/brief 在同一屏里换画法", () => {
     await waitFor(() => (lastFrame() ?? "").includes("最后一段想法"));
     const back = lastFrame() ?? "";
     expect(back).toContain("先想一段");
-    expect(back).toContain("⚙ read");
-    expect(back).toContain("⚙ grep");
+    expect(back).toContain('read({"path":"a"})');
+    expect(back).toContain('grep({"q":"x"})');
     expect(back).not.toContain(t("msg.briefTools", { tools: 2 }));
     expect(rig.procedures().filter((name) => name === "session.open")).toHaveLength(opensBefore);
     expect(rig.commandCalls).toHaveLength(commandCallsBefore);

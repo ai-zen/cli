@@ -165,7 +165,7 @@ export function spanLine(key: string, kind: LineKind, spans: Span[]): RLine {
 }
 
 export function toolSpans(name: string, args: string): Span[] {
-  const spans: Span[] = [{ text: `⚙ ${name}`, color: theme.tool }];
+  const spans: Span[] = [{ text: name, color: theme.tool }];
   const inline = args.replace(/\s+/g, " ").trim();
   if (inline) {
     spans.push(scopeSpan("(", "punctuation"));

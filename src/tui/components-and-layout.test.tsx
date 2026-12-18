@@ -1112,8 +1112,8 @@ describe("简洁档（brief）与详细档", () => {
       "reasoning|先想一段",
       "reasoning|最后一段想法",
       "gap| ",
-      'tool|⚙ read({"path":"a"})',
-      'tool|⚙ grep({"q":"x"})',
+      'tool|read({"path":"a"})',
+      'tool|grep({"q":"x"})',
       "gap| ",
       "content|最终答案",
     ]);
@@ -1133,9 +1133,11 @@ describe("简洁档（brief）与详细档", () => {
     expect(briefLines).toHaveLength(1);
     const echo = briefLines[0]!;
     expect(echo.text).toContain("最后一段想法");
-    expect(echo.text).toContain("⚙ grep");
+    expect(echo.text).toContain('grep({"q":"x"})');
     // 顺序是动作在前、思考片段在后
-    expect(echo.text.indexOf("⚙ grep")).toBeLessThan(echo.text.indexOf("最后一段想法"));
+    expect(echo.text.indexOf('grep({"q":"x"})')).toBeLessThan(echo.text.indexOf("最后一段想法"));
+    // 工具调用那行不带任何前缀符号
+    expect(echo.text).not.toContain("⚙");
     // 不是整段思考：前一段不在这行回显里
     expect(echo.text).not.toContain("早先的想法");
     // 正文照常
@@ -1248,7 +1250,7 @@ describe("简洁档（brief）与详细档", () => {
       undefined,
       { mode: "brief" },
     );
-    expect(onlyAction.find((line) => line.kind === "brief")?.text).toBe('⚙ read({"path":"a"})');
+    expect(onlyAction.find((line) => line.kind === "brief")?.text).toBe('read({"path":"a"})');
   });
 
   it("没有思考与工具的正文消息不在简洁档多出摘要行；空消息仍然是 0 行", () => {
@@ -1295,7 +1297,7 @@ describe("简洁档转录：收口与缓存", () => {
     const messages = [assistant, result1, result2];
     const before = transcriptLines(messages, 80, undefined, { mode: "brief", working: true });
     const beforeBrief = before.find((line) => line.kind === "brief")!;
-    expect(beforeBrief.text).toContain("⚙ grep");
+    expect(beforeBrief.text).toContain("grep({})");
     expect(beforeBrief.text).toContain("想清楚");
 
     result1.status = AgentNS.MessageStatus.Completed;
