@@ -7,16 +7,15 @@ One terminal window, laid out from the bottom up: the input row is pinned to the
 | Position | Area | Content |
 |---|---|---|
 | Bottom | Status bar | Identity, usage and key hints in three blocks. When the width is short a whole block moves to the next line rather than being cut in half |
-| Above it | Input area | A hint row and the input row. The hint follows the state: `Enter send · Ctrl+J newline · / commands · PgUp history` |
+| Above it | Input area | A hint row and the input row. The hint follows the state: `Enter send · Ctrl+J newline · / commands · PgUp history`; while there are notices it gains one more sentence: `Ctrl+X clears this session's notices · Ctrl+G clears all` |
 | Above it | Inbox area | Entries the agent has not taken yet, prefixed "queued". Only the first two are shown; the rest collapse into "and N more" |
 | Above it | Phase row | What the agent is doing |
 | Above it | Bottom menu | Command candidates while typing `/`, file candidates while typing `@`; both use this block |
 | Above it | Attached images | How many pasted images are waiting to be sent |
-| Above it | Notice bar | Failures, hints, command results. Notices stay out of the transcript; `Ctrl+X` clears this session's, `Ctrl+G` clears all |
-| Above it | Sub-agent columns | Appear while sub-agents run, grouped per delegation |
+| Above it | Notice bar | Failures, hints, command results. Notices stay out of the transcript; `Ctrl+X` clears this session's, `Ctrl+G` clears all — that hint sits in the key-hint row under the input, not in the notice bar |
 | Rest | Transcript | The messages themselves, scrollable |
 
-Phase row values: working, connecting, waiting for the first token, thinking, calling tool `<name>`, waiting for `<name>`, streaming, handing off.
+Phase row values: working, connecting, waiting for the first token, thinking, calling tool…, waiting for the tool…, streaming, handing off (no tool names).
 
 Status bar usage block: `this call N tok`, `total N tok`, `avg N tok/s`.
 
@@ -70,9 +69,12 @@ Three kinds of overlay sit on top of the transcript and share the same layout bu
 
 `/form` lays out one of every field type at once, for checking rendering and keys.
 
-## Sub-agent columns
+## Two details inside the transcript
 
-A delegated sub-agent occupies a column above the transcript, grouped by delegation, holding its own messages and tool calls. The parent's messages always stay in the main transcript; the sub-agent's `state` is not merged into the parent's, so "is this agent running" is always answered by the parent alone.
+- The tool-call line carries **no `⚙` prefix** — only the tool name and a summary of its result.
+- The virtual cursor in the input is a background colour on the character (not an inverted block), and the input is no longer cut with `…`: a line that does not fit wraps to the next one.
+
+Delegation goes through sub-sessions only (switched from `/sessions`): there are no sub-agent columns and no agent-tabs layer.
 
 ## Where it ends and the transcript begins
 

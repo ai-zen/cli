@@ -23,13 +23,12 @@ For a remote host, check three things first: the address scheme (no scheme means
 
 ## Notices in the interface
 
-The notice bar stays out of the transcript; `Ctrl+X` clears this session's notices, `Ctrl+G` clears all. The common ones:
+The notice bar stays out of the transcript; `Ctrl+X` clears this session's notices, `Ctrl+G` clears all (that hint sits in the key-hint row under the input). The common ones:
 
 | Notice | Meaning |
 |---|---|
 | Session failed to start: `{error}` | Waking failed: the definition could not be read, no model resolved, the history shape is wrong |
 | Resume failed: `{error}` | Continuing the session that was last open failed |
-| Sub-agent `{name}` failed: `{error}` | The delegation returned a failure; the parent has already received an explanation |
 | Handoff in progress, this message was not sent | Input is not accepted during a handoff; `Esc` abandons it and restores the state from before |
 | Handoff aborted, memory restored | You pressed `Esc` |
 | No workspace yet: `@` completion unavailable | No workspace has been selected, so there is no file list to complete from |
@@ -45,7 +44,7 @@ The input row is held during `/title`, `/handoff` and `/migrate` because those c
 
 Check three things, in order:
 
-1. Is the file in the right directory. Tools belong in `tools/`, skills are `skills/<id>/SKILL.md`, sub-agents are `sub-agents/`. What sits in `agents/` is an agent definition, not a capability
+1. Is the file in the right directory. Tools belong in `tools/`, skills are `skills/<id>/SKILL.md`. What sits in `agents/` is an agent definition, not a capability
 2. Is the name claimed by a nearer layer. The nearest layer wins, so a file in the project shadows one under the data root
 3. The host-side refresh timing. With `autoRefreshTools` set to `off` only `/reload` helps; with `outer-loop-start` it takes effect the next time the agent is woken
 

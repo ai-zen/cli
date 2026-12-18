@@ -29,6 +29,8 @@ Type `/` to open the candidate menu, `/help` to list everything. Commands are a 
 |---|---|
 | `/clear` | Clear the screen (display only) |
 | `/free` | Clear the inbox (messages not yet sent) |
+| `/low <text>` | Deliver the text at **low priority**: taken after the current round finishes, behind normal deliveries |
+| `/brief` | Toggle **brief / detailed** display: the brief mode collapses thinking and tool calls into single echo lines and leaves one summary line when the round ends (`Thought for N s · called M tools`) |
 | `/handoff` | Write a handoff document without swapping memory |
 | `/migrate` | Write a handoff document and swap memory (old memory archived) |
 
@@ -54,7 +56,7 @@ Type `/` to open the candidate menu, `/help` to list everything. Commands are a 
 |---|---|---|
 | This session | The session row's `modelId` | This session only |
 | Agent definition | The definition's `modelId` | Every future session of that agent |
-| Global | `defaultModel` in `config.json` | The fallback for agents with no bound model |
+| Global | `defaultModel` in `settings.json` (that setting cell) | The fallback for agents with no bound model |
 
 `/think` levels come from `reasoningLevels` on the effective model's row: whatever levels that row lists are the levels you can pick. Choosing "follow model default" clears `modelParams.reasoningLevel`; a row with no off level (some models always think) has no off level.
 

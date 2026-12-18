@@ -35,7 +35,7 @@ ai --server ws://192.168.1.10:8790
 AI_ZEN_SERVER_URL=wss://example.com/ai-zen AI_ZEN_SERVER_TOKEN=<token> ai "summarise this log"
 ```
 
-The remote token goes in `AI_ZEN_SERVER_TOKEN` rather than on the command line, because argv appears in `ps` output and in shell history. `ai --server-status` prints the resident host's status as JSON, starts nothing, opens no interface, and exits 1 when no host is running.
+The remote token goes in `AI_ZEN_SERVER_TOKEN` rather than on the command line, because argv appears in `ps` output and in shell history. `ai --server-status` prints the status of the background host as JSON, starts nothing, opens no interface, and exits 1 when no host is running. The host is a background process: `agents-host serve` only makes sure it is running and then exits 0, the body is the internal `app` subcommand, and its log is `<data root>/v2/logs/app.log`.
 
 ## Two modes
 
@@ -56,7 +56,7 @@ Exit codes come in three bands: `0` success; `1` failure after the run has start
 
 ## Inside the interface
 
-From the bottom up: status bar, input row, inbox area, phase row, command and file candidate menu, attached images, notice bar, sub-agent columns, and the transcript filling the rest. `Enter` sends and `Ctrl+J` inserts a newline; `/` opens the command menu and `@` completes file paths; `PgUp` and `PgDn` look back through history. `Ctrl+C` aborts while the agent is generating, clears the input when there is a draft, and exits on an empty input; `Ctrl+D` twice exits the program and leaves the host running.
+From the bottom up: status bar, input area (a hint row plus the input row), inbox area, phase row, command and file candidate menu, attached images, notice bar, and the transcript filling the rest. While there are notices, the key-hint row under the input gains one more sentence: `Ctrl+X clears this session's notices · Ctrl+G clears all`. `Enter` sends and `Ctrl+J` inserts a newline; `/` opens the command menu and `@` completes file paths; `PgUp` and `PgDn` look back through history. `Ctrl+C` aborts while the agent is generating, clears the input when there is a draft, and exits on an empty input; `Ctrl+D` twice exits the program and leaves the host running.
 
 While the agent runs, typing is still possible, but only abort and looking back take effect: anything sent waits in the inbox and is taken when the current batch finishes. There are no `Alt` shortcuts, because they behave differently across terminals, shells, tmux and input methods; application-level actions live on `Ctrl` only. The full key table is in [Interface](https://github.com/ai-zen/cli/blob/main/docs/en/interface.md).
 
@@ -67,6 +67,7 @@ Type `/` for candidates and `/help` for the whole list. The common ones:
 | Command | Effect |
 |---|---|
 | `/new` `/load` `/sessions` | Create, open, list and switch sessions |
+| `/low <text>` `/brief` | Deliver the text at low priority (taken after the current round finishes); toggle brief / detailed display |
 | `/ws` | Workspaces: list, switch, create, delete |
 | `/model` `/think` | Switch model (session, agent definition or global) and thinking level |
 | `/back` | Take back the last user message to edit and resend |
@@ -79,9 +80,9 @@ Type `/` for candidates and `/help` for the whole list. The common ones:
 
 ## Configuration
 
-Two places, with two owners. `<data root>/v2/config.json` holds endpoints, models and agent definitions, and it belongs to the host, together with sessions and history; `<data root>/v2/cli/preferences.json` holds only this machine's interface language. `<data root>` comes from `AI_ZEN_DIR` and defaults to `~/.ai-zen`.
+Configuration lives on the host side; the client keeps only its own interface preferences. `<data root>/v2/settings.json` holds the preferences (including the global `defaultModel`; a project's layer is `<project>/.ai-zen/settings.json`); endpoints, text models and image models are three entity groups in the store (`models.*`, fourteen procedures); agent definitions are `<data root>/v2/agents/*.json`; `<data root>/v2/cli/preferences.json` holds only the interface language. `<data root>` comes from `AI_ZEN_DIR` and defaults to `~/.ai-zen`.
 
-The model is resolved in three levels: a session override, then the agent definition, then the global fallback. When all three are empty the command fails and names the definition with no bound model, rather than quietly picking a factory model.
+The model is resolved in three levels: a session override, then the agent definition, then the global fallback (`defaultModel` in `settings.json`). When all three are empty the command fails and names the definition with no bound model, rather than quietly picking a factory model.
 
 ## Shell hook
 

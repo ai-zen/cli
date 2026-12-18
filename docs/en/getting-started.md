@@ -21,10 +21,12 @@ Startup lands on the connect screen:
 
 | Item | What it does |
 |---|---|
-| Local | Start a host on this machine and connect to it. If the host is not installed it is downloaded first, and started if necessary; the interface shows download and startup progress |
+| Local | Make sure a host is running on this machine and connect to it. If the host is not installed it is downloaded first, and started if necessary; the interface shows download and startup progress |
 | Remote | Enter a host address and an access token |
 
 `↑↓` selects, `Enter` confirms, `Esc` exits. The address may be `wss://example.com/ai-zen` or `10.0.0.5:8790`; with no scheme it is treated as `ws://`. An empty token means the local host's token, which is generated when the host starts and written to `<data root>/v2/run/token`.
+
+The host it starts is a **background** process: `agents-host serve` only makes sure the app of this data root is running and then exits 0; the body is the internal `agents-host app` subcommand. The host therefore does not occupy this terminal, and its log lands in `<data root>/v2/logs/app.log`. One data root holds one app (`<data root>/v2/run/app.lock`); a second one refuses to start and names the pid that holds it.
 
 An explicit target skips this screen:
 

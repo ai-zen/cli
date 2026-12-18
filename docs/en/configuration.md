@@ -2,12 +2,14 @@
 
 Configuration lives in two places, and the boundary is who needs to read it:
 
-| File | Content | Written by |
+| Where it lives | Content | Written by |
 |---|---|---|
-| `<data root>/v2/config.json` | Endpoints, models, image models, agent definitions, sub-agents, MCP server references | The client, through the host's procedures |
+| `<data root>/v2/settings.json` (a project's layer is `<project>/.ai-zen/settings.json`) | Preferences: language, tool output limit, auto-title, the global `defaultModel`… every cell is registered (key / type / default / value set) | The client, through the host's `settings.get` / `settings.set`; merged per cell, project wins; only cells the user changed are written |
+| Three entity groups in the store | Endpoints, text models, image models (`models.*`, fourteen procedures: `list` / `create` / `update` / `delete`, plus `reset` for text and image models) | The client, through the host's `models.*` |
+| `<data root>/v2/agents/*.json` | Agent definitions | The client, through the host's procedures |
 | `<data root>/v2/cli/preferences.json` | Interface language | The CLI alone |
 
-The interface language does not go into `config.json`: that file's shape is shared across clients, so putting a CLI preference in it gives the desktop app something it cannot interpret and may drop on write-back.
+The interface language does not go into `settings.json` — that file is shared across clients. The settings file is JSONC: an unknown key is named once but left alone, and a broken file runs on defaults and says so.
 
 ## The configuration centre
 
@@ -18,7 +20,7 @@ The interface language does not go into `config.json`: that file's shape is shar
 | Endpoints | Name, base URL, API key, description |
 | Models | Endpoint, model name sent to the endpoint, reasoning preset, handoff threshold, guard threshold, vision support |
 | Image models | Endpoint, model name, default size, default quality |
-| Agent definitions | Name, description, system prompt, bound model, the four permission dimensions; sub-agents additionally have a function description and a parameter schema |
+| Agent definitions | Name, description, system prompt, bound model, the three permission dimensions |
 | MCP servers | Transport, command and arguments, environment variables, headers, enabled state |
 
 Long text fields (system prompt, parameter schema) open an external editor on `Enter`. Validation happens before saving: the name cannot be empty, the base URL must start with `http://` or `https://`, the API key cannot be empty, and the parameter schema must be a JSON object.
@@ -29,7 +31,7 @@ Which model a session uses is resolved in three levels, first hit wins:
 
 1. The session row's `modelId` ("this session" in `/model`)
 2. The agent definition's `modelId` ("agent definition")
-3. `defaultModel` in `config.json` ("global")
+3. `defaultModel` in `settings.json` ("global", that setting cell)
 
 When all three are empty it fails, and the error names the definition that has no bound model. It does not quietly fall back to a factory model — that would show A in the interface while the request and the bill went to B.
 
@@ -37,7 +39,7 @@ Parameters follow the level the model came from: when the session overrides the 
 
 ## Thinking levels
 
-The levels available to `/think` are not hard-coded; they come from `reasoningLevels` on the model row in `config.json`. Whatever levels that row lists are the ones on offer:
+The levels available to `/think` are not hard-coded; they come from `reasoningLevels` on the model row in the store. Whatever levels that row lists are the ones on offer:
 
 - Turning thinking off requires `off` (or `none`) in that list. A model that always thinks simply has no such level
 - Choosing "follow model default" clears `modelParams.reasoningLevel` and leaves the other parameters alone
@@ -56,7 +58,7 @@ The factory values are 40% and 80% of the window. Both are absolute numbers.
 
 ## API keys
 
-`/key` sets one endpoint's key in place. The plaintext is stored in `config.json` and the file permissions are the user's responsibility. This key is not a credential in the sense of connecting to a host — that one lives on the host side, see `/upgrade` and the host documentation.
+`/key` sets one endpoint's key in place. The key is kept on the host side on the endpoint's own row (the data behind `models.endpoints.*`); it is not written into the interface preferences. It is not a credential in the sense of connecting to a host either — that one lives on the host side too, see `/upgrade` and the host documentation.
 
 ## MCP servers
 
@@ -74,7 +76,7 @@ No restart is needed after editing: use `/reload`, or wait for the host's `autoR
 
 ## Language
 
-`/lang` switches the interface language and writes `<data root>/v2/cli/preferences.json`. The host's language is a separate setting: it lives in `language` in `config.json` and affects text the host produces (notices, forms, error messages). The client syncs its own language to the host once it connects, so the two normally agree.
+`/lang` switches the interface language and writes `<data root>/v2/cli/preferences.json`. The host's language is a separate setting: it lives in `language` in `settings.json` and affects text the host produces (notices, forms, error messages). The client syncs its own language to the host once it connects, so the two normally agree.
 
 ## Default agent
 
