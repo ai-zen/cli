@@ -275,7 +275,8 @@ describe("连接层", () => {
 
   it("宿主被杀之后：流以 lost 收场，这之后叫不动它（connection_lost），镜像不再说它活着", async () => {
     const bench = await makeBench();
-    const host = await openOn(bench);
+    // 判死上界缩到 200ms：这一条要真的等一次判死，缺省那五秒换不来任何别的信息（判据与那五秒无关）
+    const host = await openOn(bench, undefined, 200);
     const { sessionId } = await createSession(host.api, bench.project);
 
     const mirror = new SessionMirror(sessionId);
@@ -313,7 +314,7 @@ describe("连接层", () => {
     await stream.settled;
 
     // 杀掉那一台，等这一次收场。这一笔的连接**不重新发现**（`connectHost` 只按同一个地址重连），所以
-    // 这台机器上不会冒出来第二台 —— 断满 SDK 那个上界就判死
+    // 这台机器上不会冒出来第二台 —— 断满那一个上界（这一条给的是 200ms）就判死
     const recorded = JSON.parse(await readFile(pathsFor(bench.dataRoot).hostFile, "utf8")) as {
       pid: number;
     };
@@ -498,8 +499,17 @@ async function makeBench(): Promise<Bench> {
  *
  * `now` 只给那一条「注入的钟真的落到连接上」的用例：不给就是那一层的缺省。
  */
-async function openOn(bench: Bench, now?: () => number): Promise<HostHandles> {
-  const host = await openHost({ dataRoot: bench.dataRoot, entry: HOST_CLI, now });
+async function openOn(
+  bench: Bench,
+  now?: () => number,
+  goneAfterMs?: number,
+): Promise<HostHandles> {
+  const host = await openHost({
+    dataRoot: bench.dataRoot,
+    entry: HOST_CLI,
+    now,
+    ...(goneAfterMs === undefined ? {} : { goneAfterMs }),
+  });
   bench.hosts.push(host);
   return host;
 }

@@ -87,8 +87,8 @@ const flush = async (ms = 4) => {
  */
 const chatClock: BenchClock = { now: benchClock.now, wait: (ms) => flush(ms) };
 
-const waitFor = (predicate: () => boolean, ms = 2_000): Promise<void> =>
-  benchUntil(predicate, predicate.toString(), ms, 8, chatClock);
+const waitFor = (predicate: () => boolean, ms = 10_000): Promise<void> =>
+  benchUntil(predicate, predicate.toString(), ms, 1, chatClock);
 
 /** 找出包含某片段的行号（-1 = 没渲染） */
 const rowOf = (frame: string, needle: string) =>

@@ -199,6 +199,13 @@ export interface OpenHostOptions {
    */
   readonly token?: string;
   /**
+   * 断多久算「宿主不在了」（SDK 那一格 `HOST_GONE_AFTER_MS`，缺省五秒）。原样交给 `connectHostApi`。
+   *
+   * 只有用例会给：有一条用例要真等一次判死（宿主被杀 → 流以 `lost` 收场），五秒换不来任何别的信息。
+   * 生产不传 —— 不给就是 SDK 那一格缺省。
+   */
+  readonly goneAfterMs?: number;
+  /**
    * 读此刻的钟（毫秒）：原样交给 `connectHostApi`，本机那一台与按地址连的那一台走的是同一格。不给就是
    * `Date.now` —— 那是那一层的**默认实现**，不是兜底。
    *
@@ -249,6 +256,7 @@ export async function openHost(options: OpenHostOptions = {}): Promise<HostHandl
     "local",
     options.onStage,
     options.now,
+    options.goneAfterMs,
   );
 }
 
@@ -264,7 +272,15 @@ async function openRemote(options: OpenHostOptions, paths: HostPaths): Promise<H
   const token = options.token ?? (isLoopbackHost(url) ? localToken(paths.tokenFile) : "");
   if (token === "") throw new Error(remoteTokenReason(url, paths.tokenFile));
   // 远端那一台的版本号只能问出来（发现文件不在本机）：握手那一帧已经是这一条路已经拿到的读数
-  const connected = await connectHostApi(url, { token, now: options.now }, HOST_ROUTES);
+  const connected = await connectHostApi(
+    url,
+    {
+      token,
+      now: options.now,
+      ...(options.goneAfterMs === undefined ? {} : { goneAfterMs: options.goneAfterMs }),
+    },
+    HOST_ROUTES,
+  );
   const handshake = await handshakeOf(connected);
   options.onStage?.("connected");
   return handlesOf({
@@ -286,8 +302,13 @@ async function dial(
   mode: "local" | "remote",
   onStage: ((stage: HostLaunchStage) => void) | undefined,
   now: (() => number) | undefined,
+  goneAfterMs?: number,
 ): Promise<HostHandles> {
-  const connected = await connectHostApi(url, { token, now }, HOST_ROUTES);
+  const connected = await connectHostApi(
+    url,
+    { token, now, ...(goneAfterMs === undefined ? {} : { goneAfterMs }) },
+    HOST_ROUTES,
+  );
   const handshake = await handshakeOf(connected);
   // 「连上」那一步只有这里看得见（`ensureHost` 不连）—— 谁看得见那个边界谁报
   onStage?.("connected");

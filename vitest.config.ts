@@ -12,7 +12,10 @@ export default defineConfig({
     //   2. 不靠 env/模块级状态跨文件（如 `AI_ZEN_DIR`）—— 用 `src/test-support/temp-dir.ts`；
     //   3. 不并行（共享模块状态 + env，并行必跌）。
     //
-    // 连接层那几条用例要真起一台宿主、还要等一次「断满五秒」的判死，单条给的时间比缺省那 5 秒长。
+    // 连接层那几条用例要真起一台宿主（每次拉起 ~0.6s）——单条给的上限比缺省那 5 秒松得多。
+    //
+    // 并行试过（`fileParallelism: true` + `maxWorkers: 2`）：69s → 48s，但等提示的那几条用例
+    // 随机挂在等待上（2 核上两个进程互相抢 cpu）—— 快的 20s 换一套会红的用例，不值。留串行。
     fileParallelism: false,
     pool: "forks",
     poolOptions: { forks: { singleFork: true } },

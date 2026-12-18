@@ -38,8 +38,8 @@ export const benchClock: BenchClock = {
 export async function until(
   check: () => boolean,
   what: string,
-  timeoutMs = 1_000,
-  pollMs = 20,
+  timeoutMs = 8_000,
+  pollMs = 5,
   clock: BenchClock = benchClock,
 ): Promise<void> {
   const deadline = clock.now() + timeoutMs;
