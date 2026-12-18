@@ -26,7 +26,7 @@
  */
 import { useState } from "react";
 import { Box, Text, useCursor, useInput } from "ink";
-import type { SettingRow } from "@ai-zen/agents-sdk";
+import type { SettingRowWithLayer } from "@ai-zen/agents-sdk";
 
 import { theme } from "../theme.js";
 import { KeyHints, SelectList, type SelectItem } from "../components.js";
@@ -35,17 +35,17 @@ import { Header, Row, WizardFrame, textRows } from "../config-wizard/frame.js";
 import { PromptScreen } from "../config-wizard/prompt.js";
 import { t } from "../../i18n/index.js";
 
-declare type SettingChoices = NonNullable<SettingRow["choices"]>;
+declare type SettingChoices = NonNullable<SettingRowWithLayer["choices"]>;
 
 export interface SettingsScreenProps {
   columns: number;
   rows: number;
   /** `settings.get` 交回的那张表；改完之后换成 `settings.set` 交回的那张 */
-  settings: readonly SettingRow[];
+  settings: readonly SettingRowWithLayer[];
   /**
    * 「这一格的候选从哪一张清单来」→ 这一台宿主上此刻真有的那几样（名字 + id）。
    *
-   * 那一格（`SettingRow.choices`）说的是**哪一张**（`agents` / `models` / `imageModels`），候选是这个
+   * 那一格（`SettingRowWithLayer.choices`）说的是**哪一张**（`agents` / `models` / `imageModels`），候选是这个
    * 数据的当下快照 —— 由外面交给这一屏（这一屏自己不问过程，也不认识那三张表里的任何一张）。
    *
    * 这一层**照 `choices` 那个值查表**，不照键名：加一格带候选的设置时，只要宿主那一侧说它用哪张清单，
@@ -68,7 +68,7 @@ export interface SettingsScreenProps {
  */
 type Control = "switch" | "choice" | "number" | "text";
 
-function controlOf(row: SettingRow): Control {
+function controlOf(row: SettingRowWithLayer): Control {
   if (row.type === "boolean") return "switch";
   if (row.values !== undefined && row.values.length > 0) return "choice";
   if (row.choices !== undefined) return "choice";
@@ -77,7 +77,7 @@ function controlOf(row: SettingRow): Control {
 }
 
 /** 一行此刻的值怎么印在那行右边 */
-function shownValue(row: SettingRow): string {
+function shownValue(row: SettingRowWithLayer): string {
   const value = row.value;
   if (value === null || value === undefined || value === "") return t("settings.unset");
   if (typeof value === "boolean") return value ? t("settings.on") : t("settings.off");
@@ -85,13 +85,29 @@ function shownValue(row: SettingRow): string {
 }
 
 /** 一个候选怎么印：开关那两格按开关念，别的照原样（它们是机器档名或实体 id，翻不成人话） */
-function optionLabel(row: SettingRow, value: string): string {
+function optionLabel(row: SettingRowWithLayer, value: string): string {
   if (row.type === "boolean") return value === "true" ? t("settings.on") : t("settings.off");
   return value === "" ? t("settings.unset") : value;
 }
 
+/**
+ * 这一格右边除了值还要不要挂那一句：**只有项目那一份压着这一格才说**（`layer === "workspace"`）。
+ *
+ * `user` 与 `default` 是常态，每行都挂标签只是噪声；`workspace` 不一样 —— 这时在设置屏上改一格写的是
+ * 用户那一份，生效的仍是项目那一份，不说用户会以为改了没用。
+ */
+function layerNote(row: SettingRowWithLayer): string | null {
+  return row.layer === "workspace" ? t("settings.fromWorkspace") : null;
+}
+
+/** 一行右侧那一串：此刻的值，`workspace` 的行再跟一句它来自项目那一份 */
+function rowNote(row: SettingRowWithLayer): string {
+  const note = layerNote(row);
+  return note === null ? shownValue(row) : `${shownValue(row)} · ${note}`;
+}
+
 /** 数字那一行的界：`range` 给了才说（没给就不编一个数出来） */
-function rangeText(row: SettingRow): string | null {
+function rangeText(row: SettingRowWithLayer): string | null {
   const min = row.range?.min;
   const max = row.range?.max;
   if (min !== undefined && max !== undefined) return t("settings.range.both", { min, max });
@@ -108,7 +124,7 @@ function rangeText(row: SettingRow): string | null {
  *
  * 布尔那一档不经过这里（它是列表里一下就是另一档），所以只会来 `number` 与 `string` 两种。
  */
-function parseInput(row: SettingRow, raw: string): unknown {
+function parseInput(row: SettingRowWithLayer, raw: string): unknown {
   const text = raw.trim();
   if (text === "") return null;
   if (row.type !== "number") return text;
@@ -121,14 +137,16 @@ export function SettingsScreen(props: SettingsScreenProps) {
 
   /** 这一屏此刻在哪一步：看表 / 一列里挑一个 / 填一个数或一段字 */
   const [step, setStep] = useState<
-    { kind: "list" } | { kind: "pick"; row: SettingRow } | { kind: "type"; row: SettingRow }
+    | { kind: "list" }
+    | { kind: "pick"; row: SettingRowWithLayer }
+    | { kind: "type"; row: SettingRowWithLayer }
   >({ kind: "list" });
   /** 写成功之后那一句（与外面给的 `notice` 分开放：那一句说读，这一句说写） */
   const [said, setSaid] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
 
   /** 写一格：写成回表并说一句；失败把宿主那句原话留在屏上（不换屏） */
-  const write = async (row: SettingRow, value: unknown): Promise<void> => {
+  const write = async (row: SettingRowWithLayer, value: unknown): Promise<void> => {
     setFailure(null);
     const failed = await onSet(row.key, value);
     if (failed !== null) {
@@ -206,7 +224,7 @@ export function SettingsScreen(props: SettingsScreenProps) {
       items={settings.map((row) => ({
         label: row.label,
         value: row.key,
-        hint: shownValue(row),
+        hint: rowNote(row),
       }))}
       onPick={(key) => {
         const row = settings.find((one) => one.key === key);
@@ -234,7 +252,7 @@ export function SettingsScreen(props: SettingsScreenProps) {
  *   那一行的名字（没有名字就用 id），`value` 是它的 id。
  */
 function candidatesOf(
-  row: SettingRow,
+  row: SettingRowWithLayer,
   choiceLists: Partial<Record<SettingChoices, readonly SelectItem<string>[]>> | undefined,
 ): readonly SelectItem<string>[] {
   if (row.values !== undefined && row.values.length > 0) {

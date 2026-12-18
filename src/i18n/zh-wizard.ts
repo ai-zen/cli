@@ -326,6 +326,7 @@ export const zh: Record<string, string> = {
   "settings.range.min": "不小于 {min}",
   "settings.range.max": "不大于 {max}",
   "settings.range.both": "{min} 与 {max} 之间",
+  "settings.fromWorkspace": "来自项目那一份（改这里不会覆盖它）",
   "settings.loading": "正在读这一台宿主的设置…",
 
   "plugins.title": "插件",

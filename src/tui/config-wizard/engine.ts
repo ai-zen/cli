@@ -1,5 +1,5 @@
 import { useRef, useState, type Dispatch, type SetStateAction } from "react";
-import type { SettingRow } from "@ai-zen/agents-sdk";
+import type { SettingRowWithLayer } from "@ai-zen/agents-sdk";
 import { agentListOf, findAgent, toDefinition, type AgentList } from "../../agents-store.js";
 import { MCP_SCOPE_OF, parseConfigDocument } from "../../config.js";
 import { failureText } from "../../failure.js";
@@ -35,7 +35,7 @@ import { t } from "../../i18n/index.js";
  * `Partial<Record<…>>` 而不是三格都有：结构上允许「某一张没问到」（那会儿那一格画出一列空的）。
  */
 export type SettingChoiceLists = Partial<
-  Record<NonNullable<SettingRow["choices"]>, readonly SelectItem<string>[]>
+  Record<NonNullable<SettingRowWithLayer["choices"]>, readonly SelectItem<string>[]>
 >;
 
 /**
@@ -60,7 +60,7 @@ export interface WizardWriters extends FieldWriters {
    * 读的是**登记那一份**（类型 / 取值集合 / 范围 / 一句人话），不是向导手里那份拼好的 `config` ——
    * 后者里没有那几格，屏也就画不出来。
    */
-  readSettings: () => Promise<readonly SettingRow[]>;
+  readSettings: () => Promise<readonly SettingRowWithLayer[]>;
   /**
    * 写一格（`settings.set`）：`value` 给 `null` 就是恢复默认。
    *
@@ -100,7 +100,7 @@ export interface WizardWriters extends FieldWriters {
 export interface WizardEngine extends WizardWriters, FieldBuilders {
   config: AppConfig;
   /** 设置那一张登记表（`settings.get` 交回来的）；还没进过设置那一屏就是 `null` */
-  settings: readonly SettingRow[] | null;
+  settings: readonly SettingRowWithLayer[] | null;
   /** 插件那一份表（`plugins.list` 交回来的）＋它那份状态表读不出来的顶层那一格；`null` = 还没读 */
   plugins: PluginsListing | null;
   /** 读插件那一份表失败时那一句（宿主或连接给的），上屏用；没有就不说 */
@@ -152,7 +152,7 @@ export function useWizardEngine(props: ConfigWizardProps): WizardEngine {
    * 范围 / 一句人话）：两样不是一件事，屏不能拿拼好的那一份去画。`null` = 还没读（进那一屏那一瞬
    * 去读一次，写完之后用 `settings.set` 交回的那张）。
    */
-  const [settings, setSettings] = useState<readonly SettingRow[] | null>(null);
+  const [settings, setSettings] = useState<readonly SettingRowWithLayer[] | null>(null);
   /**
    * 插件那一份表（`plugins.list` 交回来的）：`null` = 还没读（进那一屏那一瞬去读）。
    *
@@ -265,7 +265,7 @@ export function useWizardEngine(props: ConfigWizardProps): WizardEngine {
    * 「候选是什么形状」在这一处折定：`{ label, value }`，名字没有就印 id（与旧的挑模型那一档同一句
    * 口径：`model.name || model.id`；定义那一份没有名字就印它的 id）。
    */
-  const readSettings = async (): Promise<readonly SettingRow[]> => {
+  const readSettings = async (): Promise<readonly SettingRowWithLayer[]> => {
     const [rows, agents, models, imageModels] = await Promise.all([
       attempt(() => api["settings.get"].query()),
       attempt(() => api["config.agents.list"].query()),

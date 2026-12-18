@@ -340,6 +340,7 @@ export const en: Record<string, string> = {
   "settings.range.min": "at least {min}",
   "settings.range.max": "at most {max}",
   "settings.range.both": "between {min} and {max}",
+  "settings.fromWorkspace": "from the project's copy (editing here won't override it)",
   "settings.loading": "Reading this host's settings…",
 
   "plugins.title": "Plugins",

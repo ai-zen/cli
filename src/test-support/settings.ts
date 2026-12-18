@@ -11,15 +11,20 @@
  */
 import { writeFile } from "node:fs/promises";
 
-import type { SettingRow, SettingType } from "@ai-zen/agents-sdk";
+import type { SettingRowWithLayer, SettingType } from "@ai-zen/agents-sdk";
 
 /** 一格登记表里的行：`values` 只在有取值集合时给（与 `settings.get` 的出参同一形状） */
 function rowOf(
   key: string,
   type: SettingType,
   value: unknown,
-  extra: { values?: readonly string[]; default?: unknown; label?: string } = {},
-): SettingRow {
+  extra: {
+    values?: readonly string[];
+    default?: unknown;
+    label?: string;
+    layer?: SettingRowWithLayer["layer"];
+  } = {},
+): SettingRowWithLayer {
   return {
     key,
     type,
@@ -27,6 +32,7 @@ function rowOf(
     default: extra.default === undefined ? value : extra.default,
     label: extra.label ?? key,
     value,
+    layer: extra.layer ?? "default",
   };
 }
 
@@ -36,7 +42,7 @@ function rowOf(
  *
  * 装一出厂的宿主回的就是这一份；用例要演「用户改过哪几格」就在它上面换那几格（`overrides`）。
  */
-export function settingRows(overrides: Record<string, unknown> = {}): SettingRow[] {
+export function settingRows(overrides: Record<string, unknown> = {}): SettingRowWithLayer[] {
   const value = (key: string, fallback: unknown): unknown =>
     key in overrides ? overrides[key] : fallback;
   return [
@@ -65,10 +71,10 @@ export function settingRows(overrides: Record<string, unknown> = {}): SettingRow
  * 用例要演「宿主拒了」就让 `reply` 直接抛，不在这里造一个宽松的模拟）。
  */
 export function appliedRows(
-  rows: readonly SettingRow[],
+  rows: readonly SettingRowWithLayer[],
   key: string,
   value: unknown,
-): SettingRow[] {
+): SettingRowWithLayer[] {
   return rows.map((row) =>
     row.key === key ? { ...row, value: value === null ? row.default : value } : row,
   );

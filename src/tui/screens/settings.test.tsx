@@ -3,7 +3,7 @@
  *
  * 两件事只能靠用例钉：
  *
- * 1. **加一格设置不必改客户端**（判据 2）：造一条这一版不认识的 `SettingRow`（一个全新的键），它照样
+ * 1. **加一格设置不必改客户端**（判据 2）：造一条这一版不认识的 `SettingRowWithLayer`（一个全新的键），它照样
  *    出现在那一屏里 —— 这一屏要是认键名就画不出来（或者画成一堆空白）；这一份用例里可以有假的键名
  *    （生产码那一份不许有，另有一条用例用 `grep` 式的判据看着）；
  * 2. **「恢复默认」送 `null`**：那一格从用户的文件里删掉（回落到产品发的默认），不是写一个默认值。
@@ -12,7 +12,7 @@
  */
 import { render } from "ink-testing-library";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { SettingRow } from "@ai-zen/agents-sdk";
+import type { SettingRowWithLayer } from "@ai-zen/agents-sdk";
 
 import { DEFAULT_LOCALE, setLocale, t } from "../../i18n/index.js";
 import { SettingsScreen } from "./settings.js";
@@ -31,9 +31,9 @@ const ESC = "\u001B";
 /** 一屏 + 一份记账（每写一格记下 `{ key, value }`） */
 function mount(
   options: {
-    settings?: readonly SettingRow[];
+    settings?: readonly SettingRowWithLayer[];
     choiceLists?: Partial<
-      Record<NonNullable<SettingRow["choices"]>, readonly SelectItem<string>[]>
+      Record<NonNullable<SettingRowWithLayer["choices"]>, readonly SelectItem<string>[]>
     >;
     onSet?: (key: string, value: unknown) => Promise<string | null>;
   } = {},
@@ -85,13 +85,14 @@ describe("设置那一屏：一行一格，照登记表长出来", () => {
    * 这一屏要认键名就画不出它（或者只画出一个空白行）。
    */
   it("加一格设置（宿主多一行）：客户端不改一行就看得见它", async () => {
-    const extra: SettingRow = {
+    const extra: SettingRowWithLayer = {
       key: "acmeKnob",
       type: "string",
       values: ["low", "high"],
       default: "low",
       label: "某个新加的那一格（用例里编的）",
       value: "low",
+      layer: "default",
     };
     const { lastFrame, unmount } = mount({ settings: [...settingRows(), extra] });
     await tick();
@@ -255,13 +256,14 @@ describe("choices：那一行有候选清单时画成一列", () => {
   ];
 
   /** 一条带 `choices` 的假行：键名是这一版没见过的（这一屏不认键名，只认 `choices` 那个值） */
-  const pickRow = (over: Partial<SettingRow> = {}): SettingRow => ({
+  const pickRow = (over: Partial<SettingRowWithLayer> = {}): SettingRowWithLayer => ({
     key: "acmePick",
     type: "string",
     choices: "models",
     default: null,
     label: "挑一台（用例里编的那一格）",
     value: null,
+    layer: "default",
     ...over,
   });
 
@@ -325,5 +327,49 @@ describe("choices：那一行有候选清单时画成一列", () => {
     const frame = lastFrame() ?? "";
     expect(frame).not.toContain("DeepSeek-V4-Flash");
     unmount();
+  });
+});
+
+/**
+ * `layer` 那一格：**只有项目那一份压着这一格（`workspace`）才在那行右边挂一句** —— 这时在设置屏上
+ * 改一格写的是用户那一份、生效的仍是项目那一份。`user` 与 `default` 是常态，不挂。
+ */
+describe("设置那一屏：只有 workspace 的行带那句「来自项目那一份」", () => {
+  const rowAt = (
+    layer: SettingRowWithLayer["layer"],
+    key: string,
+    label: string,
+  ): SettingRowWithLayer => ({
+    key,
+    type: "string",
+    values: ["low", "high"],
+    default: "low",
+    label,
+    value: "low",
+    layer,
+  });
+
+  it("混在一张表里：那一句只跟着 workspace 那一行，摆在值右边", async () => {
+    const { lastFrame, unmount } = mount({
+      settings: [rowAt("workspace", "acmeA", "甲格"), rowAt("user", "acmeB", "乙格")],
+    });
+    await tick();
+    const lines = (lastFrame() ?? "").split("\n");
+    const a = lines.find((line) => line.includes("甲格")) ?? "";
+    const b = lines.find((line) => line.includes("乙格")) ?? "";
+    const note = t("settings.fromWorkspace");
+    expect(a).toContain(note);
+    expect(a.indexOf("low")).toBeLessThan(a.indexOf(note));
+    expect(b).not.toContain(note);
+    unmount();
+  });
+
+  it("user 与 default 的行都不带那句（常态，不标）", async () => {
+    for (const layer of ["user", "default"] as const) {
+      const { lastFrame, unmount } = mount({ settings: [rowAt(layer, "acmeA", "甲格")] });
+      await tick();
+      expect(lastFrame() ?? "").not.toContain(t("settings.fromWorkspace"));
+      unmount();
+    }
   });
 });
