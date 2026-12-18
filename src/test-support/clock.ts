@@ -39,7 +39,9 @@ export async function until(
   check: () => boolean,
   what: string,
   timeoutMs = 8_000,
-  pollMs = 20,
+  // 5 ms 而不是 20：这一转只决定「多久再看一眼」。按键与换屏的落定等的是台面的渲染信号
+  // （`test-support/ink.ts` 的 `waitUntilRenderFlush`），不靠这一转的时长 —— 20 ms 那会儿是按「睡够一帧」配的。
+  pollMs = 5,
   clock: BenchClock = benchClock,
 ): Promise<void> {
   const deadline = clock.now() + timeoutMs;
