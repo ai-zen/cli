@@ -1271,7 +1271,7 @@ export function Chat(props: ChatScreenProps) {
             : t("input.hint.ready"),
     columns: cols,
   };
-  // 阶段那一格：此刻在干什么（`思考中…`、`调用工具 read_file…`）。它从前是输入块上面单独一行
+  // 阶段那一格：此刻在干什么（`思考中…`、`调用工具…`）。它从前是输入块上面单独一行
   // （`PhaseLine`），现在并进状态栏、排在速率后面 —— 手上的活与跑得多快本来就是同一件事的两面，
   // 分两处写要占两行。转圈那个字符由动画钟取一格，当数据交下去（状态栏那几段是数据，不是组件）。
   const phaseText = working || handingOff ? workingSpinnerLabel(phaseFacts, blockingCommand) : null;

@@ -30,7 +30,7 @@ export type StatusBlock =
   | { id: "rate"; facts: { rate: RateSample | null; working: boolean } }
   | {
       /**
-       * 阶段那一格（「思考中…」「调用工具 read_file…」）：从前是输入块上面单独一行（`PhaseLine`），
+       * 阶段那一格（「思考中…」「调用工具…」）：从前是输入块上面单独一行（`PhaseLine`），
        * 现在是速率后面的一段。`spinner` 是那一格转圈的字符（谁在转由主屏按动画钟取），`label` 是文案
        * 本身（`workingSpinnerLabel`）。它**不进** `statusBlocksOf`：那几格全在会话读口上，阶段要的是
        * 「消息吐到哪儿了」，只有主屏手里有 —— 由主屏把它接在速率后面。

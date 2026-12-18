@@ -43,9 +43,7 @@ export const zh: Record<string, string> = {
   "phase.waitingFirstToken": "等待首字…",
   "phase.thinking": "思考中…",
   "phase.toolCalling": "调用工具…",
-  "phase.toolCallingWith": "调用工具 {name}…",
   "phase.toolWaiting": "等待工具返回…",
-  "phase.toolWaitingWith": "等待 {name} 返回…",
   "phase.streaming": "输出中…",
   "phase.handoff": "正在交接…",
 

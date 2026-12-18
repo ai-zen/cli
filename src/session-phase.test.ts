@@ -130,15 +130,21 @@ describe("phaseLine（契约事实 → 阶段那一句话）", () => {
     ).toBe("输出中…");
   });
 
-  it("拼工具参数时把已知的工具名念出来（名字还没到就只说在拼）", () => {
+  /**
+   * 这两档只说「这一刻在干什么」，不报具体是哪一件：工具名在消息那一栏里本来就有，
+   * 阶段那一格再念一遍只是把同一件事说两遍。
+   */
+  it("拼工具参数时只说「调用工具…」，不念工具名（名字到没到都一样）", () => {
     setLocale("zh");
-    expect(line(inline([user(), assistant({ tool_calls: [toolCall("read_file")] })]))).toBe(
-      "调用工具 read_file…",
-    );
-    expect(line(inline([user(), assistant({ tool_calls: [toolCall()] })]))).toBe("调用工具…");
+    const withName = line(inline([user(), assistant({ tool_calls: [toolCall("read_file")] })]));
+    const withoutName = line(inline([user(), assistant({ tool_calls: [toolCall()] })]));
+    expect(withName).toBe("调用工具…");
+    expect(withoutName).toBe("调用工具…");
+    // 工具名不上屏：屏上那是消息栏的活，不是阶段格的
+    expect(withName ?? "").not.toContain("read_file");
   });
 
-  it("参数拼完（`finish_reason: tool_calls`）→ 等待工具返回，并行时把名字全念出来", () => {
+  it("参数拼完（`finish_reason: tool_calls`）→ 只说「等待工具返回…」，单件并行一个说法", () => {
     setLocale("zh");
     expect(
       line(
@@ -150,28 +156,29 @@ describe("phaseLine（契约事实 → 阶段那一句话）", () => {
           }),
         ]),
       ),
-    ).toBe("等待 grep 返回…");
-    expect(
-      line(
-        inline([
-          user(),
-          assistant({
-            tool_calls: [toolCall("edit", "t1"), toolCall("exec", "t2")],
-            finish_reason: AgentNS.FinishReason.ToolCalls,
-          }),
-        ]),
-      ),
-    ).toBe("等待 edit、exec 返回…");
+    ).toBe("等待工具返回…");
+    const parallel = line(
+      inline([
+        user(),
+        assistant({
+          tool_calls: [toolCall("edit", "t1"), toolCall("exec", "t2")],
+          finish_reason: AgentNS.FinishReason.ToolCalls,
+        }),
+      ]),
+    );
+    expect(parallel).toBe("等待工具返回…");
+    expect(parallel ?? "").not.toContain("edit");
   });
 
-  it("工具结果回来一条 → 只报还没回来的那几个（读消息本身，不另记一份在跑的工具）", () => {
+  it("工具结果回来一条还是全部回来 → 都是同一句「等待工具返回…」（不念工具名）", () => {
     setLocale("zh");
     const call = assistant({
       tool_calls: [toolCall("edit", "t1"), toolCall("exec", "t2")],
       finish_reason: AgentNS.FinishReason.ToolCalls,
     });
-    expect(line(inline([user(), call, toolResult("t1")]))).toBe("等待 exec 返回…");
-    // 两条都回来了：还剩一句「等待工具返回」（下一次请求正在路上）
+    // 回来一条：还剩一件在跑
+    expect(line(inline([user(), call, toolResult("t1")]))).toBe("等待工具返回…");
+    // 两条都回来了：下一次请求正在路上
     expect(line(inline([user(), call, toolResult("t1"), toolResult("t2")]))).toBe("等待工具返回…");
   });
 
@@ -205,7 +212,7 @@ describe("phaseLine（契约事实 → 阶段那一句话）", () => {
           }),
         ]),
       ),
-    ).toBe("Waiting for grep…");
+    ).toBe("Waiting for the tool…");
   });
 
   it("**正在交接**盖过其余一切：闲也在说、忙也在说（PRD 4.5）", () => {

@@ -372,7 +372,7 @@ describe("StatusBar", () => {
 
   it("阶段段分两段着色：转圈字符是品牌色、文案是暗色（与旧版那一行同一副配色）", () => {
     const rows = statusBarRows(
-      { blocks: [{ id: "phase", facts: { spinner: "⠋", label: "调用工具 read_file…" } }] },
+      { blocks: [{ id: "phase", facts: { spinner: "⠋", label: "调用工具…" } }] },
       400,
     );
     const segments = rows.flat();
@@ -1427,7 +1427,7 @@ describe("workingSpinnerLabel（忙碌期 spinner 文案）", () => {
         "upgrade",
       ),
     ).toBe(t("phase.streaming"));
-    // 正在等工具：把工具名念出来（并行时全部念）
+    // 正在等工具：只说「等工具返回」那一句，不把工具名念出来
     expect(
       workingSpinnerLabel(
         {
@@ -1443,7 +1443,7 @@ describe("workingSpinnerLabel（忙碌期 spinner 文案）", () => {
         },
         null,
       ),
-    ).toBe(t("phase.toolWaitingWith", { name: "read_file" }));
+    ).toBe(t("phase.toolWaiting"));
   });
 
   it("阻塞命令执行中（没有「在忙」那一格）：显示命令名，不是笼统的「处理中」", () => {

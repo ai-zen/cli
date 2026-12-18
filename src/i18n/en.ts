@@ -42,9 +42,7 @@ export const en: Record<string, string> = {
   "phase.waitingFirstToken": "Awaiting first token…",
   "phase.thinking": "Thinking…",
   "phase.toolCalling": "Calling tool…",
-  "phase.toolCallingWith": "Calling {name}…",
   "phase.toolWaiting": "Waiting for the tool…",
-  "phase.toolWaitingWith": "Waiting for {name}…",
   "phase.streaming": "Streaming…",
   "phase.handoff": "Handing off…",
 
