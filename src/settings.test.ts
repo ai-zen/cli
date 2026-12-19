@@ -85,9 +85,9 @@ describe("preferencesOf：settings.get 那张表 → 十一格", () => {
     expect(() => preferencesOf(wrongType)).toThrow(/autoTitle/);
   });
 
-  it("viewMode 那一格：缺格、类型不对、或值不在 detailed / brief 里都点名抛", () => {
-    const missing = settingRows().filter((row) => row.key !== "viewMode");
-    expect(() => preferencesOf(missing)).toThrow(/viewMode/);
+  it("viewMode 那一格：旧宿主没这一行按 detailed 读；类型不对或值不在 detailed / brief 里仍点名抛", () => {
+    const oldHost = settingRows().filter((row) => row.key !== "viewMode");
+    expect(preferencesOf(oldHost).viewMode).toBe("detailed");
     const wrongType = settingRows().map((row) =>
       row.key === "viewMode" ? { ...row, value: 1 } : row,
     );
@@ -189,7 +189,7 @@ describe("readViewMode：启动时读宿主那一格，读不到落回 detailed"
     expect(asked).toEqual(["settings.get"]);
   });
 
-  it("宿主旧了没这一格 / 请求失败：记一句并落回 detailed，不抛", async () => {
+  it("宿主旧了没这一格：静默按 detailed（不抛也不记话）；值非法 / 请求失败：记一句并落回 detailed", async () => {
     const warnings: string[] = [];
     const oldHost = {
       "settings.get": {
@@ -197,6 +197,14 @@ describe("readViewMode：启动时读宿主那一格，读不到落回 detailed"
       },
     };
     expect(await readViewMode(oldHost, (line) => warnings.push(line))).toBe("detailed");
+    expect(warnings).toEqual([]);
+
+    const badValue = {
+      "settings.get": {
+        query: async () => ({ settings: settingRows({ viewMode: "nope" }) }),
+      },
+    };
+    expect(await readViewMode(badValue, (line) => warnings.push(line))).toBe("detailed");
     expect(warnings.join("\n")).toContain("viewMode");
 
     warnings.length = 0;

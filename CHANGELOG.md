@@ -6,7 +6,9 @@
   stored in the `viewMode` setting (`detailed` / `brief`) through `settings.set` instead of living
   only in the chat screen's React state; the TUI reads it back at startup (falling back to
   `detailed` when the host does not have that cell yet), so the mode survives restarts. A failed
-  write is reported on screen while the local screen still switches.
+  write is reported on screen while the local screen still switches. An older host process that
+  does not register `viewMode` yet is not a boot failure: a settings table without that row reads
+  as `detailed` (a value outside the two modes is still refused).
 
 ## [2.0.0-alpha.11] - 2026-12-09
 

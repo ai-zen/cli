@@ -83,10 +83,19 @@ export function preferencesOf(rows: readonly SettingRow[]): Preferences {
     if (typeof value !== "string") throw wrong(key, "一句话", value);
     return value;
   };
+  /**
+   * `viewMode` 是 2026-12-19 追加的第 11 格：**旧宿主（还没登记这一格的构建）交回的表里没有这一行**
+   * —— 那是正常的滚动升级次序（客户端先更新、宿主进程还是旧的那一版），按出厂默认 `detailed` 读、
+   * 不抛：为一个显示档位把整个启动打死，换来的是「新客户端连不上没重启的宿主」。
+   *
+   * 有这一格而值不是 detailed / brief 才是「这一版不认它」，仍点名抛。
+   */
   const viewModeOf = (): ViewMode => {
-    const value = text("viewMode");
+    const row = at.get("viewMode");
+    if (row === undefined) return "detailed";
+    const value = row.value;
     if (value !== "detailed" && value !== "brief") {
-      throw new TypeError(`设置「viewMode」回来的是「${value}」，它该是 detailed 或 brief`);
+      throw new TypeError(`设置「viewMode」回来的是「${String(value)}」，它该是 detailed 或 brief`);
     }
     return value;
   };
@@ -118,8 +127,9 @@ export function preferencesOf(rows: readonly SettingRow[]): Preferences {
 /**
  * 启动时读一眼宿主上的显示档位（`viewMode`）。
  *
- * 读不到（旧宿主没这一格、请求失败、值不合登记）就记一句并落回 `detailed` —— 不拦着启动，
- * 与 `syncLocaleToHost` 那一趟的容错同一个口径：宿主那一侧保持它自己的样子，界面照缺省开屏。
+ * 旧宿主没这一格（正常滚动升级次序）→ 按出厂默认 `detailed` 开屏、不记话；请求失败 / 值不合
+ * → 记一句并落回 `detailed` —— 不拦着启动，与 `syncLocaleToHost` 那一趟的容错同一个口径：
+ * 宿主那一侧保持它自己的样子，界面照缺省开屏。
  */
 export async function readViewMode(
   api: Pick<ConfigApi, "settings.get">,
@@ -128,7 +138,8 @@ export async function readViewMode(
   try {
     const { settings } = await api["settings.get"].query();
     const row = settings.find((one) => one.key === "viewMode");
-    if (row === undefined) throw new Error("设置表里没有「viewMode」这一格");
+    // 旧宿主没这一格：按出厂默认开屏，不记话（`preferencesOf` 同一个口径）
+    if (row === undefined) return "detailed";
     const value = row.value;
     if (value === "detailed" || value === "brief") return value;
     throw new Error(`设置「viewMode」的值不是 detailed / brief（读到 ${String(value)}）`);
