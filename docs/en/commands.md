@@ -30,7 +30,7 @@ Type `/` to open the candidate menu, `/help` to list everything. Commands are a 
 | `/clear` | Clear the screen (display only) |
 | `/free` | Clear the inbox (messages not yet sent) |
 | `/low <text>` | Deliver the text at **low priority**: taken after the current round finishes, behind normal deliveries |
-| `/brief` | Toggle **brief / detailed** display: the brief mode collapses thinking and tool calls into single echo lines and leaves one summary line when the round ends (`Thought for N s · called M tools`) |
+| `/brief` | Toggle **brief / detailed** display (persisted as the host setting `viewMode`, so it survives restarts): the brief mode collapses thinking and tool calls into single echo lines and leaves one summary line when the round ends |
 | `/handoff` | Write a handoff document without swapping memory |
 | `/migrate` | Write a handoff document and swap memory (old memory archived) |
 

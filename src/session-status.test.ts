@@ -49,6 +49,7 @@ const CONFIG: AppConfig = {
   defaultImageModel: null,
   defaultMigrationModel: null,
   namingModel: null,
+  viewMode: "detailed",
 };
 
 const definitionOf = (overrides: Partial<AgentDefinition> = {}): AgentDefinition => ({

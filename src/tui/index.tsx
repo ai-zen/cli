@@ -39,7 +39,7 @@
 import { render, type Instance } from "ink";
 
 import { agentListOf } from "../agents-store.js";
-import { preferencesOf, readConfig as readSettingsConfig } from "../settings.js";
+import { preferencesOf, readConfig as readSettingsConfig, readViewMode } from "../settings.js";
 import type { CliEnv } from "../env.js";
 import { failureText } from "../failure.js";
 import { initLocale, syncLocaleToHost } from "../i18n/preferences.js";
@@ -59,6 +59,7 @@ import { applyTerminalBackground } from "./theme.js";
 import { disableBracketedPaste, enableBracketedPaste } from "./paste.js";
 import { Chat, RENDER_OPTIONS } from "./screens/index.js";
 import type { ChatExitValue } from "./screens/chat.js";
+import type { MessageViewMode } from "./screens/index.js";
 import { ConnectScreen } from "./screens/connect.js";
 import type { ConnectScreenResult } from "./screens/connect.js";
 import { HostDownloadScreen } from "./screens/host-download.js";
@@ -137,9 +138,7 @@ async function resolveTarget(host: HostHandles, workspaceId: string): Promise<Ch
   const list = agentListOf(definitions, config);
   const agentId = list.defaultAgentId;
   if (agentId === null) {
-    throw new Error(
-      list.agents.length === 0 ? t("app.noAgents") : t("app.noDefaultAgent"),
-    );
+    throw new Error(list.agents.length === 0 ? t("app.noAgents") : t("app.noDefaultAgent"));
   }
   return { agentId, workspaceId };
 }
@@ -160,7 +159,10 @@ async function openTargetSession(
   }
 }
 
-type ChatRunOptions = Pick<RunTuiOptions, "initialPrompt">;
+type ChatRunOptions = Pick<RunTuiOptions, "initialPrompt"> & {
+  /** 启动时从宿主设置读到的显示档位（读不到就是 detailed） */
+  readonly initialViewMode?: MessageViewMode;
+};
 
 type ChatOutcome = { kind: "done" } | { kind: "host-closed"; reason: string };
 
@@ -186,6 +188,7 @@ async function runChat(
   let initialNotice: string | undefined;
   let initialPrompt = options.initialPrompt;
   let resume = target.resume;
+  let initialViewMode: MessageViewMode = options.initialViewMode ?? "detailed";
 
   while (true) {
     const result = await mount(
@@ -201,6 +204,7 @@ async function runChat(
         initialAssetIds={initialAssetIds}
         initialNotice={initialNotice}
         initialPrompt={initialPrompt}
+        initialViewMode={initialViewMode}
       />,
     );
     initialPrompt = undefined;
@@ -222,6 +226,7 @@ async function runChat(
       initialInput = undefined;
       initialAssetIds = undefined;
       initialNotice = value.notice;
+      if (value.viewMode !== undefined) initialViewMode = value.viewMode;
       continue;
     }
     if (value.restart === true) {
@@ -232,6 +237,7 @@ async function runChat(
       if (value.sessionId !== undefined) {
         current = { ...current, sessionId: value.sessionId };
       }
+      if (value.viewMode !== undefined) initialViewMode = value.viewMode;
       continue;
     }
     return { kind: "done" };
@@ -312,6 +318,7 @@ export async function runTui(options: RunTuiOptions): Promise<number> {
       },
       warn,
     );
+    const initialViewMode = await readViewMode(host.api, warn);
 
     const sessions = new SessionRegistry(host, warn);
     try {
@@ -396,6 +403,7 @@ export async function runTui(options: RunTuiOptions): Promise<number> {
         target,
         {
           ...(options.initialPrompt === undefined ? {} : { initialPrompt: options.initialPrompt }),
+          initialViewMode,
         },
         warn,
         bootError,

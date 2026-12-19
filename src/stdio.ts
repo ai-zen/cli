@@ -415,7 +415,7 @@ function sentenceOf(error: unknown): string {
  * 默认助手（`defaultAgent`）。空着就直接说清楚 —— 猜一条「最像默认」的定义，跑出来的模型与
  * 权限就是别人的。
  *
- * 读的是 `settings.get` 那一张表里的 `defaultAgent` 那一格（`settings.ts` 折成十格之后取）：新形状下
+ * 读的是 `settings.get` 那一张表里的 `defaultAgent` 那一格（`settings.ts` 折成十一格之后取）：新形状下
  * 偏好不在 `config.get` 那份清单里，两个各问一半才对得上（`TRD.md` §18.6）。
  */
 async function defaultAgentId(host: HostHandles): Promise<string> {

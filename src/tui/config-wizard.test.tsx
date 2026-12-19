@@ -143,6 +143,7 @@ const makeConfig = (): AppConfig => ({
   maxToolOutput: 32768,
   abortedMessageStrategy: "keep",
   abortedToolRoundStrategy: "fill",
+  viewMode: "detailed",
 });
 
 const makeAgents = (): AgentDefinition[] => [

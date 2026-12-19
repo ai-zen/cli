@@ -7,7 +7,7 @@
  * 两条过程都得问。
  *
  * 为什么偏好那半边也自己声明：`settings.get` 的出参是「登记 + 每一格现在的值」（`SettingRow`），
- * 而这一侧要的是那十格各自的类型；直接拿 `unknown` 去用，每一处读法都得自己判一次。那份声明在
+ * 而这一侧要的是那十一格各自的类型；直接拿 `unknown` 去用，每一处读法都得自己判一次。那份声明在
  * `config.ts` 里与清单那一半放在一起，折法只有一处（`src/settings.ts` 的 `preferencesOf`）。
  *
  * 旧版从 SDK 取 `AppConfig` / `ModelDefinition` / `EndpointDefinition` / `ImageModelDefinition` 这四个名字，
@@ -163,7 +163,14 @@ export interface ConfigDocument {
 }
 
 /**
- * 偏好那一半：`settings.get` 交回的那张登记表折出来的十格（折法在 `src/settings.ts` 的 `preferencesOf`）。
+ * 终端会话的两种显示画法：详细（今天的画法）与简洁（一行回显 / 收口后一行摘要）。
+ * 落盘的是这一格（宿主设置 `viewMode`），档位只在这一层与 `Chat` 里流转。
+ */
+export type ViewMode = "detailed" | "brief";
+
+/**
+ * 偏好那一半：`settings.get` 交回的那张登记表折出来的十一格（折法在 `src/settings.ts` 的 `preferencesOf`；
+ * `viewMode` 是 2026-12-19 追加的那一格）。
  *
  * **一格都不是可选的**：新形状下宿主读到的永远是覆盖后的值（没配过就是登记里那一个默认），客户端
  * 这一侧因此不再写「这一格可能没有，读不到就兜一个默认」—— 那种读法每个调用点各一份，且其中一份
@@ -194,6 +201,8 @@ export interface Preferences {
   defaultMigrationModel: string | null;
   /** 起名那一趟点名的模型；`null` = 按模型解析那一级 */
   namingModel: string | null;
+  /** 终端 TUI 的显示档位（`detailed` / `brief`）：落宿主设置，跨重启保持 */
+  viewMode: ViewMode;
 }
 
 /** 客户端手上那一份配置：清单（`config.get`）与偏好（`settings.get`）两半拼起来（`src/settings.ts`） */

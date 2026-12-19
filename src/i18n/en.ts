@@ -126,6 +126,7 @@ export const en: Record<string, string> = {
   "cmd.brief.desc": "Toggle brief / detailed mode",
   "cmd.brief.brief": "Switched to brief mode",
   "cmd.brief.detailed": "Switched to detailed mode",
+  "cmd.brief.saveFailed": "{mode}, but saving to the host settings failed: {error}",
   "cmd.free.inboxCleared": "Cleared {n} message(s)",
   "cmd.low.desc": "Send the text as a low-priority message",
   "cmd.low.empty": "Nothing to send. Usage: /low <text>",

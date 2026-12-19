@@ -148,6 +148,8 @@ export type ChatDepsInput = Pick<ChatDeps, "connection" | "commandApi" | "sessio
  */
 export interface ChatExitValue extends CommandExitValue {
   readonly messages?: readonly AgentNS.Message[];
+  /** 换屏/重挂时把这一屏此刻的显示档位带回去（已落宿主设置，下一次开屏接上） */
+  readonly viewMode?: MessageViewMode;
 }
 
 export interface ChatScreenProps {
@@ -162,6 +164,8 @@ export interface ChatScreenProps {
   initialPrompt?: string;
   initialNotice?: string;
   bootError?: string;
+  /** 开屏时的显示档位：启动时从宿主设置读到的初值（不给就是详细） */
+  initialViewMode?: MessageViewMode;
 }
 
 export function resolveSubmitText(input: string, hints: CommandHint[], menuIndex: number): string {
@@ -301,12 +305,12 @@ export function Chat(props: ChatScreenProps) {
   );
   const [transcriptFrom, setTranscriptFrom] = useState(0);
   /**
-   * 简洁 / 详细模式：只活在当前进程的这一屏里（缺省详细），不落盘、不动宿主 settings。
-   * `/brief` 那条命令通过 `commandHost` 里的 `toggleViewMode` 把它翻一格；切档只改这一格，
-   * 同一条会话当场换屏（不重开、不发任何宿主过程）。
+   * 简洁 / 详细模式：初值来自开屏时读到的宿主设置（`initialViewMode`，缺省详细）；`/brief` 翻一格
+   * 并由命令层写进宿主设置（`viewMode`），所以跨重启保持。这一屏只持当前这一档，写盘不在屏里。
    */
-  const [viewMode, setViewMode] = useState<MessageViewMode>("detailed");
-  const viewModeRef = useRef<MessageViewMode>("detailed");
+  const initialViewMode = props.initialViewMode ?? "detailed";
+  const [viewMode, setViewMode] = useState<MessageViewMode>(initialViewMode);
+  const viewModeRef = useRef<MessageViewMode>(initialViewMode);
   const toggleViewMode = (): MessageViewMode => {
     const next: MessageViewMode = viewModeRef.current === "brief" ? "detailed" : "brief";
     viewModeRef.current = next;
@@ -378,6 +382,7 @@ export function Chat(props: ChatScreenProps) {
         restart: true,
         sessionId: sessionRef.current?.sessionId,
         messages: props.messages,
+        viewMode: viewModeRef.current,
       }),
     reloadSession: () => {
       // 两件都要重读：这一段的活物（`workspace.reload` 把新配置推给它）与状态栏那两样配置
@@ -418,7 +423,8 @@ export function Chat(props: ChatScreenProps) {
           {
             api: deps.commandApi,
             notice: (text, tone) => noticeChannel.push(text, tone),
-            exit: (value?: CommandExitValue) => exit(value),
+            exit: (value?: CommandExitValue) =>
+              exit(value === undefined ? undefined : { ...value, viewMode: viewModeRef.current }),
           },
           {
             gone: [sessionId],
@@ -429,7 +435,7 @@ export function Chat(props: ChatScreenProps) {
           },
         );
       } catch {
-        exit({ backToConnect: t("chat.sessionRemoved") });
+        exit({ backToConnect: t("chat.sessionRemoved"), viewMode: viewModeRef.current });
       }
     };
 
@@ -747,7 +753,8 @@ export function Chat(props: ChatScreenProps) {
     notice: (text, tone) => noticeChannel.push(text, tone),
     clearTranscript,
     toggleViewMode,
-    exit: (value?: CommandExitValue) => exit(value),
+    exit: (value?: CommandExitValue) =>
+      exit(value === undefined ? undefined : { ...value, viewMode: viewModeRef.current }),
     suspendTerminal,
     openWizard: async (step: WizardEntryStep) => {
       await openWizard(step);

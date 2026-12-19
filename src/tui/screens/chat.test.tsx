@@ -288,6 +288,7 @@ function makeRig(options: RigOptions = {}): Rig {
     {
       "session.list": () => ({ sessions: [] }),
       "workspace.list": () => [],
+      "settings.set": () => ({ settings: [] }),
     },
     commandCalls,
   );
@@ -1017,7 +1018,7 @@ describe("简洁 / 详细模式：/brief 在同一屏里换画法", () => {
       content: "最终答案",
     }) as unknown as AgentNS.Message;
 
-  it("默认详细；/brief 当场收成简洁（不重开、不发宿主过程），再 /brief 翻回详细", async () => {
+  it("默认详细；/brief 当场收成简洁并写宿主设置，再 /brief 翻回详细（同屏、不重开）", async () => {
     const rig = makeRig();
     const { stdin, lastFrame, unmount } = mountChat({ rig });
     await waitReady(lastFrame);
@@ -1048,10 +1049,12 @@ describe("简洁 / 详细模式：/brief 在同一屏里换画法", () => {
     expect(brief).not.toContain('read({"path":"a"})');
     expect(brief).not.toContain('grep({"q":"x"})');
     expect(brief).toContain("最终答案");
-    // 同一条会话、不重开；命令层/宿主过程表没有被叫过（只走本地状态）
+    // 同一条会话、不重开；宿主设置那一笔写成简洁档
     expect(rig.procedures().filter((name) => name === "session.open")).toHaveLength(opensBefore);
     expect(rig.procedures()).not.toContain("session.create");
-    expect(rig.commandCalls).toHaveLength(commandCallsBefore);
+    expect(rig.commandCalls.slice(commandCallsBefore)).toEqual([
+      { method: "settings.set", verb: "mutate", params: { key: "viewMode", value: "brief" } },
+    ]);
 
     await submit(stdin, lastFrame, "/brief");
     await waitFor(() => (lastFrame() ?? "").includes(t("cmd.brief.detailed")));
@@ -1062,7 +1065,29 @@ describe("简洁 / 详细模式：/brief 在同一屏里换画法", () => {
     expect(back).toContain('grep({"q":"x"})');
     expect(back).not.toContain(t("msg.briefTools", { tools: 2 }));
     expect(rig.procedures().filter((name) => name === "session.open")).toHaveLength(opensBefore);
-    expect(rig.commandCalls).toHaveLength(commandCallsBefore);
+    expect(rig.commandCalls.slice(commandCallsBefore)).toEqual([
+      { method: "settings.set", verb: "mutate", params: { key: "viewMode", value: "brief" } },
+      {
+        method: "settings.set",
+        verb: "mutate",
+        params: { key: "viewMode", value: "detailed" },
+      },
+    ]);
+    unmount();
+  });
+
+  it("初值从宿主设置读到的档位来（`initialViewMode`）：一开屏就是简洁档", async () => {
+    const rig = makeRig();
+    const { lastFrame, unmount } = mountChat({ rig, props: { initialViewMode: "brief" } });
+    await waitReady(lastFrame);
+
+    rig.emit({ sessionUpdate: "agent_message", message: msg() });
+    await waitFor(() => (lastFrame() ?? "").includes(t("msg.briefTools", { tools: 2 })));
+    const frame = lastFrame() ?? "";
+    expect(frame).not.toContain("先想一段");
+    expect(frame).not.toContain("最后一段想法");
+    expect(frame).not.toContain('read({"path":"a"})');
+    expect(frame).toContain("最终答案");
     unmount();
   });
 

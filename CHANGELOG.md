@@ -1,5 +1,13 @@
 ## [Unreleased]
 
+### Changed
+
+- **`/brief` now persists the brief / detailed display mode through host settings.** The choice is
+  stored in the `viewMode` setting (`detailed` / `brief`) through `settings.set` instead of living
+  only in the chat screen's React state; the TUI reads it back at startup (falling back to
+  `detailed` when the host does not have that cell yet), so the mode survives restarts. A failed
+  write is reported on screen while the local screen still switches.
+
 ## [2.0.0-alpha.11] - 2026-12-09
 
 > Renumbered: this release went out as `1.1.0-alpha.11` and is `2.0.0-alpha.11` from here on. The

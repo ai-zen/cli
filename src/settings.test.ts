@@ -1,22 +1,22 @@
 /**
- * 偏好那一半的读与写（`src/settings.ts`）：`settings.get` 那张表折成十格、`settings.set` 的调用形状。
+ * 偏好那一半的读与写（`src/settings.ts`）：`settings.get` 那张表折成十一格、`settings.set` 的调用形状。
  *
  * 这一册钉三件事，一件一条：
  *
  * - **读的是那一行的 `value`、不是 `default`**（宿主说过什么就是什么，这一侧不补第二份缺省）；
- * - **十格缺了哪一格、或者某一格的值不是它该有的那种，当场点名**（那是「这一版客户端与这台宿主
+ * - **十一格缺了哪一格、或者某一格的值不是它该有的那种，当场点名**（那是「这一版客户端与这台宿主
  *   对不上」的装配事实，不是以后会自己好的失败）；
  * - **写一格只有 `{ key, value }` 一个形状，`value` 给 `null` 就是恢复默认**（不是让客户端自己查
  *   一份默认再写回去 —— 那会把「从文件里删掉那一格」变成「往文件里写一个默认值」）。
  */
 import { describe, expect, it } from "vitest";
-import { preferencesOf, readConfig, type ConfigApi } from "./settings.js";
+import { preferencesOf, readConfig, readViewMode, type ConfigApi } from "./settings.js";
 import { appliedRows, settingRows } from "./test-support/settings.js";
 
 const ROWS = settingRows();
 
-describe("preferencesOf：settings.get 那张表 → 十格", () => {
-  it("读得出一整份十格：每一格取的是那一行的 value", () => {
+describe("preferencesOf：settings.get 那张表 → 十一格", () => {
+  it("读得出一整份十一格：每一格取的是那一行的 value", () => {
     const rows = settingRows({
       language: "zh",
       autoTitle: false,
@@ -28,6 +28,7 @@ describe("preferencesOf：settings.get 那张表 → 十格", () => {
       defaultImageModel: "img-1",
       defaultMigrationModel: "m2",
       namingModel: "m3",
+      viewMode: "brief",
     });
 
     expect(preferencesOf(rows)).toEqual({
@@ -41,6 +42,7 @@ describe("preferencesOf：settings.get 那张表 → 十格", () => {
       defaultImageModel: "img-1",
       defaultMigrationModel: "m2",
       namingModel: "m3",
+      viewMode: "brief",
     });
   });
 
@@ -81,6 +83,16 @@ describe("preferencesOf：settings.get 那张表 → 十格", () => {
     );
 
     expect(() => preferencesOf(wrongType)).toThrow(/autoTitle/);
+  });
+
+  it("viewMode 那一格：缺格、类型不对、或值不在 detailed / brief 里都点名抛", () => {
+    const missing = settingRows().filter((row) => row.key !== "viewMode");
+    expect(() => preferencesOf(missing)).toThrow(/viewMode/);
+    const wrongType = settingRows().map((row) =>
+      row.key === "viewMode" ? { ...row, value: 1 } : row,
+    );
+    expect(() => preferencesOf(wrongType)).toThrow(/viewMode/);
+    expect(() => preferencesOf(settingRows({ viewMode: "nope" }))).toThrow(/viewMode/);
   });
 });
 
@@ -159,6 +171,44 @@ describe("readConfig：三条清单各问一条、偏好问 settings.get，拼�
     };
 
     await expect(readConfig(half)).rejects.toThrow(/language/);
+  });
+});
+
+describe("readViewMode：启动时读宿主那一格，读不到落回 detailed", () => {
+  it("读到 brief / detailed 就照它打开", async () => {
+    const asked: string[] = [];
+    const api = {
+      "settings.get": {
+        query: async () => {
+          asked.push("settings.get");
+          return { settings: settingRows({ viewMode: "brief" }) };
+        },
+      },
+    };
+    expect(await readViewMode(api, () => {})).toBe("brief");
+    expect(asked).toEqual(["settings.get"]);
+  });
+
+  it("宿主旧了没这一格 / 请求失败：记一句并落回 detailed，不抛", async () => {
+    const warnings: string[] = [];
+    const oldHost = {
+      "settings.get": {
+        query: async () => ({ settings: settingRows().filter((row) => row.key !== "viewMode") }),
+      },
+    };
+    expect(await readViewMode(oldHost, (line) => warnings.push(line))).toBe("detailed");
+    expect(warnings.join("\n")).toContain("viewMode");
+
+    warnings.length = 0;
+    const failing = {
+      "settings.get": {
+        query: async () => {
+          throw new Error("宿主没答这一条");
+        },
+      },
+    };
+    expect(await readViewMode(failing, (line) => warnings.push(line))).toBe("detailed");
+    expect(warnings.join("\n")).toContain("宿主没答这一条");
   });
 });
 

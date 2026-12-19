@@ -56,6 +56,7 @@ function configOf(overrides: Partial<AppConfig> = {}): AppConfig {
     defaultImageModel: null,
     defaultMigrationModel: null,
     namingModel: null,
+    viewMode: "detailed",
     ...overrides,
   };
 }
@@ -158,5 +159,4 @@ describe("checkAgentSwitch：只校验、不写配置", () => {
       reason: t("agentSwitch.err.agentMissing", { id: "ghost" }),
     });
   });
-
 });

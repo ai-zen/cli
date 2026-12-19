@@ -288,7 +288,7 @@ export function useWizardEngine(props: ConfigWizardProps): WizardEngine {
   /**
    * 写一格：回执那一份**整张表**直接坐上来（不自己把一格叠到旧表上 —— 叠法漏一格就安静地留着旧值）。
    *
-   * 顺手把向导手里那份 `config` 的偏好半边也换成回执里那十格（后面那几屏读的是它）。
+   * 顺手把向导手里那份 `config` 的偏好半边也换成回执里那十一格（后面那几屏读的是它）。
    */
   const setSetting: WizardWriters["setSetting"] = async (key, value) => {
     // `value` 给 `null` 就是恢复默认：「必给」由那一层判（过程表上 `undefined` 不算恢复默认）——

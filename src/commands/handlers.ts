@@ -717,10 +717,17 @@ const cmdClear: CommandHandler = async ({ clearTranscript }) => {
   clearTranscript();
 };
 
-const cmdBrief: CommandHandler = async ({ toggleViewMode, push }) => {
+const cmdBrief: CommandHandler = async ({ toggleViewMode, push, api }) => {
   const next = toggleViewMode();
-  if (next === "brief") push(t("cmd.brief.brief"));
-  else push(t("cmd.brief.detailed"));
+  const mode = next === "brief" ? t("cmd.brief.brief") : t("cmd.brief.detailed");
+  try {
+    await api["settings.set"].mutate({ key: "viewMode", value: next });
+  } catch (error: unknown) {
+    // 本地档位已经翻过去了；写宿主失败照实说，不把这一次写成「已生效并落盘」
+    push(t("cmd.brief.saveFailed", { mode, error: failureText(error) }), "error");
+    return;
+  }
+  push(mode);
 };
 
 const cmdFree: CommandHandler = async ({ session, push }) => {

@@ -23,9 +23,10 @@ import { clipCells, stripCwdNote } from "../text.js";
 import { t } from "../../i18n/index.js";
 import { imagePlaceholderLines, type ImageSection } from "./message-images.js";
 import type { MessageStream } from "../../server-client/index.js";
+import type { ViewMode } from "../../config.js";
 
 /** 消息的两种画法：详细是今天的画法（思考整段 + 每次工具一块），简洁是一条回显 / 一行摘要 */
-export type MessageViewMode = "detailed" | "brief";
+export type MessageViewMode = ViewMode;
 
 export interface MessageRenderOptions {
   /** 画法；不给就是详细（今天的行为） */

@@ -3,7 +3,7 @@
  *
  * 为什么要有它：偏好从「一份混着实体与偏好的配置文档」里搬走了（`TRD.md` §18.6），`settings.get`
  * 交回的不再是文档、而是一张登记表（键 / 类型 / 取值集合 / 默认 / 一句人话 / 现在的值）。用例的假宿主
- * 要按那个形状回答，才知道「客户端读出来的是不是它该读的那十格」。
+ * 要按那个形状回答，才知道「客户端读出来的是不是它该读的那十一格」。
  *
  * **不模拟宿主那一侧的校验**：一张表交回什么就是什么（写一格然后回一张新的表，或者交一份别的形状的
  * 表来演「宿主没登记那一格」「那一格的值不是它该有的那种」）。那些判据在宿主那一侧，这里替它判一遍
@@ -37,8 +37,9 @@ function rowOf(
 }
 
 /**
- * 十格默认那一份表（`preferencesOf` 读的就是它）：值都在「出厂那一档」上 —— 英文、自动起名开、
- * 工具输出上限 32768、两条中断策略 `keep` / `fill`、默认助手 `default`、其余四个默认项没指。
+ * 十一格默认那一份表（`preferencesOf` 读的就是它）：值都在「出厂那一档」上 —— 英文、自动起名开、
+ * 工具输出上限 32768、两条中断策略 `keep` / `fill`、默认助手 `default`、其余四个默认项没指、
+ * 显示档位 `detailed`。
  *
  * 装一出厂的宿主回的就是这一份；用例要演「用户改过哪几格」就在它上面换那几格（`overrides`）。
  */
@@ -60,6 +61,7 @@ export function settingRows(overrides: Record<string, unknown> = {}): SettingRow
     rowOf("defaultImageModel", "string", value("defaultImageModel", null)),
     rowOf("defaultMigrationModel", "string", value("defaultMigrationModel", null)),
     rowOf("namingModel", "string", value("namingModel", null)),
+    rowOf("viewMode", "string", value("viewMode", "detailed"), { values: ["detailed", "brief"] }),
   ];
 }
 

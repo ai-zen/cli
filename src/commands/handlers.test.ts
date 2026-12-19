@@ -145,7 +145,7 @@ function configDoc(overrides: Partial<AppConfig> = {}): AppConfig {
   };
 }
 
-/** 偏好那十格的缺省（一份装一出厂的宿主：`test-support/settings.ts` 那一张表的读数） */
+/** 偏好那十一格的缺省（一份装一出厂的宿主：`test-support/settings.ts` 那一张表的读数） */
 function PREFERENCES() {
   return {
     language: "en",
@@ -158,6 +158,7 @@ function PREFERENCES() {
     defaultImageModel: null,
     defaultMigrationModel: null,
     namingModel: null,
+    viewMode: "detailed",
   } as const;
 }
 
@@ -3161,29 +3162,55 @@ describe("/clear：只清屏", () => {
   });
 });
 
-describe("/brief：翻简洁 / 详细模式", () => {
-  it("每按一次翻一档，并把翻完之后的档位说一句出来（不碰宿主）", async () => {
+describe("/brief：翻简洁 / 详细模式并落到宿主设置", () => {
+  it("每按一次翻一档，写一次宿主 `settings.set`，并把翻完之后的档位说一句出来", async () => {
     const { host, notices, calls } = createHost();
 
     await runCommand("brief", "/brief", host);
 
     expect(host.toggleViewMode).toHaveBeenCalledTimes(1);
+    expect(calls).toEqual([
+      { method: "settings.set", verb: "mutate", params: { key: "viewMode", value: "brief" } },
+    ]);
     expect(notices.at(-1)).toEqual({ text: t("cmd.brief.brief"), tone: "info" });
-    expect(calls).toEqual([]);
 
     await runCommand("brief", "/brief", host);
 
     expect(host.toggleViewMode).toHaveBeenCalledTimes(2);
+    expect(calls.filter((call) => call.method === "settings.set")).toEqual([
+      { method: "settings.set", verb: "mutate", params: { key: "viewMode", value: "brief" } },
+      { method: "settings.set", verb: "mutate", params: { key: "viewMode", value: "detailed" } },
+    ]);
     expect(notices.at(-1)).toEqual({ text: t("cmd.brief.detailed"), tone: "info" });
-    expect(calls).toEqual([]);
   });
 
-  it("忙时也能切（档位只是这一屏的画法，不改本轮请求）", async () => {
-    const { host } = createHost({ session: { state: "working" } });
+  it("写宿主设置失败：本地档位照翻，但报一句失败（不当成已落盘的成功）", async () => {
+    const { host, notices } = createHost({
+      routes: {
+        "settings.set": () => {
+          throw new Error("宿主拒了");
+        },
+      },
+    });
 
     await runCommand("brief", "/brief", host);
 
     expect(host.toggleViewMode).toHaveBeenCalledTimes(1);
+    expect(notices.at(-1)).toEqual({
+      text: t("cmd.brief.saveFailed", { mode: t("cmd.brief.brief"), error: "宿主拒了" }),
+      tone: "error",
+    });
+  });
+
+  it("忙时也能切（档位只是这一屏的画法，不改本轮请求）", async () => {
+    const { host, calls } = createHost({ session: { state: "working" } });
+
+    await runCommand("brief", "/brief", host);
+
+    expect(host.toggleViewMode).toHaveBeenCalledTimes(1);
+    expect(calls).toEqual([
+      { method: "settings.set", verb: "mutate", params: { key: "viewMode", value: "brief" } },
+    ]);
   });
 });
 

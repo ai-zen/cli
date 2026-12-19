@@ -1,15 +1,15 @@
 /**
- * 偏好那一半的读：`settings.get` 交回的那张登记表折成 {@link Preferences} 十格。
+ * 偏好那一半的读：`settings.get` 交回的那张登记表折成 {@link Preferences} 十一格。
  *
  * 为什么折一次、不各处自己读那张表：`settings.get` 交回的是「登记 + 每一格现在的值」（键 / 类型 / 取值集合 /
- * 默认 / 一句人话 / 现在的值），客户端要的是十格具名的偏好。折法抄两遍的话，某一格改名或换类型时
+ * 默认 / 一句人话 / 现在的值），客户端要的是十一格具名的偏好。折法抄两遍的话，某一格改名或换类型时
  * 只有一处认新形状，另一处就是旧值。命令层、配置向导、界面三个读点都走这里。
  *
  * **取的是那一行的 `value`（覆盖后的值），不是 `default`**：缺省只在宿主那一处补（`prd/14-settings.md`
  * 的「默认值跟着产品发」），客户端再补一次就是第二份判据 —— 两份不一致时用户读到的是这个数、实际跑的
  * 是那个数。所以这一侧不写「这一格可能没有，读不到就兜一个默认」，也不要 `?? 默认`。
  *
- * 十格里缺了哪一格、或者某一格的值不是它该有的那种（布尔回来一个字符串），都当场抛并点名是哪一格：
+ * 十一格里缺了哪一格、或者某一格的值不是它该有的那种（布尔回来一个字符串），都当场抛并点名是哪一格：
  * 那是「这台宿主的表与这一版客户端对不上」的装配事实，不是一次以后会自己好的失败；照 `unknown` 收下去
  * 的话，下游每一处读法都得各自再判一次，而总有一处判成「取默认」。
  *
@@ -18,7 +18,8 @@
  */
 import type { SettingRow } from "@ai-zen/agents-sdk";
 
-import { parseConfigDocument, type AppConfig, type Preferences } from "./config.js";
+import { parseConfigDocument, type AppConfig, type Preferences, type ViewMode } from "./config.js";
+import { failureLogText } from "./failure.js";
 
 /**
  * 读那一份配置要的四条过程：三份清单各问自己的那一条（`models.endpoints.list` / `models.text.list` /
@@ -64,7 +65,7 @@ export async function readConfig(api: ConfigApi): Promise<AppConfig> {
 }
 
 /**
- * `settings.get` 那张表 → 十格偏好。
+ * `settings.get` 那张表 → 十一格偏好。
  *
  * `rows` 的形状就是 `settings.get` 的出参（`{ settings: SettingRow[] }` 那一条），调用方把它交进来。
  */
@@ -80,6 +81,13 @@ export function preferencesOf(rows: readonly SettingRow[]): Preferences {
   const text = (key: string): string => {
     const value = rowOf(key).value;
     if (typeof value !== "string") throw wrong(key, "一句话", value);
+    return value;
+  };
+  const viewModeOf = (): ViewMode => {
+    const value = text("viewMode");
+    if (value !== "detailed" && value !== "brief") {
+      throw new TypeError(`设置「viewMode」回来的是「${value}」，它该是 detailed 或 brief`);
+    }
     return value;
   };
   /**
@@ -103,7 +111,31 @@ export function preferencesOf(rows: readonly SettingRow[]): Preferences {
     defaultImageModel: idOf("defaultImageModel"),
     defaultMigrationModel: idOf("defaultMigrationModel"),
     namingModel: idOf("namingModel"),
+    viewMode: viewModeOf(),
   };
+}
+
+/**
+ * 启动时读一眼宿主上的显示档位（`viewMode`）。
+ *
+ * 读不到（旧宿主没这一格、请求失败、值不合登记）就记一句并落回 `detailed` —— 不拦着启动，
+ * 与 `syncLocaleToHost` 那一趟的容错同一个口径：宿主那一侧保持它自己的样子，界面照缺省开屏。
+ */
+export async function readViewMode(
+  api: Pick<ConfigApi, "settings.get">,
+  warn: (line: string) => void,
+): Promise<ViewMode> {
+  try {
+    const { settings } = await api["settings.get"].query();
+    const row = settings.find((one) => one.key === "viewMode");
+    if (row === undefined) throw new Error("设置表里没有「viewMode」这一格");
+    const value = row.value;
+    if (value === "detailed" || value === "brief") return value;
+    throw new Error(`设置「viewMode」的值不是 detailed / brief（读到 ${String(value)}）`);
+  } catch (error) {
+    warn(`读不到宿主的显示模式设置：${failureLogText(error)}（按详细模式开屏）`);
+    return "detailed";
+  }
 }
 
 function bool(value: unknown, key: string): boolean {

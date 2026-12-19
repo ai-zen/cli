@@ -136,7 +136,7 @@ const factoryConfig = (): AppConfig => ({
   ...DEFAULTS(),
 });
 
-/** 偏好那十格的默认（一份装一出厂的宿主：`test-support/settings.ts` 那一张表的读数） */
+/** 偏好那十一格的默认（一份装一出厂的宿主：`test-support/settings.ts` 那一张表的读数） */
 function DEFAULTS() {
   return {
     language: "en",
@@ -148,6 +148,7 @@ function DEFAULTS() {
     defaultImageModel: null,
     defaultMigrationModel: null,
     namingModel: null,
+    viewMode: "detailed",
   } as const;
 }
 
