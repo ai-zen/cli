@@ -6,17 +6,17 @@ Besides the interactive interface, the same executable has a path that draws not
 
 One rule decides it, and either condition is enough:
 
-- positional arguments were given
+- positional arguments were given (the instruction named after `-p` / `--print` counts as one)
 - stdin or stdout is not a TTY
 
-With no arguments and both ends being TTYs, the interactive interface opens. `--tui` is an explicit override: demanding the interface on a terminal that cannot provide it fails instead of degrading to the pipeline.
+With no arguments and both ends being TTYs, the interactive interface opens. `--tui` is an explicit override: demanding the interface on a terminal that cannot provide it fails (exit code `2`) instead of degrading to the pipeline.
 
 ## Output contract
 
 | Stream | Content |
 |---|---|
 | stdout | Only the final assistant text. No ANSI, no emoji prefixes, no spinner |
-| stderr | Logs, progress, notices, and the session id printed by `--save` |
+| stderr | Diagnostics: the failure sentence, the cancellation line, a reminder such as an unreadable connection memory, and the session id printed by `--save` |
 
 So `ai "…" > answer.txt` receives a clean result, with not a byte of diagnostics mixed in.
 
@@ -24,10 +24,11 @@ So `ai "…" > answer.txt` receives a clean result, with not a byte of diagnosti
 
 ```bash
 ai "what does this error mean"                 # one-shot: belongs to no session, not persisted, absent from lists
+ai -p "what does this error mean"              # the same thing spelled out (-p / --print; use it in scripts)
 ai --save "turn this config into yaml"         # written as a real session: create row, wake, send, then follow to the end
 ```
 
-The default call is not persisted: on the local path not even a project row is created. The remote-host path needs to know which directory to work in — even a one-shot call needs a directory to assemble capabilities, and directories belong to project rows. So on a remote host with no project yet, this command first asks you to pick a directory in the interactive interface.
+The default call is not persisted: not even a project row is created. A one-shot call still needs a directory to assemble capabilities, so the command hands over its current directory (`cwd`) as-is and the host assembles from that path on its own machine; against a remote host that path refers to a directory on **the host's machine**. The `--save` call does create a project row (for that same `cwd`), then a session under it, wakes it, delivers the message and waits for the reply.
 
 `--save` prints the new session id on stderr. It does not move the "last opened session" bookmark: a scripted call should not relocate where the interactive interface resumes.
 
@@ -39,9 +40,10 @@ A one-shot call has no interactive interface, so this path installs no form boar
 
 | Code | Meaning |
 |---|---|
-| `0` | Success |
-| `1` | Model error, host rejection, connection failure |
-| `2` | Misuse: no input, malformed `--server` address |
+| `0` | Success (including `--help`, `--version`, `hook` usage, and `--server-status` finding a running host); a downstream reader closing the pipe (`ai -p … \| head -1`) also ends with `0` |
+| `1` | Failure after getting under way: a model error, a host refusal, an unreachable host, `--server-status` finding no host, an unknown `hook` subcommand |
+| `2` | Misuse: no input, a malformed `--server` address, `--tui` without a TTY |
+| `130` | `Ctrl+C` was pressed (`128 + SIGINT`) |
 
 ## The shell hook
 

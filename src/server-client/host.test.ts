@@ -10,7 +10,7 @@
  * 用例**不**自己 spawn 宿主：冷启动那一条要测的正是「这台机器上没有活的宿主，`openHost` 自己拉起
  * 一台」，所以拉起那一趟必须走 `openHost` → `ensureHost`。而「宿主那一份可执行文件在哪」得有人说 ——
  * `ensureHost` 自己那一格是 `process.argv[1]`（`packages/sdk/src/server-client/ensureHost.ts` 的
- * `launchPlan`：没有升级 pin 时 `spawn(process.execPath, [script, "serve", …])`），在 vitest 的 fork 里
+ * `launchPlan`：没有升级 pin 时 `spawn(process.execPath, [script, "app", …])`），在 vitest 的 fork 里
  * 那是 vitest 自己的工作脚本 —— 照它跑起来的是 vitest，不是宿主。
  *
  * 于是这一册把入口显式交给 `openHost`（`entry` 那一格）：`require.resolve("@ai-zen/agents-host")` 走

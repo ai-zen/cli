@@ -4,10 +4,13 @@
 
 The client looks for a host in a fixed order. Check how far it gets:
 
-1. The address given by `--server <url>`
+1. The address given by `--server <url>` (the token comes from `AI_ZEN_SERVER_TOKEN`)
 2. The `AI_ZEN_SERVER_URL` environment variable
-3. The address in `<data root>/v2/run/host.json` plus the credential in `<data root>/v2/run/token`
-4. None of the above, or unreachable: start a host (local instance) and wait for it to listen
+3. The host remembered last time: `<data root>/v2/cli/connection.json` (exists only after picking a remote host on the connect screen and choosing "remember")
+4. The local host: the address in `<data root>/v2/run/host.json` plus the credential in `<data root>/v2/run/token`
+5. The local host is not running: start a host (local instance) and wait for it to listen
+
+Whichever host 1 or 2 names is the only one contacted (no discovery file is read, nothing is started); only when none of the first four is there, or the remembered one is local, do steps 4 and 5 apply.
 
 Three diagnostics:
 
@@ -17,7 +20,7 @@ cat <data root>/v2/run/host.json   # who is serving: address, port, pid
 ls -l <data root>/v2/run/token     # whether the local credential exists
 ```
 
-`--server-status` returns 0 when a host is running and 1 when not, which makes it usable in scripts. If the process recorded in `host.json` is gone (killed with `-9`, machine rebooted), the file may be stale: delete it, or just start the host and it will overwrite it.
+`--server-status` returns 0 when a host is running and 1 when not, which makes it usable in scripts. It only looks at the address given by `--server` / `AI_ZEN_SERVER_URL` and at the **local** discovery file — it does not read the remote host remembered in `connection.json`; to ask about a remote one, pass `--server <url>`. If the process recorded in `host.json` is gone (killed with `-9`, machine rebooted), the file may be stale: delete it, or just start the host and it will overwrite it.
 
 For a remote host, check three things first: the address scheme (no scheme means `ws://`), whether the host was started with `--public` (a loopback-only instance cannot be reached from outside), and whether a credential was minted on that machine with `token create`.
 
@@ -27,16 +30,16 @@ The notice bar stays out of the transcript; `Ctrl+X` clears this session's notic
 
 | Notice | Meaning |
 |---|---|
-| Session failed to start: `{error}` | Waking failed: the definition could not be read, no model resolved, the history shape is wrong |
-| Resume failed: `{error}` | Continuing the session that was last open failed |
-| Handoff in progress, this message was not sent | Input is not accepted during a handoff; `Esc` abandons it and restores the state from before |
-| Handoff aborted, memory restored | You pressed `Esc` |
-| No workspace yet: `@` completion unavailable | No workspace has been selected, so there is no file list to complete from |
-| Failed to read pending forms / notices | The connection dropped; check whether the host is still running |
+| `✖ Cannot start the session: {error}` | Waking failed: the definition could not be read, no model resolved, the history shape is wrong |
+| `Could not resume this session: {error}` | Continuing the session that was last open failed |
+| `Handing off, so this message was not sent` | Input is not accepted during a handoff; the rest of that same line is the next step: `Esc` aborts the handoff and rolls back to the state before it |
+| `Handoff interrupted; the session is back to where it was` | You pressed `Esc` |
+| `No workspace entered yet: @ completion is unavailable` | No workspace has been selected, so there is no file list to complete from |
+| `Could not read the notice list, so nothing was cleared: {error}` | Clearing all with `Ctrl+G` could not read the list (usually the connection dropped); check whether the host is still running |
 
 ## Commands refused
 
-"Unavailable while processing": `/model`, `/think`, `/back`, `/handoff` and `/migrate` change settings the session is currently using, so they do not run while the agent is busy. Wait for the batch to finish, or interrupt with `Ctrl+C`.
+"Unavailable while busy": `/model`, `/think`, `/back`, `/handoff` and `/migrate` carry that mark in the slash menu, and typing one says `/{name} needs this session idle: …` — they change settings the session is currently using, so they do not run while the agent is busy. Wait for the batch to finish, or interrupt with `Ctrl+C`.
 
 The input row is held during `/title`, `/handoff` and `/migrate` because those call a model for tens of seconds. Keys typed then do nothing — they are held, not lost.
 
@@ -44,11 +47,11 @@ The input row is held during `/title`, `/handoff` and `/migrate` because those c
 
 Check three things, in order:
 
-1. Is the file in the right directory. Tools belong in `tools/`, skills are `skills/<id>/SKILL.md`. What sits in `agents/` is an agent definition, not a capability
+1. Is the file in the right directory. Tools go in `.agents/tools/` (in the project) or `<data root>/v2/tools/`; a skill is one directory per skill holding a `SKILL.md`, looked up in `.ai-zen/skills/<id>/SKILL.md`, `.agents/skills/<id>/SKILL.md` (in the project), `<data root>/v2/skills/<id>/SKILL.md` and `~/.agents/skills/<id>/SKILL.md`. What sits in `agents/` (`<data root>/v2/agents/<id>.json`) is an agent definition, not a capability
 2. Is the name claimed by a nearer layer. The nearest layer wins, so a file in the project shadows one under the data root
-3. The host-side refresh timing. With `autoRefreshTools` set to `off` only `/reload` helps; with `outer-loop-start` it takes effect the next time the agent is woken
+3. The host-side refresh timing. The `autoRefreshTools` cell in `settings.json` has three tiers: `inner-loop-start` (the factory default: re-read before every request, so the next request sees the file), `outer-loop-start` (seen the next time the agent is woken) and `off` (only `/reload` applies it)
 
-`/reload` reports how many capability containers were refreshed. "No capability containers exist yet" means this session has not been used yet; the next use creates them from the new configuration.
+`/reload` says what happened: with a project in use, "Reloaded: this project's tools, skills and MCP servers were read from disk again"; with nobody using it, "Reloaded: nobody is using this project right now; the next use assembles it from the new settings"; projects not refreshed this round and files that could not be read each get a line naming them.
 
 ## Keys do nothing
 
@@ -71,11 +74,12 @@ The switch is read once at process start; setting it while the process runs has 
 
 ## Logs
 
-Neither side writes a log file: the client and the host both send diagnostics to stderr (in pipeline mode stdout is reserved for the result), so redirect it to keep a copy. The host the client starts has its stdout and stderr redirected into this file under the data root:
+The client writes no log file itself: its diagnostics go to stderr (in pipeline mode stdout is reserved for the result), so redirect it to keep a copy. The host side does have a landing spot — whichever process starts it decides which file its output goes into:
 
 | Location | Content |
 |---|---|
-| `<data root>/v2/logs/acp-spawn.log` | The output (stdout and stderr) of the host the client started |
+| `<data root>/v2/logs/acp-spawn.log` | The output of the host the client (command line / ACP) started |
+| `<data root>/v2/logs/app.log` | The output of the app that `agents-host serve` started (see [Getting started](getting-started.md)) |
 | `<data root>/v2/logs/cli/keys.log` | Key diagnostics, written only on a run with `AIZ_DEBUG_KEYS=1` |
 | `<data root>/v2/run/host.json` | The host's address and pid, for deciding whether it is alive |
 
@@ -86,12 +90,12 @@ Neither side writes a log file: the client and the host both send diagnostics to
 /upgrade
 ```
 
-It asks the release tags for the highest version, compares, confirms, then has the host record the version for its next start and exit because of the upgrade; installing and starting are up to whatever launched the host. Other clients on this machine (including the desktop app) disconnect meanwhile.
+It asks the release tags for the highest version, compares, confirms, then has the host record the version for its next start and exit because of the upgrade; installing and starting are up to whatever launched the host. Other clients on this machine (including the desktop app) disconnect meanwhile. A **remote** host reached by address cannot be upgraded: `/upgrade` says "This host was reached by address: nothing on that machine installs packages for it, so this upgrade cannot be done".
 
 Two common failures:
 
-- "Already the newest version": no higher resolvable version exists among the tags
-- "Cannot fetch release versions": the registry is unreachable, or the tags carry no resolvable version number. Check the network and the registry configuration
+- "Already on the newest v… — no higher release tag, nothing to move to": no higher resolvable version exists among the tags
+- "Cannot read @ai-zen/agents-host's releases (registry unreachable, or no parseable tag) — nothing changed": the registry is unreachable, or the tags carry no resolvable version number. Check the network and the registry configuration
 
 When a host upgrade fails it says why and keeps running the old version. Sessions and history are in the database and unaffected, but the interrupted request is not resent.
 

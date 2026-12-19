@@ -9,7 +9,7 @@
  *
  * 与 `server-client/host.test.ts` 一样：拉起那一趟走 `openHost` → `ensureHost`，而「宿主那一份可执行
  * 文件在哪」显式交给 `openHost`（`entry`）—— `ensureHost` 自己那一格是 `process.argv[1]`（`launchPlan`：
- * 没有升级 pin 时 `spawn(process.execPath, [script, "serve", …])`），在 vitest 的 fork 里那是 vitest
+ * 没有升级 pin 时 `spawn(process.execPath, [script, "app", …])`），在 vitest 的 fork 里那是 vitest
  * 自己的工作脚本。入口用 `require.resolve("@ai-zen/agents-host")` 拿（包自己的 `exports` 的 `.` 就是
  * `dist/cli.js`），不拼路径，也不去改进程的 `argv[1]`（那是全局的）。
  *
