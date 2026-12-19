@@ -313,6 +313,10 @@ export const en: Record<string, string> = {
   "cmd.think.titleAgent":
     "Reasoning effort · this agent, affects sessions started later (current: {level})",
   "cmd.handoff.unknownMode": "Unknown handoff mode: {who} (use self / summary)",
+  "cmd.handoff.modeTitle": "How should this session be handed off?",
+  "cmd.handoff.modeSelf": "Self handoff: keep writing the handoff document in this session",
+  "cmd.handoff.modeSummary": "Separate handoff: write the handoff document in its own call",
+  "cmd.handoff.cancelled": "Handoff cancelled",
   "cmd.handoff.started":
     "Writing the document · the path is reported when done · this session is untouched",
   "cmd.migrate.started":

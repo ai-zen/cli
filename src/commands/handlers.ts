@@ -1264,13 +1264,36 @@ const cmdKey: CommandHandler = async ({ openKeyEditor }) => {
   await openKeyEditor();
 };
 
+/**
+ * 交接方式两档（宿主那一侧 `Document.ts` 的同名枚举）：`self` 是这一段自己的 agent 接着写，
+ * `summary` 是另起一台一次性执行体拿序列化的历史去摘。
+ */
+type HandoffMode = "self" | "summary";
+
+/**
+ * 交接方式问一句：一格单选，候选与宿主撞软线那张表同一份（`handoff/Ask.ts` 的三个候选里去掉
+ * 「不交接」—— 命令是用户自己敲的，取消就是按 `Esc`，不必在表里再放一条「不交接」）。
+ *
+ * 为什么这一问在客户端而不是靠宿主那一张表：宿主只在撞软线那一拍出表（`Ask.ts` 的 `askOnSoftLine`），
+ * 手动的 `handoff.start` 是「调用方点名 `mode`」，不给就按缺省 `mode = "self"` 直接开跑
+ *（`Document.ts` 的 `startDocument`）。从前这一层把不写 `mode` 当成「交给宿主去问」，于是 `/handoff`
+ * 一敲就按缺省跑了自交接 —— 用户从没选过。现在在这一层问，答完把选的那一档显式发出去。
+ */
+async function pickHandoffMode(pick: ChatCommandHost["pick"]): Promise<HandoffMode | null> {
+  const picked = await pick(t("cmd.handoff.modeTitle"), [
+    { label: t("cmd.handoff.modeSelf"), value: "self", hint: "self" },
+    { label: t("cmd.handoff.modeSummary"), value: "summary", hint: "summary" },
+  ]);
+  return picked === "self" || picked === "summary" ? picked : null;
+}
+
 function handoffCommand(
   kind: "document" | "swap",
   texts: { empty: string; started: string },
 ): CommandHandler {
-  return async ({ session, push, args }) => {
+  return async ({ session, push, args, pick }) => {
     const raw = args[0]?.toLowerCase();
-    const mode = raw === "self" || raw === "summary" ? raw : undefined;
+    let mode: HandoffMode | undefined = raw === "self" || raw === "summary" ? raw : undefined;
     if (raw !== undefined && mode === undefined) {
       push(t("cmd.handoff.unknownMode", { who: raw }), "error");
       return;
@@ -1279,8 +1302,16 @@ function handoffCommand(
       push(t(texts.empty), "error");
       return;
     }
-    await session.handoffStart(mode === undefined ? { kind } : { kind, mode });
-    if (mode !== undefined) push(t(texts.started));
+    if (mode === undefined) {
+      const picked = await pickHandoffMode(pick);
+      if (picked === null) {
+        push(t("cmd.handoff.cancelled"));
+        return;
+      }
+      mode = picked;
+    }
+    await session.handoffStart({ kind, mode });
+    push(t(texts.started));
   };
 }
 

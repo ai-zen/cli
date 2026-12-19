@@ -2058,22 +2058,47 @@ describe("/lang：语言是用户的属性，不是连接的属性", () => {
   });
 });
 
-describe("/handoff 与 /migrate：同一条过程，两种后续，执行者都由宿主问", () => {
-  it("/handoff 不写 mode：只发 kind，不问本地选择器、也不替用户说「开始了」", async () => {
-    const { host, session } = createHost();
+describe("/handoff 与 /migrate：同一条过程，两种后续，不写 mode 就先问一句", () => {
+  it("/handoff 不写 mode：先弹本地选择器问一句，选 `self` 后显式发 mode，回执「开始了」", async () => {
+    const { host, session, notices } = createHost();
+    const seen = capturePick(host, "self");
 
     await runCommand("handoff", "/handoff", host);
 
-    expect(session.handoffStart).toHaveBeenCalledWith({ kind: "document" });
-    expect(host.pick).not.toHaveBeenCalled();
+    expect(seen.title).toBe(t("cmd.handoff.modeTitle"));
+    expect(seen.labels).toEqual([t("cmd.handoff.modeSelf"), t("cmd.handoff.modeSummary")]);
+    expect(seen.values).toEqual(["self", "summary"]);
+    expect(session.handoffStart).toHaveBeenCalledWith({ kind: "document", mode: "self" });
+    expect(notices.at(-1)).toEqual({ text: t("cmd.handoff.started"), tone: "info" });
     expect(host.exit).not.toHaveBeenCalled();
   });
 
-  it("/handoff 选好执行者（`self` / `summary`）：显式发 mode，回执「开始了」", async () => {
+  it("/handoff 不写 mode：选 `summary` 时发的是独立交接，且不再套第二次问", async () => {
+    const { host, session } = createHost();
+    const picks = capturePicks(host, ["summary"]);
+
+    await runCommand("handoff", "/handoff", host);
+
+    expect(picks).toHaveLength(1);
+    expect(session.handoffStart).toHaveBeenCalledWith({ kind: "document", mode: "summary" });
+  });
+
+  it("/handoff 不写 mode：选择器按 Esc 就等于取消 —— 一次交接都不调", async () => {
+    const { host, session, notices } = createHost();
+    capturePick(host, null);
+
+    await runCommand("handoff", "/handoff", host);
+
+    expect(session.handoffStart).not.toHaveBeenCalled();
+    expect(notices.at(-1)).toEqual({ text: t("cmd.handoff.cancelled"), tone: "info" });
+  });
+
+  it("/handoff 选好执行者（`self` / `summary`）：显式发 mode，不问选择器，回执「开始了」", async () => {
     const { host, session, notices } = createHost();
 
     await runCommand("handoff", "/handoff summary", host);
 
+    expect(host.pick).not.toHaveBeenCalled();
     expect(session.handoffStart).toHaveBeenCalledWith({ kind: "document", mode: "summary" });
     expect(notices.at(-1)).toEqual({ text: t("cmd.handoff.started"), tone: "info" });
   });
@@ -2083,16 +2108,28 @@ describe("/handoff 与 /migrate：同一条过程，两种后续，执行者都�
 
     await runCommand("migrate", "/migrate self", host);
 
+    expect(host.pick).not.toHaveBeenCalled();
     expect(session.handoffStart).toHaveBeenCalledWith({ kind: "swap", mode: "self" });
     expect(notices.at(-1)).toEqual({ text: t("cmd.migrate.started"), tone: "info" });
   });
 
-  it("/migrate 不写 mode 时也只发 kind：执行者交给宿主去问", async () => {
+  it("/migrate 不写 mode 时也先问一句：选完发的是 `swap` + 选的那一档", async () => {
     const { host, session } = createHost();
+    capturePick(host, "summary");
 
     await runCommand("migrate", "/migrate", host);
 
-    expect(session.handoffStart).toHaveBeenCalledWith({ kind: "swap" });
+    expect(session.handoffStart).toHaveBeenCalledWith({ kind: "swap", mode: "summary" });
+  });
+
+  it("/migrate 不写 mode 时按 Esc：一次交接都不调", async () => {
+    const { host, session, notices } = createHost();
+    capturePick(host, null);
+
+    await runCommand("migrate", "/migrate", host);
+
+    expect(session.handoffStart).not.toHaveBeenCalled();
+    expect(notices.at(-1)).toEqual({ text: t("cmd.handoff.cancelled"), tone: "info" });
   });
 
   it("真失败：报失败原因，且不重置显示起点", async () => {
@@ -2101,7 +2138,22 @@ describe("/handoff 与 /migrate：同一条过程，两种后续，执行者都�
       throw new Error("没有活物，交接开不了");
     });
 
-    await runCommand("handoff", "/handoff", host);
+    await runCommand("handoff", "/handoff summary", host);
+
+    expect(notices.at(-1)).toEqual({
+      text: t("cmd.failed", { name: "handoff", error: "没有活物，交接开不了" }),
+      tone: "error",
+    });
+    expect(host.exit).not.toHaveBeenCalled();
+  });
+
+  it("真失败：报失败原因，且不重置显示起点", async () => {
+    const { host, session, notices } = createHost();
+    session.handoffStart = vi.fn(async () => {
+      throw new Error("没有活物，交接开不了");
+    });
+
+    await runCommand("handoff", "/handoff summary", host);
 
     expect(notices.at(-1)).toEqual({
       text: t("cmd.failed", { name: "handoff", error: "没有活物，交接开不了" }),
