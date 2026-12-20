@@ -1,5 +1,26 @@
 ## [Unreleased]
 
+## [2.0.0-alpha.13] - 2026-12-21
+
+### Fixed
+
+- **`ai` installed through a symlink (global install, npx) runs again.** The entry point now compares `realpathSync`
+  of `argv[1]` with the real path of `import.meta.url`; before, a symlinked path did not match and `ai --version`
+  exited 0 silently.
+- **Windows: `npx` / `npm` commands are quoted per cmd.exe rules** instead of going through a shell string, so
+  arguments with spaces or cmd metacharacters survive.
+
+### Changed
+
+- **Follows the agents SDK rework**: the host routes handed to `connectHostApi` are `handoffRoutes` / `guardRoutes` /
+  `mcpRoutes` / `upgradesRoutes` typed as `HostRoutes`; `listen()` no longer takes procedures / handlers.
+- Wording cleanup: no bare `this/that + classifier` phrasing in messages, docs and README.zh.md.
+
+### Removed
+
+- Dead code: `session-notice` and `user-content` modules (and their tests), zero-reference exports and types, the
+  dict-guard test, explanatory comments (only pitfall notes remain).
+
 ## [2.0.0-alpha.12] - 2026-12-20
 
 ### Changed
