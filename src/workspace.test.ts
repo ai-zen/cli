@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { pathsFor } from "@ai-zen/agents-sdk/host";
+import { pathsFor } from "@ai-zen/agents-sdk";
 
 import { DEFAULT_LOCALE, setLocale } from "./i18n/index.js";
 import { useTempAiZenDir } from "./test-support/temp-dir.js";

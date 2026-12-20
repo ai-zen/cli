@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rm, symlink } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pathsFor } from "@ai-zen/agents-sdk/host";
+import { pathsFor } from "@ai-zen/agents-sdk";
 
 import { startFakeLlm } from "@ai-zen/fake-llm";
 import type { FakeLlm } from "@ai-zen/fake-llm";

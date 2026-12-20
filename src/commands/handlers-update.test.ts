@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { pathsFor } from "@ai-zen/agents-sdk/host";
+import { pathsFor } from "@ai-zen/agents-sdk";
 import { ensureHost } from "@ai-zen/agents-sdk/server-client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 

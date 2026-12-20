@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { pathsFor } from "@ai-zen/agents-sdk/host";
+import { pathsFor } from "@ai-zen/agents-sdk";
 
 import { AgentNS } from "@ai-zen/agents-core";
 

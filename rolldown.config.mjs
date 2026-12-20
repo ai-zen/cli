@@ -6,7 +6,6 @@ const require = createRequire(import.meta.url);
 const versionOf = (spec) => JSON.parse(readFileSync(require.resolve(spec), "utf-8")).version;
 
 // 版本号与宿主 range 要在构建时定死：dist/chunks 里的 createRequire("../package.json") 指不回包根，SDK 也不在消费者机器上。
-// __HOST_VERSION__ 必须定义：SDK 那边是裸 declare 直接读，缺了运行期抛 "__HOST_VERSION__ is not defined"。
 const pkg = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf-8"));
 
 // npx 只认 semver range，而开发期这条依赖是 link:../agents/packages/host：取那个包自己的版本，加成 ^<version>。
@@ -26,7 +25,6 @@ const define = {
   __CLI_VERSION__: JSON.stringify(pkg.version),
   __SDK_VERSION__: JSON.stringify(versionOf("@ai-zen/agents-sdk/package.json")),
   __CORE_VERSION__: JSON.stringify(versionOf("@ai-zen/agents-core/package.json")),
-  __HOST_VERSION__: JSON.stringify(versionOf("@ai-zen/agents-host/package.json")),
   __AGENTS_HOST_RANGE__: JSON.stringify(
     hostRangeOf(pkg.devDependencies["@ai-zen/agents-host"], "@ai-zen/agents-host"),
   ),

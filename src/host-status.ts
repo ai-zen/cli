@@ -1,4 +1,4 @@
-import { pathsFor } from "@ai-zen/agents-sdk/host";
+import { pathsFor } from "@ai-zen/agents-sdk";
 import {
   connectHostApi,
   localToken,

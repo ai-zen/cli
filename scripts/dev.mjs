@@ -115,7 +115,7 @@ try {
   if (!existsSync(CLI_ENTRY)) fail(`找不到 CLI 入口：${CLI_ENTRY}`);
 
   const [{ pathsFor }, { isProcessAlive, readHostFile }] = await Promise.all([
-    import("@ai-zen/agents-sdk/host"),
+    import("@ai-zen/agents-sdk"),
     import("@ai-zen/agents-sdk/server-client"),
   ]);
   discovery = { hostFile: pathsFor(DATA_ROOT).hostFile, isProcessAlive, readHostFile };

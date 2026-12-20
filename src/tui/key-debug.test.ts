@@ -1,6 +1,6 @@
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { pathsFor } from "@ai-zen/agents-sdk/host";
+import { pathsFor } from "@ai-zen/agents-sdk";
 import { afterAll, beforeEach, describe, it, expect } from "vitest";
 import { applyCliEnv } from "../env.js";
 import { useTempAiZenDir } from "../test-support/temp-dir.js";

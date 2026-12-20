@@ -11,7 +11,7 @@ import {
   upgrades,
   wsServe,
 } from "@ai-zen/agents-sdk";
-import { pathsFor, readVersionPin, type HostPaths } from "@ai-zen/agents-sdk/host";
+import { pathsFor, readVersionPin, type HostPaths } from "@ai-zen/agents-sdk";
 import { listen, type Listening } from "@ai-zen/agents-sdk/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 

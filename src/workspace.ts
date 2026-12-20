@@ -1,6 +1,6 @@
 import { join } from "node:path";
 
-import { pathsFor } from "@ai-zen/agents-sdk/host";
+import { pathsFor } from "@ai-zen/agents-sdk";
 
 import { cliEnv } from "./env.js";
 import { t } from "./i18n/index.js";

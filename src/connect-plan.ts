@@ -1,6 +1,6 @@
 import { join } from "node:path";
 
-import { pathsFor } from "@ai-zen/agents-sdk/host";
+import { pathsFor } from "@ai-zen/agents-sdk";
 
 import type { CliEnv } from "./env.js";
 import { patchMemoryFile, readMemoryFile } from "./local-memory.js";

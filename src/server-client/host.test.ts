@@ -7,7 +7,7 @@ import { join } from "node:path";
 
 import { startFakeLlm } from "@ai-zen/fake-llm";
 import type { FakeLlm } from "@ai-zen/fake-llm";
-import { pathsFor } from "@ai-zen/agents-sdk/host";
+import { pathsFor } from "@ai-zen/agents-sdk";
 import { localToken } from "@ai-zen/agents-sdk/server-client";
 import type { HostApi, HostStreamEnd } from "@ai-zen/agents-sdk/server-client";
 import { ClientError } from "@ai-zen/agents-sdk";

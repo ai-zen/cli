@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { rmSync } from "node:fs";
-import { pathsFor } from "@ai-zen/agents-sdk/host";
+import { pathsFor } from "@ai-zen/agents-sdk";
 import { AgentNS } from "@ai-zen/agents-core";
 import { ClientError, type SessionView, type TitleOutcome } from "@ai-zen/agents-sdk";
 import { runCommand, moveAfterGone, type ChatCommandHost } from "./handlers.js";

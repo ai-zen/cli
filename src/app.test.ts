@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { pathsFor } from "@ai-zen/agents-sdk/host";
+import { pathsFor } from "@ai-zen/agents-sdk";
 import { CliApp, type CliAppDeps } from "./app.js";
 import { applyCliEnv, cliEnv, resolveCliEnv, type CliEnv } from "./env.js";
 import { DEFAULT_LOCALE, setLocale } from "./i18n/index.js";

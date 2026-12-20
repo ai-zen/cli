@@ -7,7 +7,7 @@ import { join } from "node:path";
 
 import { startFakeLlm } from "@ai-zen/fake-llm";
 import type { FakeLlm, FakeLlmRequest } from "@ai-zen/fake-llm";
-import { pathsFor } from "@ai-zen/agents-sdk/host";
+import { pathsFor } from "@ai-zen/agents-sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { DEFAULT_LOCALE, setLocale } from "./i18n/index.js";

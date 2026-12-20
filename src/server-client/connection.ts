@@ -1,5 +1,5 @@
-import { pathsFor, resolveDataRoot } from "@ai-zen/agents-sdk/host";
-import type { HostPaths } from "@ai-zen/agents-sdk/host";
+import { pathsFor, resolveDataRoot } from "@ai-zen/agents-sdk";
+import type { HostPaths } from "@ai-zen/agents-sdk";
 import { handoffRoutes, guardRoutes, mcpRoutes, upgradesRoutes } from "@ai-zen/agents-sdk";
 import type { HostRoutes } from "@ai-zen/agents-sdk";
 import { connectHostApi, ensureHost, localToken } from "@ai-zen/agents-sdk/server-client";

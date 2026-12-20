@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { startFakeLlm } from "@ai-zen/fake-llm";
 import type { FakeLlm, ScriptTurn } from "@ai-zen/fake-llm";
 import type { AgentNS } from "@ai-zen/agents-core";
-import { pathsFor } from "@ai-zen/agents-sdk/host";
+import { pathsFor } from "@ai-zen/agents-sdk";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { openHost } from "./server-client/index.js";
