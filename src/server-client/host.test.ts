@@ -258,7 +258,7 @@ describe("连接层", () => {
     const lost = failed as ClientError;
     expect(lost.category).toBe("internal");
     expect(lost.code).toBe("connection_lost");
-    expect(lost.message).toBe("与宿主的连接断了，这一段此后收不到任何更新");
+    expect(lost.message).toBe("与宿主的连接断了，该连接此后收不到任何更新");
     expect(mirror.alive).toBe(false);
     expect(mirror.status).toEqual({ state: "unknown" });
     expect(mirror.ended?.kind).toBe("lost");

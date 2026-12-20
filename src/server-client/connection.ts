@@ -1,12 +1,7 @@
 import { pathsFor, resolveDataRoot } from "@ai-zen/agents-sdk/host";
 import type { HostPaths } from "@ai-zen/agents-sdk/host";
-import {
-  handoffController,
-  guardController,
-  mcpController,
-  upgradesController,
-} from "@ai-zen/agents-sdk";
-import type { Controller } from "@ai-zen/agents-sdk";
+import { handoffRoutes, guardRoutes, mcpRoutes, upgradesRoutes } from "@ai-zen/agents-sdk";
+import type { HostRoutes } from "@ai-zen/agents-sdk";
 import { connectHostApi, ensureHost, localToken } from "@ai-zen/agents-sdk/server-client";
 import type { HostApiOf, HostConnection, HostLaunchStage } from "@ai-zen/agents-sdk/server-client";
 
@@ -15,11 +10,11 @@ import { AGENTS_HOST_RANGE } from "../version.js";
 
 // 必须写成字面量元组：普通数组会把 HostApiOf 推成 T[]，「我认哪几张」在类型上就丢了
 const HOST_ROUTES = [
-  handoffController,
-  guardController,
-  mcpController,
-  upgradesController,
-] as const satisfies readonly Controller[];
+  handoffRoutes,
+  guardRoutes,
+  mcpRoutes,
+  upgradesRoutes,
+] as const satisfies readonly HostRoutes[];
 
 export interface HostHandles {
   readonly mode: "local" | "remote";
