@@ -42,7 +42,6 @@ const assistantMessage = (
   ...overrides,
 });
 
-
 /** 打开那一段（默认 `sess-1`，一行有活物、闸开着） */
 async function open(
   host: FakeHost,

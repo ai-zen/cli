@@ -347,4 +347,3 @@ export function withAgentPrompt(
   list[index] = { ...list[index], content: text };
   return list;
 }
-

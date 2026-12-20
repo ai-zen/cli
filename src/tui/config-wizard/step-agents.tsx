@@ -288,7 +288,6 @@ export function renderAgentsStep(ctx: WizardContext): ReactNode {
         />
       );
     }
-
   }
 
   if (activeStep.kind === "agent-new") {

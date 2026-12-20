@@ -409,8 +409,6 @@ export class SessionMirror {
     this.noticesValue = next;
   }
 
-
-
   /**
    * 会话的整行（`_session` 那一片，与 `session.open` 的 `session` 那一格同形）：整份换，不按哪几格
    * 动过 —— 宿主那一侧一共十来处写入口（改名、置顶、换模型、换档位、开关自动交接、两条阈值、自动

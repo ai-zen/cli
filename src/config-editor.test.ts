@@ -291,5 +291,4 @@ describe("助手提示词与函数定义", () => {
     expect(next[0]!.role).toBe("system");
     expect(next[0]!.content).toBe("");
   });
-
 });
