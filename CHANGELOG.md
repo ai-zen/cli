@@ -1,5 +1,7 @@
 ## [Unreleased]
 
+## [2.0.0-alpha.12] - 2026-12-20
+
 ### Changed
 
 - **`/brief` now persists the brief / detailed display mode through host settings.** The choice is
@@ -9,6 +11,12 @@
   write is reported on screen while the local screen still switches. An older host process that
   does not register `viewMode` yet is not a boot failure: a settings table without that row reads
   as `detailed` (a value outside the two modes is still refused).
+- **`/handoff` and `/migrate` now ask which way to hand off before starting.** Without a mode
+  argument they sent the command with no mode, and the host ran its default (hand off inside this
+  session), so the choice was never actually put to the user. They now open a picker first — hand
+  off to self (keep writing the handoff document in this session) or a separate handoff (write the
+  document in its own call) — and send the chosen mode; Esc cancels without starting anything.
+  `/handoff self` / `/handoff summary` (and the same for `/migrate`) still skip the picker.
 
 ## [2.0.0-alpha.11] - 2026-12-09
 
