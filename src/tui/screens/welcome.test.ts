@@ -64,7 +64,7 @@ describe("welcomeLines（英文界面）", () => {
     const text = welcomeLines({ columns: 100 })
       .map((line) => line.text)
       .join("\n");
-    expect(text).toContain("The AI collaboration desk in your terminal");
+    expect(text).toContain("AI collaboration in your terminal");
     expect(text).not.toContain("终端 AI 协作台");
   });
 });

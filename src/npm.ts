@@ -78,7 +78,12 @@ export function runNpm(cli: NpmCli, args: string[]): Promise<NpmResult> {
     child.on("close", (code) => done({ code, stdout, stderr }));
     timer = setTimeout(() => {
       child.kill("SIGKILL");
-      done({ code: null, stdout, stderr, error: `${cli} 超时（${NPM_TIMEOUT_MS}ms 没有返回）` });
+      done({
+        code: null,
+        stdout,
+        stderr,
+        error: `${cli} 执行超时（${NPM_TIMEOUT_MS}ms 内未返回）`,
+      });
     }, NPM_TIMEOUT_MS);
   });
 }

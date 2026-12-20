@@ -334,8 +334,8 @@ describe("/upgrade：远端没有启动方式：明说做不了", () => {
     expect(npmCalls).toEqual([]);
     expect(notices).toHaveLength(1);
     expect(notices[0]!.tone).toBe("error");
-    expect(text()).toContain("没有替我装包的路");
-    expect(text()).toContain("做不了");
+    expect(text()).toContain("无法安装软件包");
+    expect(text()).toContain("无法执行升级");
     expect(host.exit).not.toHaveBeenCalled();
   });
 
@@ -351,11 +351,11 @@ describe("/upgrade：远端没有启动方式：明说做不了", () => {
     expect(npmCalls).toEqual([]);
     expect(notices).toEqual([
       {
-        text: "这一台是远端按地址连的：它那台机器上没有替我装包的路，升级这一步做不了",
+        text: "当前连接的是远端宿主（按地址连接）：所在机器无法安装软件包，因此无法执行升级",
         tone: "error",
       },
     ]);
-    expect(text()).toContain("没有替我装包的路");
+    expect(text()).toContain("无法安装软件包");
     expect(host.exit).not.toHaveBeenCalled();
   });
 });

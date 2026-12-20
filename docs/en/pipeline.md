@@ -28,13 +28,13 @@ ai -p "what does this error mean"              # the same thing spelled out (-p 
 ai --save "turn this config into yaml"         # written as a real session: create row, wake, send, then follow to the end
 ```
 
-The default call is not persisted: not even a project row is created. A one-shot call still needs a directory to assemble capabilities, so the command hands over its current directory (`cwd`) as-is and the host assembles from that path on its own machine; against a remote host that path refers to a directory on **the host's machine**. The `--save` call does create a project row (for that same `cwd`), then a session under it, wakes it, delivers the message and waits for the reply.
+The default call is not persisted: not even a workspace record is created. A one-shot call still needs a directory to assemble capabilities, so the command hands over its current directory (`cwd`) as-is and the host assembles from that path on its own machine; against a remote host that path refers to a directory on **the host's machine**. The `--save` call does create a workspace record (for that same `cwd`), then a session under it, wakes it, delivers the message and waits for the reply.
 
 `--save` prints the new session id on stderr. It does not move the "last opened session" bookmark: a scripted call should not relocate where the interactive interface resumes.
 
-## Nobody to ask
+## No one to answer forms
 
-A one-shot call has no interactive interface, so this path installs no form board: forms from the host (which handoff executor to use, an MCP server asking for parameters) stay pending instead of being answered on the user's behalf. For those features, use the interactive interface.
+A one-shot call has no interactive interface, so this path does not handle forms: forms from the host (handoff mode selection, MCP server parameters) remain pending instead of being answered on the user's behalf. For those features, use the interactive interface.
 
 ## Exit codes
 
@@ -47,7 +47,7 @@ A one-shot call has no interactive interface, so this path installs no form boar
 
 ## The shell hook
 
-Turns "wrong command" into "ask the model". Installing:
+Forwards an unrecognized command to the AI. Installing:
 
 ```bash
 ai hook install      # write a command_not_found_* hook into the rc file

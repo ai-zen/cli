@@ -58,8 +58,8 @@ export async function openHost(options: OpenHostOptions = {}): Promise<HostHandl
   const token = options.token ?? localToken(paths.tokenFile);
   if (token === "") {
     throw new Error(
-      `连不上宿主：数据根「${paths.dataRoot}」下没有那一串令牌（${paths.tokenFile}）。` +
-        `本机实例启动时会写它；文件不在，多半是这台机器上还没有谁起过宿主。`,
+      `无法连接宿主：数据根「${paths.dataRoot}」下没有本地令牌（${paths.tokenFile}）。` +
+        `本机宿主启动时会写入该文件；若文件不存在，说明这台机器上尚未启动过宿主。`,
     );
   }
   return await dial(

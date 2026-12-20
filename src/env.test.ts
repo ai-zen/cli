@@ -96,12 +96,12 @@ describe("serverUrlError：早期校验（D12）", () => {
   it("非 ws/http 的 scheme 同样算非法（`ftp://` 不是「以后会支持」）", () => {
     const problem = serverUrlError({ aiZenDir: "/tmp/aiz", serverUrl: "ftp://example.com" });
     expect(problem).toContain("ftp://example.com");
-    expect(problem).toContain("Not a valid host address");
+    expect(problem).toContain("Invalid host address");
   });
 
   it("`--server` 给了却没值 → 一句对症的话，不是「空串不是合法地址」", () => {
     expect(serverUrlError({ aiZenDir: "/tmp/aiz", serverUrl: "" })).toBe(
-      "--server 需要一个地址（例：--server wss://example.com/ai-zen）",
+      "--server 需要一个地址（示例：--server wss://example.com/ai-zen）",
     );
   });
 });

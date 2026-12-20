@@ -482,7 +482,7 @@ export class ChatSession {
     return new ClientError(
       "not-found",
       "session-missing",
-      `订阅不上会话「${this.sessionId}」：宿主在挂上之前就把这一条流收掉了`,
+      `无法订阅会话「${this.sessionId}」：宿主在订阅完成前已关闭该流`,
     );
   }
 
@@ -525,7 +525,7 @@ export class ChatSession {
       throw new ClientError(
         "not-found",
         "session-missing",
-        `会话「${this.sessionId}」已经没有这一行了（它被删掉了）：没有项目可读`,
+        `会话「${this.sessionId}」已不存在（已被删除）：无法读取工作区`,
       );
     }
     return workspaceId;

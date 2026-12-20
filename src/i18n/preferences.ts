@@ -45,7 +45,7 @@ export async function writePreferences(
     await writeFile(tmp, `${JSON.stringify(payload, null, 2)}\n`, "utf-8");
     await rename(tmp, file);
   } catch (error) {
-    logger(`记不住界面偏好 ${file}：${failureLogText(error)}（下次启动会重新识别语言）`);
+    logger(`无法保存界面偏好 ${file}：${failureLogText(error)}（下次启动时将重新检测语言）`);
   }
 }
 
@@ -85,7 +85,7 @@ export async function syncLocaleToHost(
   try {
     hostLanguage = normalizeLocale(await host.read());
   } catch (error) {
-    logger(`读不到宿主的语言设置：${failureLogText(error)}（宿主那侧保持原样）`);
+    logger(`无法读取宿主的语言设置：${failureLogText(error)}（宿主侧保持不变）`);
     return;
   }
 
@@ -95,6 +95,6 @@ export async function syncLocaleToHost(
   try {
     await host.write(locale);
   } catch (error) {
-    logger(`写不进宿主的语言设置：${failureLogText(error)}（宿主那侧仍是原样）`);
+    logger(`无法写入宿主的语言设置：${failureLogText(error)}（宿主侧保持不变）`);
   }
 }

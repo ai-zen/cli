@@ -32,13 +32,13 @@ export function preferencesOf(rows: readonly SettingRow[]): Preferences {
   const rowOf = (key: string): SettingRow => {
     const row = at.get(key);
     if (row === undefined) {
-      throw new Error(`宿主交回的设置表里没有「${key}」这个字段：它要么没人登记，要么这一版不认它`);
+      throw new Error(`宿主返回的设置中没有字段「${key}」：该字段可能未登记，或当前版本不支持`);
     }
     return row;
   };
   const text = (key: string): string => {
     const value = rowOf(key).value;
-    if (typeof value !== "string") throw wrong(key, "一句话", value);
+    if (typeof value !== "string") throw wrong(key, "字符串", value);
     return value;
   };
   const viewModeOf = (): ViewMode => {
@@ -46,14 +46,14 @@ export function preferencesOf(rows: readonly SettingRow[]): Preferences {
     if (row === undefined) return "detailed";
     const value = row.value;
     if (value !== "detailed" && value !== "brief") {
-      throw new TypeError(`设置「viewMode」回来的是「${String(value)}」，它该是 detailed 或 brief`);
+      throw new TypeError(`设置「viewMode」返回的值是「${String(value)}」，应为 detailed 或 brief`);
     }
     return value;
   };
   const idOf = (key: string): string | null => {
     const value = rowOf(key).value;
     if (value === null) return null;
-    if (typeof value !== "string") throw wrong(key, "一条 id 或 null", value);
+    if (typeof value !== "string") throw wrong(key, "id 或 null", value);
     return value === "" ? null : value;
   };
   return {
@@ -81,9 +81,9 @@ export async function readViewMode(
     if (row === undefined) return "detailed";
     const value = row.value;
     if (value === "detailed" || value === "brief") return value;
-    throw new Error(`设置「viewMode」的值不是 detailed / brief（读到 ${String(value)}）`);
+    throw new Error(`设置「viewMode」的值不是 detailed 或 brief（实际为 ${String(value)}）`);
   } catch (error) {
-    warn(`读不到宿主的显示模式设置：${failureLogText(error)}（按详细模式开屏）`);
+    warn(`无法读取宿主的显示模式设置：${failureLogText(error)}（将按详细模式启动）`);
     return "detailed";
   }
 }
@@ -95,10 +95,10 @@ function bool(value: unknown, key: string): boolean {
 
 function numberOf(value: unknown): number {
   if (typeof value !== "number" || !Number.isFinite(value))
-    throw wrong("maxToolOutput", "一个数", value);
+    throw wrong("maxToolOutput", "数字", value);
   return value;
 }
 
 function wrong(key: string, wanted: string, value: unknown): TypeError {
-  return new TypeError(`设置「${key}」回来的是 ${typeof value}，它该是${wanted}`);
+  return new TypeError(`设置「${key}」的返回类型为 ${typeof value}，期望：${wanted}`);
 }

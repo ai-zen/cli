@@ -41,7 +41,7 @@ describe("有项目：列出来让人挑", () => {
     await until(() => screen.frame().includes("ws-1"), "清单上屏");
     expect(screen.frame()).toContain("/srv/a");
     expect(screen.frame()).toContain("另一台机器");
-    expect(screen.frame()).toContain("新建项目");
+    expect(screen.frame()).toContain("新建工作区");
 
     await waitUntilRenderFlush();
     screen.stdin.write("\u001b[B");
@@ -72,7 +72,7 @@ describe("有项目：列出来让人挑", () => {
     screen.stdin.write("\u001b[B");
     await waitUntilRenderFlush();
     screen.stdin.write(ENTER);
-    await until(() => screen.frame().includes("项目目录"), "填路径那一屏");
+    await until(() => screen.frame().includes("工作区目录"), "填路径那一屏");
     screen.stdin.write("/srv/c");
     await waitUntilRenderFlush();
     screen.stdin.write(ENTER);
@@ -91,7 +91,7 @@ describe("有项目：列出来让人挑", () => {
     const host = hostWith((procedure) => (procedure === "workspace.list" ? [] : undefined));
     const screen = mountScreen(host);
 
-    await until(() => screen.frame().includes("项目目录"), "一个项目都没有 → 直接填路径");
+    await until(() => screen.frame().includes("工作区目录"), "一个项目都没有 → 直接填路径");
     await waitUntilRenderFlush();
     screen.stdin.write(ENTER);
     await waitUntilRenderFlush();

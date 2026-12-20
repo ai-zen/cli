@@ -3,7 +3,7 @@ import { t } from "./i18n/index.js";
 export function normalizeAddress(raw: string): string {
   const text = raw.trim();
   if (text === "")
-    throw new Error("--server 需要一个地址（例：--server wss://example.com/ai-zen）");
+    throw new Error("--server 需要一个地址（示例：--server wss://example.com/ai-zen）");
   const withScheme = text.includes("://") ? text : `ws://${text}`;
   let parsed: URL;
   try {
@@ -48,7 +48,7 @@ export function isLoopbackHost(address: string): boolean {
 
 export function remoteTokenReason(url: string, tokenFile: string): string {
   return t(
-    "远端宿主「{url}」要一串访问令牌：用 AI_ZEN_SERVER_TOKEN 给，或者在连接屏上填（本机数据根里那一串（{tokenFile}）与它无关）",
+    "远端宿主「{url}」需要访问令牌：请设置 AI_ZEN_SERVER_TOKEN，或在连接屏中输入（本机数据根中的令牌（{tokenFile}）与该宿主无关）",
     { url, tokenFile },
   );
 }

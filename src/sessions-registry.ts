@@ -83,7 +83,9 @@ export class SessionRegistry implements SessionHub {
     }
     const workspaceId = this.currentWorkspaceId;
     if (workspaceId === null) {
-      throw new Error(`会话「${current.chat.sessionId}」上没有项目（该字段是空的）：新建不了会话`);
+      throw new Error(
+        `会话「${current.chat.sessionId}」没有关联工作区（该字段为空），无法新建会话`,
+      );
     }
     const { session } = await this.host.api["session.create"].mutate({ workspaceId });
     await this.openEntry({ sessionId: session.id });
@@ -168,7 +170,7 @@ export class SessionRegistry implements SessionHub {
 
     const workspaceId = request.workspaceId;
     if (workspaceId === undefined) {
-      throw new Error("尚未进入工作区：先用 /ws 选择一个工作区（远端宿主上的目录无法从本机推断）");
+      throw new Error("尚未进入工作区：请先使用 /ws 选择工作区（无法从本机推断远端宿主上的目录）");
     }
     if (request.resume === true) {
       const remembered = await recallSession(workspaceId, this.warn);
@@ -179,7 +181,7 @@ export class SessionRegistry implements SessionHub {
             return await this.openOne(target, channel);
           } catch (error) {
             this.warn(
-              `没能续接上一次的会话（${target}）：${failureLogText(error)}（改为新开一个会话）`,
+              `无法续接上一次的会话（${target}）：${failureLogText(error)}（将改为新建会话）`,
             );
           }
         }
@@ -198,7 +200,7 @@ export class SessionRegistry implements SessionHub {
       rows = (await this.host.api["session.list"].query({ workspaceId })).sessions;
     } catch (error) {
       this.warn(
-        `没能问到这个项目的会话列表（${failureLogText(error)}）：改为按记着的那个会话续接（${remembered}）`,
+        `无法获取该工作区的会话列表（${failureLogText(error)}）：将改为按已记录的会话续接（${remembered}）`,
       );
       return remembered;
     }

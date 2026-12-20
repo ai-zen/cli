@@ -115,7 +115,7 @@ function rowOf(session: ChatSession): SessionView {
     throw new ClientError(
       "not-found",
       "session-missing",
-      `会话「${session.sessionId}」已经没有这一行了（它被删掉了）`,
+      `会话「${session.sessionId}」已不存在（已被删除）`,
     );
   }
   return view;
@@ -997,7 +997,10 @@ const cmdUpgrade: CommandHandler = async ({
   const npm = runNpm ?? defaultRunNpm;
 
   if (hostMode !== "local" && hostLauncher !== true) {
-    push(t("这一台是远端按地址连的：它那台机器上没有替我装包的路，升级这一步做不了"), "error");
+    push(
+      t("当前连接的是远端宿主（按地址连接）：所在机器无法安装软件包，因此无法执行升级"),
+      "error",
+    );
     return;
   }
 

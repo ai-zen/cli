@@ -31,9 +31,9 @@ describe("parseConfigDocument", () => {
   });
 
   it("最外层不是一份「键 → 值」的表：向上抛，不糊一份空配置", () => {
-    expect(() => parseConfigDocument("{}")).toThrow(/不是一份配置文档/);
-    expect(() => parseConfigDocument(null)).toThrow(/不是一份配置文档/);
-    expect(() => parseConfigDocument([{ id: "m1" }])).toThrow(/不是一份配置文档/);
+    expect(() => parseConfigDocument("{}")).toThrow(/返回的不是配置文档/);
+    expect(() => parseConfigDocument(null)).toThrow(/返回的不是配置文档/);
+    expect(() => parseConfigDocument([{ id: "m1" }])).toThrow(/返回的不是配置文档/);
   });
 
   it("条目里没写的那几格就是 undefined（不替用户补默认值）", () => {

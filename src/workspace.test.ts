@@ -236,7 +236,7 @@ describe("两份记忆：读不出来不是「没记过」", () => {
 
     chmodSync(dir, 0o700);
     expect(warnings.join("\n")).toContain("last-workspace.json");
-    expect(warnings.join("\n")).toContain("重新选一次工作区");
+    expect(warnings.join("\n")).toContain("重新选择工作区");
   });
 
   it("不是「键 → 值」的表（数组 / 标量）与坏 JSON 同一个结局：报一句 + 不写回", async () => {
@@ -343,6 +343,6 @@ describe("workspaceHost：哪一台算本机", () => {
 describe("workspaceHint：只在宿主给的事实上排版", () => {
   it("目录还在就只给路径，不在就补一句", () => {
     expect(workspaceHint(view("ws-1", "/work/proj"))).toBe("/work/proj");
-    expect(workspaceHint(view("ws-1", "/work/proj", false))).toBe("/work/proj（目录已不在）");
+    expect(workspaceHint(view("ws-1", "/work/proj", false))).toBe("/work/proj（目录不存在）");
   });
 });

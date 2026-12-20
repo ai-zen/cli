@@ -181,7 +181,7 @@ describe("useInputEditing", () => {
     const p = await probe("draft");
     await p.press("s");
     expect(p.frame()).toBe("[]@0");
-    expect(p.log).toEqual(["info:已暂存输入（Ctrl+S 恢复）"]);
+    expect(p.log).toEqual(["info:输入已暂存（按 Ctrl+S 恢复）"]);
     await p.press("s");
     expect(p.frame()).toBe("[draft]@5");
     expect(p.log[1]).toBe("info:已恢复暂存的输入");

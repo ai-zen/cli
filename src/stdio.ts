@@ -10,14 +10,14 @@ import { ChatSession } from "./session.js";
 import { preferencesOf } from "./settings.js";
 
 const NO_INPUT =
-  'ai: 没有输入：把指令写在 -p 后面（ai -p "看看这段日志"），或者用管道递进来（cat 文件 | ai -p "看看这段日志"）';
+  'ai: 没有输入：请将指令写在 -p 后面（ai -p "看看这段日志"），或通过管道传入（cat 文件 | ai -p "看看这段日志"）';
 
-const NO_ANSWER = "ai: 宿主没有交回任何一条助手消息，本轮没有正文可写";
+const NO_ANSWER = "ai: 宿主没有返回任何助手消息，本轮没有正文可输出";
 
-const ABORTED_ANSWER = "ai: 该回答被中止了，没有正文可写";
+const ABORTED_ANSWER = "ai: 该回答已被中止，没有正文可输出";
 
 const NO_AGENT =
-  "ai: 宿主配置里没有默认助手（config.defaultAgent）：先配一条默认助手，这一档再从它身上取模型与权限";
+  "ai: 宿主配置中没有默认助手（config.defaultAgent）：请先配置默认助手，此模式将从它获取模型与权限";
 
 const CANCELLED = "ai: 已取消本次运行";
 

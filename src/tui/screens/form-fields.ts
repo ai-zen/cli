@@ -318,32 +318,32 @@ function checkField(field: FormFieldView, value: unknown, required: boolean): st
   switch (field.type) {
     case "string": {
       const text = typeof value === "string" ? value : "";
-      if (required && text.length === 0) return "必填";
+      if (required && text.length === 0) return "此项为必填项";
       if (!required && text.length === 0) return undefined;
-      if (field.minLength !== undefined && text.length < field.minLength) return "太短";
-      if (field.maxLength !== undefined && text.length > field.maxLength) return "太长";
-      if (field.enum !== undefined && !field.enum.includes(text)) return "不在候选里";
+      if (field.minLength !== undefined && text.length < field.minLength) return "长度不足";
+      if (field.maxLength !== undefined && text.length > field.maxLength) return "长度超出上限";
+      if (field.enum !== undefined && !field.enum.includes(text)) return "不在可选范围内";
       return formatProblem(field.format, text);
     }
     case "number":
     case "integer": {
       const text = String(value ?? "");
-      if (text.length === 0) return required ? "必填" : undefined;
+      if (text.length === 0) return required ? "此项为必填项" : undefined;
       const parsed = Number(text);
-      if (!Number.isFinite(parsed)) return "不是数字";
-      if (field.type === "integer" && !Number.isInteger(parsed)) return "不是整数";
-      if (field.minimum !== undefined && parsed < field.minimum) return "小于下限";
-      if (field.maximum !== undefined && parsed > field.maximum) return "大于上限";
+      if (!Number.isFinite(parsed)) return "请输入数字";
+      if (field.type === "integer" && !Number.isInteger(parsed)) return "请输入整数";
+      if (field.minimum !== undefined && parsed < field.minimum) return "不得小于下限";
+      if (field.maximum !== undefined && parsed > field.maximum) return "不得大于上限";
       return undefined;
     }
     case "boolean":
       return undefined;
     case "array": {
       const picked = (value as readonly string[] | undefined) ?? [];
-      if (required && picked.length === 0) return "必选";
-      if (!picked.every((item) => field.items.enum.includes(item))) return "有不在候选里的项";
-      if (field.minItems !== undefined && picked.length < field.minItems) return "项数太少";
-      if (field.maxItems !== undefined && picked.length > field.maxItems) return "项数太多";
+      if (required && picked.length === 0) return "此项为必选项";
+      if (!picked.every((item) => field.items.enum.includes(item))) return "包含不在可选范围内的项";
+      if (field.minItems !== undefined && picked.length < field.minItems) return "项数不足";
+      if (field.maxItems !== undefined && picked.length > field.maxItems) return "项数超出上限";
       return undefined;
     }
   }
@@ -357,13 +357,15 @@ function formatProblem(
     case undefined:
       return undefined;
     case "email":
-      return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text) ? undefined : "不是邮箱地址";
+      return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text) ? undefined : "请输入有效的邮箱地址";
     case "uri":
-      return /^[a-z][a-z0-9+.-]*:\S*$/i.test(text) ? undefined : "不是链接";
+      return /^[a-z][a-z0-9+.-]*:\S*$/i.test(text) ? undefined : "请输入有效的链接";
     case "date":
-      return /^\d{4}-\d{2}-\d{2}$/.test(text) ? undefined : "不是 YYYY-MM-DD";
+      return /^\d{4}-\d{2}-\d{2}$/.test(text) ? undefined : "请输入 YYYY-MM-DD 格式的日期";
     case "date-time":
-      return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(text) ? undefined : "不是 ISO 时刻";
+      return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(text)
+        ? undefined
+        : "请输入 ISO 8601 格式的日期时间";
   }
 }
 

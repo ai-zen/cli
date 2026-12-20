@@ -244,7 +244,7 @@ describe("E2E: --server-status（只打印状态，不拉起宿主）", () => {
     expect(run.stderr).toBe("");
     const status = JSON.parse(run.stdout) as { running: boolean; reason?: string };
     expect(status.running).toBe(false);
-    expect(status.reason).toContain("没有发现文件");
+    expect(status.reason).toContain("未找到宿主发现文件");
     expect(existsSync(pathsFor(scratch).hostFile)).toBe(false);
   });
 });

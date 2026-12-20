@@ -1,11 +1,11 @@
 # Configuration
 
-Configuration lives in two places, and the boundary is who needs to read it:
+Configuration is stored in two places, divided by who needs to read it:
 
 | Where it lives | Content | Written by |
 |---|---|---|
-| `<data root>/v2/settings.json` (a project's layer is `<project>/.ai-zen/settings.json`) | Preferences: language, tool output limit, auto-title, the global `defaultModel`… every cell is registered (key / type / default / value set) | The client, through the host's `settings.get` / `settings.set`; merged per cell, project wins; only cells the user changed are written |
-| Three entity groups in the store | Endpoints, text models, image models (`models.*`, fourteen procedures: `list` / `create` / `update` / `delete`, plus `reset` for text and image models) | The client, through the host's `models.*` |
+| `<data root>/v2/settings.json` (the workspace layer is in `<workspace>/.ai-zen/settings.json`) | Preferences: language, tool output limit, auto-title, the global `defaultModel`… every field is registered (key / type / default / value set) | The client, through the host's `settings.get` / `settings.set`; merged per field, workspace layer wins; only values the user changed are written |
+| Three entity groups in the database | Endpoints, text models, image models (`models.*`, 14 procedures: `list` / `create` / `update` / `delete`, plus `reset` for text and image models) | The client, through the host's `models.*` |
 | `<data root>/v2/agents/*.json` | Agent definitions | The client, through the host's procedures |
 | `<data root>/v2/cli/preferences.json` | Interface language | The CLI alone |
 
@@ -13,7 +13,7 @@ The interface language does not go into `settings.json` — that file is shared 
 
 ## The configuration centre
 
-`/config` opens it, and all four kinds of settings are there:
+`/config` opens the configuration center, where five kinds of settings are managed:
 
 | Group | Editable |
 |---|---|
@@ -66,9 +66,9 @@ The factory values are 40% and 80% of the window. Both are absolute numbers.
 
 | Layer | File | Editable from here |
 |---|---|---|
-| Project host directory | `<project>/.ai-zen/mcp.json` | Yes |
+| Workspace host directory | `<workspace>/.ai-zen/mcp.json` | Yes |
 | User level | `<data root>/v2/mcp.json` | Yes |
-| Project root, project shared directory, home shared directory | the respective `mcp.json` | Read-only: those files belong to someone else |
+| Workspace root, workspace shared directory, home shared directory | the respective `mcp.json` | Read-only: owned by other sources |
 
 Renaming, changing the transport and disabling all happen here. Disabling writes `disabled` on that entry rather than removing it — removing it would let a farther definition of the same name come back to life, which is not what you asked for.
 

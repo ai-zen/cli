@@ -289,7 +289,7 @@ describe("显式地址拼错：在启动早期说一句对症的话（D12）", (
     const { app, err, out, calls } = makeApp(["--server", "ftp://example.com/ai-zen", "你好"]);
     expect(await app.run()).toBe(2);
     expect(err()).toContain("ftp://example.com/ai-zen");
-    expect(err()).toContain("Not a valid host address");
+    expect(err()).toContain("Invalid host address");
     expect(out()).toBe("");
     expect(calls.stdio).toHaveLength(0);
   });
@@ -304,7 +304,7 @@ describe("显式地址拼错：在启动早期说一句对症的话（D12）", (
   it("`--server` 给了却没值 → 一句「需要一个地址」，不是「空串不合法」", async () => {
     const { app, err, calls } = makeApp(["--server"]);
     expect(await app.run()).toBe(2);
-    expect(err()).toBe("ai: --server 需要一个地址（例：--server wss://example.com/ai-zen）\n");
+    expect(err()).toBe("ai: --server 需要一个地址（示例：--server wss://example.com/ai-zen）\n");
     expect(calls.stdio).toHaveLength(0);
   });
 
@@ -348,7 +348,7 @@ describe("readHostStatus：只问在不在，不拉起宿主", () => {
     const status = await readHostStatus({ aiZenDir: root });
     expect(status).toEqual({
       running: false,
-      reason: `没有发现文件：${pathsFor(root).hostFile}`,
+      reason: `未找到宿主发现文件：${pathsFor(root).hostFile}`,
     });
   });
 
@@ -369,7 +369,7 @@ describe("readHostStatus：只问在不在，不拉起宿主", () => {
 
     const status = await readHostStatus({ aiZenDir: root });
     expect(status.running).toBe(false);
-    expect(status.running === false ? status.reason : "").toContain("读不到本机令牌");
+    expect(status.running === false ? status.reason : "").toContain("无法读取本机令牌");
   });
 
   it("`--server` 指到非回环地址而没给令牌 → 说的是「要设环境变量」，不是「令牌不对」", async () => {
@@ -382,7 +382,7 @@ describe("readHostStatus：只问在不在，不拉起宿主", () => {
     expect(status.running).toBe(false);
     const reason = status.running === false ? status.reason : "";
     expect(reason).toContain("AI_ZEN_SERVER_TOKEN");
-    expect(reason).not.toContain("读不到本机令牌");
+    expect(reason).not.toContain("无法读取本机令牌");
   });
 
   it("语言是英文时：三句各自是英文那一句", async () => {
@@ -391,7 +391,7 @@ describe("readHostStatus：只问在不在，不拉起宿主", () => {
 
     const missing = await readHostStatus({ aiZenDir: root });
     const noHostFile = missing.running === false ? missing.reason : "";
-    expect(noHostFile).toContain("Cannot");
+    expect(noHostFile).toContain("Host discovery file not found");
     expect(noHostFile).toContain(pathsFor(root).hostFile);
 
     const remote = await readHostStatus({ aiZenDir: root, serverUrl: "wss://example.com/ai-zen" });

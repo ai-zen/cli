@@ -53,7 +53,7 @@ describe("摆出来的那一屏：带上真原因", () => {
 
   it("第一次进来（没有原因）：说清这是让人选一台", () => {
     const screen = mountScreen();
-    expect(screen.frame()).toContain("请选择要连哪一台宿主");
+    expect(screen.frame()).toContain("请选择要连接的宿主");
     screen.view.unmount();
   });
 });
@@ -91,7 +91,7 @@ describe("选远端：地址 → 令牌 → 要不要记住 → 连", () => {
     screen.stdin.write("tok-new");
     await waitUntilRenderFlush();
     screen.stdin.write(ENTER);
-    await until(() => screen.frame().includes("记住这一串令牌吗"), "记住那一问");
+    await until(() => screen.frame().includes("是否记住该令牌"), "记住那一问");
     const selected =
       screen
         .frame()
@@ -128,7 +128,7 @@ describe("选远端：地址 → 令牌 → 要不要记住 → 连", () => {
     screen.stdin.write("tok-new");
     await waitUntilRenderFlush();
     screen.stdin.write(ENTER);
-    await until(() => screen.frame().includes("记住这一串令牌吗"), "记住那一问");
+    await until(() => screen.frame().includes("是否记住该令牌"), "记住那一问");
     screen.stdin.write("\u001b[B");
     await waitUntilRenderFlush();
     screen.stdin.write(ENTER);
@@ -181,7 +181,7 @@ describe("选远端：地址 → 令牌 → 要不要记住 → 连", () => {
     screen.stdin.write("tok-bad");
     await waitUntilRenderFlush();
     screen.stdin.write(ENTER);
-    await until(() => screen.frame().includes("记住这一串令牌吗"), "记住那一问");
+    await until(() => screen.frame().includes("是否记住该令牌"), "记住那一问");
     screen.stdin.write(ENTER);
     await until(() => screen.frame().includes("令牌无效"), "失败原因回到选项那一屏");
 

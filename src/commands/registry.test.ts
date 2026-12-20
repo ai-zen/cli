@@ -191,7 +191,7 @@ describe("会话命令元数据", () => {
         name: "low",
         aliases: [],
         label: "/low",
-        description: "把正文按低优先级发送",
+        description: "以低优先级发送正文",
       },
     ]);
     setLocale("en");
@@ -231,7 +231,7 @@ describe("命令前缀匹配", () => {
         name: "back",
         aliases: ["revert"],
         label: "/back /revert",
-        description: "撤回上次发言以便修改重发",
+        description: "撤回上一条消息并重新编辑发送",
         needsIdle: true,
       },
     ]);
@@ -273,7 +273,7 @@ describe("命令前缀匹配", () => {
 
   it("/clear 与 /free 各带各的说明（清屏 / 清收信箱）", () => {
     expect(matchCommandHints("fre")).toEqual([
-      { name: "free", aliases: [], label: "/free", description: "清空收信箱" },
+      { name: "free", aliases: [], label: "/free", description: "清空收件箱" },
     ]);
     const clear = matchCommandHints("clear")[0]!;
     expect(clear.label).toBe("/clear");

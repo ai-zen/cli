@@ -262,7 +262,7 @@ describe("StatusBar", () => {
 
   it("`unknown` 不是第三档运行态：写那一句实话，绝不画成一盏「空闲」灯", () => {
     const plain = plainRows({ blocks: blocksOf({ status: "unknown" as never }) }, 400).join("\n");
-    expect(plain).toContain(t("这条路上看不到该会话了"));
+    expect(plain).toContain(t("在当前连接上看不到该会话"));
     expect(plain).not.toContain("空闲");
     expect(plain).toContain(normalize(t("status.gateInput")));
   });

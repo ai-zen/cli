@@ -79,7 +79,7 @@ describe("stdio 那一档", () => {
 
     expect(run.code).toBe(1);
     expect(run.stdout).toBe("");
-    expect(run.stderr).toContain(`连不上「${DEAD_ENDPOINT}/chat/completions」`);
+    expect(run.stderr).toContain(`无法连接「${DEAD_ENDPOINT}/chat/completions」`);
   });
 
   it("stdin 为空且没有 -p：退出码非 0，stderr 一句说得清的话，stdout 空", async () => {
@@ -141,7 +141,7 @@ describe("stdio 那一档 / --save", () => {
 
     expect(run.code).toBe(1);
     expect(run.stdout).toBe("");
-    expect(run.stderr).toContain(`连不上「${DEAD_ENDPOINT}/chat/completions」`);
+    expect(run.stderr).toContain(`无法连接「${DEAD_ENDPOINT}/chat/completions」`);
 
     const saved = /Saved session: (\S+)/.exec(run.stderr);
     expect(saved).not.toBeNull();

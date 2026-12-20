@@ -491,7 +491,7 @@ describe("端点", () => {
     }
     stdin.write(ENTER);
     await until(
-      () => (lastFrame() ?? "").includes("仍有 1 个模型挂在该端点上"),
+      () => (lastFrame() ?? "").includes("仍有 1 个模型使用该端点"),
       "「还有谁挂着」那句话上屏",
     );
     expect(lastFrame() ?? "").toContain("deepseek-v4-flash");
@@ -517,7 +517,7 @@ describe("端点", () => {
     }
     stdin.write(ENTER);
     await until(
-      () => (lastFrame() ?? "").includes("仍有 1 个图片模型挂在该端点上"),
+      () => (lastFrame() ?? "").includes("仍有 1 个图片模型使用该端点"),
       "图片模型也数进代价里",
     );
     const frame = lastFrame() ?? "";
@@ -541,12 +541,12 @@ describe("端点", () => {
       await waitUntilRenderFlush();
     }
     stdin.write(ENTER);
-    await until(() => (lastFrame() ?? "").includes("仍有 1 个模型挂在该端点上"), "代价那一句上屏");
+    await until(() => (lastFrame() ?? "").includes("仍有 1 个模型使用该端点"), "代价那一句上屏");
     await waitUntilRenderFlush();
     stdin.write(DOWN);
     await waitUntilRenderFlush();
     stdin.write(ENTER);
-    await until(() => !(lastFrame() ?? "").includes("仍有 1 个模型挂在该端点上"), "回到详情屏");
+    await until(() => !(lastFrame() ?? "").includes("仍有 1 个模型使用该端点"), "回到详情屏");
     expect(calls).toEqual([]);
     expect(lastFrame() ?? "").toContain("◆ 端点 · DeepSeek");
     unmount();
@@ -1497,7 +1497,10 @@ describe("Agent", () => {
       await waitUntilRenderFlush();
     }
     stdin.write(ENTER);
-    await until(() => (lastFrame() ?? "").includes("它仍是默认助手"), "默认项将被清空那一句上屏");
+    await until(
+      () => (lastFrame() ?? "").includes("该助手定义仍为默认助手"),
+      "默认项将被清空那一句上屏",
+    );
     unmount();
   });
 });

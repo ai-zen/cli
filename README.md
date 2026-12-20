@@ -80,7 +80,7 @@ Type `/` for candidates and `/help` for the whole list. The common ones:
 
 ## Configuration
 
-Configuration is kept on the host side; the client stores only its own interface preferences. `<data root>/v2/settings.json` holds the preferences, including the global `defaultModel` (a project's layer lives in `<project>/.ai-zen/settings.json`); endpoints, text models and image models live in the host's database and are managed through the `models.*` procedures; agent definitions are in `<data root>/v2/agents/*.json`; `<data root>/v2/cli/preferences.json` holds nothing but the interface language. `<data root>` comes from `AI_ZEN_DIR` and defaults to `~/.ai-zen`.
+Configuration is kept on the host side; the client stores only its own interface preferences. `<data root>/v2/settings.json` holds the preferences, including the global `defaultModel` (the workspace layer lives in `<workspace>/.ai-zen/settings.json`); endpoints, text models and image models live in the host's database and are managed through the `models.*` procedures; agent definitions are in `<data root>/v2/agents/*.json`; `<data root>/v2/cli/preferences.json` holds nothing but the interface language. `<data root>` comes from `AI_ZEN_DIR` and defaults to `~/.ai-zen`.
 
 The model is resolved in three levels: a session override, then the agent definition, then the global fallback (`defaultModel` in `settings.json`). When all three are empty the command fails and names the definition with no bound model, rather than quietly picking a factory model.
 

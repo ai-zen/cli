@@ -96,7 +96,7 @@ export type AppConfig = ConfigDocument & Preferences;
 
 export function parseConfigDocument(value: unknown): ConfigDocument {
   if (!isRecord(value)) {
-    throw new Error(`config.get 交回的不是一份配置文档（读到的是 ${shapeOf(value)}）`);
+    throw new Error(`config.get 返回的不是配置文档（实际为 ${shapeOf(value)}）`);
   }
   return {
     endpoints: entriesOf(value["endpoints"]) as EndpointDefinition[],

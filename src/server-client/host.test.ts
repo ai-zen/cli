@@ -187,7 +187,7 @@ describe("连接层", () => {
   it("地址读不出形状：当场说（`ftp://` 不是「以后会支持」）", async () => {
     await expect(
       openHost({ dataRoot: await freshDir(), url: "ftp://example.com", token: "tok" }),
-    ).rejects.toThrow("Not a valid host address");
+    ).rejects.toThrow("Invalid host address");
   });
 
   it("onStage：冷启动报 resolving → starting → connected；已经在跑的宿主只报 connected", async () => {
@@ -258,7 +258,7 @@ describe("连接层", () => {
     const lost = failed as ClientError;
     expect(lost.category).toBe("internal");
     expect(lost.code).toBe("connection_lost");
-    expect(lost.message).toBe("与宿主的连接断了，该连接此后收不到任何更新");
+    expect(lost.message).toBe("与宿主的连接已断开，该连接将不再接收任何更新");
     expect(mirror.alive).toBe(false);
     expect(mirror.status).toEqual({ state: "unknown" });
     expect(mirror.ended?.kind).toBe("lost");

@@ -32,8 +32,8 @@ The notice bar stays out of the transcript; `Ctrl+X` clears this session's notic
 |---|---|
 | `✖ Cannot start the session: {error}` | Waking failed: the definition could not be read, no model resolved, the history shape is wrong |
 | `Could not resume this session: {error}` | Continuing the session that was last open failed |
-| `Handing off, so this message was not sent` | Input is not accepted during a handoff; the rest of that same line is the next step: `Esc` aborts the handoff and rolls back to the state before it |
-| `Handoff interrupted; the session is back to where it was` | You pressed `Esc` |
+| `A handoff is in progress, so this message was not sent. Press Esc to abort the handoff and restore the previous state` | Input is not accepted during a handoff; the second sentence states the next step |
+| `Handoff interrupted; the previous state has been restored` | `Esc` was pressed |
 | `No workspace entered yet: @ completion is unavailable` | No workspace has been selected, so there is no file list to complete from |
 | `Could not read the notice list, so nothing was cleared: {error}` | Clearing all with `Ctrl+G` could not read the list (usually the connection dropped); check whether the host is still running |
 
@@ -47,13 +47,13 @@ The input row is held during `/title`, `/handoff` and `/migrate` because those c
 
 Check three things, in order:
 
-1. Is the file in the right directory. Tools go in `.agents/tools/` (in the project) or `<data root>/v2/tools/`; a skill is one directory per skill holding a `SKILL.md`, looked up in `.ai-zen/skills/<id>/SKILL.md`, `.agents/skills/<id>/SKILL.md` (in the project), `<data root>/v2/skills/<id>/SKILL.md` and `~/.agents/skills/<id>/SKILL.md`. What sits in `agents/` (`<data root>/v2/agents/<id>.json`) is an agent definition, not a capability
-2. Is the name claimed by a nearer layer. The nearest layer wins, so a file in the project shadows one under the data root
+1. Is the file in the right directory. Tools go in `.agents/tools/` (in the workspace) or `<data root>/v2/tools/`; a skill is one directory per skill holding a `SKILL.md`, looked up in `.ai-zen/skills/<id>/SKILL.md`, `.agents/skills/<id>/SKILL.md` (in the workspace), `<data root>/v2/skills/<id>/SKILL.md` and `~/.agents/skills/<id>/SKILL.md`. What sits in `agents/` (`<data root>/v2/agents/<id>.json`) is an agent definition, not a capability
+2. Is the name claimed by a nearer layer. The nearest layer wins, so a file in the workspace shadows one under the data root
 3. The host-side refresh timing. The `autoRefreshTools` cell in `settings.json` has three tiers: `inner-loop-start` (the factory default: re-read before every request, so the next request sees the file), `outer-loop-start` (seen the next time the agent is woken) and `off` (only `/reload` applies it)
 
-`/reload` says what happened: with a project in use, "Reloaded: this project's tools, skills and MCP servers were read from disk again"; with nobody using it, "Reloaded: nobody is using this project right now; the next use assembles it from the new settings"; projects not refreshed this round and files that could not be read each get a line naming them.
+`/reload` reports the result: when sessions use the workspace, "Reloaded: tools, skills and MCP servers used by this workspace were re-read from disk"; when none do, "Reloaded: no session is using this workspace right now; it will be assembled from the new settings on next use"; workspaces not refreshed this time and files that could not be read are listed separately.
 
-## Keys do nothing
+## Keys have no effect
 
 Terminals encode keys very differently, especially macOS `Option` and `PgUp`/`PgDn`. Turn on key diagnostics:
 
@@ -90,16 +90,16 @@ The client writes no log file itself: its diagnostics go to stderr (in pipeline 
 /upgrade
 ```
 
-It asks the release tags for the highest version, compares, confirms, then has the host record the version for its next start and exit because of the upgrade; installing and starting are up to whatever launched the host. Other clients on this machine (including the desktop app) disconnect meanwhile. A **remote** host reached by address cannot be upgraded: `/upgrade` says "This host was reached by address: nothing on that machine installs packages for it, so this upgrade cannot be done".
+It queries the release tags for the highest version, confirms with the user, and then has the host record the version to launch next and exit to perform the upgrade; package installation and startup are handled by the launcher. Other clients on this machine (including the desktop app) disconnect during the upgrade. A **remote** host reached by address cannot be upgraded: `/upgrade` reports "This connection is to a remote host reached by address: packages cannot be installed on that machine, so the upgrade cannot be performed".
 
 Two common failures:
 
-- "Already on the newest v… — no higher release tag, nothing to move to": no higher resolvable version exists among the tags
-- "Cannot read @ai-zen/agents-host's releases (registry unreachable, or no parseable tag) — nothing changed": the registry is unreachable, or the tags carry no resolvable version number. Check the network and the registry configuration
+- "Already on the latest version v{version}; no newer release tag is available": no higher resolvable version exists among the tags
+- "Cannot fetch releases for @ai-zen/agents-host (registry unreachable, or no parseable version tag); nothing was changed": the registry is unreachable, or the tags carry no resolvable version number. Check the network and the registry configuration
 
-When a host upgrade fails it says why and keeps running the old version. Sessions and history are in the database and unaffected, but the interrupted request is not resent.
+When a host upgrade fails it reports the reason and keeps running the old version. Sessions and history are stored in the database and unaffected, but the interrupted request is not resent.
 
-## Three ways to end things
+## Three ways to stop
 
 | Action | Session | Agent | Host |
 |---|---|---|---|

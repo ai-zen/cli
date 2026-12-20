@@ -31,20 +31,20 @@ export async function readConnection(
   const read = await readMemoryFile(path, warn);
   if (read.kind !== "value") return null;
   const unusable = (why: string): null => {
-    warn(`读不了 ${path}：${why}（按「上次没连过」继续，文件原样不动）`);
+    warn(`无法读取 ${path}：${why}（将按未连接过继续，文件保持不变）`);
     return null;
   };
   const mode = read.entries["mode"];
-  if (mode !== "local" && mode !== "remote") return unusable("mode 字段只能是 local 或 remote");
+  if (mode !== "local" && mode !== "remote") return unusable("mode 字段只能为 local 或 remote");
   if (mode === "local") return { mode: "local" };
 
   const url = textOf(read.entries["url"]);
-  if (url === undefined) return unusable("选了远端却没记地址");
+  if (url === undefined) return unusable("选择了远端但未记录地址");
   let normalized: string;
   try {
     normalized = normalizeAddress(url);
   } catch {
-    return unusable(`记着的地址不是一条能连的宿主地址：${url}`);
+    return unusable(`记录的地址不是有效的宿主地址：${url}`);
   }
   const token = textOf(read.entries["token"]);
   const rememberToken = read.entries["rememberToken"] === "yes";
@@ -76,7 +76,9 @@ export async function saveConnection(
     connectionFile(env),
     patch,
     warn,
-    plan.mode === "remote" ? "下次连那一台时要再填一次地址与令牌" : "下次进来时要再选一次连哪一台",
+    plan.mode === "remote"
+      ? "下次连接该宿主时需要重新输入地址与令牌"
+      : "下次进入时需要重新选择要连接的宿主",
   );
 }
 

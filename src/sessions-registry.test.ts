@@ -438,7 +438,7 @@ describe("SessionRegistry：接着上次那一句聊（`last-session.json`）", 
     expect(chat.sessionId).toBe("sess-new");
     expect(host.procedures()).toContain("session.create");
     const said = warnings.join("\n");
-    expect(said).toContain("没能续接上一次的会话");
+    expect(said).toContain("无法续接上一次的会话");
     expect(said).toContain("sess-gone");
     expect(said).toContain("不在库里");
     expect(await recallSession(WORKSPACE, warn)).toBe("sess-new");
@@ -608,7 +608,7 @@ describe("SessionRegistry：续接优先人类建的那一段（`lineage`）", (
 
     expect(chat.sessionId).toBe("sess-new");
     expect(host.procedures()).toContain("session.create");
-    expect(warnings.join("\n")).toContain("没能续接上一次的会话");
+    expect(warnings.join("\n")).toContain("无法续接上一次的会话");
     registry.disposeAll();
   });
 
@@ -625,7 +625,7 @@ describe("SessionRegistry：续接优先人类建的那一段（`lineage`）", (
 
     expect(chat.sessionId).toBe("sess-2");
     expect(host.procedures()).not.toContain("session.create");
-    expect(warnings.join("\n")).toContain("没能问到这个项目的会话列表");
+    expect(warnings.join("\n")).toContain("无法获取该工作区的会话列表");
     registry.disposeAll();
   });
 
@@ -641,8 +641,8 @@ describe("SessionRegistry：续接优先人类建的那一段（`lineage`）", (
     expect(chat.sessionId).toBe("sess-new");
     expect(host.procedures()).toContain("session.create");
     const said = warnings.join("\n");
-    expect(said).toContain("没能问到这个项目的会话列表");
-    expect(said).toContain("没能续接上一次的会话");
+    expect(said).toContain("无法获取该工作区的会话列表");
+    expect(said).toContain("无法续接上一次的会话");
     registry.disposeAll();
   });
 
