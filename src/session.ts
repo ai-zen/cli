@@ -442,7 +442,7 @@ export class ChatSession {
     if (again !== undefined) throw again;
   }
 
-  // 探路那一次的收场不写进镜像：写进去会把好好的该会话记成收场态（SessionMirror.end 只记第一次）
+  // 探路那次尝试的收场不写进镜像：写进去会把好好的该会话记成收场态（SessionMirror.end 只记第一次）
   private async tryAttach(): Promise<ClientError | undefined> {
     let ended: HostStreamEnd | undefined;
     let accepted = false;

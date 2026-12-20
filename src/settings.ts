@@ -32,7 +32,7 @@ export function preferencesOf(rows: readonly SettingRow[]): Preferences {
   const rowOf = (key: string): SettingRow => {
     const row = at.get(key);
     if (row === undefined) {
-      throw new Error(`宿主交回的设置表里没有「${key}」这一格：它要么没人登记，要么这一版不认它`);
+      throw new Error(`宿主交回的设置表里没有「${key}」这个字段：它要么没人登记，要么这一版不认它`);
     }
     return row;
   };

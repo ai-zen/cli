@@ -1460,7 +1460,7 @@ describe("Agent", () => {
     }
     stdin.write(ENTER);
     await until(
-      () => (lastFrame() ?? "").includes("仍有 3 段会话在使用该助手定义"),
+      () => (lastFrame() ?? "").includes("仍有 3 个会话在使用该助手定义"),
       "有几段会话在用它",
     );
     expect(lastFrame() ?? "").toContain("当前回答会中断");
@@ -1482,7 +1482,7 @@ describe("Agent", () => {
       () => (lastFrame() ?? "").includes("所有使用该助手定义的会话都会受影响"),
       "影响面那句人话",
     );
-    expect(lastFrame() ?? "").not.toMatch(/\d+ 段会话/);
+    expect(lastFrame() ?? "").not.toMatch(/\d+ 个会话/);
     unmount();
   });
 

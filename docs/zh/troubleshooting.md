@@ -39,7 +39,7 @@ ls -l <数据根>/v2/run/token    # 本机凭证是否存在
 
 ## 命令被拒
 
-「处理中不可用」：`/model`、`/think`、`/back`、`/handoff`、`/migrate` 这几条在斜杠菜单里标着这四个字，真敲下去会说「`/{name}` 需要会话空闲：…」——它们改的是该会话正在使用的设置，agent 跑着的时候不执行。等这一批跑完，或用 `Ctrl+C` 中断。
+「处理中不可用」：`/model`、`/think`、`/back`、`/handoff`、`/migrate` 这几条命令在斜杠菜单里标着这四个字，真敲下去会说「`/{name}` 需要会话空闲：…」——它们改的是该会话正在使用的设置，agent 跑着的时候不执行。等本轮跑完，或用 `Ctrl+C` 中断。
 
 执行 `/title`、`/handoff`、`/migrate` 期间输入框被拦住：这几条要调用模型，几十秒。这时打的字不会生效——不是丢了，是被拦住。
 
@@ -48,10 +48,10 @@ ls -l <数据根>/v2/run/token    # 本机凭证是否存在
 按顺序查三处：
 
 1. 文件放对目录了吗。工具在 `.agents/tools/`（项目里）或 `<数据根>/v2/tools/`；技能是一个目录一份 `SKILL.md`，认 `.ai-zen/skills/<id>/SKILL.md`、`.agents/skills/<id>/SKILL.md`（项目里）、`<数据根>/v2/skills/<id>/SKILL.md` 与 `~/.agents/skills/<id>/SKILL.md`；放在 `agents/`（`<数据根>/v2/agents/<id>.json`）里的是 agent 定义，不是能力
-2. 名字被更近的一层占住了吗。同名以近的为准：项目里的同名文件会盖住数据根里的那一份
-3. 宿主侧的刷新时机。`settings.json` 那一格 `autoRefreshTools` 三档：`inner-loop-start`（出厂默认，每发一次请求前重读，放进去下一次请求就看得见）、`outer-loop-start`（下一次被叫起来才看得见）、`off`（只有 `/reload` 才生效）
+2. 名字被更近的一层占住了吗。同名以近的为准：项目里的同名文件会盖住数据根里的那份文件
+3. 宿主侧的刷新时机。`settings.json` 里的 `autoRefreshTools` 字段有三档：`inner-loop-start`（出厂默认，每发一次请求前重读，放进去下一次请求就看得见）、`outer-loop-start`（下一次被叫起来才看得见）、`off`（只有 `/reload` 才生效）
 
-`/reload` 的答复会说清结果：有项目在用就说「已重新加载能力：这个项目正在用的工具、技能与 MCP 服务器已按磁盘现状重读」；这个项目此刻没人用就说「已重新加载能力：这个项目此刻没人用，下次用到时按新配置装配」；这一趟没刷新到的项目、没读成的文件各有一句点名。
+`/reload` 的答复会说清结果：有项目在用就说「已重新加载能力：这个项目正在用的工具、技能与 MCP 服务器已按磁盘现状重读」；这个项目此刻没人用就说「已重新加载能力：这个项目此刻没人用，下次用到时按新配置装配」；本轮没刷新到的项目、没读成的文件各有一句点名。
 
 ## 按键没反应
 
@@ -80,7 +80,7 @@ AIZ_DEBUG_KEYS=1 AIZ_KEYS_FILE=/tmp/k aiz # 写到指定文件
 |---|---|
 | `<数据根>/v2/logs/acp-spawn.log` | 客户端（命令行 / ACP）拉起的那台宿主的输出 |
 | `<数据根>/v2/logs/app.log` | `agents-host serve` 拉起的那台 App 的输出（见[快速开始](getting-started.md)） |
-| `<数据根>/v2/logs/cli/keys.log` | 按键诊断，`AIZ_DEBUG_KEYS=1` 跑的那一趟才写 |
+| `<数据根>/v2/logs/cli/keys.log` | 按键诊断，`AIZ_DEBUG_KEYS=1` 跑的那次运行才写 |
 | `<数据根>/v2/run/host.json` | 宿主的地址与进程号，用于判断「它在不在」 |
 
 ## 升级

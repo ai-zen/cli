@@ -171,7 +171,7 @@ export const zh: Record<string, string> = {
   "cmd.agent.cancelled": "已取消主助手切换",
   "cmd.reload.done": "已重新加载能力：这个项目正在用的工具、技能与 MCP 服务器已按磁盘现状重读",
   "cmd.reload.idle": "已重新加载能力：这个项目此刻没人用，下次用到时按新配置装配",
-  "cmd.reload.stale": "还有这几个项目这一趟没刷新，仍按旧配置跑：{cwds}",
+  "cmd.reload.stale": "还有这几个项目本轮没刷新，仍按旧配置跑：{cwds}",
   "cmd.reload.errors": "有几份没读成：{reasons}",
   "cmd.upgrade.newest": "已是最新版本 v{version}，无需升级",
   "cmd.upgrade.found": "发现新版本：v{current} → v{target}",
@@ -369,7 +369,7 @@ export const zh: Record<string, string> = {
   "connect.rememberYes": "记住",
   "connect.rememberYesHint": "下次不用再填",
   "connect.rememberNo": "不记",
-  "connect.rememberNoHint": "只在这一次用，下次再填",
+  "connect.rememberNoHint": "只用一次，下次再填",
 
   "ws.folderMissing": "（目录已不在）",
   "ws.title": "选择一个项目",
@@ -397,7 +397,7 @@ export const zh: Record<string, string> = {
   "cli.help.usage":
     "\n 用法:\n  ai                      进入交互式界面（TUI，需 stdin/stdout 为 TTY）\n  ai <提示词>              以纯 stdio 模式提问，结果写入 stdout\n  cat 文件 | ai “总结要点”  通过管道传入内容，参数作为指令\n  ai hook install         安装 shell 兜底钩子（命令不存在时转发给 AI）\n  ai hook uninstall       卸载 shell 兜底钩子",
   "cli.help.options":
-    "\n 选项:\n  --save                  保存本次会话到存档（默认不落盘）\n  --tui [提示词…]          强制进入交互界面，提示词作为首条消息自动发送（shell 钩子用）\n  --new                   进入交互界面时开新会话，不续接上一次\n  --server <url>          连到显式指定的宿主（如 wss://example.com/ai-zen；也可用 AI_ZEN_SERVER_URL）\n  -h, --help              显示本帮助\n  -v, --version           显示版本号\n  --server-status         打印常驻宿主的状态（JSON，未运行退出码 1）\n  -p, --print <提示词>     点名那一句指令（与 ai <提示词> 同义，脚本里写全名）",
+    "\n 选项:\n  --save                  保存本次会话到存档（默认不落盘）\n  --tui [提示词…]          强制进入交互界面，提示词作为首条消息自动发送（shell 钩子用）\n  --new                   进入交互界面时开新会话，不续接上次会话\n  --server <url>          连到显式指定的宿主（如 wss://example.com/ai-zen；也可用 AI_ZEN_SERVER_URL）\n  -h, --help              显示本帮助\n  -v, --version           显示版本号\n  --server-status         打印常驻宿主的状态（JSON，未运行退出码 1）\n  -p, --print <提示词>     点名那一句指令（与 ai <提示词> 同义，脚本里写全名）",
   "cli.help.notes":
     "\n 说明:\n  stdio 模式无任何交互，结果走 stdout、日志走 stderr，成功退出码 0。\n  远端令牌用 AI_ZEN_SERVER_TOKEN 传，不写命令行（argv 会出现在 ps 输出与 shell 历史里）。",
 

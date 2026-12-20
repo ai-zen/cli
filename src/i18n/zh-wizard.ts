@@ -139,7 +139,7 @@ export const zh: Record<string, string> = {
   "wiz.models.ofEndpointEmpty": "该端点暂无模型 · 选择「新建模型」添加",
   "wiz.models.detailTitle": "◆ 模型 · {name}",
   "wiz.models.detailLine": "{id} · {kind}",
-  "wiz.models.detailCatalogNote": "这条由内置目录提供：这里只显示，改不了（换版本才会变）",
+  "wiz.models.detailCatalogNote": "该模型由内置目录提供：这里只显示，改不了（换版本才会变）",
   "wiz.models.delete": "删除模型",
   "wiz.models.restore": "恢复出厂设置",
   "wiz.models.restored": "已将模型 {name} 恢复为出厂定义",
@@ -156,7 +156,7 @@ export const zh: Record<string, string> = {
   "wiz.imageModels.subtitle": "共 {n} 个 · 选中后就地编辑或删除",
   "wiz.imageModels.detailTitle": "◆ 图片模型 · {name}",
   "wiz.imageModels.restore": "恢复出厂",
-  "wiz.imageModels.restored": "已把图片模型 {name} 恢复成出厂那份",
+  "wiz.imageModels.restored": "已把图片模型 {name} 恢复成出厂默认",
   "wiz.imageModels.delete": "删除图片模型",
   "wiz.imageModels.deleted": "已删除图片模型 {name}",
   "wiz.imageModels.createTitle": "新建图片模型 · 名称",
@@ -302,7 +302,7 @@ export const zh: Record<string, string> = {
   "wiz.agent.deleteCost":
     "所有使用该助手定义的会话都会受影响：删除后这些会话没有可用的助手定义，当前回答会中断",
   "wiz.agent.deleteCostCount":
-    "仍有 {n} 段会话在使用该助手定义：删除后这些会话没有可用的助手定义，当前回答会中断",
+    "仍有 {n} 个会话在使用该助手定义：删除后这些会话没有可用的助手定义，当前回答会中断",
   "wiz.agent.deleteCostZero": "当前没有会话使用它，删除仅影响之后新建的会话",
   "wiz.agent.deleteCostDefault": "它仍是默认助手：默认助手定义一项将一并清空",
   "wiz.mcp.deleteCost": "仅断开「{id}」这一台服务器（{scope}），同一层中的其他服务器不受影响",
@@ -319,7 +319,7 @@ export const zh: Record<string, string> = {
   "settings.range.min": "不小于 {min}",
   "settings.range.max": "不大于 {max}",
   "settings.range.both": "{min} 与 {max} 之间",
-  "settings.fromWorkspace": "来自项目那一份（改这里不会覆盖它）",
+  "settings.fromWorkspace": "来自项目设置（改这里不会覆盖它）",
   "settings.loading": "正在读这一台宿主的设置…",
 
   "plugins.title": "插件",

@@ -10,16 +10,16 @@ import { ChatSession } from "./session.js";
 import { preferencesOf } from "./settings.js";
 
 const NO_INPUT =
-  'ai: 没有输入：把指令写在 -p 后面（ai -p "看看这个"），或者用管道递进来（cat 文件 | ai -p "看看这个"）';
+  'ai: 没有输入：把指令写在 -p 后面（ai -p "看看这段日志"），或者用管道递进来（cat 文件 | ai -p "看看这段日志"）';
 
-const NO_ANSWER = "ai: 宿主没有交回任何一条助手消息，这一次没有正文可写";
+const NO_ANSWER = "ai: 宿主没有交回任何一条助手消息，本轮没有正文可写";
 
-const ABORTED_ANSWER = "ai: 这一次回答被中止了，没有正文可写";
+const ABORTED_ANSWER = "ai: 该回答被中止了，没有正文可写";
 
 const NO_AGENT =
   "ai: 宿主配置里没有默认助手（config.defaultAgent）：先配一条默认助手，这一档再从它身上取模型与权限";
 
-const CANCELLED = "ai: 已取消这一次";
+const CANCELLED = "ai: 已取消本次运行";
 
 function writeStdout(text: string): void {
   process.stdout.write(text);
@@ -245,7 +245,7 @@ function writeAnswer(messages: readonly AgentNS.Message[], io: StdioIo): number 
 }
 
 function sentenceOf(error: unknown): string {
-  return error instanceof Error ? error.message : `ai: 这一次失败了：${String(error)}`;
+  return error instanceof Error ? error.message : `ai: 本次运行失败：${String(error)}`;
 }
 
 async function defaultAgentId(host: HostHandles): Promise<string> {

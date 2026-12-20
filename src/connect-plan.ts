@@ -35,7 +35,7 @@ export async function readConnection(
     return null;
   };
   const mode = read.entries["mode"];
-  if (mode !== "local" && mode !== "remote") return unusable("mode 那一格只能是 local 或 remote");
+  if (mode !== "local" && mode !== "remote") return unusable("mode 字段只能是 local 或 remote");
   if (mode === "local") return { mode: "local" };
 
   const url = textOf(read.entries["url"]);

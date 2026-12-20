@@ -56,7 +56,7 @@ Type `/` to open the candidate menu, `/help` to list everything. Commands are a 
 |---|---|---|
 | This session | The session row's `modelId` | This session only |
 | Agent definition | The definition's `modelId` | Every future session of that agent |
-| Global | `defaultModel` in `settings.json` (that setting cell) | The fallback for agents with no bound model |
+| Global | `defaultModel` in `settings.json` (the settings-domain field) | The fallback for agents with no bound model |
 
 `/think` levels come from `reasoningLevels` on the effective model's row: whatever levels that row lists are the levels you can pick. Choosing "follow model default" clears `modelParams.reasoningLevel`; a row with no off level (some models always think) has no off level.
 

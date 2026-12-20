@@ -113,7 +113,7 @@ export function fakeHost(options: FakeHostOptions = {}): FakeHost {
     }
     const answer = await defaultAnswer(procedure, params);
     if (answer === undefined) {
-      throw new Error(`假宿主没备「${procedure}」这一条：在 fakeHost 的 reply 里给它一个回执`);
+      throw new Error(`假宿主没备「${procedure}」这条过程：在 fakeHost 的 reply 里给它一个回执`);
     }
     return answer;
   };

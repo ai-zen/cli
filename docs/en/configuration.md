@@ -31,7 +31,7 @@ Which model a session uses is resolved in three levels, first hit wins:
 
 1. The session row's `modelId` ("this session" in `/model`)
 2. The agent definition's `modelId` ("agent definition")
-3. `defaultModel` in `settings.json` ("global", that setting cell)
+3. `defaultModel` in `settings.json` ("global", the settings-domain field)
 
 When all three are empty it fails, and the error names the definition that has no bound model. It does not quietly fall back to a factory model — that would show A in the interface while the request and the bill went to B.
 
