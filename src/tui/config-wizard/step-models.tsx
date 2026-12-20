@@ -22,17 +22,10 @@ function kindLabel(catalog: boolean): string {
 }
 
 function imageKindLabel(model: ImageModelDefinition): string {
-  // 归属看行（`custom`）与出厂清单：出厂那几条不许删（宿主那一侧拒的就是它）
   const managed = model.custom !== true && isFactoryImageModel(model.id);
   return managed ? t("wiz.kind.factory") : t("wiz.kind.custom");
 }
 
-/**
- * 「回到这条模型所在的端点那一屏」。
- *
- * 线上那一格可以缺（手写的 config.json 可以不给 `endpointId`，宿主那一侧按空处理）：缺了就回端点
- * 那一级 —— 没有「它所在的端点」这一屏可回。
- */
 function backToEndpoint(model: ModelDefinition): WizardStep {
   return model.endpointId === undefined
     ? { kind: "models" }
@@ -386,8 +379,6 @@ export function renderModelsStep(ctx: WizardContext): ReactNode {
                 name: activeStep.name,
                 endpointId: activeStep.endpointId,
                 family,
-                // 上手那一条链里这一条就是那家的第一台：标成首要模型，回到清单选它那一下才落得
-                // 下默认项（`primaryModelOf` 看的就是这一位）
                 ...(props.onboarding === true ? { primary: true } : {}),
               },
               t("wiz.models.created", { name: activeStep.name, id }),
@@ -396,7 +387,6 @@ export function renderModelsStep(ctx: WizardContext): ReactNode {
               setError(failure);
               return;
             }
-            // 上手那一条链回清单（那一家现在有模型了，清单上才看得见它）；配置中心照旧进详情屏
             go(props.onboarding === true ? { kind: "onboarding" } : { kind: "model", modelId: id });
           })();
         }}

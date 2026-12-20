@@ -26,10 +26,8 @@ import {
   type FormLine,
 } from "./form-fields.js";
 
-/** 选择器那一行的选中标记「❯ 」占两列 —— 量宽度时得算进去，不然长标签会被右边缘切掉半列 */
 const PICKER_MARKER_WIDTH = 2;
 
-/** 选择器内容要多宽：标记 + 标签（带图标时图标与标签之间一个空格）+ 两空格 + 提示 */
 function pickerContentWidth(items: readonly SelectItem<string>[]): number {
   return items.reduce((max, item) => {
     const label = displayWidth(item.icon ? `${item.icon} ${item.label}` : item.label);
@@ -38,7 +36,6 @@ function pickerContentWidth(items: readonly SelectItem<string>[]): number {
   }, 0);
 }
 
-/** 表单内容要多宽：行是拼好的一段一段（`lineText` 把 segments、星号、尾巴都拼回来了） */
 function formContentWidth(lines: readonly FormLine[]): number {
   return lines.reduce((max, line) => Math.max(max, displayWidth(lineText(line))), 0);
 }
@@ -53,15 +50,8 @@ export function PickerOverlay({
 }: {
   title: string;
   items: SelectItem<string>[];
-  /** 终端宽度：面板按它算自己该多宽、最多能有多宽 */
   columns: number;
   maxRows: number;
-  /**
-   * 打开时光标先停在哪一行，按 `value` 认（`/sessions` 与 `/load` 拿它把光标先放到当前那一段上）。
-   *
-   * 不传就是第 0 行；传了而它不在 `items` 里（跨项目没搜到、它被删了）也退回第 0 行 ——
-   * 光标总得压在一行上，而「那一行没了」不是能报给人的一声错。
-   */
   initialValue?: string;
   onPick: (value: string | null) => void;
 }) {
@@ -74,7 +64,6 @@ export function PickerOverlay({
     ["Esc", t("ui.cancel")],
   ];
   const titleText = `? ${title}`;
-  // 默认选中的那一行：按 `value` 认。没给与找不到（`-1`）同一条路 —— 都落回第 0 行
   const found =
     initialValue === undefined ? -1 : items.findIndex((item) => item.value === initialValue);
   const initialIndex = Math.max(0, found);
@@ -105,7 +94,6 @@ export function FormOverlay({
 }: {
   title: string;
   schema: FormSchemaView;
-  /** 终端宽度：面板按它算自己该多宽、最多能有多宽 */
   columns: number;
   maxRows?: number;
   buttons?: readonly FormAction[];
@@ -241,13 +229,6 @@ function hintsOf(
   return [["↑ ↓", t("ui.form.switch")], ...out, enter, ["Esc", t("ui.form.cancel")]];
 }
 
-/**
- * 每一行都要给一个明确的颜色 —— 没有 `undefined` 这一支。
- *
- * 从前未聚焦的行返回 `undefined`，靠的是终端默认前景色。面板铺了底色块之后那条路断了：浅色主题下
- * 默认前景色是黑的，落在 `theme.surface` 上就是一行看不见的字。所以「没有语气」这一支给
- * `theme.assistant`，那是这层底上的正文字色。取消按钮同理：不给色就等于不给字。
- */
 function lineColor(line: FormLine): string {
   if (line.tone === "accept" || line.tone === "decline" || line.tone === "cancel") {
     return toneColor(line.tone);
@@ -288,13 +269,7 @@ function translateKey(
   return undefined;
 }
 
-/**
- * 详情浮层的折行宽度：终端宽度 − 8。
- *
- * 为什么是 8：面板最宽长到「终端宽度 − 2」，再减掉色条两列与两侧内边距四列，能放字的最宽处就是
- * 「终端宽度 − 8」。这里多折一列，浮层里就会多切掉半个字 —— 折行宽度与面板内宽必须对上，所以
- * 这两个数写在一处（`panelWidth` 那边是 `PANEL_BAR_WIDTH + PANEL_PADDING_X * 2` = 6）。
- */
+// 折行宽度 = 终端宽 − 8，与面板内宽对上：多折一列会切掉半个字
 export function detailWindow(lines: readonly string[], columns: number): string[] {
   return lines.flatMap((line) => wrapText(line, Math.max(8, columns - 8)));
 }
@@ -308,7 +283,6 @@ export function DetailOverlay({
 }: {
   title: string;
   lines: readonly string[];
-  /** 终端宽度：面板按它算自己该多宽、最多能有多宽 */
   columns: number;
   maxRows: number;
   onClose: () => void;

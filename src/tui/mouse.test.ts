@@ -11,11 +11,11 @@ import {
 
 describe("isMouseSequence（SGR 鼠标上报识别）", () => {
   it("识别滚轮 / 点击 / 拖拽 / 释放", () => {
-    expect(isMouseSequence("[<64;10;5M")).toBe(true); // 滚轮上
-    expect(isMouseSequence("[<65;10;5M")).toBe(true); // 滚轮下
-    expect(isMouseSequence("[<0;10;5M")).toBe(true); // 左键按下
-    expect(isMouseSequence("[<0;10;5m")).toBe(true); // 左键释放
-    expect(isMouseSequence("[<35;7;2M")).toBe(true); // 拖拽（motion 位）
+    expect(isMouseSequence("[<64;10;5M")).toBe(true);
+    expect(isMouseSequence("[<65;10;5M")).toBe(true);
+    expect(isMouseSequence("[<0;10;5M")).toBe(true);
+    expect(isMouseSequence("[<0;10;5m")).toBe(true);
+    expect(isMouseSequence("[<35;7;2M")).toBe(true);
   });
 
   it("允许带前导 ESC（原始 stdin 数据未剥 ESC）", () => {
@@ -25,7 +25,7 @@ describe("isMouseSequence（SGR 鼠标上报识别）", () => {
   it("不误伤普通输入与半截序列", () => {
     expect(isMouseSequence("")).toBe(false);
     expect(isMouseSequence("hello")).toBe(false);
-    expect(isMouseSequence("[<64;10;5")).toBe(false); // 缺终止字节
+    expect(isMouseSequence("[<64;10;5")).toBe(false);
     expect(isMouseSequence("[<64;10;5M ")).toBe(false);
     expect(isMouseSequence("我滚了一下 [<64;10;5M")).toBe(false);
   });
@@ -38,11 +38,11 @@ describe("parseWheel（滚轮方向解析）", () => {
   });
 
   it("剥掉修饰位（Shift 4 / Meta 8 / Ctrl 16）后仍识别滚轮", () => {
-    expect(parseWheel("[<68;10;5M")?.direction).toBe(-1); // Shift + 上
-    expect(parseWheel("[<69;10;5M")?.direction).toBe(1); // Shift + 下
-    expect(parseWheel("[<72;10;5M")?.direction).toBe(-1); // Meta + 上
-    expect(parseWheel("[<80;10;5M")?.direction).toBe(-1); // Ctrl + 上
-    expect(parseWheel("[<81;10;5M")?.direction).toBe(1); // Ctrl + 下
+    expect(parseWheel("[<68;10;5M")?.direction).toBe(-1);
+    expect(parseWheel("[<69;10;5M")?.direction).toBe(1);
+    expect(parseWheel("[<72;10;5M")?.direction).toBe(-1);
+    expect(parseWheel("[<80;10;5M")?.direction).toBe(-1);
+    expect(parseWheel("[<81;10;5M")?.direction).toBe(1);
   });
 
   it("横向滚轮（66 / 67）不换算成纵向滚动", () => {

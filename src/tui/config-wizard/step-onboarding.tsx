@@ -42,9 +42,6 @@ export function renderOnboardingStep(ctx: WizardContext): ReactNode {
         rows={rows}
         title={t("wiz.onboard.title")}
         subtitle={t("wiz.onboard.desc")}
-        // 一台带模型的端点都没有（配置里 `models` 是空的）：这一屏就只剩 Esc，而配置中心那扇门
-        // （按 k）在会话屏上才有 —— 那是一条出不去也进不来的路。给一个入口：建端点 → 建它那一条
-        // 模型 → 回到这一屏选它
         items={
           items.length > 0
             ? items

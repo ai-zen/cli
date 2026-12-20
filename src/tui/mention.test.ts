@@ -8,7 +8,6 @@ import {
 } from "./mention.js";
 import type { FileEntry } from "../session.js";
 
-/** 光标停在文本末尾的常用简写 */
 const at = (text: string) => ({ text, cursor: text.length });
 
 describe("extractMention：光标在不在 @token 里", () => {
@@ -47,13 +46,9 @@ describe("extractMention：光标在不在 @token 里", () => {
   });
 
   it("中文行文里的全角标点收住 token（不吞掉后续文字）", () => {
-    // 「@src/tui/chat.tsx。这里有问题」：补全只该替换到 。 之前
     const chat = "@src/tui/chat.tsx。这里有问题";
-    // 路径 16 个字素，`@` 占了第 0 位 → 光标停在 17 时 token 恰好到 。 之前
     expect(extractMention(chat, 17)).toEqual({ query: "src/tui/chat.tsx", start: 0, end: 17 });
-    // 继续往后写句子时菜单要收起来，不能在中文行文里一直弹
     expect(extractMention(chat, chat.length)).toBeNull();
-    // 全角括号 / 书名号 / 引号同理
     expect(extractMention("（@src/x）", 7)).toEqual({ query: "src/x", start: 1, end: 7 });
     expect(extractMention("《@src/x》", 7)).toEqual({ query: "src/x", start: 1, end: 7 });
     expect(extractMention("「@src/x」", 7)).toEqual({ query: "src/x", start: 1, end: 7 });
@@ -65,14 +60,12 @@ describe("extractMention：光标在不在 @token 里", () => {
   });
 
   it("emoji 等字素簇按簇计数（index 不是 code point）", () => {
-    // `👨‍👩‍👧` 是 5 个 code point 但 1 个字素簇
     const { text, cursor } = at("👨‍👩‍👧 @src");
     const mention = extractMention(text, cursor);
     expect(mention).toEqual({ query: "src", start: 2, end: 6 });
   });
 });
 
-/** 一条候选（宿主 `workspace.files` 的出参元素：`path` / `name` / `kind`） */
 const file = (path: string): FileEntry => ({
   path,
   name: path.slice(path.lastIndexOf("/") + 1),

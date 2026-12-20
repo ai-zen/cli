@@ -9,14 +9,9 @@ import {
 } from "./reasoning-effort.js";
 import { DEFAULT_LOCALE, setLocale } from "./i18n/index.js";
 
-// 档位文案由 i18n 词典提供：这些用例断言中文文案，故显式锁定语言。
-// 锁了就要还原：`vitest.config.ts` 的 `isolate: false` 让全部用例文件共享一个模块图，而语言是
-// 模块级状态 —— 不还原，下一个文件读到的就是这个文件最后锁的语言（`src/app.test.ts` 断的是英文
-// 默认档）。
 beforeEach(() => setLocale("zh"));
 afterEach(() => setLocale(DEFAULT_LOCALE));
 
-/** 宿主算好的思考现状（`ThinkingState` 的四个事实） */
 const thinkingOf = (over: Partial<ThinkingState> = {}): ThinkingState => ({
   levels: ["low", "high", "max", "off"],
   selected: null,
@@ -28,11 +23,10 @@ const thinkingOf = (over: Partial<ThinkingState> = {}): ThinkingState => ({
 describe("档位标签", () => {
   it("常见档位有中文标签，未知档位原样显示", () => {
     for (const level of KNOWN_EFFORT_LEVELS) {
-      // 中文界面下每个已知档位都有本土化文案，且不等于档位名本身
       expect(effortLabel(level)).not.toBe(level);
     }
     expect(effortLabel("high")).toBe("高");
-    expect(effortLabel("ultra-max")).toBe("ultra-max"); // 用户在策略表里自建的档位名
+    expect(effortLabel("ultra-max")).toBe("ultra-max");
   });
 
   it("英文界面下档位标签跟着变（文案不参与任何逻辑）", () => {
@@ -84,8 +78,6 @@ describe("thinkingView 状态栏文案与置灰", () => {
   });
 
   it("手改过参数（凑不成任何一档）→ 「自定义」，与「默认」分开", () => {
-    // 两者含义相反：自定义表示用户改过，默认表示用户没有设过。两者说成一样，会让用户以为
-    // 自己那份没生效，或者再设一次把手写值覆盖掉。
     const view = thinkingView(
       thinkingOf({
         selected: null,
@@ -95,7 +87,6 @@ describe("thinkingView 状态栏文案与置灰", () => {
     );
     expect(view).toEqual({ text: "自定义", dimmed: false });
     expect(view.text).not.toBe(thinkingView(thinkingOf()).text);
-    // 英文界面下同一格事实由英文文案表达
     setLocale("en");
     expect(thinkingView(thinkingOf({ selected: null, source: "custom" })).text).toBe("custom");
     setLocale("zh");
@@ -119,7 +110,6 @@ describe("thinkingView 状态栏文案与置灰", () => {
     for (const level of ["off", "none"]) {
       expect(thinkingView(thinkingOf({ selected: level, source: "manual" })).dimmed).toBe(true);
     }
-    // 切到英文后置灰结果不变（同样的档位值 → 同样的结论）
     const en = (() => {
       setLocale("en");
       const view = thinkingView(thinkingOf({ selected: "off", source: "manual" }));

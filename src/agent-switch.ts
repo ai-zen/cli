@@ -3,7 +3,7 @@ import type { AppConfig } from "./config.js";
 import { findModel } from "./config-editor.js";
 import { t } from "./i18n/index.js";
 
-export interface AgentChoice {
+interface AgentChoice {
   id: string;
   name: string;
   modelId?: string;
@@ -23,10 +23,10 @@ export function listAgentChoices(config: AppConfig, list: AgentList): AgentChoic
   });
 }
 
-export type AgentSwitchCheck =
+type AgentSwitchCheck =
   { ok: true; summary: string } | { ok: false; name: string; reason?: string };
 
-export interface CheckAgentSwitchOptions {
+interface CheckAgentSwitchOptions {
   config: AppConfig;
   list: AgentList;
   targetAgentId: string;

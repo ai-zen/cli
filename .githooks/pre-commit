@@ -1,7 +1,4 @@
 #!/bin/sh
-# 提交前密钥扫描：阻止把 API key / token / 私钥提交进仓库。
-# 由 `git config core.hooksPath .githooks` 启用（package.json 的 prepare 已自动配置）。
-# 明确知情时可跳过：SKIP_SECRET_SCAN=1 git commit ... 或 git commit --no-verify
 
 if [ "$SKIP_SECRET_SCAN" = "1" ]; then
   echo "[secret-scan] 已按 SKIP_SECRET_SCAN=1 跳过密钥扫描" >&2

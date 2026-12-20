@@ -2,7 +2,7 @@ import type { Key } from "ink";
 import { parseWheel } from "../mouse.js";
 import { isTerminalReply } from "../text.js";
 
-export interface ScrollKeyDeps {
+interface ScrollKeyDeps {
   scrollByWheel: (dir: -1 | 1) => void;
   scrollByPage: (dir: -1 | 1) => void;
   scrollByLine: (dir: -1 | 1) => void;
@@ -42,7 +42,7 @@ export function handleScrollKey(char: string, key: Key, deps: ScrollKeyDeps): bo
   return false;
 }
 
-export interface ClearNoticesDeps {
+interface ClearNoticesDeps {
   clear: () => void;
 }
 
@@ -52,7 +52,7 @@ export function handleClearNoticesKey(char: string, key: Key, deps: ClearNotices
   return true;
 }
 
-export interface ClearAllNoticesDeps {
+interface ClearAllNoticesDeps {
   ask: () => void;
 }
 
@@ -66,7 +66,7 @@ export function handleClearAllNoticesKey(
   return true;
 }
 
-export interface OpenImageDeps {
+interface OpenImageDeps {
   open: () => void;
 }
 
@@ -78,7 +78,7 @@ export function handleOpenImageKey(char: string, key: Key, deps: OpenImageDeps):
 
 export const CTRL_D_WINDOW = 800;
 
-export interface CtrlDExitDeps {
+interface CtrlDExitDeps {
   lastAt: { current: number };
   notify: () => void;
   exit: () => void;

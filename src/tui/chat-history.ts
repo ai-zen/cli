@@ -18,8 +18,6 @@ function toDraft(message: AgentNS.Message): HistoryEntry {
       texts.push(part.text);
       continue;
     }
-    // 正文里的图只有一格形状：内核的 `AssetImageSection`（`{ type: "image", assetId }`）。字节在
-    // 宿主的素材域里，段上除了那个 id 什么都不带 —— 草稿里能还原的也就只有它。
     if (part.type === "image" && part.assetId.length > 0) assetIds.push(part.assetId);
   }
   return { text: stripCwdNote(texts.join("")), assetIds };

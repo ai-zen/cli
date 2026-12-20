@@ -9,7 +9,6 @@ import {
   SUPPORTED_LOCALES,
 } from "./index.js";
 
-/** 每个用例后复位，避免语言全局状态互相污染 */
 afterEach(() => setLocale(DEFAULT_LOCALE));
 
 describe("normalizeLocale", () => {
@@ -47,9 +46,6 @@ describe("detectLocale", () => {
   });
 
   it("完全识别不出来时回落英文", () => {
-    // 系统 locale 用 `"und"`（BCP 47 的「未定」）而不是 `undefined`：显式传 `undefined`
-    // 会触发默认参数 `systemLocale()`，于是这条用例在中文机器上会读到 `zh-CN`，
-    // 验的就不是「识别不出来」这一支。
     expect(detectLocale({} as any, "und")).toBe("en");
     expect(detectLocale({ LANG: "C" } as any, "und")).toBe(DEFAULT_LOCALE);
     expect(detectLocale({ LANG: "fr_FR.UTF-8" } as any, "fr-FR")).toBe("en");

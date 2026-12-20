@@ -8,13 +8,12 @@ import { mcpEntriesOf } from "../../mcp-command.js";
 import { Header, WizardFrame, Row, textRows } from "./frame.js";
 import { t } from "../../i18n/index.js";
 
-export interface MenuStepProps {
+interface MenuStepProps {
   columns: number;
   rows: number;
   config: AppConfig;
   agents: AgentList;
   servers: readonly McpEntry[];
-  /** MCP 那一项露不露（宿主装了 mcp 那一颗，并且这一段有项目 —— 判据在 `step-menu.tsx`） */
   mcpUsable: boolean;
   savedCount: number;
   notice?: string | null;
@@ -61,8 +60,6 @@ export function MenuStep({
         name: defaultImage?.name ?? config.defaultImageModel ?? t("common.unsetPlain"),
       }),
     },
-    // 露不露是上面那一对判据的事，这里只按它画：没装 mcp 那一颗时那三条过程会答
-    // `procedure-missing`，没有项目时问不了 —— 两种情况下先把入口画出来再让人撞上，比不露差
     ...(mcpUsable
       ? [
           {
@@ -81,15 +78,11 @@ export function MenuStep({
       hint: t("wiz.menu.agentsSummary", { agent: agents.agents.length }),
     },
     {
-      // 偏好那几格全在设置那一屏里（行从 `settings.get` 那张登记表长出来）：这一项只是进那一屏，
-      // 这一层不再为某一格画一行、也不再报那一格现在的值（报了就是替那一格说第二遍话）
       label: t("wiz.menu.settings"),
       value: "settings",
       hint: t("wiz.menu.settingsSummary"),
     },
     {
-      // 插件那一屏（出厂只读、用户带开关，开关写下去要重启宿主才生效）：与设置同一种入口，
-      // 都是这一台宿主的全局状态，不是某个项目 / 某段会话的
       label: t("wiz.menu.plugins"),
       value: "plugins",
       hint: t("wiz.menu.pluginsSummary"),

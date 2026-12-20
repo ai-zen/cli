@@ -5,7 +5,7 @@ import { zh as zhWizard } from "./zh-wizard.js";
 
 export type Locale = "zh" | "en";
 
-export type InterpolateParams = Record<string, string | number>;
+type InterpolateParams = Record<string, string | number>;
 
 export const SUPPORTED_LOCALES: readonly Locale[] = ["zh", "en"];
 

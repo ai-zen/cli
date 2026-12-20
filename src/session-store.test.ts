@@ -1,14 +1,3 @@
-/**
- * 会话那一面（`ChatSession`）在「宿主说了什么」可控时的那一册：来的片落到哪一格、每个动作发出去的是
- * 哪一条过程、入参里省掉了哪一格、失败了长什么样。
- *
- * 为什么还要这一册（`src/session.test.ts` 那一册已经真起了一台宿主 + 一台假端点）：那一册钉的是
- * 「打开、投递、收流、取消、撤回、交接、起名、子代理那一栏在真宿主上连得上」。这一册钉的是只有用
- * 假宿主才造得出来的那些时刻 —— 起手那两份补读失败、流半路收了场（`lost` → `unknown`）、
- * 那一行被删掉（`_session { session: null }`）、某一格「不给就不发」与「给了 `null` 照发」、
- * 失败了是不是原样抛。旧那 1531 行的用例按这一版的形状逐段判过之后留下的就是这些：已经落在
- * `src/session.test.ts` 里的那些（打开 → 投递 → 收流 → 那一排读口）一条都没有再抄一遍。
- */
 import { describe, expect, it } from "vitest";
 
 import { AgentNS } from "@ai-zen/agents-core";
@@ -42,7 +31,6 @@ const assistantMessage = (
   ...overrides,
 });
 
-/** 打开那一段（默认 `sess-1`，一行有活物、闸开着） */
 async function open(
   host: FakeHost,
   onUpdate: (snapshot: SessionMirrorSnapshot) => void = () => {},
@@ -51,7 +39,6 @@ async function open(
   return await ChatSession.open(host.handles, sessionId, onUpdate);
 }
 
-/** 放到下一拍，让挂起的微任务跑完 */
 const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 describe("ChatSession.open：三步里的补读与那一格 `state`", () => {
@@ -91,7 +78,6 @@ describe("ChatSession.open：三步里的补读与那一格 `state`", () => {
     const host = fakeHost();
     const chat = await open(host);
 
-    // 行上那一格说 `working`（宿主那一侧只有整行真变了才重发它）：这一层不拿它当「此刻在不在跑」
     host.emit(SESSION, {
       sessionUpdate: "_session",
       session: sessionRow(SESSION, { state: "working" }),
@@ -101,7 +87,6 @@ describe("ChatSession.open：三步里的补读与那一格 `state`", () => {
     host.emit(SESSION, { sessionUpdate: "state_update", state: "running" });
     expect(chat.state).toBe("working");
 
-    // `pending`（有活压着没跑）那一档宿主也从同一条流上发（`agents@d234862b` 起）：听那一片，不自己折
     host.emit(SESSION, { sessionUpdate: "state_update", state: "pending" });
     expect(chat.state).toBe("pending");
 
@@ -146,13 +131,11 @@ describe("ChatSession：流上的片进镜像逐格", () => {
       }),
     });
     expect(chat.alive).toBe(false);
-    // 没有活物时那两格没有可答的（不是「闸开着」）
     expect(chat.inputPaused).toBeNull();
     expect(chat.outputPaused).toBeNull();
 
     host.emit(SESSION, { sessionUpdate: "_handoff", handingOff: true });
     expect(chat.handingOff).toBe(true);
-    // 「从什么时候开始」这一格是这一层记的：宿主只报布尔
     expect(typeof chat.handoffSince).toBe("number");
     host.emit(SESSION, { sessionUpdate: "_handoff", handingOff: false });
     expect(chat.handoffSince).toBeNull();
@@ -168,11 +151,9 @@ describe("ChatSession：流上的片进镜像逐格", () => {
     host.endStream(SESSION, "lost", new Error("路了"));
     await flush();
 
-    // 流上那一格说的是「这条路上看不到它了」，不是第三种运行态
     expect(chat.status).toEqual({ state: "unknown" });
     expect(chat.alive).toBe(false);
     expect(chat.snapshot.end).toMatchObject({ kind: "lost" });
-    // 三档那一格因此没有可答的：把它画成「闲」，界面上就是一个叫「闲」的灯
     expect(chat.state).toBeNull();
     chat.dispose();
   });
@@ -200,7 +181,6 @@ describe("ChatSession.send：投一句话", () => {
     const receipt = await chat.send("你好");
 
     const push = host.calls.filter((call) => call.procedure === "session.push").at(-1);
-    // 旧版那一次投递还带 `workspaceId` / `agentId` / 客户端自己造的 `messageId`：三格都没有了
     expect(push?.params).toEqual({ sessionId: SESSION, content: "你好" });
     expect(receipt.sessionId).toBe(SESSION);
     expect(receipt.messageId).toBe(`${SESSION}-u-new`);
@@ -215,13 +195,11 @@ describe("ChatSession.send：投一句话", () => {
     await chat.send("看这两张", { assetIds: ["a-1", "a-2"] });
 
     const push = host.calls.filter((call) => call.procedure === "session.push").at(-1);
-    // 正文里那一格是内核的 `{ type: "image", assetId }`（旧那一个本地键 `__asset_id` 已经没有了）
     expect((push?.params as { content: unknown }).content).toEqual([
       { type: "text", text: "看这两张" },
       { type: "image", assetId: "a-1" },
       { type: "image", assetId: "a-2" },
     ]);
-    // id 就是那一次上传的凭证：再传一遍既浪费也不是同一份
     expect(host.procedures()).not.toContain("asset.upload");
     chat.dispose();
   });
@@ -234,7 +212,6 @@ describe("ChatSession.send：投一句话", () => {
     const chat = await open(host);
 
     await expect(chat.send("你好")).rejects.toThrow("form_pending");
-    // 没投出去就是没投出去：镜像里一条都没有
     expect(chat.messages).toEqual([]);
     chat.dispose();
   });
@@ -251,7 +228,6 @@ describe("ChatSession.waitForReply：等这一句有了下文", () => {
       done = true;
     });
 
-    // 这一句写进 messages、回话那条开始写、忙闲翻成 `running`：还没完
     host.emit(SESSION, { sessionUpdate: "user_message", message: userMessage("u-new", "你好") });
     host.emit(SESSION, {
       sessionUpdate: "agent_message",
@@ -261,7 +237,6 @@ describe("ChatSession.waitForReply：等这一句有了下文", () => {
     await flush();
     expect(done).toBe(false);
 
-    // 写完 + 闲下来：完
     host.emit(SESSION, {
       sessionUpdate: "agent_message",
       message: assistantMessage("a-1", { status: AgentNS.MessageStatus.Completed }),
@@ -298,7 +273,6 @@ describe("ChatSession.inbox：排队区那一条的预览", () => {
           priority: "low",
           content: [
             { type: "text", text: "看这个" },
-            // 线上图片段只有 `{ type: "image", assetId }` 这一种形状（`image_url` 那一支已删）
             { type: "image", assetId: "a-1" },
             { type: "file", file_id: "f-1" },
           ],
@@ -308,7 +282,6 @@ describe("ChatSession.inbox：排队区那一条的预览", () => {
 
     const [first, second] = chat.inbox;
     expect(first?.preview).toBe(`${"字".repeat(120)}…`);
-    // 来源那一格线上缺的时候折成「用户本人说的」（旧版折成 `{ kind: "system" }`，那是错的）
     expect(first?.source).toEqual({ kind: "user" });
     expect(second?.preview).toBe("看这个 [图片] [文件]");
     expect(chat.inboxPending).toBe(2);
@@ -368,7 +341,6 @@ describe("ChatSession：动作各自落到哪一条过程上", () => {
         params: { formId: "q-1", answer: { action: "accept", content: { mode: "self" } } },
       },
     ]);
-    // 面板不该在等 `_form` 那一片的时候还画着一张已经答过的表（按下去就是 form-missing）
     expect(chat.forms).toEqual([]);
     chat.dispose();
   });
@@ -396,7 +368,6 @@ describe("ChatSession：动作各自落到哪一条过程上", () => {
       host.calls.filter((call) => call.procedure === "workspace.files").at(-1)?.params,
     ).toEqual({ workspaceId: WORKSPACE, query: "tui" });
 
-    // 这一行没了（别处删掉了这一段）：没有项目可读 —— 那不是一次「读不到」，是一次说不清的调用
     host.emit(SESSION, { sessionUpdate: "_session", session: null });
     const before = host.calls.length;
     await expect(chat.listWorkspaceFiles()).rejects.toMatchObject({ code: "session-missing" });
@@ -417,19 +388,16 @@ describe("ChatSession：动作各自落到哪一条过程上", () => {
     const chat = await open(host);
 
     await chat.handoffStart();
-    // 没给 `kind` / `mode` 就不发那两格（执行者与程度都交给宿主的缺省）
     expect(host.calls.filter((call) => call.procedure === "handoff.start").at(-1)?.params).toEqual({
       sessionId: SESSION,
     });
 
     await chat.pin();
-    // 不给 `pinned` 就是翻转（宿主那一侧的口径）：这一层不替它填一个 `false`
     expect(host.calls.filter((call) => call.procedure === "session.pin").at(-1)?.params).toEqual({
       sessionId: SESSION,
     });
 
     await chat.setModel({ thinkingLevel: null });
-    // `null` 与 `undefined` 在这一条路上不是一回事：前者是「跟随助手定义」，要照发
     expect(
       host.calls.filter((call) => call.procedure === "session.setModel").at(-1)?.params,
     ).toEqual({
@@ -449,9 +417,7 @@ describe("ChatSession：动作各自落到哪一条过程上", () => {
     });
     const chat = await open(host);
 
-    // 旧版 `abort` 是一手后台的活（不 await、失败只进通知栏）：今天回执是 Promise，失败是 `ClientError`
     await expect(chat.abort()).rejects.toThrow("abort 没成");
-    // 吞成 0 条就是「假装清干净了」：`/free` 要的是真话
     await expect(chat.clearInbox()).rejects.toThrow("not_found");
     chat.dispose();
   });

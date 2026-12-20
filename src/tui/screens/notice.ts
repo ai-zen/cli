@@ -12,7 +12,7 @@ export interface Notice {
   seq: number;
 }
 
-export type NoticeListener = (notices: readonly Notice[]) => void;
+type NoticeListener = (notices: readonly Notice[]) => void;
 
 export const MAX_NOTICE_HISTORY = 4;
 
@@ -57,10 +57,6 @@ export class NoticeChannel {
   }
 }
 
-/**
- * 通知块里能放文字的列数：整屏减两侧留白 4、左边的色条 1、块内左右内边距 4 —— 与输入块里那一列同宽
- * （输入块的正文也是 `columns - 9`）。
- */
 export function noticeTextWidth(columns: number): number {
   return Math.max(4, columns - 9);
 }
@@ -91,17 +87,11 @@ export function noticeLines(notices: readonly Notice[], columns: number): Notice
   return blocks.slice(start).flat();
 }
 
-export interface NoticeBarContent {
+interface NoticeBarContent {
   lines: NoticeLine[];
   height: number;
 }
 
-/**
- * 通知栏里画什么：只有通知正文（折好的那几行），不带任何键位提示。
- *
- * 那几句键（`notice.deleteAllHint`）画在输入块下面那一行键位提示里，不在这里：这一栏是通知正文的地方，
- * 色条上多一格浅色、块内多一句暗字，看起来就像又多出了一条通知 —— 而它说的是键盘，不是通知。
- */
 export function noticeBarContent(notices: readonly Notice[], columns: number): NoticeBarContent {
   const lines = noticeLines(notices, columns);
   return { lines, height: lines.length };

@@ -8,15 +8,8 @@ import type { WizardApi, WizardCloseResult, WizardStep } from "../config-wizard/
 import { t } from "../../i18n/index.js";
 import type { Notice } from "./notice.js";
 
-export interface WizardHostDeps {
+interface WizardHostDeps {
   api: WizardApi;
-  /**
-   * 这一台根上装着的模块名（`host.initialize` 的快照，`HostHandles.modules`）。
-   *
-   * 只干一件事：没装 mcp 那一颗就不问 `config.mcp.list`。那一条过程在调用口上是有的（四张模块表
-   * 静态写全），但宿主会答 `procedure-missing`，而读快照是一条链：那一下失败会把整个向导拦在门外
-   * （编端点、改默认项那些不需要 mcp 的步骤也进不去）。
-   */
   modules: readonly string[];
   modelId: string;
   workspaceId: string;
@@ -26,7 +19,7 @@ export interface WizardHostDeps {
   reloadSession: () => void;
 }
 
-export interface WizardHostState {
+interface WizardHostState {
   wizardStep: WizardStep | null;
   wizardConfig: AppConfig | null;
   wizardAgents: AgentList | null;
@@ -64,11 +57,6 @@ export function useWizardHost({
 
   const readSnapshots = async () => {
     const definitions = await api["config.agents.list"].query();
-    // 两件事同时成立才问 MCP 那一份清单，缺一件就不问，也不编一份空的当回答：
-    // - 这一台装没装 mcp 那一颗（`modules`）：没装就答 `procedure-missing`，一问就把整条链拉断；
-    // - 这一段有没有项目（`workspaceId` 空串 = 还没选项目）：那三条过程都要项目 id（宿主按它换成
-    //   目录），没有项目时问不了，而编一个 `[]` 出来会让人以为「这台宿主上一条 MCP 服务器都没有」。
-    // 这两格与向导菜单里「露不露 MCP 那一项」是同一对判据（`step-menu.tsx`），两处不会说两样话。
     const servers =
       modules.includes("mcp") && workspaceId !== ""
         ? (await api["config.mcp.list"].query({ workspaceId })).servers
@@ -84,7 +72,6 @@ export function useWizardHost({
         workspaces.map((workspace) => api["session.list"].query({ workspaceId: workspace.id })),
       );
       const counts: Record<string, number> = {};
-      // `session.list` 的出参是 `{ sessions }`（不是数组）：按会话数一段一段数
       for (const session of perWorkspace.flatMap((listed) => listed.sessions)) {
         counts[session.agentId] = (counts[session.agentId] ?? 0) + 1;
       }

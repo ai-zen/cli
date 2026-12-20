@@ -21,10 +21,8 @@ import {
 
 describe("颜色工具", () => {
   it("parseHex 按 RGB 通道拆分，toHex 反向拼接并做钳制", () => {
-    // 通道顺序必须钉死：往返恒等式发现不了 R/B 互换
     expect(parseHex("#22d3ee")).toEqual([0x22, 0xd3, 0xee]);
     expect(toHex([0x22, 0xd3, 0xee])).toBe("#22d3ee");
-    // mixColor 的插值结果是浮点、端点外也可能越界，靠 toHex 的钳制 + 四舍五入兜住
     expect(toHex([-5, 300, 12.6])).toBe("#00ff0d");
   });
 
@@ -51,12 +49,10 @@ describe("Logo", () => {
     expect(logoStops).toEqual(["#2563eb", "#0ea5e9", "#10b981"]);
     expect(logoColorAt(0)).toBe("#2563eb");
     expect(logoColorAt(0.5)).toBe("#0ea5e9");
-    // 渐变走到右边那一头时色相已经离开蓝色往青绿去了（不是一路蓝到底）
     const left = parseHex(logoColorAt(0));
     const right = parseHex(logoColorAt(0.9));
     expect(left[2]).toBeGreaterThan(left[1]);
     expect(right[1]).toBeGreaterThan(left[1]);
-    // 红通道一路压在低位：这套配色里没有紫 / 粉那一档
     expect(right[0]).toBeLessThan(0x60);
   });
 
@@ -90,7 +86,6 @@ describe("终端底色 → 灰阶（surfaceRamp）", () => {
         );
       }
     }
-    // 底色偏蓝（One Dark 那个 #282c34），抬完仍偏蓝（R < B）：灰阶是「同色系」，不是一律推成中性灰
     const [r, , b] = parseHex(surfaceRamp("#282c34")[6]!);
     expect(r).toBeLessThan(b);
   });
@@ -103,7 +98,6 @@ describe("终端底色 → 灰阶（surfaceRamp）", () => {
   });
 
   it("纯黑：按比例缩放没意义，直接给灰", () => {
-    // 第 6 档 = 6/12 × 0.4 × 255 = 51 = 0x33
     expect(surfaceRamp("#000000")[6]).toBe("#333333");
   });
 
@@ -118,10 +112,8 @@ describe("终端底色 → 灰阶（surfaceRamp）", () => {
       const ramp = surfaceRamp("#1e1e1e");
       expect(theme.surface).toBe(ramp[2]);
       expect(theme.surfaceRaised).toBe(ramp[4]);
-      // 文字色不动（那些是照深色底调的，换掉只会更差）
       expect(theme.assistant).toBe("#e2e8f0");
     } finally {
-      // 这一册的模块图是共享的（`isolate: false`）：动过的 theme 必须还原，别留给下一个文件
       theme.surface = before.surface;
       theme.surfaceRaised = before.surfaceRaised;
     }
@@ -133,10 +125,8 @@ describe("readableTextOn（按底色挑前景色）", () => {
     for (const tone of [theme.brand[0], theme.running, theme.warn]) {
       const fg = readableTextOn(tone);
       expect(contrastRatio(fg, tone), tone).toBeGreaterThanOrEqual(4.5);
-      // 这三个 tone 都是亮底：应挑那支深墨
       expect(parseHex(fg)[0]).toBeLessThan(0x40);
     }
-    // 深色终端推出来的 surface / 亮色终端推出来的 surface 都能读
     expect(contrastRatio(readableTextOn("#262626"), "#262626")).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(readableTextOn("#f0f0f0"), "#f0f0f0")).toBeGreaterThanOrEqual(4.5);
     expect(parseHex(readableTextOn("#262626"))[0]).toBeGreaterThan(0xc0);
@@ -156,7 +146,7 @@ describe("syntax 色板（默认不写死近白 / 近黑）", () => {
   it("markdown 相关 scope 已映射；strong / emphasis / quote 用终端相对属性、不指定颜色", () => {
     expect(syntax.section?.bold).toBe(true);
     expect(syntax.strong?.bold).toBe(true);
-    expect(syntax.strong?.color).toBeUndefined(); // 加粗 + 终端默认前景色
+    expect(syntax.strong?.color).toBeUndefined();
     expect(syntax.emphasis?.italic).toBe(true);
     expect(syntax.emphasis?.color).toBeUndefined();
     expect(syntax.quote?.dim).toBe(true);

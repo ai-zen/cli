@@ -7,7 +7,6 @@ import {
 } from "./status-segments.js";
 import { displayWidth } from "./text.js";
 
-/** 把折行结果还原成纯文本，便于断言 */
 const plain = (rows: StatusSegment[][]): string[] =>
   rows.map((row) => row.map((segment) => segment.text).join(""));
 
@@ -27,17 +26,13 @@ describe("wrapSegments（状态栏的流动折行）", () => {
     );
     const lines = plain(rows);
     expect(lines.length).toBeGreaterThan(1);
-    // 第一行必须完整包含身份信息
     expect(lines[0]).toContain("◆ deepseek-v4-flash");
     expect(lines[0]).toContain("agent default");
-    // 所有内容不得丢失（只是换行重排）
     expect(lines.join(" ").replace(/\s+/g, "")).toContain("PgUp看历史");
   });
 
   it("优先在空格处断行，不把英文单词劈开", () => {
-    // 宽度 9：「aaaa bbbb」恰好占满，空格丢弃后换行
     expect(plain(wrapSegments([{ text: "aaaa bbbb cccc" }], 9))).toEqual(["aaaa bbbb", "cccc"]);
-    // 宽度 8：贪心填满后依次断词
     expect(plain(wrapSegments([{ text: "aaaa bbbb cccc" }], 8))).toEqual(["aaaa", "bbbb", "cccc"]);
   });
 
@@ -104,7 +99,6 @@ describe("packSegments（按块装行）", () => {
   });
 
   it("放不下的块整块挪到下一行（不被劈开）", () => {
-    // 宽度 10：「AAAAAAAA」+「 · 」+「BBBB」=13 > 10 → B 整块下一行
     const rows = plain(packSegments([block("AAAAAAAA"), block("BBBB")], 10));
     expect(rows).toEqual(["AAAAAAAA", "BBBB"]);
   });
@@ -149,14 +143,12 @@ describe("折行宽度按字素簇计（与 Ink 排版同一把尺子）", () =>
     rows.map((row) => row.map((segment) => segment.text).join(""));
 
   it("VS16 序列占 2 列，行不超宽", () => {
-    // 按 code point 会算成 1 列，20 个本该折成 2 行却挤成 1 行（宽 20 却占 40 列）
     const rows = plainRows(wrapSegments([{ text: "❤️".repeat(20) }], 20));
     expect(rows.length).toBeGreaterThan(1);
     for (const row of rows) expect(displayWidth(row)).toBeLessThanOrEqual(20);
   });
 
   it("ZWJ 家族占 2 列，不被算成 6 列", () => {
-    // 10 簇 × 2 列 = 20，恰好一行；按 code point 会算成 60 列而折成多行
     const rows = plainRows(wrapSegments([{ text: "👨‍👩‍👧".repeat(10) }], 20));
     expect(rows).toHaveLength(1);
   });

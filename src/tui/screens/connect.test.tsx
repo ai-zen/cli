@@ -1,15 +1,3 @@
-/**
- * 连接屏：选本机 / 远端（地址 + 令牌 + 要不要记住）、连不上把真原因摆出来、退出。
- *
- * 这一组用真 ink 渲染（键盘操作只有真按键能验），结局用注入的办法接住 —— 屏本身
- * 走的是 ink 的 `exit`，而用例要读的是它交出去的那一份。
- *
- * 三条钉的是 PRD 4.5 的那两句：
- *
- * - 「连不上要给出真原因」：那一句是 `connect` 交回来的成品句子，屏不改写；
- * - 「令牌要不要落盘由用户答」：地址、令牌之后**还有一问**（记住 / 不记），而且默认高亮的是「不记」——
- *   选错一次的代价只是下次再填一遍，反过来是把凭据悄悄写到盘上。
- */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { render, waitUntilRenderFlush } from "../../test-support/ink.js";
 
@@ -20,7 +8,6 @@ import { ConnectScreen, type ConnectAttempt, type ConnectScreenResult } from "./
 import { until } from "../../test-support/clock.js";
 
 beforeEach(() => setLocale("zh"));
-// 语言是模块级状态（`vitest.config.ts` 的 `isolate: false`）：锁了就要还原
 afterEach(() => setLocale(DEFAULT_LOCALE));
 
 const ENTER = "\r";
@@ -32,9 +19,6 @@ const fakeHost = {
   version: "9.9.9",
 } as unknown as HostHandles;
 
-/**
- * 摆一屏：结局用 `onResult` 接住（不去动 ink 的退出通道），`connect` 收过的每一份也记下来。
- */
 function mountScreen(props: Partial<Parameters<typeof ConnectScreen>[0]> = {}) {
   const seen: ConnectPlan[] = [];
   const results: ConnectScreenResult[] = [];
@@ -60,7 +44,6 @@ describe("摆出来的那一屏：带上真原因", () => {
     const screen = mountScreen({ reason: "远端宿主「wss://ai-zen.example.com」拒绝了这一串令牌" });
 
     expect(screen.frame()).toContain("✖ 远端宿主「wss://ai-zen.example.com」拒绝了这一串令牌");
-    // 四个选项都在：本机 / 远端 / 退出（没有「重试」——这一趟还没试过远端那一台）
     expect(screen.frame()).toContain("本机");
     expect(screen.frame()).toContain("远端");
     expect(screen.frame()).toContain("退出");
@@ -96,13 +79,11 @@ describe("选远端：地址 → 令牌 → 要不要记住 → 连", () => {
   it("一路填下来：地址归一化成 ws://，令牌带进 plan，默认那一项是「不记」", async () => {
     const screen = mountScreen();
 
-    // 远端 → 地址
     await waitUntilRenderFlush();
-    screen.stdin.write("\u001b[B"); // ↓
+    screen.stdin.write("\u001b[B");
     await waitUntilRenderFlush();
     screen.stdin.write(ENTER);
     await until(() => screen.frame().includes("宿主地址"), "地址那一屏");
-    // 裸 host:port 也认（按 ws:// 读）
     screen.stdin.write("10.0.0.5:8790");
     await waitUntilRenderFlush();
     screen.stdin.write(ENTER);
@@ -111,7 +92,6 @@ describe("选远端：地址 → 令牌 → 要不要记住 → 连", () => {
     await waitUntilRenderFlush();
     screen.stdin.write(ENTER);
     await until(() => screen.frame().includes("记住这一串令牌吗"), "记住那一问");
-    // 默认高亮的是「不记」：带着选中标记 `❯` 的那一行就是它（选错一次的代价只是下次再填一遍）
     const selected =
       screen
         .frame()
@@ -122,7 +102,6 @@ describe("选远端：地址 → 令牌 → 要不要记住 → 连", () => {
     await until(() => screen.results.length > 0, "连上的结局");
 
     expect(screen.seen).toEqual([{ mode: "remote", url: "ws://10.0.0.5:8790", token: "tok-new" }]);
-    // 「不记」那一份交回去时带的是 `rememberToken: false`
     expect(screen.results).toEqual([
       {
         kind: "connected",
@@ -150,7 +129,7 @@ describe("选远端：地址 → 令牌 → 要不要记住 → 连", () => {
     await waitUntilRenderFlush();
     screen.stdin.write(ENTER);
     await until(() => screen.frame().includes("记住这一串令牌吗"), "记住那一问");
-    screen.stdin.write("\u001b[B"); // ↓ 到「记住」
+    screen.stdin.write("\u001b[B");
     await waitUntilRenderFlush();
     screen.stdin.write(ENTER);
     await until(() => screen.results.length > 0, "连上的结局");
@@ -176,7 +155,6 @@ describe("选远端：地址 → 令牌 → 要不要记住 → 连", () => {
     screen.stdin.write(ENTER);
     await waitUntilRenderFlush();
 
-    // 屏上还是地址那一屏，并且带着那一句错（原串在里面，人认得出自己敲了什么）
     expect(screen.frame()).toContain("ftp://example.com");
     expect(screen.frame()).not.toContain("访问令牌");
     screen.view.unmount();
@@ -209,7 +187,6 @@ describe("选远端：地址 → 令牌 → 要不要记住 → 连", () => {
 
     expect(calls).toBe(1);
     expect(screen.results).toEqual([]);
-    // 回来之后多了「重试」那一项（这一趟试过远端那一台）
     expect(screen.frame()).toContain("重试");
     screen.view.unmount();
   });

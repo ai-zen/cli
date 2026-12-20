@@ -16,15 +16,9 @@ export function redactSecrets(text: string, known?: string): string {
   return out;
 }
 
-export interface FailureFacts {
+interface FailureFacts {
   readonly message: string;
   readonly hostCode: string | null;
-  /**
-   * 宿主自报的那一类（`not-found` / `auth` / `busy` 七档）。
-   *
-   * 为什么不从 `hostCode` 反推：八个业务码落到七个 tRPC 码上，`busy` 与 `conflict`、
-   * `not_available` 与 `not_found` 各自归一，反推出来的分类会把两件事说成一件。
-   */
   readonly hostCategory: string | null;
   readonly path: string | null;
   readonly errorName: string | null;

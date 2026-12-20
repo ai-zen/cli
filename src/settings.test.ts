@@ -1,14 +1,3 @@
-/**
- * 偏好那一半的读与写（`src/settings.ts`）：`settings.get` 那张表折成十一格、`settings.set` 的调用形状。
- *
- * 这一册钉三件事，一件一条：
- *
- * - **读的是那一行的 `value`、不是 `default`**（宿主说过什么就是什么，这一侧不补第二份缺省）；
- * - **十一格缺了哪一格、或者某一格的值不是它该有的那种，当场点名**（那是「这一版客户端与这台宿主
- *   对不上」的装配事实，不是以后会自己好的失败）；
- * - **写一格只有 `{ key, value }` 一个形状，`value` 给 `null` 就是恢复默认**（不是让客户端自己查
- *   一份默认再写回去 —— 那会把「从文件里删掉那一格」变成「往文件里写一个默认值」）。
- */
 import { describe, expect, it } from "vitest";
 import { preferencesOf, readConfig, readViewMode, type ConfigApi } from "./settings.js";
 import { appliedRows, settingRows } from "./test-support/settings.js";
@@ -46,10 +35,6 @@ describe("preferencesOf：settings.get 那张表 → 十一格", () => {
     });
   });
 
-  /**
-   * 全部取的是 `value`：把 `default` 都写成另一档，交回来的仍然跟着 `value` 走 —— 若读成 `default`
-   * 就会是另一份，那正是「两处缺省并存」时用户看到的与实际跑的不是同一个数。
-   */
   it("取的是 value、不是 default（default 是另一档也照 value 读）", () => {
     const rows = ROWS.map((row) => ({ ...row, default: row.key === "language" ? "zh" : false }));
 
@@ -97,7 +82,6 @@ describe("preferencesOf：settings.get 那张表 → 十一格", () => {
 });
 
 describe("readConfig：三条清单各问一条、偏好问 settings.get，拼一份", () => {
-  /** 一份假调用口：四条过程各给一份回执，并把打过哪一条记下来 */
   function fakeApi(rows = ROWS): { api: ConfigApi; asked: string[] } {
     const asked: string[] = [];
     const api: ConfigApi = {
@@ -160,7 +144,6 @@ describe("readConfig：三条清单各问一条、偏好问 settings.get，拼�
     await expect(readConfig(failing)).rejects.toThrow(/宿主没有这一条过程/);
   });
 
-  /** 一个只答一条的调用口（演「宿主不答那条过程」那一类）：清单交得出来、偏好交不出来 */
   it("清单那三条回来了、偏好那条没回来：整份读失败（不拿一份只有清单的半份顶上）", async () => {
     const { api } = fakeApi();
     const half: ConfigApi = {

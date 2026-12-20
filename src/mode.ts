@@ -1,4 +1,4 @@
-export type RunMode = "stdio" | "tui";
+type RunMode = "stdio" | "tui";
 
 export interface TtyState {
   stdinIsTTY: boolean;
@@ -46,10 +46,6 @@ export function resolveInvocation(argv: string[], tty: TtyState): Invocation {
       continue;
     }
     if (arg === "-p" || arg === "--print") {
-      // 新版的参数面用 `-p` / `--print` 点名那一句指令（`ai -p "看看这个"`），旧版只有位置参数。
-      // 后面那一格原样收进位置参数：与 `--server` 一样，结尾没给值时是空串，由 stdio 那一档按「没有
-      // 输入」报出来。`promptOnly` 一起立起来 —— 这一趟是问一句话，不是叫子命令（`ai -p hook` 不该
-      // 去装钩子）。
       positional.push(argv[index + 1] ?? "");
       promptOnly = true;
       index += 1;

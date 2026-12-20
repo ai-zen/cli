@@ -2,20 +2,10 @@ import { describe, it, expect } from "vitest";
 import type { McpEntry, McpScope, McpServerDefinition } from "./config.js";
 import { mcpEntriesOf, parseMcpScope, pickStartScope } from "./mcp-command.js";
 
-/** 一条服务器（`mcp.list` 的一行里那半格） */
 const serverOf = (id: string): McpServerDefinition => ({ id, transport: "stdio", command: "npx" });
 
-/** `mcp.list` 的一行：这一条 + 它写在哪一层 */
 const entryOf = (scope: McpScope, id: string): McpEntry => ({ scope, server: serverOf(id) });
 
-/**
- * 宿主五层链的一个缩影：项目 `.mcp.json`(workspace) → 项目 `.ai-zen/mcp.json`(workspaceAiZen，
- * 宿主能写的那一层) → 项目 `.agents/mcp.json`(workspaceAgents) → 数据根 `mcp.json`(user) →
- * 家目录 `.agents/mcp.json`(userAgents)。
- *
- * 界面只有两个作用域，映射在 `config.ts` 的 `MCP_SCOPE_OF`：`workspace` → `workspaceAiZen`、
- * `user` → `user`。另外三层只读，界面不给（宿主对它们的写口一律 `unsupported`）。
- */
 const fiveLayers = (projectEntries: string[], userEntries: string[]): McpEntry[] => [
   ...projectEntries.map((id) => entryOf("workspaceAiZen", id)),
   ...userEntries.map((id) => entryOf("user", id)),
@@ -45,7 +35,6 @@ describe("parseMcpScope：/mcp 的作用域参数", () => {
     expect(parseMcpScope(undefined)).toBeNull();
     expect(parseMcpScope("")).toBeNull();
     expect(parseMcpScope("   ")).toBeNull();
-    // 旧词接回来的是那两个词，不是旧缩写 g / p：多认一个字母就是多一处没人要的别名
     expect(parseMcpScope("g")).toBeNull();
     expect(parseMcpScope("nonsense")).toBeNull();
   });
@@ -62,7 +51,6 @@ describe("mcpEntriesOf：作用域 → 那一层的条目（`mcp.list` 的 scope
     const servers = fiveLayers([], []);
     expect(mcpEntriesOf(servers, "workspace")).toEqual([]);
     expect(mcpEntriesOf(servers, "user")).toEqual([]);
-    // 清单里确实有别的层：界面只是不给它们入口
     expect(servers.map((entry) => entry.scope)).toContain("workspace");
     expect(servers.map((entry) => entry.scope)).toContain("userAgents");
   });

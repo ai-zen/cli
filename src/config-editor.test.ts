@@ -34,10 +34,6 @@ import {
 } from "./config-editor.js";
 import { DEFAULT_LOCALE, setLocale } from "./i18n/index.js";
 
-// 摘要与校验文案已 i18n 化：这些用例断言中文，显式锁定语言（不依赖宿主 LANG）。
-// 锁了就要还原：`vitest.config.ts` 的 `isolate: false` 让全部用例文件共享一个模块图，而语言是
-// 模块级状态 —— 不还原，下一个文件读到的就是这个文件最后锁的语言（`src/app.test.ts` 断的是英文
-// 默认档）。
 beforeEach(() => setLocale("zh"));
 afterEach(() => setLocale(DEFAULT_LOCALE));
 
@@ -102,7 +98,6 @@ describe("config-editor / 查询", () => {
       apiKeyMasked: "sk-…9f3a",
       configured: true,
     });
-    // 没配密钥 = 那一格是空串（`add` 收整条，没配就是 `""`）
     const noKey = configOf({
       models: [modelOf()],
       endpoints: [endpointOf({ apiKey: "" })],
@@ -141,7 +136,6 @@ describe("config-editor / 查询", () => {
     expect(
       endpointKeyState(configOf({ endpoints: [endpointOf({ apiKey: "" })] }), modelOf()),
     ).toEqual({ endpointName: "DeepSeek", ready: false });
-    // 端点不在配置里：那条路一定跑不起来
     expect(endpointKeyState(configOf(), modelOf())).toEqual({ endpointName: null, ready: false });
   });
 
@@ -203,7 +197,6 @@ describe("parseArgs / formatArgs", () => {
 describe("parseKvInput / kvEntries / kvSummary", () => {
   it("以首个 = 分割，KEY 去空白，VALUE 原样（含首尾空格）", () => {
     expect(parseKvInput("TOKEN=a=b")).toEqual({ key: "TOKEN", value: "a=b" });
-    // KEY 两侧空白被去掉，VALUE 一个字符都不动 —— 用户可能就是想要那个前导空格
     expect(parseKvInput("TOKEN = a=b")).toEqual({ key: "TOKEN", value: " a=b" });
     expect(parseKvInput("NOEQUALS")).toBeNull();
     expect(parseKvInput("  = 1")).toBeNull();
@@ -261,9 +254,7 @@ describe("权限策略的文本往返", () => {
 describe("助手提示词与函数定义", () => {
   it("agentPromptText 只认首条 system 的纯文本，读不到就当空", () => {
     expect(agentPromptText([Message.System("你是助手"), Message.User("开始")])).toBe("你是助手");
-    // `null` = 这份定义没有提示词可读（不是「提示词是空串」，但屏上都显示为空）
     expect(agentPromptText(null)).toBe("");
-    // 分段内容表达不了一段纯文本：不拼、不猜，当空
     const sectioned = new Message({
       role: AgentNS.Role.System,
       content: [{ type: "text", text: "分段" }],
@@ -286,7 +277,6 @@ describe("助手提示词与函数定义", () => {
 
   it("withAgentPrompt 在缺 system 时前插一条，且空串是合法写入", () => {
     const next = withAgentPrompt(null, "");
-    // 宿主只校验「非空且至少一条 system」：所以清空提示词也是合法形状，这里不替用户补默认值
     expect(next).toHaveLength(1);
     expect(next[0]!.role).toBe("system");
     expect(next[0]!.content).toBe("");

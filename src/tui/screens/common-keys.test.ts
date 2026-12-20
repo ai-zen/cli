@@ -1,7 +1,3 @@
-// 公用键位的单元测试 —— 纯函数，直接断言「哪个键触发哪个滚动 / 是否被消费」
-//
-// 这层之所以值得单独测：会话屏的空闲态与忙碌态是两个 `useInput`，两边共用同一份
-// 判定。任何一边想「临时加点特例」，都会在这里被拦住或被明确记录。
 import { describe, expect, it } from "vitest";
 import type { Key } from "ink";
 import {
@@ -13,7 +9,6 @@ import {
   handleScrollKey,
 } from "./common-keys.js";
 
-/** 构造一个「什么都没按」的按键对象 */
 const noKey = (overrides: Partial<Key> = {}): Key => ({
   upArrow: false,
   downArrow: false,
@@ -38,7 +33,6 @@ const noKey = (overrides: Partial<Key> = {}): Key => ({
   ...overrides,
 });
 
-/** 记录滚动调用的假上下文 */
 const scrollCtx = () => {
   const calls: string[] = [];
   return {
@@ -67,9 +61,9 @@ describe("handleScrollKey", () => {
 
   it("终端应答与点击 / 拖拽被丢弃，且不产生滚动", () => {
     const { calls, ctx } = scrollCtx();
-    expect(handleScrollKey("[<0;10;5M", noKey(), ctx)).toBe(true); // 左键按下
-    expect(handleScrollKey("[12;40R", noKey(), ctx)).toBe(true); // 光标位置报告
-    expect(handleScrollKey("[?1u", noKey(), ctx)).toBe(true); // kitty 键盘协议应答
+    expect(handleScrollKey("[<0;10;5M", noKey(), ctx)).toBe(true);
+    expect(handleScrollKey("[12;40R", noKey(), ctx)).toBe(true);
+    expect(handleScrollKey("[?1u", noKey(), ctx)).toBe(true);
     expect(calls).toEqual([]);
   });
 
@@ -85,7 +79,6 @@ describe("handleScrollKey", () => {
     expect(handleScrollKey("b", noKey({ ctrl: true }), ctx)).toBe(true);
     expect(handleScrollKey("f", noKey({ ctrl: true }), ctx)).toBe(true);
     expect(handleScrollKey("v", noKey({ ctrl: true }), ctx)).toBe(false);
-    // Alt 一概不当快捷键：Alt+V / Alt+B 不翻页
     expect(handleScrollKey("v", noKey({ meta: true }), ctx)).toBe(false);
     expect(handleScrollKey("b", noKey({ meta: true }), ctx)).toBe(false);
     expect(calls).toEqual(["page:-1", "page:1"]);
@@ -210,7 +203,6 @@ describe("handleClearNoticesKey（通知栏的清本会话键）", () => {
   it("别的 Ctrl 键不误触发（Ctrl+B / Ctrl+D 等各有各的语义）", () => {
     const { state, deps } = counter();
     expect(handleClearNoticesKey("b", noKey({ ctrl: true }), deps)).toBe(false);
-    // Alt+X 也不再算（Alt 一概不当快捷键）
     expect(handleClearNoticesKey("x", noKey({ meta: true }), deps)).toBe(false);
     expect(state.cleared).toBe(0);
   });

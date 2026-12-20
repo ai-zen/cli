@@ -134,14 +134,11 @@ describe("noticeLines（通知栏文本行）", () => {
   });
 
   it("多行通知每行都从行首开始，不加续行缩进", () => {
-    // 横向定位全归容器（`NoticeBar` 的 paddingX）管；这里再多一层缩进/前缀，
-    // 文案就会比输入行右漂，一屏里几条通知并排时整块向右挤。
     const lines = texts(noticeLines([notice("甲\n乙\n丙")], 80));
     expect(lines).toEqual(["甲", "乙", "丙"]);
   });
 
   it("合计超出上限时从最早的一条开始整条让位（不劈半条）", () => {
-    // 每条自身封顶 8 行，两条合计 16 > 8 → 只剩最新那条，且是完整的 8 行
     const lines = noticeLines([notice("甲".repeat(200)), notice("乙".repeat(200))], 20);
     expect(lines.length).toBe(MAX_NOTICE_LINES);
     expect(lines.every((line) => line.text.includes("乙"))).toBe(true);
@@ -157,9 +154,7 @@ describe("noticeBarContent（只有正文 + 高度）", () => {
   it("有通知时的行就是正文那些行，高度按正文行数算（键位提示不在这一栏里）", () => {
     const content = noticeBarContent([notice("就绪")], 80);
     expect(texts(content.lines)).toEqual(["就绪"]);
-    // 布局与硬件光标都按 `height` 预留：多算一行，输入框就会整体偏高
     expect(content.height).toBe(content.lines.length);
-    // 通知那几条键现在归输入块下面那行键位提示（`chat.tsx`），不在这里
     expect(JSON.stringify(content)).not.toContain("Ctrl+X");
   });
 

@@ -1,7 +1,3 @@
-// 输入编辑 hook 的用例：编辑器语义在这里有直接断言。
-//
-// 探针把每个编辑动作绑到一个字母键上，从真 stdin 驱动，再读回 `[草稿]@光标 `。
-// 这样测的是用户能感觉到的行为（删掉哪几个字素簇、光标停在哪），而不是把实现抄一遍。
 import { afterEach, describe, expect, it } from "vitest";
 import { render, waitUntilRenderFlush } from "../../test-support/ink.js";
 import { Text, useInput } from "ink";
@@ -10,9 +6,6 @@ import { useInputEditing } from "./use-input-editing.js";
 import type { HistoryEntry } from "../chat-history.js";
 import { until } from "../../test-support/clock.js";
 
-// 下面那几条把界面语言锁成 zh：必须还原。`vitest.config.ts` 的 `isolate: false` 让全部文件
-// 共享一个模块图，最后一个锁了语言的文什就是下一个文件读到的语言（`src/app.test.ts` 断的是
-// 英文默认档）。
 afterEach(() => setLocale(DEFAULT_LOCALE));
 
 function Probe({
@@ -23,9 +16,7 @@ function Probe({
 }: {
   initialText?: string;
   log: string[];
-  /** 历史数据源（模拟 `session.messages` 派生出来的草稿） */
   entries: HistoryEntry[];
-  /** `↑` 把历史里的附件放回输入区时记在这里（字节在前、Asset id 在后，同一个数组） */
   restored: string[];
 }) {
   const e = useInputEditing({
@@ -42,7 +33,7 @@ function Probe({
       case "i":
         return e.insertAtCursor("!");
       case "e":
-        return e.insertAtCursor("❤️"); // 2 个 code point 的单个字素簇
+        return e.insertAtCursor("❤️");
       case "b":
         return e.deleteBeforeCursor();
       case "d":
@@ -79,16 +70,14 @@ function Probe({
         return e.historyNext();
       case "r":
         return e.setInputText("reset");
-      // `@` 补全的落字方式：整段区间替换
       case "R":
         return e.replaceRange(0, 5, "@xy");
       case "Z":
-        return e.replaceRange(0, 999, "z"); // 右端越界要能钳制
+        return e.replaceRange(0, 999, "z");
       case "a":
         return e.setInputText("aaa");
       case "z":
         return e.setInputText("zzz");
-      // 提交：消息进入 `messages`（历史数据源）+ 清草稿（与 Chat 的 runSubmit 一致）
       case "m": {
         entries.push({ text: e.input, assetIds: [] });
         e.clearDraft();
@@ -109,7 +98,6 @@ async function probe(initialText?: string) {
     <Probe initialText={initialText} log={log} entries={entries} restored={restored} />,
   );
   const frame = () => (lastFrame() ?? "").trim();
-  // 先等第一帧真的画出来，再让一拍：画完 ≠ 有人接键（`useInput` 的订阅在 passive effect 里）
   await until(() => frame().startsWith("["), "探针画出来");
   await waitUntilRenderFlush();
   const press = async (char: string) => {
@@ -133,34 +121,34 @@ describe("useInputEditing", () => {
 
   it("在光标处插入，光标随之前移", async () => {
     const p = await probe("hello");
-    await p.type("<<i"); // 光标退两格 → hello| 位置 3 → 插入 "!"
+    await p.type("<<i");
     expect(p.frame()).toBe("[hel!lo]@4");
     p.unmount();
   });
 
   it("退格与删除按字素簇处理（emoji 不会被切半）", async () => {
     const p = await probe("a❤️b");
-    await p.press("<"); // 光标在 b 前（位置 3）
-    await p.press("b"); // 删掉 ❤️ 整个字素簇
+    await p.press("<");
+    await p.press("b");
     expect(p.frame()).toBe("[ab]@1");
-    await p.press("d"); // 删掉后面的 b
+    await p.press("d");
     expect(p.frame()).toBe("[a]@1");
     p.unmount();
   });
 
   it("边界上退格 / 删除都不动（不产生空编辑）", async () => {
     const p = await probe("ab");
-    await p.press("d"); // 已在末尾
+    await p.press("d");
     expect(p.frame()).toBe("[ab]@2");
     await p.press("h");
-    await p.press("b"); // 已在行首
+    await p.press("b");
     expect(p.frame()).toBe("[ab]@0");
     p.unmount();
   });
 
   it("删词把文本放进 kill ring，Ctrl+Y 可取回", async () => {
     const p = await probe("foo bar");
-    await p.press("w"); // 删掉 "bar"
+    await p.press("w");
     expect(p.frame()).toBe("[foo ]@4");
     await p.press("y");
     expect(p.frame()).toBe("[foo bar]@7");
@@ -169,12 +157,12 @@ describe("useInputEditing", () => {
 
   it("Ctrl+Y 在 kill ring 里只取最近一段（更早的没有键位去取）", async () => {
     const p = await probe("one two three");
-    await p.press("w"); // 删掉 "three"，环里 [three]
-    await p.press("K"); // 删到行首 → 环里 ["one two ", three]，草稿空
+    await p.press("w");
+    await p.press("K");
     expect(p.frame()).toBe("[]@0");
-    await p.press("y"); // 取最近一段
+    await p.press("y");
     expect(p.frame()).toBe("[one two ]@8");
-    await p.press("y"); // 再按还是那一段（不再往前循环）
+    await p.press("y");
     expect(p.frame()).toBe("[one two one two ]@16");
     p.unmount();
   });
@@ -223,9 +211,9 @@ describe("useInputEditing", () => {
   it("历史：上翻逐条回溯，下翻到底回到空草稿", async () => {
     const p = await probe("");
     await p.press("a");
-    await p.press("m"); // 提交 "aaa"
+    await p.press("m");
     await p.press("z");
-    await p.press("m"); // 提交 "zzz"
+    await p.press("m");
     await p.press("p");
     expect(p.frame()).toBe("[zzz]@3");
     await p.press("p");
@@ -246,7 +234,6 @@ describe("useInputEditing", () => {
 
   it("翻到走素材上传的那条：放回的是素材 id（不塞空壳字节）", async () => {
     const p = await probe("");
-    // 已经传上去的图在正文里只剩素材 id：本地没有字节，也不该编一份假的
     p.entries.push({ text: "看图", assetIds: ["a-1", "a-2"] });
 
     await p.press("p");
@@ -259,15 +246,15 @@ describe("useInputEditing", () => {
   it("clearDraft 退出历史浏览：之后上翻从最新一条重新开始", async () => {
     const p = await probe("");
     await p.press("a");
-    await p.press("m"); // 历史：aaa
+    await p.press("m");
     await p.press("z");
-    await p.press("m"); // 历史：aaa, zzz
+    await p.press("m");
     await p.press("p");
-    await p.press("p"); // 游标现在停在最早的一条（aaa）
+    await p.press("p");
     expect(p.frame()).toBe("[aaa]@3");
-    await p.press("c"); // clearDraft：草稿清空、退出历史浏览
+    await p.press("c");
     expect(p.frame()).toBe("[]@0");
-    await p.press("p"); // 应重新从最新一条（zzz）开始，而不是继续往回退
+    await p.press("p");
     expect(p.frame()).toBe("[zzz]@3");
     p.unmount();
   });
@@ -277,7 +264,7 @@ describe("replaceRange（`@` 补全的落字方式）", () => {
   it("替换 [start, end) 区间，光标落到插入文本末尾", async () => {
     setLocale("zh");
     const p = await probe("hello world");
-    await p.press("R"); // replaceRange(0, 5, "@xy")
+    await p.press("R");
     expect(p.frame()).toBe("[@xy world]@3");
     p.unmount();
   });
@@ -293,7 +280,7 @@ describe("replaceRange（`@` 补全的落字方式）", () => {
 
   it("右端越界被钳制（不产生空洞或异常）", async () => {
     const p = await probe("hello");
-    await p.press("Z"); // replaceRange(0, 999, "z")
+    await p.press("Z");
     expect(p.frame()).toBe("[z]@1");
     p.unmount();
   });

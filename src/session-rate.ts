@@ -1,4 +1,4 @@
-export const LIVE_WINDOW_MS = 2000;
+const LIVE_WINDOW_MS = 2000;
 
 export const MIN_SPAN_MS = 400;
 

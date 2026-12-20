@@ -1,4 +1,4 @@
-export interface ParsedVersion {
+interface ParsedVersion {
   core: number[];
   pre: string[];
 }

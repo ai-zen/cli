@@ -44,7 +44,7 @@ const BOUNDARY = new Set([
   "～",
 ]);
 
-export interface Mention {
+interface Mention {
   query: string;
   start: number;
   end: number;
@@ -83,12 +83,6 @@ export function extractMention(text: string, cursor: number): Mention | null {
   return { query: chars.slice(start + 1, cp).join(""), start, end };
 }
 
-/**
- * 补全插进输入框的那一段。
- *
- * 一律不带尾斜杠：`workspace.files` 今天只报文件（目录那一档宿主不报），补一个永远不会有下一级
- * 的斜杠等于告诉用户这一条还能接着往下钻。
- */
 export function mentionInsertText(entry: FileEntry): string {
   return `@${entry.path}`;
 }

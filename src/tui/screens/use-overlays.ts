@@ -3,18 +3,17 @@ import type { FormActionView, FormAnswerView, FormSchemaView } from "../../types
 import type { SelectItem } from "../components.js";
 import type { PickOptions } from "../../commands/types.js";
 
-export interface AskedForm {
+interface AskedForm {
   message: string;
   requestedSchema: FormSchemaView;
   buttons?: readonly FormActionView[];
 }
 
-export type OverlayLayer =
+type OverlayLayer =
   | {
       kind: "picker";
       title: string;
       items: SelectItem<string>[];
-      /** 打开时光标先压在哪一行（按 `value` 认）；没有就是第 0 行 */
       initialValue?: string;
       resolve: (value: string | null) => void;
     }
@@ -32,7 +31,7 @@ export type OverlayLayer =
       resolve: () => void;
     };
 
-export interface ChatOverlays {
+interface ChatOverlays {
   top: OverlayLayer | null;
   pushPicker: (
     title: string,

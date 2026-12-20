@@ -1,14 +1,3 @@
-/**
- * `statusBlocksOf` 的用例：块是客户端拼的，事实是会话层的活值。
- *
- * 三条纪律在这里钉住：
- *
- *   1. 块集合与顺序是固定的（身份 → 四件事 → 用量 → 速率 → 快捷键）—— 少一块、多一块都要在这里红；
- *   2. 用量那两个数是客户端从消息上算出来的事实（宿主不报用量，但消息上有 `usage`），
- *      传什么就摆什么，这一层不替它再算一遍；
- *   3. 块里带的是同一份活事实本身，不是抄一份值 —— 同一个字段换一个对象，下一帧就看见。
- */
-
 import { describe, expect, it } from "vitest";
 import { statusBlocksOf, type StatusBlockFacts } from "./status-blocks.js";
 import type { RateSample } from "./session-rate.js";
@@ -21,7 +10,6 @@ function facts(overrides: Partial<StatusBlockFacts> = {}): StatusBlockFacts {
     thinking: { levels: [], selected: null, source: "not_adjustable", params: {} },
     lastTokens: 1284,
     totalTokens: 20345,
-    // 这一台模型的上下文窗口（1284 / 200_000 → 1%）
     contextWindow: 200_000,
     rate: IDLE,
     working: false,
@@ -81,14 +69,12 @@ describe("statusBlocksOf", () => {
     if (identity?.id !== "identity") throw new Error("身份块不见了");
     expect(identity.facts.model.modelId).toBe("m1");
     expect(identity.facts.thinking.source).toBe("not_adjustable");
-    // 助手那件事不再是状态栏的事实：整块只有模型与思考档两格
     expect(Object.keys(identity.facts).sort()).toEqual(["model", "thinking"]);
   });
 
   it("块里的值是同一份对象（不是抄一份值）—— 改一处事实，下一帧就看见", () => {
     const input = facts();
     const rate = statusBlocksOf(input).find((block) => block.id === "rate");
-    // 会话层那份采样每次读都是新对象；这里要的是「块指向它」，而不是「块等于它当时的副本」
     expect(rate?.id === "rate" && rate.facts.rate === input.rate).toBe(true);
   });
 

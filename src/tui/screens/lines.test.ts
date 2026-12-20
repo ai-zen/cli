@@ -1,17 +1,8 @@
-// 折行宽度必须按字素簇算 —— 与 Ink 排版用的是同一套宽度算法（见 lines.ts::toCells）
-//
-// 回归背景：`toCells` / `clipSpans` 曾按 code point 遍历文本，导致
-//   - VS16 序列（✌️ = U+270C U+FE0F）被算成 1 列而实际占 2 列 → 行超宽 → Ink 在渲染期
-//     二次折行 → 实际帧高比 `computeChatLayout` 预算多一行 → 输入框被顶出屏幕；
-//   - ZWJ 家族（👨‍👩‍👧）被算成 6 列而实际占 2 列 → 每 2 个簇就折一次，行短一截。
-// 这些用例就是那两个方向上的护栏。
 import { describe, it, expect } from "vitest";
 import { clipSpans, contentLines, spanLine } from "./lines.js";
 import { displayWidth, graphemes } from "../text.js";
 
-/** 正文区折行宽度（`contentLines` 的调用方传的是 `innerWidth(columns)` = columns − 4） */
 const WIDTH = 40;
-/** 行首不再有缩进（标题与正文同一条竖线），单行显示宽度的硬上限就是折行宽度 */
 const HARD_LIMIT = WIDTH;
 
 const lineWidths = (text: string): number[] =>
@@ -37,7 +28,6 @@ describe("contentLines 折行宽度（字素簇）", () => {
   }
 
   it("ZWJ 家族按 2 列算，不再被算成 6 列（不提前折行）", () => {
-    // 每行 20 簇 × 2 列 = 40 列恰好装满 → 40 簇应折成 2 行（按 code point 算会折成 6 行）
     expect(contentLines("content", "k", "👨‍👩‍👧".repeat(40), WIDTH)).toHaveLength(2);
   });
 
@@ -68,7 +58,6 @@ describe("clipSpans 裁剪（字素簇）", () => {
       .map((span) => span.text)
       .join("");
 
-    // 按 code point 切会留下孤立的 "❤"（U+2764）或 "U+FE0F"
     const clusters = graphemes(text);
     expect(clusters.some((cluster) => cluster === "\u2764" || cluster === "\uFE0F")).toBe(false);
     expect(displayWidth(text)).toBeLessThanOrEqual(10);

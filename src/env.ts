@@ -33,11 +33,6 @@ export function cliEnv(): CliEnv {
   return current;
 }
 
-/**
- * `--server` / `AI_ZEN_SERVER_URL` 那一格的早期校验：拼错了当场退 2，不进界面、不发一条请求。
- *
- * 判据不在这里：形状与归一化只在 `server-address.ts` 一处（它同时管连上去那一刻与记忆文件的键）。
- */
 export function serverUrlError(env: CliEnv): string | null {
   const raw = env.serverUrl;
   if (raw === undefined) return null;

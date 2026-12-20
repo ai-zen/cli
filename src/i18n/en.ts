@@ -22,8 +22,7 @@ export const en: Record<string, string> = {
   "status.totalTokens": "total\u00a0{n}",
   "status.avgRate": "⚡\u00a0avg\u00a0{rate}",
 
-  // `state_update` 的 `unknown`: not a run state, this session is no longer visible on this path
-  这条路上看不到这一段了: "This session is no longer visible on this connection",
+  这条路上看不到该会话了: "This session is no longer visible on this connection",
 
   "effort.off": "off",
   "effort.none": "off",
@@ -364,10 +363,6 @@ export const en: Record<string, string> = {
   "app.unexpected": "✖ An unexpected error occurred: {error}",
   "app.modelSwitchFailed": "✖ This session could not switch to the chosen model: {error}",
 
-  // Three finished sentences: the remote-token one shared by `readHostStatus`, `openHost` and the
-  // connect screen (`remoteTokenReason`), two that only `host-status.ts` uses, plus the one
-  // `/upgrade` says when the host was reached by address. The keys are the Chinese originals with
-  // their variables kept inside — see `zh.ts`.
   "远端宿主「{url}」要一串访问令牌：用 AI_ZEN_SERVER_TOKEN 给，或者在连接屏上填（本机数据根里那一串（{tokenFile}）与它无关）":
     'The remote host "{url}" needs an access token: set AI_ZEN_SERVER_TOKEN, or enter it on the connect screen (the token in the data root on this machine, {tokenFile}, does not belong to it)',
   "没有发现文件：{hostFile}": "Cannot find the host file: {hostFile}",
@@ -376,8 +371,6 @@ export const en: Record<string, string> = {
   "这一台是远端按地址连的：它那台机器上没有替我装包的路，升级这一步做不了":
     "This host was reached by address: nothing on that machine installs packages for it, so this upgrade cannot be done",
 
-  // The connect screen (`tui/screens/connect.tsx`): same key names as the old client, wording carried
-  // over from `reference/cli/src/i18n/en.ts`.
   "connect.title": "Connect to a host",
   "connect.firstRunHint": "Pick which host to connect to (local or remote)",
   "connect.local": "Local",
@@ -406,8 +399,6 @@ export const en: Record<string, string> = {
   "connect.rememberNo": "Do not remember",
   "connect.rememberNoHint": "Use it this time only",
 
-  // The project picker (`tui/screens/workspace-pick.tsx`): only shown for a remote host with nothing
-  // remembered yet. One name for the thing everywhere: a project.
   "ws.folderMissing": " (folder is gone)",
   "ws.title": "Pick a project",
   "ws.hint":
@@ -422,7 +413,6 @@ export const en: Record<string, string> = {
   "ws.back": "Back to the list",
   "ws.keys": "↑↓ select · Enter confirm · Esc exit",
 
-  // The local-host launch screen (`tui/screens/host-download.tsx`): stages only, no percentage.
   "download.title": "Preparing the local host",
   "download.stage.resolving": "Looking up the version to download…",
   "download.stage.downloading": "Downloading the host…",

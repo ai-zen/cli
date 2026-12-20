@@ -2,10 +2,6 @@ import { AgentNS } from "@ai-zen/agents-core";
 import { t } from "./i18n/index.js";
 
 export interface PhaseFacts {
-  /**
-   * 三段状态是内核那一套（`AgentNS.AgentState`）：`pending` 是「本批收口了、队列里还压着」——
-   * 它没有「此刻在干什么」可报，所以与 `idle` 一样不占行。
-   */
   status: AgentNS.AgentState | null;
   messages: readonly AgentNS.Message[];
   openedMessageId: string | null;

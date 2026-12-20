@@ -16,11 +16,8 @@ import { settingRows } from "../test-support/settings.js";
 import { pluginRows, pluginsListing } from "../test-support/plugins.js";
 import { until } from "../test-support/clock.js";
 
-// 配置中心文案已 i18n 化：这些用例断言中文，显式锁定语言（不依赖宿主 LANG）
 beforeEach(() => setLocale("zh"));
 
-// 语言是模块级状态（`vitest.config.ts` 是 `isolate: false` 的单进程共享模块图）：锁了就要还原，
-// 不然这一句会漏给下一个跑到的文件（同一仓同一口径，见 `src/app.test.ts` 与 `screens/overlays.test.tsx`）
 afterEach(() => setLocale(DEFAULT_LOCALE));
 
 const DOWN = "\u001B[B";
@@ -28,10 +25,6 @@ const ENTER = "\r";
 const ESC = "\u001B";
 const TAB = "\t";
 
-/**
- * 固定终端尺寸：`ConfigWizard` 的「吸底」帧高由终端行数决定，
- * 而台面那只假 stdout（后几条那一格）未提供 rows，ink 会回退探测真实终端。
- */
 const SIZE = { columns: 100, rows: 24 };
 
 interface RecordedCall {
@@ -39,7 +32,6 @@ interface RecordedCall {
   params: unknown;
 }
 
-/** 出厂宿主装齐的那四颗（`TRD.md` §9 那张模块表）；单条用例要验「没装 mcp」就自己给一份 */
 const HOST_MODULES = ["handoff", "guard", "mcp", "upgrades"] as const;
 
 interface FakeHost {
@@ -47,13 +39,6 @@ interface FakeHost {
   calls: RecordedCall[];
 }
 
-/**
- * 造一个只认「调一条 procedure」的 `api`。
- *
- * 路径按 `Proxy` 拼成 procedure 名（`api["models.text.create"].mutate(...)` → `"models.text.create"`），
- * 于是「打了哪条」的断言与生产代码里的那条调用逐字对得上；没登记的路由直接抛，
- * 「向导多调了第二条」会当场红。
- */
 function makeHost(
   handlers: Record<string, (params: unknown) => unknown>,
   modules: readonly string[] = HOST_MODULES,
@@ -77,7 +62,6 @@ function makeHost(
   return { host: { api: make([]) as HostHandles["api"], modules }, calls };
 }
 
-/** 宿主回的「还有模型挂在它上面」（`conflict`：一句能直接上屏的话） */
 const referencedError = () =>
   Object.assign(new Error("conflict"), {
     code: "conflict",
@@ -90,7 +74,6 @@ const makeConfig = (): AppConfig => ({
       id: "deepseek",
       name: "DeepSeek",
       baseUrl: "https://api.deepseek.com/v1",
-      // 配置里存的是明文（宿主这一版不再掩码），屏上看到的是 `sk-…9f3a`
       apiKey: "sk-live-9f3a",
     },
     {
@@ -100,7 +83,6 @@ const makeConfig = (): AppConfig => ({
       apiKey: "",
       description: "备用",
     },
-    // 自建端点：目录里没有它，它上面的模型归用户，可增删改
     {
       id: "gw-mine",
       name: "自建网关",
@@ -150,7 +132,6 @@ const makeAgents = (): AgentDefinition[] => [
   {
     id: "default",
     name: "默认助手定义",
-    // 定义是「能写就能读」的：提示词就是读回来、改完再写回去的那一串
     messages: [Message.System("你是默认助手定义"), Message.User("开始吧")],
     modelId: "deepseek-v4-flash",
     modelParams: {},
@@ -187,12 +168,6 @@ const makeServers = (): McpEntry[] => [
 
 const noop = () => undefined;
 
-/**
- * 假的系统编辑器：把 `content` 写进那个临时文件。
- *
- * 真起一个 `vi` 会把整个 worker 挂死（本仓不隔离模块图，中途只能强杀），所以 `agent-text`
- * 屏的编辑器一律靠 `openEditor` 注入。
- */
 const fakeEditor = (content: string) => (_editor: string, file: string) => {
   writeFileSync(file, content, "utf-8");
 };
@@ -202,13 +177,10 @@ interface MountOptions {
   config?: AppConfig;
   agents?: AgentDefinition[];
   servers?: McpEntry[];
-  /** 每个 AgentDefinition 上挂着几段会话（向导宿主数出来的；不给 = 数不出来，代价那一句不给数字） */
   sessionsByAgent?: Record<string, number> | null;
   initialStep?: WizardStep;
   closeOnSave?: boolean;
-  /** 注入假的系统编辑器（`agent-text` 屏用），见 {@link fakeEditor} */
   openEditor?: (editor: string, file: string) => void;
-  /** 这一台装着的模块名（`host.initialize` 的快照）；不给 = 出厂那四颗 */
   modules?: readonly string[];
 }
 
@@ -278,11 +250,9 @@ describe("PromptScreen（凭据输入屏）", () => {
     await waitUntilRenderFlush();
     stdin.write(TAB);
     await waitUntilRenderFlush();
-    // 密钥一律掩码：屏幕上只有点，`Tab` 不再是「揭示」那个键
     expect(lastFrame()).not.toContain("abc");
     expect(lastFrame()).toContain("•••");
     stdin.write(ESC);
-    // lone ESC 要等 ink 自己的序列判定（~20ms）才认成 Esc —— 等「取消真的发生了」
     await until(() => onCancel.mock.calls.length > 0, "Esc 取消真的发生了");
     expect(onCancel).toHaveBeenCalled();
     unmount();
@@ -321,9 +291,9 @@ describe("PromptScreen（凭据输入屏）", () => {
       />,
     );
     await waitUntilRenderFlush();
-    stdin.write("\u007F"); // Backspace：删掉 "1"
+    stdin.write("\u007F");
     await waitUntilRenderFlush();
-    stdin.write("\u001B[H"); // Home：光标到行首
+    stdin.write("\u001B[H");
     await waitUntilRenderFlush();
     stdin.write("X");
     await waitUntilRenderFlush();
@@ -375,13 +345,12 @@ describe("配置中心菜单", () => {
     await waitUntilRenderFlush();
     const frame = lastFrame() ?? "";
     expect(frame).toContain("配置中心");
-    expect(frame).toContain("DeepSeek ✓"); // 端点摘要（✓ = 那一格非空）
+    expect(frame).toContain("DeepSeek ✓");
     expect(frame).toContain("OpenAI ✗");
     expect(frame).toContain("端点管理");
     expect(frame).toContain("模型管理");
-    expect(frame).toContain("用户 1 · 工作区 0"); // MCP 两个可写层各自的条数
+    expect(frame).toContain("用户 1 · 工作区 0");
     expect(frame).toContain("1 个");
-    // 偏好那几格全在设置那一屏里：菜单这一层只剩一个入口，不再为某一格画一行、也不再报某一格的值
     expect(frame).toContain(t("wiz.menu.settings"));
     expect(frame).toContain(t("wiz.menu.settingsSummary"));
     expect(frame).toContain(t("wiz.menu.plugins"));
@@ -394,7 +363,6 @@ describe("配置中心菜单", () => {
     const without = mount({ modules: ["handoff", "guard", "upgrades"] });
     await waitUntilRenderFlush();
     const frame = without.lastFrame() ?? "";
-    // 别的项照旧在：没装那一颗只影响这一项
     expect(frame).toContain(t("wiz.menu.endpoints"));
     expect(frame).toContain(t("wiz.menu.agents"));
     expect(frame).not.toContain(t("wiz.menu.mcp"));
@@ -435,7 +403,7 @@ describe("列表屏布局", () => {
     const lines = (lastFrame() ?? "").split("\n");
     expect(lines.length).toBeLessThanOrEqual(24);
     const titleIndex = lines.findIndex((line) => line.includes("端点管理"));
-    expect(titleIndex).toBeGreaterThan(0); // 顶部留白，而非顶格
+    expect(titleIndex).toBeGreaterThan(0);
     unmount();
   });
 });
@@ -458,25 +426,22 @@ describe("端点", () => {
       },
     });
     await waitUntilRenderFlush();
-    // 屏上显示的是掩码，不是明文
     expect(lastFrame()).toContain("sk-…9f3a");
 
-    stdin.write(DOWN); // → Base URL
+    stdin.write(DOWN);
     await waitUntilRenderFlush();
-    stdin.write(DOWN); // → API Key
+    stdin.write(DOWN);
     await waitUntilRenderFlush();
-    stdin.write(ENTER); // 进入编辑
+    stdin.write(ENTER);
     await waitUntilRenderFlush();
     stdin.write("sk-new-key");
     await waitUntilRenderFlush();
-    stdin.write(ENTER); // 提交
-    // 等的是那次写入真的写进 messages（异步结果），不是「16ms 大概够了」
+    stdin.write(ENTER);
     await until(() => calls.length > 0, "保存端点的那次写入落地");
 
     expect(calls).toHaveLength(1);
     expect(calls[0]).toEqual({
       method: "models.endpoints.update",
-      // `update` 是合并语义（`{...当前, ...change}`），所以只发这一项
       params: { id: "deepseek", change: { apiKey: "sk-new-key" } },
     });
     unmount();
@@ -494,7 +459,7 @@ describe("端点", () => {
     await waitUntilRenderFlush();
     stdin.write(DOWN);
     await waitUntilRenderFlush();
-    stdin.write(DOWN); // → 描述
+    stdin.write(DOWN);
     await waitUntilRenderFlush();
     stdin.write(ENTER);
     await waitUntilRenderFlush();
@@ -506,7 +471,6 @@ describe("端点", () => {
     expect(calls).toHaveLength(1);
     const params = calls[0]!.params as { id: string; change: Record<string, unknown> };
     expect(params.change.description).toBe("主端点");
-    // 省略 = 保留原密钥（`update` 是合并语义）
     expect("apiKey" in params.change).toBe(false);
     unmount();
   });
@@ -522,19 +486,17 @@ describe("端点", () => {
     });
     await waitUntilRenderFlush();
     for (let i = 0; i < 4; i += 1) {
-      stdin.write(DOWN); // 走到「删除端点」动作行
+      stdin.write(DOWN);
       await waitUntilRenderFlush();
     }
-    stdin.write(ENTER); // 二次确认
-    // 代价在事前摆出来（宿主那句拒绝是事后）：模型 id 就在这句话里
+    stdin.write(ENTER);
     await until(
       () => (lastFrame() ?? "").includes("仍有 1 个模型挂在该端点上"),
       "「还有谁挂着」那句话上屏",
     );
     expect(lastFrame() ?? "").toContain("deepseek-v4-flash");
-    await waitUntilRenderFlush(); // 让确认屏的按键订阅接上（与别处同一类等待）
-    stdin.write(ENTER); // 确认
-    // 宿主的拒绝是一次异步结果：等那句拒绝真的上屏（它带的是模型标题，代价那一句带的是 id）
+    await waitUntilRenderFlush();
+    stdin.write(ENTER);
     await until(
       () => (lastFrame() ?? "").includes("✖ 端点 deepseek 上还挂着模型"),
       "宿主的拒绝上屏",
@@ -553,14 +515,13 @@ describe("端点", () => {
       stdin.write(DOWN);
       await waitUntilRenderFlush();
     }
-    stdin.write(ENTER); // 二次确认
+    stdin.write(ENTER);
     await until(
       () => (lastFrame() ?? "").includes("仍有 1 个图片模型挂在该端点上"),
       "图片模型也数进代价里",
     );
     const frame = lastFrame() ?? "";
     expect(frame).toContain("cogview-4");
-    // 这个端点上没有（文字）模型：那一句就不出现，不是编一个「0 个模型」
     expect(frame).not.toContain("个模型挂在它上面：");
     unmount();
   });
@@ -579,13 +540,12 @@ describe("端点", () => {
       stdin.write(DOWN);
       await waitUntilRenderFlush();
     }
-    stdin.write(ENTER); // 二次确认
+    stdin.write(ENTER);
     await until(() => (lastFrame() ?? "").includes("仍有 1 个模型挂在该端点上"), "代价那一句上屏");
     await waitUntilRenderFlush();
-    stdin.write(DOWN); // 从「确认删除端点」移到「取消」
+    stdin.write(DOWN);
     await waitUntilRenderFlush();
     stdin.write(ENTER);
-    // 回到详情屏（代价那一句消失）才是按键真的被处理过的证据
     await until(() => !(lastFrame() ?? "").includes("仍有 1 个模型挂在该端点上"), "回到详情屏");
     expect(calls).toEqual([]);
     expect(lastFrame() ?? "").toContain("◆ 端点 · DeepSeek");
@@ -597,7 +557,7 @@ describe("端点", () => {
       initialStep: { kind: "endpoint", endpointId: "deepseek" },
     });
     await waitUntilRenderFlush();
-    stdin.write(DOWN); // → Base URL
+    stdin.write(DOWN);
     await waitUntilRenderFlush();
     stdin.write(ENTER);
     await waitUntilRenderFlush();
@@ -606,8 +566,6 @@ describe("端点", () => {
     stdin.write("ftp://nope");
     await waitUntilRenderFlush();
     stdin.write(ENTER);
-    // 「一次写都不发」是负向断言：先等「校验没过的那句话」上屏 —— 它才是回车真的被处理过的
-    // 证据。没有它，`calls` 为空也可能只是「什么都没发生」（键被丢掉也会绿）。
     await until(() => (lastFrame() ?? "").includes("Base URL 必须以"), "校验提示上屏");
     expect(calls).toHaveLength(0);
     expect(lastFrame()).toContain("http");
@@ -634,7 +592,7 @@ describe("端点", () => {
     await waitUntilRenderFlush();
     stdin.write(ENTER);
     await waitUntilRenderFlush();
-    stdin.write(ENTER); // API Key 留空 = 先不配（`add` 收整条，这一格给空串）
+    stdin.write(ENTER);
     await until(() => calls.length > 0, "新建端点的那次写入落地");
 
     expect(calls).toHaveLength(1);
@@ -654,12 +612,6 @@ describe("端点", () => {
 });
 
 describe("模型", () => {
-  /**
-   * 模型管理是两级：先选供应商，再选那一家底下的模型（与 `/model` 同一套读法）。
-   *
-   * 平铺那两个毛病都在这条用例里钉住：清单只列这一家的（别家的一条都不出现），
-   * 「新建模型」在第二级（建出来就绑这家，不再默认绑第一个端点）。
-   */
   it("第二级只列这一家的；目录端点不给「新建」", async () => {
     const { lastFrame, unmount } = mount({
       initialStep: { kind: "models-of-endpoint", endpointId: "openai" },
@@ -667,19 +619,13 @@ describe("模型", () => {
     await waitUntilRenderFlush();
 
     const frame = lastFrame() ?? "";
-    // 只列 OpenAI 那一家底下的（它的模型不在出厂清单里也要列），其余端点的不出现
     expect(frame).not.toContain("DeepSeek-V4-Flash");
     expect(frame).not.toContain("我的模型");
-    // 目录端点：没有「新建模型」，副标题说清这些是代码给的
     expect(frame).not.toContain(t("wiz.models.newItem"));
     expect(frame).toContain(t("wiz.models.ofEndpointCatalog", { n: 0 }));
     unmount();
   });
 
-  /**
-   * 目录端点上的文本模型整屏只读：写进去只会被宿主拒（`invalid_params`），所以字段连编辑都
-   * 进不去 —— 进去填一圈再被告知改不了，比不让进更糟。屏上那行说明是唯一的出口。
-   */
   it("目录端点上的模型只读：Enter 不进编辑，一次写请求都没有", async () => {
     const { stdin, calls, lastFrame, unmount } = mount({
       initialStep: { kind: "model", modelId: "deepseek-v4-flash" },
@@ -688,7 +634,6 @@ describe("模型", () => {
     await waitUntilRenderFlush();
     expect(lastFrame() ?? "").toContain(t("wiz.models.detailCatalogNote"));
 
-    // 每一行都敲回车：名称 / 端点 / 模型名 / 档位 / 视觉 / 描述 都不该进入编辑
     for (let i = 0; i < 6; i += 1) {
       stdin.write(ENTER);
       await waitUntilRenderFlush();
@@ -713,7 +658,6 @@ describe("模型", () => {
     stdin.write("My Model");
     await waitUntilRenderFlush();
     stdin.write(ENTER);
-    // 第二步：选族（`family` 必填）。先让一拍，等新屏挂上再敲键
     await waitUntilRenderFlush();
     stdin.write("openai-chat");
     await waitUntilRenderFlush();
@@ -744,13 +688,12 @@ describe("模型", () => {
     });
     await waitUntilRenderFlush();
     for (let i = 0; i < 4; i += 1) {
-      stdin.write(DOWN); // 名称/描述/模型/思考档位 → 交接阈值
+      stdin.write(DOWN);
       await waitUntilRenderFlush();
     }
     stdin.write(ENTER);
     await waitUntilRenderFlush();
-    // 清掉原值再输入
-    stdin.write("\u0015"); // Ctrl+U
+    stdin.write("\u0015");
     await waitUntilRenderFlush();
     stdin.write("120000");
     await waitUntilRenderFlush();
@@ -762,7 +705,6 @@ describe("模型", () => {
       method: "config.agents.update",
       params: {
         agentId: "default",
-        // 只写这一格，另一条线照旧带着（文件里本来就在的那两格不掉：`{ ...agent.tokenThresholds }`）
         change: { tokenThresholds: { handoff: 120_000, guard: 200_000 } },
       },
     });
@@ -811,7 +753,7 @@ describe("模型", () => {
     });
     await waitUntilRenderFlush();
     for (let i = 0; i < 6; i += 1) {
-      stdin.write(DOWN); // 6 个字段之后是「恢复出厂设置」
+      stdin.write(DOWN);
       await waitUntilRenderFlush();
     }
     stdin.write(ENTER);
@@ -827,7 +769,6 @@ describe("模型", () => {
   });
 
   it("删模型：代价里点出会被改指的默认项，以及改指到哪一条", async () => {
-    // 自建端点上的两条模型、三个默认项都指着要删的那个：宿主会把它俩改指到同端点的第一条剩余
     const config: AppConfig = {
       ...makeConfig(),
       models: [
@@ -854,14 +795,13 @@ describe("模型", () => {
     });
     await waitUntilRenderFlush();
     for (let i = 0; i < 7; i += 1) {
-      stdin.write(DOWN); // 6 个字段之后是「恢复出厂设置」，再一格是「删除模型」
+      stdin.write(DOWN);
       await waitUntilRenderFlush();
     }
-    stdin.write(ENTER); // 二次确认
+    stdin.write(ENTER);
     await until(() => (lastFrame() ?? "").includes("默认模型将被改为指向"), "代价里点出默认项");
     const frame = lastFrame() ?? "";
     expect(frame).toContain("「网关模型 B」");
-    // 三格默认项都指着它，三句都要摆出来
     expect(frame).toContain("默认迁移模型");
     expect(frame).toContain("取名模型");
     unmount();
@@ -886,7 +826,7 @@ describe("模型", () => {
       "代价里点出「改指不成会被清空」",
     );
     await waitUntilRenderFlush();
-    stdin.write(DOWN); // 移到「取消」
+    stdin.write(DOWN);
     await waitUntilRenderFlush();
     stdin.write(ENTER);
     await until(() => !(lastFrame() ?? "").includes("默认模型将被清空"), "回到详情屏");
@@ -912,7 +852,6 @@ describe("模型", () => {
     stdin.write(ENTER);
     await until(() => calls.length > 0, "新建模型的那次写入落地");
     expect(calls).toHaveLength(1);
-    // `ModelService.add` 写前就要求两条阈值都是数字：给的是一个能就地改的起点
     expect(calls[0]).toEqual({
       method: "models.text.create",
       params: {
@@ -941,7 +880,6 @@ describe("模型", () => {
     await waitUntilRenderFlush();
     stdin.write(ENTER);
 
-    // 第二步：选族（`family` 必填）。先让一拍，等新屏挂上再敲键
     await waitUntilRenderFlush();
     stdin.write("deepseek-chat");
     await waitUntilRenderFlush();
@@ -955,10 +893,6 @@ describe("模型", () => {
 });
 
 describe("图片模型", () => {
-  /**
-   * 图片模型归用户：出厂那几条只是首次播种，所以它们与自建的一样可改可删 ——
-   * 编辑它们不会在下次启动被代码抢回去。
-   */
   it("改尺寸：config.imageModels.update 只发这一项", async () => {
     const { stdin, calls, lastFrame, unmount } = mount({
       initialStep: { kind: "image-model", modelId: "cogview-4" },
@@ -967,13 +901,11 @@ describe("图片模型", () => {
       },
     });
     await waitUntilRenderFlush();
-    // 出厂那一条给的是「恢复出厂」而不是「删除」：删了它下次启动会回来，那是骗人；
-    // 但它可以编辑 —— 改了就是用户的那一条
     expect(lastFrame() ?? "").toContain(t("wiz.imageModels.restore"));
     expect(lastFrame() ?? "").not.toContain(t("wiz.imageModels.delete"));
 
     for (let i = 0; i < 3; i += 1) {
-      stdin.write(DOWN); // 名称/端点/模型名 → 尺寸
+      stdin.write(DOWN);
       await waitUntilRenderFlush();
     }
     stdin.write(ENTER);
@@ -997,7 +929,6 @@ describe("图片模型", () => {
   });
 
   it("删被默认图片模型指着的条目：宿主拒绝，屏上报出来", async () => {
-    // 目录端点上的图片模型由代码给（没有删除动作）：这条流程要用自建端点上的那一条
     const config: AppConfig = {
       ...makeConfig(),
       imageModels: [
@@ -1016,7 +947,7 @@ describe("图片模型", () => {
     });
     await waitUntilRenderFlush();
     for (let i = 0; i < 6; i += 1) {
-      stdin.write(DOWN); // 6 个字段之后是删除动作
+      stdin.write(DOWN);
       await waitUntilRenderFlush();
     }
     stdin.write(ENTER);
@@ -1031,7 +962,6 @@ describe("MCP", () => {
   it("每一层只列写在自己这一层的服务器，别的层不混进来", async () => {
     const servers: McpEntry[] = [
       ...makeServers(),
-      // 项目 `.mcp.json`（只读层）与家目录那层：界面不给它们入口
       { scope: "workspace", server: { id: "shared", transport: "stdio", command: "x" } },
       { scope: "userAgents", server: { id: "home", transport: "stdio", command: "y" } },
     ];
@@ -1046,7 +976,6 @@ describe("MCP", () => {
     const project = mount({ servers, initialStep: { kind: "mcp", scope: "workspace" } });
     await waitUntilRenderFlush();
     const projectFrame = project.lastFrame() ?? "";
-    // 项目可写的那一层（`.ai-zen/mcp.json`）现在是空的
     expect(projectFrame).toContain("0 个");
     expect(projectFrame).not.toContain("socket-pty");
     project.unmount();
@@ -1057,7 +986,6 @@ describe("MCP", () => {
     await waitUntilRenderFlush();
     const frame = lastFrame() ?? "";
     expect(frame).toContain("socket-pty");
-    // InboxEntry 行印的是「启用状态 · 传输方式与它的目标 · 描述」
     expect(frame).toContain("已启用 · stdio · npx -y socket-pty");
     expect(frame).toContain("＋ 新建服务器");
     unmount();
@@ -1073,7 +1001,7 @@ describe("MCP", () => {
       },
     });
     await waitUntilRenderFlush();
-    stdin.write(DOWN); // 切换作用域是第 1 项，新建是第 2 项
+    stdin.write(DOWN);
     await waitUntilRenderFlush();
     stdin.write(ENTER);
     await waitUntilRenderFlush();
@@ -1083,7 +1011,6 @@ describe("MCP", () => {
     await until(() => calls.length > 0, "新建 MCP 的那次写入落地");
 
     expect(calls).toHaveLength(1);
-    // 界面上的「工作区」= 契约里的 `workspaceAiZen`（宿主唯一可写的项目层）
     expect(calls[0]).toEqual({
       method: "config.mcp.update",
       params: {
@@ -1104,12 +1031,12 @@ describe("MCP", () => {
     });
     await waitUntilRenderFlush();
     for (let i = 0; i < 4; i += 1) {
-      stdin.write(DOWN); // id → transport → enabled → description → command
+      stdin.write(DOWN);
       await waitUntilRenderFlush();
     }
     stdin.write(ENTER);
     await waitUntilRenderFlush();
-    stdin.write("\u0015"); // 清掉原来的 npx
+    stdin.write("\u0015");
     await waitUntilRenderFlush();
     stdin.write("node");
     await waitUntilRenderFlush();
@@ -1145,9 +1072,9 @@ describe("MCP", () => {
     await waitUntilRenderFlush();
     stdin.write(DOWN);
     await waitUntilRenderFlush();
-    stdin.write(DOWN); // → enabled
+    stdin.write(DOWN);
     await waitUntilRenderFlush();
-    stdin.write(ENTER); // bool：直接切换
+    stdin.write(ENTER);
     await until(() => calls.length > 0, "切换 enabled 的那次写入落地");
 
     expect(calls).toHaveLength(1);
@@ -1158,7 +1085,6 @@ describe("MCP", () => {
     unmount();
   });
 
-  /** 带 oauth 的那一条：明文在配置里，屏上只印掩码 */
   const OAUTH_SECRET = "oauth-secret-9f3a";
   const serversWithOauth = (): McpEntry[] => [
     {
@@ -1200,12 +1126,12 @@ describe("MCP", () => {
     });
     await waitUntilRenderFlush();
     for (let i = 0; i < 4; i += 1) {
-      stdin.write(DOWN); // id → transport → enabled → description → url
+      stdin.write(DOWN);
       await waitUntilRenderFlush();
     }
     stdin.write(ENTER);
     await waitUntilRenderFlush();
-    stdin.write("\u0015"); // 清掉原来的地址
+    stdin.write("\u0015");
     await waitUntilRenderFlush();
     stdin.write("https://api2.example/mcp");
     await waitUntilRenderFlush();
@@ -1213,8 +1139,6 @@ describe("MCP", () => {
     await until(() => calls.length > 0, "改 MCP 地址的那次写入落地");
 
     expect(calls).toHaveLength(1);
-    // `mcp.save` 收的就是 `McpServerDefinition` 本身：没改的那几项（含 oauth 的密钥）原样带着，
-    // 「不把密钥弄丢」靠的是这条往返（宿主那边与磁盘上那一条浅合并）
     expect(calls[0]).toEqual({
       method: "config.mcp.update",
       params: {
@@ -1246,12 +1170,12 @@ describe("MCP", () => {
     });
     await waitUntilRenderFlush();
     for (let i = 0; i < 7; i += 1) {
-      stdin.write(DOWN); // 七个字段之后是「删除服务器」动作行
+      stdin.write(DOWN);
       await waitUntilRenderFlush();
     }
-    stdin.write(ENTER); // 进入二次确认
+    stdin.write(ENTER);
     await waitUntilRenderFlush();
-    stdin.write(ENTER); // 确认
+    stdin.write(ENTER);
     await until(() => calls.length > 0, "删 MCP 的那次写入落地");
 
     expect(calls).toHaveLength(1);
@@ -1271,7 +1195,7 @@ describe("MCP", () => {
       },
     });
     await waitUntilRenderFlush();
-    stdin.write(ENTER); // id 字段进入编辑
+    stdin.write(ENTER);
     await waitUntilRenderFlush();
     stdin.write("\u0015");
     await waitUntilRenderFlush();
@@ -1309,7 +1233,6 @@ describe("Agent", () => {
     });
     await waitUntilRenderFlush();
     const frame = lastFrame() ?? "";
-    // 提示词是单行 → 直接印出来
     expect(frame).toContain("系统提示词");
     expect(frame).toContain("（空）· Enter 打开编辑器");
     expect(frame).toContain("思考强度");
@@ -1324,20 +1247,18 @@ describe("Agent", () => {
       handlers: { "config.agents.update": () => ({ definition: makeAgents()[0]! }) },
     });
     await waitUntilRenderFlush();
-    // 名称 / 描述 / 模型 / 思考强度 / 交接阈值 / 守卫阈值 → 系统提示词
     for (let i = 0; i < 6; i += 1) {
       stdin.write(DOWN);
       await waitUntilRenderFlush();
     }
     expect(lastFrame()).toContain("你是默认助手定义 · Enter 打开编辑器");
-    stdin.write(ENTER); // 进多行编辑屏
+    stdin.write(ENTER);
     await waitUntilRenderFlush();
-    stdin.write(ENTER); // 打开系统编辑器（假实现直接把新内容写进临时文件）
-    // 改的是定义：写之前先出一次确认，文案说影响面不说字段名
+    stdin.write(ENTER);
     await until(() => (lastFrame() ?? "").includes("确认修改该助手定义"), "改定义的二次确认上屏");
     expect(lastFrame() ?? "").toContain("当前回答会中断");
-    await waitUntilRenderFlush(); // 让确认屏的按键订阅接上
-    stdin.write(ENTER); // 确认
+    await waitUntilRenderFlush();
+    stdin.write(ENTER);
     await until(() => calls.length > 0, "改提示词的那次写入落地");
 
     expect(calls).toHaveLength(1);
@@ -1347,7 +1268,6 @@ describe("Agent", () => {
       change: { messages: { role: string; content?: unknown }[] };
     };
     expect(params.agentId).toBe("default");
-    // 宿主对 `messages` 是整份替换：补丁要给整串（只发一条会被当成「提示词只剩这一条」）
     expect(params.change.messages).toHaveLength(2);
     expect(params.change.messages[0]!.role).toBe("system");
     expect(params.change.messages[0]!.content).toBe("新的系统提示词\n 第二行");
@@ -1377,7 +1297,6 @@ describe("Agent", () => {
     const params = calls[0]!.params as {
       change: { messages: { role: string; content?: unknown }[] };
     };
-    // 空串就是空串：客户端既不拦也不编一句默认提示词
     expect(params.change.messages[0]!.content).toBe("");
     unmount();
   });
@@ -1392,10 +1311,9 @@ describe("Agent", () => {
       stdin.write(DOWN);
       await waitUntilRenderFlush();
     }
-    stdin.write(ENTER); // 进参数 schema 编辑屏
+    stdin.write(ENTER);
     await waitUntilRenderFlush();
-    stdin.write(ESC); // 直接返回
-    // 单发一个 Esc 没有渲染可等：ink 得先等 ~20ms 才能判定它不是某个转义序列的开头（按时间的那一道）
+    stdin.write(ESC);
     await new Promise((r) => setTimeout(r, 30));
     expect(lastFrame()).toContain("审阅助手定义");
     expect(calls).toEqual([]);
@@ -1410,15 +1328,15 @@ describe("Agent", () => {
       },
     });
     await waitUntilRenderFlush();
-    stdin.write(DOWN); // 名称 → 描述
+    stdin.write(DOWN);
     await waitUntilRenderFlush();
-    stdin.write(DOWN); // → 模型
+    stdin.write(DOWN);
     await waitUntilRenderFlush();
-    stdin.write(ENTER); // 进子屏：第一级是端点
+    stdin.write(ENTER);
     await waitUntilRenderFlush();
-    stdin.write(ENTER); // 只有 deepseek 挂着模型
+    stdin.write(ENTER);
     await waitUntilRenderFlush();
-    stdin.write(ENTER); // 第二级：这一家的第一条（DeepSeek-V4-Flash）
+    stdin.write(ENTER);
     await until(() => calls.length > 0, "设置模型的那次写入落地");
     expect(calls).toHaveLength(1);
     expect(calls[0]).toEqual({
@@ -1437,12 +1355,12 @@ describe("Agent", () => {
     });
     await waitUntilRenderFlush();
     for (let i = 0; i < 3; i += 1) {
-      stdin.write(DOWN); // 名称/描述/模型 → 思考档位
+      stdin.write(DOWN);
       await waitUntilRenderFlush();
     }
-    stdin.write(ENTER); // 候选
+    stdin.write(ENTER);
     await waitUntilRenderFlush();
-    stdin.write(DOWN); // low → high
+    stdin.write(DOWN);
     await waitUntilRenderFlush();
     stdin.write(ENTER);
     await until(() => calls.length > 0, "改思考档位的那次写入落地");
@@ -1450,7 +1368,6 @@ describe("Agent", () => {
       method: "config.agents.update",
       params: {
         agentId: "default",
-        // 定义里存的就是档位名：翻成厂商参数是模型那一侧的事
         change: { modelParams: { reasoningLevel: "high" } },
       },
     });
@@ -1465,15 +1382,14 @@ describe("Agent", () => {
       },
     });
     await waitUntilRenderFlush();
-    stdin.write(ENTER); // 第一维（工具）
+    stdin.write(ENTER);
     await waitUntilRenderFlush();
     stdin.write("allow: *");
     await waitUntilRenderFlush();
     stdin.write(ENTER);
-    // 权限也是定义的一部分：写之前先出一次确认（与提示词同一句口径）
     await until(() => (lastFrame() ?? "").includes("确认修改该助手定义"), "改权限的二次确认上屏");
     await waitUntilRenderFlush();
-    stdin.write(ENTER); // 确认
+    stdin.write(ENTER);
     await until(() => calls.length > 0, "改权限的那次写入落地");
     expect(calls[0]).toEqual({
       method: "config.agents.update",
@@ -1499,7 +1415,6 @@ describe("Agent", () => {
     };
     expect(params.definition.id).toBe("coder");
     expect(params.definition.name).toBe("Coder");
-    // 契约要求至少一条 system（新建的这一条先是空的，建完在「系统提示词」里写）
     expect(params.definition.messages[0]!.role).toBe("system");
     unmount();
   });
@@ -1514,7 +1429,6 @@ describe("Agent", () => {
       },
     });
     await waitUntilRenderFlush();
-    // 五个字段（名称/描述/模型/提示词/权限）之后是删除动作
     for (let i = 0; i < 7; i += 1) {
       stdin.write(DOWN);
       await waitUntilRenderFlush();
@@ -1522,7 +1436,6 @@ describe("Agent", () => {
     stdin.write(ENTER);
     await waitUntilRenderFlush();
     stdin.write(ENTER);
-    // 删完之后重读那一份配置：三份清单各问一条 + 偏好那条 + 助手清单那条（共五次）
     await until(() => calls.length === 5, "删助手定义之后的那几次调用都落地了");
     expect(calls.map((call) => call.method).sort()).toEqual([
       "config.agents.delete",
@@ -1538,7 +1451,6 @@ describe("Agent", () => {
   it("删助手定义：代价里说清影响面（数得出几段会话就说几段）", async () => {
     const { stdin, lastFrame, unmount } = mount({
       initialStep: { kind: "agent", agentId: "reviewer" },
-      // 向导宿主用 `workspace.list` + `session.list` 数出来的那一份
       sessionsByAgent: { default: 5, reviewer: 3 },
     });
     await waitUntilRenderFlush();
@@ -1546,7 +1458,7 @@ describe("Agent", () => {
       stdin.write(DOWN);
       await waitUntilRenderFlush();
     }
-    stdin.write(ENTER); // 二次确认
+    stdin.write(ENTER);
     await until(
       () => (lastFrame() ?? "").includes("仍有 3 段会话在使用该助手定义"),
       "有几段会话在用它",
@@ -1558,7 +1470,6 @@ describe("Agent", () => {
   it("删助手定义：数不出来就不给数字，只说一句人话", async () => {
     const { stdin, lastFrame, unmount } = mount({
       initialStep: { kind: "agent", agentId: "reviewer" },
-      // 缺省 = 数不出来（读失败 / 没读）：这时候不许编一个数
       sessionsByAgent: null,
     });
     await waitUntilRenderFlush();
@@ -1581,7 +1492,6 @@ describe("Agent", () => {
       sessionsByAgent: {},
     });
     await waitUntilRenderFlush();
-    // default 这个 AgentDefinition 有六个字段（没有函数定义那两格：它不是子 Agent），之后是删除动作
     for (let i = 0; i < 8; i += 1) {
       stdin.write(DOWN);
       await waitUntilRenderFlush();
@@ -1612,7 +1522,6 @@ describe("首启引导 / `/key`", () => {
       method: "models.endpoints.update",
       params: { id: "deepseek", change: { apiKey: "sk-boot" } },
     });
-    // 写成功之后才自动关闭：等「关闭」这件事真的发生，不去数那几个 tick
     await until(() => onClose.mock.calls.length > 0, "写成功后自动关闭");
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(onClose.mock.calls[0]![0].dirty).toBe(true);
@@ -1620,15 +1529,7 @@ describe("首启引导 / `/key`", () => {
   });
 });
 
-/**
- * 首启那一条链：先选服务商，再填密钥，最后把它的首要模型落成默认项。
- *
- * 旧版是拿默认模型反推出一个端点、一上屏就要求那家的密钥 —— 服务商是它替用户挑的。这一组钉
- * 的就是「选」这一步真的在，以及选完之后的落点（`defaultModel` + 关闭时带回的
- * `onboardedModelId`，后者由 `tui/index.tsx` 落到这一段会话上）。
- */
 describe("首启引导：选服务商 → 填密钥 → 定首要模型", () => {
-  /** deepseek 已配钥匙、openai 缺钥匙；openai 那条模型标着 `primary` */
   const bootConfig = (): AppConfig => ({
     ...makeConfig(),
     models: [
@@ -1653,7 +1554,6 @@ describe("首启引导：选服务商 → 填密钥 → 定首要模型", () => 
 
     const frame = lastFrame() ?? "";
     expect(frame).toContain(t("wiz.onboard.title"));
-    // 两家（各自至少一条对话模型）
     expect(frame).toContain("DeepSeek");
     expect(frame).toContain("OpenAI");
     expect(frame).toContain(t("wiz.onboard.keyReady"));
@@ -1672,7 +1572,6 @@ describe("首启引导：选服务商 → 填密钥 → 定首要模型", () => 
     });
     await waitUntilRenderFlush();
 
-    // 第二项是 OpenAI（清单顺序 = 配置里端点的顺序）
     stdin.write(DOWN);
     await waitUntilRenderFlush();
     stdin.write(ENTER);
@@ -1684,8 +1583,6 @@ describe("首启引导：选服务商 → 填密钥 → 定首要模型", () => 
     stdin.write(ENTER);
     await until(() => onClose.mock.calls.length > 0, "填完密钥自动关闭");
 
-    // 只有写密钥那一次：默认模型由宿主在写密钥那一手定（`EndpointService.firstKeyDefaultModel`），
-    // 客户端不写第二遍 —— 否则同一件事有两个主人
     expect(calls).toEqual([
       {
         method: "models.endpoints.update",
@@ -1715,10 +1612,9 @@ describe("首启引导：选服务商 → 填密钥 → 定首要模型", () => 
     });
     await waitUntilRenderFlush();
 
-    stdin.write(ENTER); // 第一项：DeepSeek（已有密钥）
+    stdin.write(ENTER);
     await until(() => onClose.mock.calls.length > 0, "定完首要模型自动关闭");
 
-    // 一个字节都不回写密钥（用户那把还是原来那把）
     expect(calls).toEqual([
       {
         method: "settings.set",
@@ -1730,7 +1626,6 @@ describe("首启引导：选服务商 → 填密钥 → 定首要模型", () => 
   });
 
   it("那家端点没有标记首要模型：密钥照存，但不动默认项、也不带回模型", async () => {
-    // OpenAI 有一条对话模型但没有 `primary`：这样它会出现在清单里，且落不到任何模型上
     const config = bootConfig();
     config.models = config.models.map((model) =>
       model.id === "gpt-primary" ? { ...model, primary: false } : model,
@@ -1745,7 +1640,7 @@ describe("首启引导：选服务商 → 填密钥 → 定首要模型", () => 
     });
     await waitUntilRenderFlush();
 
-    stdin.write(DOWN); // OpenAI（缺钥匙）
+    stdin.write(DOWN);
     await waitUntilRenderFlush();
     stdin.write(ENTER);
     await waitUntilRenderFlush();
@@ -1779,12 +1674,6 @@ describe("首启引导：选服务商 → 填密钥 → 定首要模型", () => 
 });
 
 describe("插件那一屏（经配置向导）", () => {
-  /**
-   * 从菜单进插件那一屏：端点 / 模型 / 图片模型 / MCP / 助手定义 / 设置 / 插件 / 完成 —— 插件是第七项。
-   *
-   * 等的是那一屏自己的字（出厂行上那一句只读），不是标题：菜单里原本就有一项叫「插件」，
-   * 按标题等会不等屏换过去就绿了。
-   */
   async function openPlugins(handlers: Record<string, (params: unknown) => unknown>) {
     const view = mount({ handlers });
     await waitUntilRenderFlush();
@@ -1794,7 +1683,6 @@ describe("插件那一屏（经配置向导）", () => {
     }
     view.stdin.write(ENTER);
     await until(() => (view.lastFrame() ?? "").includes(t("plugins.readonly")), "插件那一屏画出来");
-    // 换上来那一屏自己的 `useInput` 在 passive effect 里才装上：`until` 看见字只说明它画出来了
     await waitUntilRenderFlush();
     return view;
   }
@@ -1829,7 +1717,6 @@ describe("插件那一屏（经配置向导）", () => {
       "plugins.list": () => pluginsListing(initial),
       "plugins.setEnabled": () => pluginsListing(receipt),
     });
-    // 第一行是出厂 handoff → DOWN 到用户行 smoke
     stdin.write(DOWN);
     await waitUntilRenderFlush();
     stdin.write(ENTER);
@@ -1840,8 +1727,6 @@ describe("插件那一屏（经配置向导）", () => {
     expect(calls.filter((call) => call.method === "plugins.setEnabled")).toEqual([
       { method: "plugins.setEnabled", params: { id: "smoke", enabled: false } },
     ]);
-    // 回执里才有的那一颗（other）也上屏了，且两格不一致那句跟着上了屏：
-    // 屏上那一份是回执换的，不是本地把一行叠到旧表上
     await until(() => (lastFrame() ?? "").includes("other"), "回执那一整份换掉屏上那一份");
     expect(lastFrame() ?? "").toContain("smoke");
     expect(lastFrame() ?? "").toContain(t("plugins.pending.disable"));

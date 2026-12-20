@@ -15,7 +15,7 @@ export function keyDebugFile(): string {
   return join(pathsFor(cliEnv().aiZenDir).logs, "cli", "keys.log");
 }
 
-export interface KeyFlags {
+interface KeyFlags {
   upArrow?: boolean;
   downArrow?: boolean;
   leftArrow?: boolean;

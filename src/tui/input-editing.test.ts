@@ -92,10 +92,6 @@ describe("撤销栈（Ctrl+_）", () => {
 });
 
 describe("emoji / 字素簇：编辑不拆半个字符", () => {
-  /**
-   * `✌️` 是 `U+270C U+FE0F` 两个 code point、一个簇。按 code point 删会留下孤立的
-   * `U+FE0F`（屏幕上什么都看不到，但下次退格会先吃掉它，表现为「退格没反应」）。
-   */
   it("Ctrl+W 整簇删除，不留孤立变体选择符", () => {
     expect(deleteToPrevWhitespace("a ✌️", 3)).toEqual({ text: "a ", cursor: 2 });
     expect(deleteToPrevWhitespace("✌️", 1)).toEqual({ text: "", cursor: 0 });

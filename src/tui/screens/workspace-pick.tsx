@@ -1,18 +1,3 @@
-/**
- * 选项目那一屏：连的是**远端**那一台、而且从没在这台上记过「上次进的是哪个项目」时摆出来。
- *
- * 为什么只有远端：本机那一台用当前目录（`workspace.ensure` 认一个、拉一个就完了，见 `workspace.ts`），
- * 没得选；远端那一台上有什么项目这台机器上一概不知道，**不许拿本机的当前目录顶上** —— 那是这台机器
- * 上的路径，在它那台机器上多半压根不存在，替他挑了等于在别人的目录里说话。所以远端那一台只在记着
- * 的那一个与这里选的那一个之间走（PRD 4.5「第一次进某个目录，先让人选一个项目」）。
- *
- * 列表是宿主那一侧的项目清单（`workspace.list`），「新建」那一项要一个**宿主上的路径**（不是本机的：
- * 路径那一行字已经把这件事说在屏幕上）。宿主上一个项目都没有时直接进填路径那一屏 —— 摆一个只有
- * 「新建」一行的列表是让人多按一次 Enter。
- *
- * 从不做什么：不按本机的规则拼路径（原样递上去，归一化在宿主那一侧）、不把「读不到清单」当成
- * 「一个项目都没有」（那是两件事：一个是连不上，一个是真没有）。
- */
 import { Box, Text, useApp, useInput, useWindowSize } from "ink";
 import { useEffect, useRef, useState } from "react";
 
@@ -34,9 +19,8 @@ export type WorkspacePickResult =
 
 const NEW_WORKSPACE = "__new__";
 
-export interface WorkspacePickScreenProps {
+interface WorkspacePickScreenProps {
   connection: WorkspaceCaller;
-  /** 结局交到哪儿（不给就是 ink 的 `exit`）：用例要接得住它，不去动 ink 的退出通道 */
   onResult?: (result: WorkspacePickResult) => void;
   terminalSize?: { columns: number; rows: number };
 }

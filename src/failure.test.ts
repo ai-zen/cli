@@ -48,7 +48,6 @@ describe("failureText：一句能上屏、同时带着原文的失败", () => {
     expect(text).toContain("session.list");
     expect(printed).toContain(text);
     expect(printed).toContain("0.nameSource: Invalid option: expected one of");
-    // 「分类」那一行印的是宿主自报的那一类，不是业务码（两者不是一回事：八个码落到七类）
     expect(printed).toContain("分类：internal");
     expect(printed).not.toContain("分类：output_invalid");
 

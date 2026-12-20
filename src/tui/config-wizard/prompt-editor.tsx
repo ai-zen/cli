@@ -14,7 +14,7 @@ import { failureText } from "../../failure.js";
 
 export type OpenEditor = (editor: string, file: string) => void | Promise<void>;
 
-export interface PromptEditorScreenProps {
+interface PromptEditorScreenProps {
   columns: number;
   rows: number;
   title: string;

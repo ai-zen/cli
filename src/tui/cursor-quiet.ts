@@ -1,6 +1,6 @@
 const SHOW_CURSOR = "\u001b[?25h";
 
-export interface WritableStream {
+interface WritableStream {
   write(chunk: unknown, ...rest: unknown[]): boolean;
 }
 

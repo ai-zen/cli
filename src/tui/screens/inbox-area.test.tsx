@@ -1,39 +1,19 @@
-// 排队区（那一栏住在阶段行之后、分割线之上）的护栏。
-//
-// 为什么单拎出来测：`computeChatLayout`（占高）、`computeInputCursorPosition`（IME 光标 y）、
-// `InboxArea`（实际渲染行数）三处必须一致 —— 差一行，输入框整体位移、输入法候选框跟着偏。
-// 本仓在这件事上有前科（通知栏漏算过），附件行、阶段行因此各有一套同样的用例。
-//
-// 那一栏读的是 `ChatSession.inbox`（形态与旧版同形，两格变了）：`preview` 是**客户端这一侧**截出来
-// 的那一句（宿主带的是正文原样，截断是客户端的事，见 `src/session.ts` 的 `InboxItem`），
-// `createdAt` 是 epoch 毫秒。
 import { afterEach, describe, expect, it } from "vitest";
 import { Box } from "ink";
 import { render } from "../../test-support/ink.js";
 import { DEFAULT_LOCALE, setLocale, t } from "../../i18n/index.js";
-import {
-  InboxArea,
-  inboxAreaLines,
-  inboxAreaWidth,
-  inboxBarColor,
-  INBOX_MAX_ROWS,
-} from "../components.js";
-import { theme } from "../theme.js";
+import { InboxArea, inboxAreaWidth, INBOX_MAX_ROWS } from "../components.js";
 import { displayWidth } from "../text.js";
 import type { InboxItem } from "../../session.js";
 
-// 语言是共享的模块级状态（`isolate: false`）：这一份断言的是中文文案，用完还原
 afterEach(() => setLocale(DEFAULT_LOCALE));
 
-/** 渲染出来的非空行（空行不参与「占了几行」的判断） */
 const lines = (frame: string) => frame.split("\n").filter((line) => line.trim().length > 0);
 
-/** 一条排队的那一格（形状照 `ChatSession.inbox`：`InboxItem` 五格） */
 function item(preview: string, overrides: Partial<InboxItem> = {}): InboxItem {
   return {
     messageId: `m-${preview}`,
     source: { kind: "user" },
-    // epoch 毫秒（宿主的口径；旧版那一格写的是 ISO 串，实际拿到的也是数）
     createdAt: 1,
     priority: "high",
     preview,
@@ -50,8 +30,6 @@ describe("InboxArea：显示规则", () => {
       </Box>,
     );
     expect(lines(lastFrame() ?? "")).toHaveLength(0);
-    // 「不占行」是布局事实，不只是画面事实：0 条时这块必须报 0 行
-    expect(inboxAreaLines(0)).toBe(0);
     unmount();
   });
 
@@ -83,7 +61,6 @@ describe("InboxArea：显示规则", () => {
       </Box>,
     );
     const rendered = lines(lastFrame() ?? "");
-    // 行首就是优先级：截掉前导空白后必须以协议用词开头
     expect(rendered[0]?.trimStart().startsWith("high")).toBe(true);
     expect(rendered[1]?.trimStart().startsWith("low")).toBe(true);
     unmount();
@@ -101,11 +78,9 @@ describe("InboxArea：显示规则", () => {
     expect(rendered).toHaveLength(INBOX_MAX_ROWS);
     expect(rendered[0]).toContain("第一句");
     expect(rendered[1]).toContain("第二句");
-    // 第 3 行不是第三条，而是「还有 N 条」（N = 没显示出来的条数 = 4 − 2）
     expect(rendered[2]).toContain(t("inbox.more", { n: 2 }));
     expect(rendered[2]).not.toContain("第三句");
     expect(lastFrame() ?? "").not.toContain("第四句");
-    expect(inboxAreaLines(items.length)).toBe(INBOX_MAX_ROWS);
     unmount();
   });
 
@@ -118,9 +93,7 @@ describe("InboxArea：显示规则", () => {
       </Box>,
     );
     const rendered = lines(lastFrame() ?? "");
-    // 折行的话这里会变成好几行 —— 那会把输入框顶出屏幕
     expect(rendered).toHaveLength(1);
-    // 真的被裁掉了：结尾那一截没有上屏，行宽也在框内
     expect(rendered[0]).not.toContain("结尾标记");
     expect(displayWidth(rendered[0]!)).toBeLessThanOrEqual(30);
     unmount();
@@ -148,7 +121,6 @@ describe("InboxArea：显示规则", () => {
     const frame = lastFrame() ?? "";
     expect(frame).toContain("session");
     expect(frame).not.toContain(t("inbox.pending"));
-    // 12 字符以内原样、超了截断加 `…`
     expect(frame).toContain("webhook-rela…");
     expect(frame).not.toContain("webhook-relay-alpha");
     unmount();
@@ -156,11 +128,6 @@ describe("InboxArea：显示规则", () => {
 });
 
 describe("InboxArea：照输入块那副样子（左边色条 + 右边底色块）", () => {
-  it("色条按优先级分色：high 与 low 各一色，彼此分得开", () => {
-    expect(inboxBarColor("high")).toBe(theme.warn);
-    expect(inboxBarColor("high")).not.toBe(inboxBarColor("low"));
-  });
-
   it("外框与输入块、通知栏同宽，正文让出色条与块内边距（左起 3 列）", () => {
     setLocale("zh");
     expect(inboxAreaWidth(80)).toBe(76);
@@ -170,7 +137,6 @@ describe("InboxArea：照输入块那副样子（左边色条 + 右边底色块�
       </Box>,
     );
     const first = (lastFrame() ?? "").split("\n")[0] ?? "";
-    // 色条 1 列（明文里只是一个空格）+ 块内左边距 2 列
     expect(first.startsWith("   high")).toBe(true);
     unmount();
   });

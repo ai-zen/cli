@@ -1,16 +1,3 @@
-/**
- * 「上次连的是哪一台」那一份记忆：读、写、三档来路（显式 > 记住的 > 本机）。
- *
- * 四条要钉住的事，每一条错法的症状都在用户那边：
- *
- *   1. **显式地址压过记住的那一台**：不压过去的话，「我这一趟指定了另一台」会被上一次的记忆改掉，
- *      而屏幕上什么都不会说；
- *   2. **没记过就是本机**：一次都没连过的人敲 `ai` 应当直接进本机（本机是拉起就能连的）；
- *   3. **「不记」要把记着的那一串从文件里删掉**：只改一个旗标的话，明文还躺在那份文件里，而用户
- *      以为他说了不记；
- *   4. **读不出来不是「没记过」**：坏文件 / 认不出来的地址 → 报一句 + 按没记过继续（不拦住启动），
- *      并且不许把它当空表写回去（那会把用户记着的那一台抹掉）。
- */
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -42,7 +29,6 @@ afterEach(() => {
   dirs.length = 0;
 });
 
-/** 直接把一份记忆写进 `cli/connection.json` */
 function write(patch: Record<string, string>): void {
   mkdirSync(pathsFor(env.aiZenDir).cliDir, { recursive: true });
   writeFileSync(connectionFile(env), JSON.stringify(patch), "utf-8");

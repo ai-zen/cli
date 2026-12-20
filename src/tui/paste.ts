@@ -1,5 +1,5 @@
-export const PASTE_ENABLE = "\u001b[?2004h";
-export const PASTE_DISABLE = "\u001b[?2004l";
+const PASTE_ENABLE = "\u001b[?2004h";
+const PASTE_DISABLE = "\u001b[?2004l";
 
 export function enableBracketedPaste(stream: NodeJS.WriteStream = process.stdout): void {
   stream.write(PASTE_ENABLE);
@@ -24,7 +24,7 @@ export function normalizePastedText(raw: string): string {
     .replace(/\n+$/, "");
 }
 
-export type PasteFeed = { kind: "none" } | { kind: "pending" } | { kind: "text"; text: string };
+type PasteFeed = { kind: "none" } | { kind: "pending" } | { kind: "text"; text: string };
 
 export class PasteAssembler {
   private buffer: string | null = null;

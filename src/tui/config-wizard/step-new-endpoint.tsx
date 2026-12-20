@@ -109,8 +109,6 @@ export function renderNewEndpointStep(ctx: WizardContext): ReactNode {
       onSubmit={(value) => {
         const apiKey = value.trim();
         const id = uniqueEndpointId(config, draft.name);
-        // 上手那一条链（`onboarding`）不能停在这一笔上：这一家还没有模型，回到清单仍是空的。
-        // 接着问那一条模型，问完再回清单；这两笔之间不关屏（`engine.ts` 的 `runWrite`）
         const after: WizardStep =
           props.onboarding === true ? { kind: "new-model", endpointId: id } : { kind: "endpoints" };
         void runWrite(

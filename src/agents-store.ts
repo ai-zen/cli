@@ -19,7 +19,6 @@ export function agentListOf(
   };
 }
 
-/** 所有助手定义都在这一张表里（`agents/*.json` 那一份） */
 export function findAgent(list: AgentList, id: string | undefined): AgentDefinition | undefined {
   if (!id) return undefined;
   return list.agents.find((agent) => agent.id === id);

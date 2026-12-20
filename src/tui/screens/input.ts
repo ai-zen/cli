@@ -1,23 +1,10 @@
 import { graphemes, layoutInput } from "../text.js";
 import { t } from "../../i18n/index.js";
 
-/**
- * 会话屏输入框那一行左边让出几列：整屏留白 2 列 + 竖线 1 列 + 块内边距 2 列 = 5。
- *
- * 与 `INPUT_PREFIX_WIDTH`（配置向导那个输入框，没有竖线）分开算：多出来的那一列是画竖线的，
- * 两边挤成一个常数就等于让向导去替会话屏背这个数。
- */
-export const CHAT_INPUT_PREFIX_WIDTH = 5;
+const CHAT_INPUT_PREFIX_WIDTH = 5;
 
-/**
- * 右边让出几列：块内边距 2 列 + 整屏留白 2 列 = 4。
- *
- * 从前这里只减了块的那 2 列（`columns - 7`），漏掉整屏右侧留白那 2 列：折行按比真实内容区宽 2 列算，
- * 到渲染时 overflow 就由 ink 的 `wrap="truncate"` 兜底，末尾补出来的 `…` 会把光标前一个字顶掉。
- */
-export const CHAT_INPUT_SUFFIX_WIDTH = 4;
+const CHAT_INPUT_SUFFIX_WIDTH = 4;
 
-/** 折行宽度：终端宽减左右两侧留白、竖线与块内边距（左 5 + 右 4） */
 export function chatInputWidth(columns: number): number {
   return Math.max(4, columns - CHAT_INPUT_PREFIX_WIDTH - CHAT_INPUT_SUFFIX_WIDTH);
 }

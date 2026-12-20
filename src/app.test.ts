@@ -1,15 +1,3 @@
-/**
- * `CliApp` —— 路由、退出码，以及「哪条路径拿到了哪份事实」。
- *
- * 参数面这件事，验起来有两层：真进程跑一遍（`src/__tests__/e2e.test.ts`，它验的是 `dist/index.js` 这个
- * 产物装出来能不能跑），以及这一册用假件把每个格子钉住（注入 argv / env / tty / 出口 / 四条重路径，
- * 于是不必起进程也不必抢终端）。
- *
- * 没有日志那一册：旧版这一层造一个日志实例、再把它转成本地通知，那两份建在已经删掉的
- * `@ai-zen/agents-logger` 上，行为账里也没有对应的行（见 `app.ts` 的头一段）。所以这里断的只有
- * 「哪条路径拿到了哪份事实」与「退出码是什么」。
- */
-
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -24,20 +12,13 @@ import { isLoopbackHost } from "./server-address.js";
 import type { RunTuiOptions } from "./tui/index.js";
 import type { StdioDeps } from "./stdio.js";
 
-/**
- * 语言是模块级状态，而这一册共享一张模块图（`vitest.config.ts` 的 `isolate: false`）：下面那条断的是
- * 一句英文（`env.badServerUrl` 那句成品句），跑在谁留下的中文档里它就是另一种句子。所以每个用例前
- * 先钉回默认那一档，跑完还原，不把自己这一档塞给下一个文件。
- */
 beforeEach(() => setLocale(DEFAULT_LOCALE));
 afterEach(() => setLocale(DEFAULT_LOCALE));
 
-/** 一个假件装配好的根 + 它走过的痕迹 */
 interface Harness {
   app: CliApp;
   out: () => string;
   err: () => string;
-  /** 每条重路径收到的入参（按调用顺序） */
   calls: {
     stdio: { instruction: string; deps: StdioDeps }[];
     tui: RunTuiOptions[];
@@ -47,12 +28,6 @@ interface Harness {
   };
 }
 
-/**
- * 造一个根，四条重路径全换成假件。
- *
- * 默认 tty 是「两个都 TTY」（最接近人在终端里敲 `ai`），env 里给一个明确的配置根 —— 让它跟真实进程里
- * 的 `.ai-zen` 扯不上关系，断言里出现的路径全都能一眼对上。
- */
 function makeApp(argv: string[], overrides: CliAppDeps = {}): Harness {
   const out: string[] = [];
   const err: string[] = [];
@@ -90,7 +65,6 @@ function makeApp(argv: string[], overrides: CliAppDeps = {}): Harness {
 }
 
 afterAll(() => {
-  // `isolate: false`：模块图是共享的，别把用例里钉下的假根留给后面的文件
   applyCliEnv(resolveCliEnv({ env: process.env }));
 });
 
@@ -171,7 +145,6 @@ describe("server-status：把这一次的事实递下去，退出码按「在不
     });
     expect(await app.run()).toBe(1);
     expect(calls.status).toHaveLength(1);
-    // 同一份 `CliEnv`，不是拆成几个值再拼一遍：地址与凭证必须同源
     expect(calls.status[0]).toBe(app.env);
     expect(calls.status[0]).toMatchObject({
       aiZenDir: "/tmp/aiz-status",
@@ -183,18 +156,12 @@ describe("server-status：把这一次的事实递下去，退出码按「在不
       readStatus: async (): Promise<HostStatus> => ({
         running: true,
         endpoint: "ws://127.0.0.1:8790",
-        // 宿主那一帧自报的三层版本：`/version` 要的四格里有三格来自它
         host: { version: "0.1.0-alpha.0", sdk: "0.2.0-alpha.1", core: "0.3.0-alpha.2" },
       }),
     });
     expect(await running.app.run()).toBe(0);
   });
 
-  /**
-   * 输出是 JSON，而且这一层**不**重新拼那一份（`reason` 的措辞由 `host-status.ts` 按当前语言给）。
-   *
-   * 先认语言：`reason` 是人读的句子（走词典），与帮助那一支同一档；`--version` 不认（那一行没有文案）。
-   */
   it("输出是 JSON（这一层不重新拼那一份）", async () => {
     const { app, out, calls } = makeApp(["--server-status"]);
     await app.run();
@@ -234,7 +201,7 @@ describe("stdio：把指令与这一次的事实一起递下去，退出码原�
     const { app, calls } = makeApp(["解释一下", "这段代码"], {
       runStdio: async (instruction, deps) => {
         calls.stdio.push({ instruction, deps });
-        return 7; // 随便一个非 0：证明是「原样返回」而不是被映射成 0/1
+        return 7;
       },
     });
     expect(await app.run()).toBe(7);
@@ -271,7 +238,6 @@ describe("stdio：把指令与这一次的事实一起递下去，退出码原�
       },
     });
     await app.run();
-    // 不补的话两行会粘成一行（`Saved session: …` 与紧跟的那句失败原因就是这么粘起来的）
     expect(err()).toBe("第一行\n第二行\n");
   });
 
@@ -312,12 +278,6 @@ describe("tui：把首条消息与这一次的事实一起递下去", () => {
     expect(calls.tui[0]!.newSession).toBe(true);
   });
 
-  /**
-   * 连不上宿主（或起不来）时 `runTui` 回 1，这一层把它**原样**交出去。
-   *
-   * 旧版这一支硬写 `return 0`：`runTui` 交不回任何东西，于是「连不上宿主」只在 stderr 上写一句就
-   * 结束，脚本看不出失败。这一条钉的就是那一个码不被这一层换成 0，也不被重新判一次。
-   */
   it("`runTui` 回 1 → 进程退出码 1（这一层不把它换成 0）", async () => {
     const { app } = makeApp([], { runTui: async () => 1 });
     expect(await app.run()).toBe(1);
@@ -326,8 +286,6 @@ describe("tui：把首条消息与这一次的事实一起递下去", () => {
 
 describe("显式地址拼错：在启动早期说一句对症的话（D12）", () => {
   it("stdio 路径上地址不合法 → 退出码 2、**不**连也不跑，错误里带原值", async () => {
-    // `ftp:` 不是宿主认的四种 scheme（ws / wss / http / https），也不存在补全规则。
-    // 判据与措辞都是连接层那一句 `parseAddress` 的（地址形状只有一个实现处）。
     const { app, err, out, calls } = makeApp(["--server", "ftp://example.com/ai-zen", "你好"]);
     expect(await app.run()).toBe(2);
     expect(err()).toContain("ftp://example.com/ai-zen");
@@ -360,10 +318,6 @@ describe("显式地址拼错：在启动早期说一句对症的话（D12）", (
   });
 });
 
-/**
- * 这一条不是路由，是「根真的写到了 `env.ts` 里」的那个副作用 —— 上面每条用例都建了根，
- * 所以这里顺便钉一句：`cliEnv()` 与 `app.env` 是同一个对象（别处读到的根不会漂）。
- */
 describe("根与 env.ts 的接缝", () => {
   it("两次建根 → 后一次是当前值（一个进程只该建一次，建两次就是后一次赢）", () => {
     makeApp([], { env: { AI_ZEN_DIR: "/tmp/aiz-first" } });
@@ -373,7 +327,6 @@ describe("根与 env.ts 的接缝", () => {
   });
 });
 
-/** 本文件那一组用例建出来的临时数据根（`afterAll` 统一删） */
 const tempRoots: string[] = [];
 
 function tempRoot(): string {
@@ -388,11 +341,6 @@ afterAll(() => {
 });
 
 describe("readHostStatus：只问在不在，不拉起宿主", () => {
-  /**
-   * 那三句 `reason` 走词典（键即中文原文）：这一层逐字比的就是中文那一句，而文件顶层把语言钉回了
-   * 默认那一档（英文）—— 不在这一组里换成中文，下面几条断的就成了英文句。跑完由文件顶层的
-   * `afterEach` 还原。
-   */
   beforeEach(() => setLocale("zh"));
 
   it("这个数据根上没有发现文件 → 不在跑，原因里带上那一份文件的路径", async () => {
@@ -433,18 +381,10 @@ describe("readHostStatus：只问在不在，不拉起宿主", () => {
 
     expect(status.running).toBe(false);
     const reason = status.running === false ? status.reason : "";
-    // 两件事两句话：远端那一台要的是「你没带令牌」，本机那一台读不到令牌说的是「这台机器还没交付过」
     expect(reason).toContain("AI_ZEN_SERVER_TOKEN");
     expect(reason).not.toContain("读不到本机令牌");
   });
 
-  /**
-   * 那三句是词条：语言切成英文，同一处来路交回英文那一句。
-   *
-   * 为什么要单独断一条：键就是中文原文，中文那一档里「命中词条」与「缺词条、回落成 key」交回的是同一
-   * 句话 —— 上面几条逐字比中文的断言分不出这两件事，只有换一个语言才分得出（`Cannot` 只存在英文词条
-   * 里）。
-   */
   it("语言是英文时：三句各自是英文那一句", async () => {
     setLocale("en");
     const root = tempRoot();
@@ -456,13 +396,10 @@ describe("readHostStatus：只问在不在，不拉起宿主", () => {
 
     const remote = await readHostStatus({ aiZenDir: root, serverUrl: "wss://example.com/ai-zen" });
     const noToken = remote.running === false ? remote.reason : "";
-    // 这一句的英文那一档以 `The remote host` 开头（`Cannot` 是另外两句）：换一个语言分得出「命中词条」
-    // 与「缺词条、回落成中文 key」
     expect(noToken).toContain("The remote host");
     expect(noToken).toContain("AI_ZEN_SERVER_TOKEN");
     expect(noToken).toContain("wss://example.com/ai-zen");
 
-    // 有发现文件却读不到令牌（与上面那条同一份摆法）
     const withHostFile = tempRoot();
     await mkdir(dirname(pathsFor(withHostFile).hostFile), { recursive: true });
     await writeFile(

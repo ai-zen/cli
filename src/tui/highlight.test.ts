@@ -5,10 +5,10 @@ describe("highlight 数据层（lowlight → highlight.js）", () => {
   it("JSON：键 / 数字 / 标点各自带 scope", () => {
     const tokens = highlightJson('{"a":1,"b":true}');
     const scopeOf = (text: string) => tokens.find((t) => t.text === text)?.scope;
-    expect(scopeOf('"a"')).toBe("attr"); // 键
+    expect(scopeOf('"a"')).toBe("attr");
     expect(scopeOf("1")).toBe("number");
     expect(scopeOf(",")).toBe("punctuation");
-    expect(scopeOf("true")).toBe("keyword"); // literal > keyword，取最内层
+    expect(scopeOf("true")).toBe("keyword");
   });
 
   it("代码：关键字 / 注释 / 数字带 scope", () => {

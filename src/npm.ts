@@ -6,7 +6,7 @@ const WINDOWS = process.platform === "win32";
 
 export type NpmCli = "npm" | "npx";
 
-export interface NpmResult {
+interface NpmResult {
   code: number | null;
   stdout: string;
   stderr: string;
@@ -15,13 +15,50 @@ export interface NpmResult {
 
 export type RunNpm = (cli: NpmCli, args: string[]) => Promise<NpmResult>;
 
+interface SpawnPlan {
+  readonly command: string;
+  readonly args: readonly string[];
+  readonly shell: boolean;
+}
+
+const CMD_SPECIAL = /[\s"&|<>^()]/;
+
+function quoteCmdArg(arg: string): string {
+  if (arg === "") return '""';
+  if (!CMD_SPECIAL.test(arg)) return arg;
+  let out = '"';
+  let backslashes = 0;
+  for (const ch of arg) {
+    if (ch === "\\") {
+      backslashes += 1;
+      continue;
+    }
+    if (ch === '"') {
+      out += "\\".repeat(backslashes * 2 + 1) + '"';
+      backslashes = 0;
+      continue;
+    }
+    out += "\\".repeat(backslashes) + ch;
+    backslashes = 0;
+  }
+  return out + "\\".repeat(backslashes * 2) + '"';
+}
+
+// Windows 的 shell:true 只把 command 与 args 用空格拼起来，不补引号：含空格的参数会断成两截，这里自己拼好再交给 shell。
+export function spawnPlanOf(cli: NpmCli, args: readonly string[], windows: boolean): SpawnPlan {
+  if (!windows) return { command: cli, args, shell: false };
+  const command = [`${cli}.cmd`, ...args].map(quoteCmdArg).join(" ");
+  return { command, args: [], shell: true };
+}
+
 export function runNpm(cli: NpmCli, args: string[]): Promise<NpmResult> {
   return new Promise((resolve) => {
     let settled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const child = spawn(WINDOWS ? `${cli}.cmd` : cli, args, {
+    const plan = spawnPlanOf(cli, args, WINDOWS);
+    const child = spawn(plan.command, plan.args, {
       stdio: ["ignore", "pipe", "pipe"],
-      ...(WINDOWS ? { shell: true } : {}),
+      ...(plan.shell ? { shell: true } : {}),
     });
     let stdout = "";
     let stderr = "";

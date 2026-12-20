@@ -1,12 +1,3 @@
-/**
- * 拉起本机宿主那一屏的三条路：阶段一行行换、失败给真原因 + R 重试、Esc 折回连接屏。
- *
- * 这一组用真 ink 渲染（`useInput` 的行为只有真按键能验），而结局用注入的 `onResult`
- * 接住 —— 不去动 ink 的退出通道。
- *
- * 「阶段」那几条钉的是 PRD 4.5 那半句「必须让人知道它没死，**进度不确定**」：屏幕上每一档的字都真的
- * 出现过、次序不乱，而且**一个百分比都没有**（不确定的进度不许装成知道的）。
- */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { render, waitUntilRenderFlush } from "../../test-support/ink.js";
 
@@ -16,15 +7,12 @@ import { HostDownloadScreen, type HostDownloadScreenResult } from "./host-downlo
 import { until } from "../../test-support/clock.js";
 
 beforeEach(() => setLocale("zh"));
-// 语言是模块级状态（`vitest.config.ts` 的 `isolate: false`）：锁了就要还原
 afterEach(() => setLocale(DEFAULT_LOCALE));
 
-/** 剧本里模拟「子进程那边的耗时」用（屏那一侧真等的那一截）；不是「等结果」—— 等结果一律用 `until` */
 const delay = async (ms = 8) => {
   await new Promise((resolve) => setTimeout(resolve, ms));
 };
 
-/** 一个按剧本回答的 `connect`：每次被调都记一笔（含那一轮收到的阶段），按剧本推进 */
 function scriptedConnect(scenes: Array<{ stages?: HostLaunchStage[]; reason: string | null }>) {
   const calls: HostLaunchStage[][] = [];
   const connect = async (hooks: {
@@ -54,7 +42,6 @@ function mountScreen(connect: Parameters<typeof HostDownloadScreen>[0]["connect"
     results,
     stdin: view.stdin,
     frame: () => view.lastFrame() ?? "",
-    /** 每一帧都记在假 stdout 里（debug 模式），可以用来验「某个阶段真的上过屏」 */
     frames: () => view.frames,
     unmount: view.unmount,
   };
@@ -87,7 +74,6 @@ describe("阶段：一行行往下换，不报百分比", () => {
         "starting",
       ] as HostLaunchStage[]) {
         hooks.onStage(stage);
-        // 子进程那边每阶段都在干活，这条 sleep 就是在模拟那个耗时
         await delay(20);
       }
       return "拉不起来（这条只验阶段）";
@@ -95,14 +81,12 @@ describe("阶段：一行行往下换，不报百分比", () => {
     const screen = mountScreen(connect);
     await until(() => screen.frame().includes("拉不起来"), "这条路的结局上屏");
 
-    // 不去「每个阶段之后抓一帧」（那要猜那一刻画完没有）：假 stdout 把每一帧都记下来了
     const frames = screen.frames();
     const at = (text: string) => frames.findIndex((frame) => frame.includes(text));
     expect(at("查询要下载的版本")).toBeGreaterThanOrEqual(0);
     expect(at("下载宿主")).toBeGreaterThan(at("查询要下载的版本"));
     expect(at("下载并安装宿主")).toBeGreaterThan(at("下载宿主"));
     expect(at("启动宿主")).toBeGreaterThan(at("下载并安装宿主"));
-    // 进度不确定：屏幕上没有百分比
     expect(frames.join("")).not.toMatch(/\d+%/);
     screen.unmount();
   });
@@ -120,7 +104,6 @@ describe("阶段：一行行往下换，不报百分比", () => {
 
     await delay(10);
     expect(screen.frame()).toBe("");
-    // 「一个字节都不画」是负向断言：先等结局真的回来，否则「什么都没画」也可能只是「什么都还没发生」
     await until(() => screen.results.length > 0, "connected 的结局回来");
     expect(screen.frame()).toBe("");
     expect(screen.results).toEqual([{ kind: "connected" }]);
@@ -181,7 +164,6 @@ describe("失败：真原因 + R 重试", () => {
     await until(() => screen.frame().includes("第一条原因"), "失败原因上屏");
     expect(calls).toBe(1);
 
-    // 反证刚才那个 R 确实被处理过：同一个键在失败之后按下就该重拉
     screen.stdin.write("r");
     await until(() => calls === 2, "失败之后按 R 真的重拉了");
     await until(() => screen.results.length > 0, "第二次拉起的结局回来");
@@ -197,7 +179,6 @@ describe("Esc / Ctrl+C：折回连接屏，不退出程序", () => {
       signal: AbortSignal;
     }): Promise<string | null> => {
       hooks.onStage("resolving");
-      // 一直挂着，直到被取消（模拟 npx 还在下载）
       await new Promise<void>((resolve) => {
         hooks.signal.addEventListener("abort", () => {
           aborted = true;

@@ -1,15 +1,3 @@
-/**
- * 界面语言那一份偏好的读写，以及连上宿主之后把本机语言同步过去。
- *
- * 保证什么：第一次启动认一次语言就落盘，之后每次启动读盘，不再跟着系统语言变；盘上那一份读
- * 不懂（不是 JSON、值不在两种语言里）时按「没有设置」继续，而且一个字节都不动它 —— 写回
- * 就等于把用户那一份覆盖成这次的识别结果，下次就没人知道原来是什么。
- *
- * 报出去的那几句话（写不进去、读不到宿主那一格）通过 `logger` 交给调用方：这一处原来进 cli
- * 日志，日志转通知那条路已经作废（它建在已删除的日志包上），所以这里只交出成品句子。
- *
- * 方向只有客户端 → 宿主：宿主的语言不回头覆盖界面。
- */
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
@@ -26,7 +14,7 @@ function preferencesFile(): string {
   );
 }
 
-export interface CliPreferences {
+interface CliPreferences {
   language?: Locale;
 }
 
@@ -84,7 +72,7 @@ export async function persistLocale(
   await writePreferences({ language: locale }, logger, file);
 }
 
-export interface HostLocaleSource {
+interface HostLocaleSource {
   read(): Promise<string | undefined>;
   write(locale: Locale): Promise<void>;
 }

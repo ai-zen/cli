@@ -1,28 +1,8 @@
-/**
- * `env.ts` —— 本进程事实的唯一解析点，与显式服务端地址、凭证的优先级与早期校验
- * 都在这里判。
- *
- * 这一组钉三件事：
- *
- *   1. 优先级：地址一旦能指向远端，凭证就不能只从本地文件读，而「哪个值生效」只在这里判
- *      一次（连接层、诊断、将来的设置面板都问它）；
- *   2. 三种情形分得开：`--server` 没给 / 给了空串 / 给了地址 —— 后两者混成一个
- *      「没给」，就是「用户以为指定了远端，实际连回本机」；
- *   3. 根只有一个主人：`applyCliEnv()` 之后 `cliEnv()` 拿到的就是那一份，而没设置时它
- *      抛错，而不是自己去读 `process.env`。
- *
- * 用例不碰 `process.env`：`resolveCliEnv()` 是纯函数，收的还是调用方给的 env 对象。这
- * 正是这一步改动的目的：原来这一组要靠 `setServerUrlFlag()` 往模块里塞值、再在
- * `beforeEach` / `afterEach` 里擦，`isolate: false` 下漏一次就串到别的文件去。
- */
-
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { join } from "node:path";
 import { applyCliEnv, cliEnv, resolveCliEnv, serverUrlError } from "./env.js";
 import { DEFAULT_LOCALE, setLocale } from "./i18n/index.js";
 
-// 地址不合法时那一句走词典（词典是共享状态、`isolate: false`）：这一组钉住语言，
-// 不然跑在别的文件后面时成句是另一种语言。
 beforeEach(() => setLocale("en"));
 afterEach(() => setLocale(DEFAULT_LOCALE));
 
@@ -81,7 +61,6 @@ describe("resolveCliEnv：显式地址的三种情形", () => {
       serverUrlFlag: "",
     });
     expect(env.serverUrl).toBe("");
-    // 而它作为地址不合法，早期校验必须报错（措辞见下一条用例）
     expect(serverUrlError(env)).toContain("--server");
   });
 });
@@ -95,7 +74,6 @@ describe("resolveCliEnv：显式凭证", () => {
 });
 
 describe("serverUrlError：早期校验（D12）", () => {
-  // 成句里带原值 —— 这正是「早期报错」要的东西：用户得认出自己敲的那一行里哪个字符不对。
   it("合法地址 → 没有错误可报（四种 scheme 都收，含 nginx 子路径）", () => {
     for (const url of [
       "ws://127.0.0.1:8790",
@@ -129,9 +107,7 @@ describe("serverUrlError：早期校验（D12）", () => {
 });
 
 describe("applyCliEnv / cliEnv：根只有一个写点、一个读点", () => {
-  // 这一组是「健康单根」最小的一条钉子：根钉下去之后，谁问都问到同一份。
   afterAll(() => {
-    // 还原成进程此刻真实的 env：`isolate: false` 下模块图是共享的，别把假根留给后面的文件
     applyCliEnv(resolveCliEnv({ env: process.env }));
   });
 

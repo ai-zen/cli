@@ -23,14 +23,14 @@ import type { ClipboardImage } from "../../clipboard.js";
 import type { HistoryEntry } from "../chat-history.js";
 import type { Notice } from "./notice.js";
 
-export interface InputEditingDeps {
+interface InputEditingDeps {
   initialText?: string;
   notify: (text: string, tone?: Notice["tone"]) => void;
   historySource: () => readonly HistoryEntry[];
   restoreAttachments: (images: readonly ClipboardImage[], assetIds: readonly string[]) => void;
 }
 
-export interface InputEditing {
+interface InputEditing {
   input: string;
   cursor: number;
   setInputText: (text: string) => void;
@@ -183,8 +183,6 @@ export function useInputEditing({
 
   const recall = (entry: HistoryEntry) => {
     setInputText(entry.text);
-    // 第一个参数空着：历史里的图一律在素材域里，还原得回的只有 id。空数组不是「没有」——
-    // 它要把粘贴区里那份还没发出去的字节清掉（`historyNext` 那一支也是这么调的）。
     restoreAttachments([], entry.assetIds);
   };
 

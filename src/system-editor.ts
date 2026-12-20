@@ -18,7 +18,7 @@ export function openInSystemEditor(editor: string, file: string): Promise<void> 
   });
 }
 
-export interface OpenCommand {
+interface OpenCommand {
   command: string;
   args: readonly string[];
 }

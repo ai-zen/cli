@@ -10,7 +10,6 @@ import {
 
 const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
-/** 「命令 → stdout」的假执行器；未列出的命令返回 null，视为该命令不可用 */
 function fakeRun(table: Record<string, Buffer | string | null>) {
   const calls: { cmd: string; args: string[] }[] = [];
   const run = async (cmd: string, args: string[]) => {
@@ -43,8 +42,8 @@ describe("parseAppleScriptPng：解析 osascript 的 «data PNGf<HEX>»", () => 
   it("格式不符返回 null（宁可放弃，也不猜半截字节）", () => {
     expect(parseAppleScriptPng("hello")).toBeNull();
     expect(parseAppleScriptPng("«data PNGfZZZ»")).toBeNull();
-    expect(parseAppleScriptPng("«data PNGf89504»")).toBeNull(); // 奇数长度
-    expect(parseAppleScriptPng("«data PNGf»")).toBeNull(); // 空数据
+    expect(parseAppleScriptPng("«data PNGf89504»")).toBeNull();
+    expect(parseAppleScriptPng("«data PNGf»")).toBeNull();
   });
 });
 
@@ -75,7 +74,6 @@ describe("readClipboardImage：有图片", () => {
     });
     const result = await readClipboardImage(linux(run, { WAYLAND_DISPLAY: "wayland-0" }));
     expect(result.kind).toBe("image");
-    // 两个 wl-paste 分别是 png 与 jpeg 两次尝试；两条都不成，才落到 xclip
     expect(calls.map((call) => call.cmd)).toEqual(["wl-paste", "wl-paste", "xclip"]);
   });
 
@@ -94,7 +92,6 @@ describe("readClipboardImage：有图片", () => {
   });
 
   it("上限由调用方给：宿主比本地兜底值大时，本地不拦", async () => {
-    // 上限以宿主给的 `hello.limits.maxAssetBytes` 为准：同为 20MB+1 的图，宿主给 64MB 时本地不拦
     const huge = Buffer.alloc(MAX_CLIPBOARD_IMAGE_BYTES + 1, 0x89);
     const { run } = fakeRun({ "xclip -selection clipboard -t image/png -o": huge });
     const result = await readClipboardImage(linux(run), 64 * 1024 * 1024);

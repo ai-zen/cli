@@ -13,16 +13,10 @@ export const theme = {
   faint: "#475569",
   border: "#334155",
   highlight: "#c4b5fd",
-  /**
-   * 「块」的底色（输入块）：启动时由终端底色推出来（`applyTerminalBackground`）—— 跟终端同色系才不会
-   * 像一张贴上去的纸。这两个值是**问不到底色时**的兵：中性灰，不是 navy（navy 跟哪台终端都对不上）。
-   */
   surface: "#262626",
-  /** 比 `surface` 再垫高一档：弹窗卡片（压暗的背景上那张卡片）用它 */
   surfaceRaised: "#3a3a3a",
 };
 
-/** 灰阶的 12 档：暗色终端往白抬、亮色终端往黑压，每档最大 40%（照 opencode 的 `generateGrayScale`） */
 export function surfaceRamp(bg: string): Readonly<Record<number, string>> {
   const [r, g, b] = parseHex(bg);
   const luminance = 0.299 * r + 0.587 * g + 0.114 * b;
@@ -30,7 +24,6 @@ export function surfaceRamp(bg: string): Readonly<Record<number, string>> {
   const ramp: Record<number, string> = {};
   for (let step = 1; step <= 12; step += 1) {
     const factor = (step / 12) * 0.4;
-    // 纯黑（亮度 < 10）与近白（> 245）那两头按比例缩放没意义，直接给灰
     if (dark && luminance < 10) {
       const gray = Math.round(factor * 255);
       ramp[step] = toHex([gray, gray, gray]);
@@ -48,12 +41,6 @@ export function surfaceRamp(bg: string): Readonly<Record<number, string>> {
   return ramp;
 }
 
-/**
- * 拿终端底色把界面里那两层底色换成同一色系的灰阶。`undefined`（没问到）就落到上面那两个中性灰。
- *
- * 只改这两格：它们是这一版唯一的两层「面」。文字的颜色不动 —— 那些已是照深色底调好的，
- * 换掉只会让对比度更差。
- */
 export function applyTerminalBackground(bg: string | undefined): void {
   if (bg === undefined) return;
   const ramp = surfaceRamp(bg);
@@ -61,7 +48,7 @@ export function applyTerminalBackground(bg: string | undefined): void {
   theme.surfaceRaised = ramp[4]!;
 }
 
-export interface TextStyle {
+interface TextStyle {
   color?: string;
   dim?: boolean;
   bold?: boolean;
@@ -121,7 +108,6 @@ export function toHex([r, g, b]: RGB): string {
   return `#${c(r)}${c(g)}${c(b)}`;
 }
 
-/** WCAG 相对亮度（sRGB 线性化）：挑前景色时看的是这个，不是 0.299/0.587/0.114 那张近似表 */
 function relativeLuminance(hex: string): number {
   const [r, g, b] = parseHex(hex).map((channel) => {
     const c = channel / 255;
@@ -130,22 +116,12 @@ function relativeLuminance(hex: string): number {
   return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
 }
 
-/** 两色的对比度（1–21，WCAG 的算法） */
 export function contrastRatio(a: string, b: string): number {
   const first = relativeLuminance(a);
   const second = relativeLuminance(b);
   return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
 }
 
-/**
- * 坐在某块底色上的字该用什么前景色：在深墨与浅墨里挑对比度高的那个。
- *
- * 虚拟光标那一格用 `tone` 当底色（闲时品牌青、生成中蓝、收信闸拉上时黄），若固定挑一个近白或近黑，
- * 总有一档（或浅色终端里由 OSC 11 推出来的那层灰底）读不出来；真按底色算才不会挑瞎。
- *
- * 这两个墨色**不进 theme 档位**：它们只给「拿某个背景现算前景」用，不是可换肤的语义槽。用带一点蓝的
- * 近黑 / 近白而不是纯黑纯白，是让它跟这套 slate 色板坐在一起；实际对比度对整套 tone 都 >= 6.8。
- */
 const DARK_INK = "#0b1220";
 const LIGHT_INK = "#f8fafc";
 
@@ -188,16 +164,8 @@ export function pickLogo(columns: number): string[] {
   return columns >= LOGO_WIDE_WIDTH + 6 ? LOGO_WIDE : LOGO_COMPACT;
 }
 
-/**
- * 欢迎块 logo 的渐变三段，照 `ai-zen/website` 那枚标志（`--grad-brand`／`gen-logo.mjs`）的配色：
- * 蔚蓝 `#2563EB` → 天青 `#0EA5E9` → 青绿 `#10B981`，三等分。
- *
- * 为什么不直接换 `theme.brand`：那三格还管着输入块竖线、转圈字符、选中标记、AI 那一行的颜色 ——
- * 那是界面自己的语汇，与 logo 的配色是两件事：跟着换会把整屏的色调一起带走。
- */
 export const logoStops = ["#2563eb", "#0ea5e9", "#10b981"] as const;
 
-/** logo 在 `t`（0 → 1 由蔚蓝走到青绿）那一处该是什么颜色 */
 export function logoColorAt(t: number): string {
   return gradientAt(logoStops, t);
 }

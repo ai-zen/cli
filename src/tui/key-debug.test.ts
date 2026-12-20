@@ -38,11 +38,6 @@ describe("按键诊断日志", () => {
     expect(line).toContain(`platform=${process.platform}`);
   });
 
-  /**
-   * 开关是加载时固化的常量（`AIZ_DEBUG_KEYS=1` 决定），所以只能靠「文件是否长大」判定行为，
-   * 不能自己切开关。两个分支都要有真断言：未开启时一个字节都不能写（否则每键一次同步写盘）；
-   * 开启时必须写（否则诊断日志根本不存在，而用户正是为它开的开关）。
-   */
   it("keyDebug 落盘行为与开关一致（关闭时不写、开启时追加一行）", () => {
     const file = keyDebugFile();
     const size = () => (existsSync(file) ? statSync(file).size : 0);
@@ -88,7 +83,6 @@ describe("落点：CLI 那一格，且用的时候才算", () => {
         join(pathsFor(join(zen.dir, "other-root")).logs, "cli", "keys.log"),
       );
     } finally {
-      // 钉回本文件的根：换根是这条用例自己造的，不该漏给后面
       zen.pin();
     }
     expect(keyDebugFile()).toBe(first);

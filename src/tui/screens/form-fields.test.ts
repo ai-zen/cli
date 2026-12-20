@@ -1,13 +1,3 @@
-/**
- * 表单的编辑状态机（纯函数）。
- *
- * 这一组钉住的是「按一下该变成什么」，按面板的两层分开：
- *
- * - 浏览层：↑ ↓ 在「各个字段 + 最后那个提交项」之间走，回车落到某一项上；
- * - 编辑层：落在字段上之后，箭头动的是候选，回车/Esc 退回浏览层（值留着）。
- *
- * 面板（`overlays.tsx`）只把这些状态搬到屏上，于是这些行为能在这里一条条验，不必从键盘打到屏幕上。
- */
 import { describe, expect, it } from "vitest";
 
 import type { FormSchemaView } from "../../types/index.js";
@@ -19,13 +9,11 @@ import {
   formLines,
   initialEditing,
   lineText,
-  schemaRows,
   type FormEditing,
   type FormKey,
   type FormStep,
 } from "./form-fields.js";
 
-/** 一张什么形状都有的表：文本、必填文本、数字、整数（带范围）、布尔、单选、多选 */
 const SCHEMA: FormSchemaView = {
   type: "object",
   properties: {
@@ -45,7 +33,6 @@ const SCHEMA: FormSchemaView = {
   required: ["mode"],
 };
 
-/** 文本 TABLE：两种枚举各三个候选，用来验「同一个形状，只差一对括号」 */
 const PICKS: FormSchemaView = {
   type: "object",
   properties: {
@@ -57,7 +44,6 @@ const PICKS: FormSchemaView = {
 
 const TEXTS = { empty: "（空）", accept: "同意", decline: "拒绝", cancel: "取消" };
 
-/** 按一串键，只取「状态」那一路（提交/取消由面板接） */
 const press = (
   editing: FormEditing,
   keys: FormKey[],
@@ -77,7 +63,6 @@ const prev = { kind: "prev" } as const;
 const enter = { kind: "enter" } as const;
 const escape = { kind: "escape" } as const;
 
-/** 把焦点挪到某个字段上（浏览层一格一格走 —— 数下标太容易数错一格） */
 const focusOn = (
   name: string,
   editing = initialEditing(SCHEMA),
@@ -91,7 +76,6 @@ const focusOn = (
   throw new Error(`表里没有字段 ${name}`);
 };
 
-/** 进编辑层：焦点在某个字段上时按回车 */
 const editing = (name: string, schema: FormSchemaView = SCHEMA, base?: FormEditing) =>
   press(focusOn(name, base ?? initialEditing(schema), schema), [enter], schema);
 
@@ -100,7 +84,6 @@ describe("表单：浏览层", () => {
     const editing = initialEditing(SCHEMA);
 
     expect(editing.values.title).toBe("初稿");
-    // 枚举不拿第一项当缺省：没选就是空串，屏上不高亮任何一项
     expect(editing.values.mode).toBe("");
     expect(editing.values.flag).toBe(false);
     expect(editing.values.tags).toEqual([]);
@@ -116,7 +99,6 @@ describe("表单：浏览层", () => {
     );
     expect(toButtons.focus).toBe(names.length);
 
-    // 按钮是一行：再按一下就回到第一格
     expect(press(toButtons, [next]).focus).toBe(0);
     expect(press(initialEditing(SCHEMA), [prev]).focus).toBe(names.length);
   });
@@ -124,19 +106,16 @@ describe("表单：浏览层", () => {
   it("回车按焦点说话：文本跳下一格、枚举展开、按钮行里执行选中的那一段", () => {
     const names = fieldNames(SCHEMA);
 
-    // 文本：回车 = 下一格（没有「先进编辑」这一步）
     const afterText = press(initialEditing(SCHEMA), [enter]);
     expect(afterText.mode).toBe("browsing");
     expect(fieldNames(SCHEMA)[afterText.focus]).toBe("body");
 
-    // 枚举：回车 = 展开候选
     expect(press(focusOn("mode"), [enter]).mode).toBe("editing");
 
     const onSubmit = names.reduce<FormEditing>(
       (current) => press(current, [next]),
       initialEditing(SCHEMA),
     );
-    // 落在这行时行内选中的是「同意」（← → 换段）
     expect(stepOf(onSubmit, enter)).toEqual({ kind: "accept" });
     const atDecline = press(onSubmit, [{ kind: "step", delta: 1 }]);
     expect(atDecline.buttonCursor).toBe(1);
@@ -149,7 +128,6 @@ describe("表单：浏览层", () => {
     const typed = press(initialEditing(SCHEMA), [{ kind: "text", input: "x" }]);
     expect(typed.values.title).toBe("初稿x");
 
-    // 枚举没有「打字」这回事
     const atMode = press(focusOn("mode"), [{ kind: "text", input: "z" }]);
     expect(atMode.values.mode).toBe("");
   });
@@ -198,12 +176,9 @@ describe("表单：编辑层", () => {
   it("单选枚举：回车进来之后 ↑ ↓（或 ← →）换候选，第一下落在靠边那一项", () => {
     const atMode = editing("mode");
 
-    // 还没选：↓ 落到第一项、↑ 落到最后一项（不跳过任何一项）
     expect(press(atMode, [next]).values.mode).toBe("self");
     expect(press(atMode, [prev]).values.mode).toBe("no");
-    // 左右箭头是同一个动作
     expect(press(atMode, [{ kind: "step", delta: 1 }]).values.mode).toBe("self");
-    // 选过之后正常环绕
     const picked = press(atMode, [next]);
     expect(press(picked, [next]).values.mode).toBe("no");
     expect(press(picked, [prev]).values.mode).toBe("no");
@@ -222,12 +197,10 @@ describe("表单：编辑层", () => {
   it("布尔：浏览层回车与空格都能直接切换（它没有可编辑的第二层）", () => {
     const atFlag = focusOn("flag");
     const on = press(atFlag, [enter]);
-    // 还在浏览层：布尔没有第二个状态可进
     expect(on.mode).toBe("browsing");
     expect(on.values.flag).toBe(true);
     expect(press(on, [enter]).values.flag).toBe(false);
 
-    // 空格同义：一个开关要「先进去再按空格」是没道理的
     expect(press(atFlag, [{ kind: "space" }]).values.flag).toBe(true);
     expect(press(atFlag, [{ kind: "space" }, { kind: "space" }]).values.flag).toBe(false);
   });
@@ -244,13 +217,11 @@ describe("表单：编辑层", () => {
       type: "object",
       properties: { name: { type: "string", title: "名字" } },
     };
-    // 一张表只有一种形状：打开在浏览层、焦点在第一格，文本格本来就是活的（不必先按回车）
     expect(initialEditing(single).mode).toBe("browsing");
     expect(press(initialEditing(single), [{ kind: "text", input: "甲" }], single).values.name).toBe(
       "甲",
     );
 
-    // 布尔也一样：浏览层回车与空格都是切换
     const onlyBool: FormSchemaView = {
       type: "object",
       properties: { flag: { type: "boolean", title: "开关" } },
@@ -346,13 +317,10 @@ describe("表单：摊成一行行", () => {
     const lines = formLines(PICKS, initialEditing(PICKS), TEXTS).map(lineText);
 
     expect(lines).toEqual([
-      // 行首那一格说的是「能不能展开」：`+` 能、`-` 不能（焦点靠颜色，不占字符）
       "+ 单选：（空）",
       "+ 多选：（空）",
       "- 备注：（空）",
-      // 按钮之前那一行是空的：它们是对整张表做的事，与上面那几格不是同一类
       "",
-      // 三个按钮在同一行上
       " 同意  拒绝  取消 ",
     ]);
   });
@@ -368,7 +336,6 @@ describe("表单：摊成一行行", () => {
     };
     const [first, second] = formLines(required, initialEditing(required), TEXTS);
 
-    // 有焦点的那一格是活的：只画光标，不写「（空）」
     expect(lineText(first!)).toBe("- 名字 *：▏");
     expect(first!.star).toBe(true);
     expect(lineText(second!)).toBe("- 备注：（空）");
@@ -380,13 +347,11 @@ describe("表单：摊成一行行", () => {
       type: "object",
       properties: { name: { type: "string", title: "名字" } },
     };
-    // 只有一个字段也一样：打开在浏览层、光标已经在那格里
     const lines = formLines(schema, initialEditing(schema), TEXTS).map(lineText);
     expect(lines[0]).toBe("- 名字：▏");
   });
 
   it("进编辑之后枚举才展开：单选 `(o)`、多选 `[x]`，同一个形状只差一对括号", () => {
-    // 枚举不拿第一项当缺省：进编辑之后先选一项，才有 `(o)`
     const atMode = press(editing("mode", PICKS), [next], PICKS);
     const lines = formLines(PICKS, atMode, TEXTS).map(lineText);
 
@@ -411,14 +376,11 @@ describe("表单：摊成一行行", () => {
       initialEditing(PICKS),
     );
     const row = formLines(PICKS, atButtons, TEXTS).at(-1)!;
-    // 焦点在这行上、行内选中的是「同意」
     expect(row.focused).toBe(true);
-    // 整行不给颜色：三段的颜色由各自说（取消那一段没有颜色，整行若有色它会继承过去）
     expect(row.tone).toBeUndefined();
     expect(lineText(row)).toBe("[同意] 拒绝  取消 ");
     expect(row.segments?.map((segment) => segment.tone)).toEqual(["accept", "decline", "cancel"]);
 
-    // ← → 换行内那一段，方括号跟着走
     const atDecline = press(atButtons, [{ kind: "step", delta: 1 }], PICKS);
     expect(lineText(formLines(PICKS, atDecline, TEXTS).at(-1)!)).toBe(" 同意 [拒绝] 取消 ");
 
@@ -427,19 +389,18 @@ describe("表单：摊成一行行", () => {
   });
 
   it("行数：字段数 + 空行 + 按钮那一行", () => {
-    expect(schemaRows(PICKS)).toBe(fieldNames(PICKS).length + 2);
-    expect(formLines(PICKS, initialEditing(PICKS), TEXTS)).toHaveLength(schemaRows(PICKS));
+    expect(formLines(PICKS, initialEditing(PICKS), TEXTS)).toHaveLength(
+      fieldNames(PICKS).length + 2,
+    );
   });
 
   it("放不下就滚动：窗口跟着焦点走，被截掉的那一头各说一句", () => {
-    // 编辑 tags（三个候选）：字段 3 + 候选 3 + 空行 1 + 按钮行 1 = 8 行，窗只给 4 行
     const lines = formLines(PICKS, editing("tags", PICKS), TEXTS, 4);
 
     expect(lines).toHaveLength(4);
     expect(lines.some((line) => lineText(line).includes("多选"))).toBe(true);
     expect(lineText(lines.at(-1)!)).toContain("下面还有");
 
-    // 焦点在最末（取消）：换另一头
     const atSubmit = fieldNames(PICKS).reduce<FormEditing>(
       (current) => press(current, [next], PICKS),
       initialEditing(PICKS),
@@ -455,7 +416,6 @@ describe("表单：摊成一行行", () => {
 });
 
 describe("表单：只有一格的枚举（打开即展开、回车交卷）", () => {
-  /** 一张只有三个候选的单选表（交接那张就是这个形状） */
   const ONE_CHOICE: FormSchemaView = {
     type: "object",
     properties: {
@@ -473,18 +433,14 @@ describe("表单：只有一格的枚举（打开即展开、回车交卷）", (
     const start = initialEditing(ONE_CHOICE);
     expect(start.mode).toBe("editing");
 
-    // 宿主给 `buttons: []`（交接那张表单就是这么出的）：只剩候选，一个都不预选
     const lines = formLines(ONE_CHOICE, start, TEXTS, undefined, []).map(lineText);
     expect(lines).toEqual(["+ 方式 *", "     ( ) 自己", "     ( ) 独立", "     ( ) 不"]);
-    expect(schemaRows(ONE_CHOICE, [])).toBe(lines.length);
   });
 
   it("回车直接交卷：候选已经在眼前，不必再收起一次", () => {
     const start = initialEditing(ONE_CHOICE);
-    // 还没选也能按回车：交上去之后由校验说「必填」，不替用户预选第一项
     expect(stepOf(start, enter, ONE_CHOICE)).toEqual({ kind: "accept" });
 
-    // ↓ 换候选之后的回车，交的是选中的那一档
     const second = press(start, [next], ONE_CHOICE);
     expect(second.values.mode).toBe("self");
     expect(stepOf(second, enter, ONE_CHOICE)).toEqual({ kind: "accept" });

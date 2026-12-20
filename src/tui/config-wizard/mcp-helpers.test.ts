@@ -1,11 +1,3 @@
-/**
- * `mcp-helpers.ts` 的两件事：InboxEntry 那一行摘要、oauth 客户端密钥只印掩码。
- *
- * 这一版的密钥口径与端点同一条：`mcp.list` 给回来的是明文（宿主不再掩码），屏上只印
- * `maskSecret` 算出来的那一串。写回时带的是同一条里的原值 —— 「没改就不动」靠的是原样往返，
- * 不是省略（`McpServerDefinition` 没有 `extra` 那一格，写回时与磁盘上那一条的合并由宿主做）。
- */
-
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { McpServerDefinition } from "../../config.js";
@@ -14,14 +6,10 @@ import { mcpEntryHint, mcpOauthSecretHint, scopeLabel, otherScope } from "./mcp-
 
 beforeEach(() => setLocale("zh"));
 
-// 语言是模块级状态（`vitest.config.ts` 是 `isolate: false` 的单进程共享模块图）：锁了就要还原，
-// 不然这一句会漏给下一个跑到的文件（同一仓同一口径，见 `src/app.test.ts` 与 `screens/overlays.test.tsx`）
 afterEach(() => setLocale(DEFAULT_LOCALE));
 
-/** 用例里的那串明文：只作为「不该整串出现在屏上」的那一串 */
 const PLAINTEXT = "placeholder-oauth-secret-for-tests-only-9f3a";
 
-/** 一条 http InboxEntry（带 oauth 密钥） */
 function remoteServer(): McpServerDefinition {
   return {
     id: "remote",

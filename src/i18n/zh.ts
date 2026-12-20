@@ -22,9 +22,7 @@ export const zh: Record<string, string> = {
   "status.totalTokens": "累计\u00a0{n}",
   "status.avgRate": "⚡\u00a0均速\u00a0{rate}",
 
-  // `state_update` 那一档 `unknown` 的词。键就是那句中文原文（这一册的规矩：键即原文），
-  // 因为消费方 `tui/components.tsx` 就是拿这句原文取的
-  这条路上看不到这一段了: "这条路上看不到这一段了",
+  这条路上看不到该会话了: "这条路上看不到该会话了",
 
   "effort.off": "关",
   "effort.none": "关",
@@ -91,7 +89,7 @@ export const zh: Record<string, string> = {
   "cmd.pin.desc": "置顶或取消置顶当前会话",
   "cmd.new.desc": "新建会话",
   "cmd.back.desc": "撤回上次发言以便修改重发",
-  "cmd.title.desc": "让模型给这一段重新起个名字",
+  "cmd.title.desc": "让模型给该会话重新起个名字",
   "cmd.form.desc": "调试：把每一种表单项都摆出来看一眼",
   "cmd.form.title": "表单项一览（↑↓ 换格，←→ 换选项，空格切勾选，回车提交）",
   "cmd.form.fieldText": "文本（必填）",
@@ -209,7 +207,7 @@ export const zh: Record<string, string> = {
   "cmd.load.hintAll": "工作区 {workspace} · {id}",
   "cmd.load.cancelled": "已取消打开",
   "cmd.sessions.title": "会话（选中即切换，运行中的会话继续运行）",
-  "cmd.sessions.onlyOne": "当前工作区只有这一段会话，无可切换",
+  "cmd.sessions.onlyOne": "当前工作区只有这一个会话，无可切换",
   "cmd.sessions.cancelled": "已取消会话切换",
   "cmd.sessions.already": "已是当前会话",
   "cmd.sessions.idle": "空闲",
@@ -239,12 +237,12 @@ export const zh: Record<string, string> = {
   "cmd.ws.deleteUsage": "用法：/ws delete <项目名或 ID>（/ws 里列着现有的那些）",
   "cmd.ws.deleteUnknown": "未找到名为「{arg}」的工作区：/ws 列出当前工作区，名称或 ID 均可",
   "cmd.ws.deleteTitle":
-    "删除工作区「{name}」？其下 {sessions} 段会话将一并删除（消息与素材无法恢复）；{path} 目录内容不受影响",
+    "删除工作区「{name}」？其下 {sessions} 个会话将一并删除（消息与素材无法恢复）；{path} 目录内容不受影响",
   "cmd.ws.deleteConfirm": "删掉这个项目",
   "cmd.ws.deleteCancel": "取消",
   "cmd.ws.deleteCancelled": "未删除：工作区仍保留",
   "cmd.ws.deleteDone":
-    "已删除工作区「{name}」，其下 {sessions} 段会话一并删除；{path} 目录内容未做任何修改",
+    "已删除工作区「{name}」，其下 {sessions} 个会话一并删除；{path} 目录内容未做任何修改",
   "cmd.ws.deleteNoSessionLeft": "已没有其他会话",
   "cmd.handoff.empty": "当前会话暂无可交接内容",
   "cmd.migrate.empty": "当前会话暂无可迁移内容",
@@ -267,7 +265,7 @@ export const zh: Record<string, string> = {
   "cmd.kill.alreadyDead": "「{name}」没有在运行",
   "cmd.kill.unknown":
     "未找到名为「{arg}」的会话：/sessions 列出当前工作区的会话，名称或 ID 前缀均可",
-  "cmd.kill.ambiguous": "「{arg}」匹配 {n} 段会话，请提供更长的 ID 前缀：{ids}",
+  "cmd.kill.ambiguous": "「{arg}」匹配 {n} 个会话，请提供更长的 ID 前缀：{ids}",
   "cmd.delete.title":
     "删除「{name}」？该会话含 {messages} 条消息、引用 {assets} 份素材，删除后无法恢复；该会话的通知也将一并删除。",
   "cmd.delete.confirm": "删除该会话",
@@ -294,11 +292,11 @@ export const zh: Record<string, string> = {
   "cmd.think.titleAgent": "思考强度 · 该助手定义（影响之后新建的会话；当前：{level}）",
   "cmd.handoff.unknownMode": "未知的交接方式：{who}（可选 self / summary）",
   "cmd.handoff.modeTitle": "用哪种方式交接？",
-  "cmd.handoff.modeSelf": "自交接：在这段会话里接着写交接文档",
+  "cmd.handoff.modeSelf": "自交接：在该会话里接着写交接文档",
   "cmd.handoff.modeSummary": "独立交接：另起一次调用写交接文档",
   "cmd.handoff.cancelled": "已取消交接",
-  "cmd.handoff.started": "已开始生成文档 · 完成后会给出文档位置 · 这一段不受影响",
-  "cmd.migrate.started": "已开始交接 · 完成后这一段会换成新上下文 · 原来那段存成一段新会话",
+  "cmd.handoff.started": "已开始生成文档 · 完成后会给出文档位置 · 该会话不受影响",
+  "cmd.migrate.started": "已开始交接 · 完成后该会话会换成新上下文 · 原来的会话另存为另一个会话",
   "cmd.unknown": "未知命令：{cmd}（输入 /help 查看可用命令）",
 
   "chat.configReadFailed": "无法读取配置：{error}",
@@ -339,20 +337,14 @@ export const zh: Record<string, string> = {
   "app.unexpected": "✖ 出现未预期的错误：{error}",
   "app.modelSwitchFailed": "✖ 本会话未能切换到所选模型：{error}",
 
-  // 三句成品句：最上面那句三处共用（`server-address.ts` 的 `remoteTokenReason`，`readHostStatus`、
-  // `openHost` 与连接屏都取它），下面两句只有 `host-status.ts` 用。键就是那几句原文，变量写成
-  // `{url}` / `{tokenFile}` / `{hostFile}` —— 变量留在词条里面，不拼在词条外面：英文那一句的语序与中文
-  // 不同，拼出去是半成品。
   "远端宿主「{url}」要一串访问令牌：用 AI_ZEN_SERVER_TOKEN 给，或者在连接屏上填（本机数据根里那一串（{tokenFile}）与它无关）":
     "远端宿主「{url}」要一串访问令牌：用 AI_ZEN_SERVER_TOKEN 给，或者在连接屏上填（本机数据根里那一串（{tokenFile}）与它无关）",
   "没有发现文件：{hostFile}": "没有发现文件：{hostFile}",
   "读不到本机令牌：{tokenFile}（这个数据根上还没有谁交付过令牌）":
     "读不到本机令牌：{tokenFile}（这个数据根上还没有谁交付过令牌）",
-  // `/upgrade` 在按地址连的那一台上要说的那一句（PRD 4.5：升级失败必须说清，不许静默）
   "这一台是远端按地址连的：它那台机器上没有替我装包的路，升级这一步做不了":
     "这一台是远端按地址连的：它那台机器上没有替我装包的路，升级这一步做不了",
 
-  // 连接屏（`tui/screens/connect.tsx`）：`connect.*` 这一组与旧版同一个键名，文案照旧搬回来
   "connect.title": "连接宿主",
   "connect.firstRunHint": "请选择要连哪一台宿主（本机或远端）",
   "connect.local": "本机",
@@ -379,8 +371,6 @@ export const zh: Record<string, string> = {
   "connect.rememberNo": "不记",
   "connect.rememberNoHint": "只在这一次用，下次再填",
 
-  // 选项目那一屏（`tui/screens/workspace-pick.tsx`）：只在远端那一台上、且从没记过时摆出来。
-  // 一处叫项目、处处叫项目（PRD 4.5「同一个东西只有一个名字」）
   "ws.folderMissing": "（目录已不在）",
   "ws.title": "选择一个项目",
   "ws.hint": "宿主在另一台机器上：下面这些项目与你要填的路径都在那一台机器上",
@@ -394,7 +384,6 @@ export const zh: Record<string, string> = {
   "ws.back": "返回列表",
   "ws.keys": "↑↓ 选择 · Enter 确认 · Esc 退出",
 
-  // 拉起本机宿主那一屏（`tui/screens/host-download.tsx`）：只有阶段、没有百分比（进度不确定）
   "download.title": "准备本机宿主",
   "download.stage.resolving": "查询要下载的版本…",
   "download.stage.downloading": "下载宿主…",

@@ -1,20 +1,3 @@
-/**
- * 命令层回归：那 32 条规范命令（加别名共 37 个入口）在假连接 + 假会话上的行为。
- *
- * 这一层最容易错的地方是「写错层 / 写错地方」，而它错得很安静：界面上显示「改好了」，请求里
- * 还是旧的，或者撤回成功了屏幕却一片空白。所以这份文件钉的是四类：
- *
- *   · 每条命令只动一处：会话自己的那一手（`ChatSession`）或宿主那一条过程，入参与过程表一致；
- *   · `/model` `/think` `/agent` 各自写到哪一层（会话行 / AgentDefinition / 全局兜底）——
- *     而「写完之后的刷新」今天全归宿主（`config.agents.update` 自己把活会话重装一遍），客户端一次
- *     都不再刷；
- *   · `/back` `/new` `/migrate` 之后转录显示起点必须跟着重置（否则 `slice()` 恒为空）；
- *   · 失败只有一个出口：宿主拒绝是一条按钮上的通知，不是一条未处理的 rejection。
- *
- * 真宿主的行为（排序、可用性、降级、删除的代价）由宿主用例与 `session.test.ts` 覆盖，客户端一份
- * 都不重复覆盖。这里的「假」只有两样：过程表那一张调用口按名字回答，会话那一面交一份只有命令层
- * 读的那几格的替身。
- */
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { rmSync } from "node:fs";
 import { pathsFor } from "@ai-zen/agents-sdk/host";
@@ -38,18 +21,14 @@ import type { CommandApi, CommandLiveSession, PickOptions } from "./types.js";
 import { appliedRows, settingRows } from "../test-support/settings.js";
 import { useTempAiZenDir } from "../test-support/temp-dir.js";
 
-/** 独立的临时 `AI_ZEN_DIR`：`/lang` 会把语言偏好写盘，`/version` 从那儿的发现文件读宿主 */
 const zen = useTempAiZenDir("aiz-cmd-test-");
 beforeEach(() => {
   zen.pin();
-  // 断言的是中文文案（消息词典），锁死语言，不受环境 LANG 影响
   setLocale("zh");
 });
-// 语言是模块级状态，而这一份与别人共享一份模块图（`isolate: false`）：锁了就要还原
 afterEach(() => setLocale(DEFAULT_LOCALE));
 afterAll(() => zen.cleanup());
 
-/** 一次调用（过程或原始连接）的记录：断言「调了哪一条、哪个动词、给了什么入参」 */
 interface CallRecord {
   method: string;
   verb: "query" | "mutate";
@@ -58,21 +37,7 @@ interface CallRecord {
 
 type Routes = Record<string, (params: Record<string, unknown>) => unknown>;
 
-/**
- * 按过程表派生的那张调用口（`api["会话.push"].mutate(…)` 那一路）。
- *
- * 按名字回答：没打桩的那一条当场抛 —— 命令多调了一条、或者把名字抄错了，红在用例里而不是等在
- * 界面上少一行。两个动词都摆出来，于是「这一条该是查还是改」由断言看入参，不靠这张假件替它分。
- */
 function fakeApi(routes: Routes, calls: CallRecord[]): CommandApi {
-  /**
-   * 三条列表读口（`models.endpoints.list` / `models.text.list` / `models.image.list`）的桩从
-   * `config.get` 那一份文档折出来：台面手里本来就是一份 `AppConfig`（`configDoc()`），拆成三条只是
-   * 把那一份的 `endpoints` / `models` / `imageModels` 各交一次（与真宿主那三条同形）。
-   *
-   * 为什么不把每个用例的 `config.get` 桩改成三条：那一份文档到处当夹具用（`configDoc({ models: [] })`
-   * 那样），拆三次会把同一件事写三遍、漏一处就是「模型空着端点满着」这种半份答案。
-   */
   const listRouteOf = (
     method: string,
   ): ((params: Record<string, unknown>) => unknown) | undefined => {
@@ -109,7 +74,6 @@ function fakeApi(routes: Routes, calls: CallRecord[]): CommandApi {
   });
 }
 
-/** 一条模型（`config.json` 那一份文档里的条目；`name` 与 `endpointId` 手写时可以缺） */
 function modelDoc(id: string, name: string, overrides: Record<string, unknown> = {}) {
   return {
     id,
@@ -131,10 +95,6 @@ function endpointDoc(overrides: Record<string, unknown> = {}) {
   };
 }
 
-/** `config.get` 交回来的那一格（宿主那一侧的文件形状，不是归一之后那一份）：只有三份清单。
- *
- * 定位：这一层已经不再从 `config.get` 那一份里读偏好（它们走 `settings.get`），所以这一份只摆清单；
- * 下面的 `PREFERENCES()` 是给那些「要一整份 `AppConfig`」的老用例垫的。 */
 function configDoc(overrides: Partial<AppConfig> = {}): AppConfig {
   return {
     endpoints: [endpointDoc()],
@@ -145,7 +105,6 @@ function configDoc(overrides: Partial<AppConfig> = {}): AppConfig {
   };
 }
 
-/** 偏好那十一格的缺省（一份装一出厂的宿主：`test-support/settings.ts` 那一张表的读数） */
 function PREFERENCES() {
   return {
     language: "en",
@@ -162,7 +121,6 @@ function PREFERENCES() {
   } as const;
 }
 
-/** 一条助手定义的文档（`config.agents.*` 交回来的那一格） */
 function agentDoc(overrides: Partial<AgentDefinition> = {}): AgentDefinition {
   return {
     id: "default",
@@ -178,7 +136,6 @@ function agentDoc(overrides: Partial<AgentDefinition> = {}): AgentDefinition {
   };
 }
 
-/** `config.mcp.list` 的一行：一条服务器 + 它写在哪一层 */
 function mcpEntry(scope: string, server: Record<string, unknown>) {
   return { scope, server };
 }
@@ -189,10 +146,6 @@ function discoveryDoc(): { servers: ReturnType<typeof mcpEntry>[] } {
   };
 }
 
-/**
- * 一段会话的整行（`sessionViewSchema`，宿主那一侧 `session.list` / `session.open` / `_session`
- * 那一片逐格同形）。
- */
 function sessionView(overrides: Partial<SessionView> = {}): SessionView {
   return {
     id: "sess-1",
@@ -205,14 +158,12 @@ function sessionView(overrides: Partial<SessionView> = {}): SessionView {
     modelId: "m1",
     thinkingLevel: null,
     lineage: null,
-    // 时间一律 epoch 毫秒
     createdAt: Date.parse("2026-10-01T00:00:00.000Z"),
     updatedAt: Date.parse("2026-10-01T00:00:00.000Z"),
     ext: {},
     alive: true,
     queued: 0,
     handingOff: false,
-    // 交接那一颗模块认领的三格（`sessionRowSchema` 之外的声明合并）：行上必在
     autoHandoff: false,
     handoffThreshold: null,
     guardThreshold: null,
@@ -220,16 +171,10 @@ function sessionView(overrides: Partial<SessionView> = {}): SessionView {
   };
 }
 
-/**
- * 宿主 `workspace.list` 的一行（`cwd` 是它那台机器上的路径，时间一律 epoch 毫秒）。
- *
- * 没有「目录还在不在」那一格（宿主不报），所以第三个参数只是给用例标一下意图，不再进对象。
- */
 function workspaceRow(id: string, cwd: string, name = id) {
   return { id, name, cwd, createdAt: Date.parse("2026-10-01T00:00:00.000Z") };
 }
 
-/** `workspace.reload` 的一份回执（`/reload` 那一句文案读的就是它） */
 function reloadReport(overrides: Partial<WorkspaceReload> = {}): WorkspaceReload {
   return {
     workspaceId: "ws-1",
@@ -244,20 +189,12 @@ function reloadReport(overrides: Partial<WorkspaceReload> = {}): WorkspaceReload
   };
 }
 
-/**
- * 会话那一面的替身：只造命令层真正读的那几格（其余成员由真的 `ChatSession` 提供，命令层一个
- * 都不碰）。所以这里能直接用，而不必逐个补空。
- *
- * 动作的替身会把自己那一格改掉（置顶翻了、名字换了、模型换了）：命令层上屏的那句话读的是动作之后
- * 那一刻，替身不改就等于用一个永远不变的行去验「改完说什么」。
- */
 interface SessionStub {
   sessionId: string;
   name: string;
   view: SessionView;
   workspaceId: string;
   agentId: string;
-  /** 那三档（`null` = 读数还没回来）：`/model` `/think` 忙时那一问看它 */
   state: SessionState | null;
   hidden: {
     pinned: boolean | null;
@@ -273,7 +210,6 @@ interface SessionStub {
   get alive(): boolean | null;
   get inboxPending(): number;
   get messages(): readonly AgentNS.Message[];
-  /** 投一条消息（`/low` 走这一手）：记账留着，用例从 `calls` 里读「哪一句、哪一档」 */
   send: (content: AgentNS.MessageContent, options?: SendOptions) => Promise<SendReceipt>;
   pin: (pinned?: boolean) => Promise<void>;
   rename: (name: string) => Promise<void>;
@@ -309,13 +245,11 @@ function sessionStub(overrides: SessionOverrides = {}): SessionStub {
     view,
     workspaceId: view.workspaceId,
     agentId: view.agentId,
-    // 缺省「不知道忙不忙」：要验忙时那一问的用例自己改成 `working`
     state: null,
     hidden: {
       pinned: pinned ?? view.pinned,
       modelId: modelId === undefined ? view.modelId : modelId,
       thinkingLevel: thinkingLevel === undefined ? view.thinkingLevel : thinkingLevel,
-      // 缺省这一段有活物、排队区是空的（`/kill` 那一组按需覆盖）
       alive: alive === undefined ? true : alive,
       inboxPending: inboxPending ?? 0,
       messages: messages ?? [
@@ -342,13 +276,11 @@ function sessionStub(overrides: SessionOverrides = {}): SessionStub {
     get messages() {
       return this.hidden.messages;
     },
-    // `/low` 那一手：投进去那一条的身份（这一层只关心递给它什么，回执给一份完整形状）
     send: vi.fn(async (_content: AgentNS.MessageContent, _options?: SendOptions) => ({
       sessionId: stub.sessionId,
       messageId: "m-sent",
       warnings: [] as string[],
     })),
-    // 不给参数就是翻转（宿主那一条的口径）：替身照它办
     pin: vi.fn(async (value?: boolean) => {
       stub.hidden.pinned = value ?? !stub.hidden.pinned;
     }),
@@ -366,19 +298,12 @@ function sessionStub(overrides: SessionOverrides = {}): SessionStub {
     handoffStart: vi.fn(async () => ({ sessionId: "sess-1" })),
     cost: vi.fn(async () => ({ messages: 3, assets: 1 })),
     remove: vi.fn(async () => ({ messages: 3, assets: 1, inbox: 0, sessions: 1 })),
-    // 缺省：盘上那几份都没变（`/reload` 那一组按需覆盖成别的形状）
     reload: vi.fn(async () => reloadReport()),
     ...rest,
   };
   return stub;
 }
 
-/**
- * 缺省打桩：一条「哪都能问一句」的路由表，单个用例按需覆盖。
- *
- * 偏好那一半是 `settings.get` / `settings.set`（新形状）：一张登记表，写一格之后那张表跟着变
- * （与真宿主同一个读数：`null` 就是恢复默认、那一行回到它的 `default`）。
- */
 function baseRoutes(): Routes {
   const rows = settingRows({ defaultAgent: "default" });
   return {
@@ -392,7 +317,6 @@ function baseRoutes(): Routes {
     "config.agents.list": () => [agentDoc()],
     "config.agents.update": () => ({ definition: agentDoc() }),
     "config.mcp.list": () => discoveryDoc(),
-    // `session.list` 的出参是 `{ sessions }`（顺序宿主排好：置顶优先 + 最后动过的时刻倒序）
     "session.list": () => ({
       sessions: [
         sessionView({ id: "sess-1", sessionId: "sess-1", name: "会话一" }),
@@ -412,13 +336,9 @@ function createHost(
   options: {
     session?: SessionOverrides;
     routes?: Routes;
-    /** 这次连的是哪台宿主（`/ws` 靠它分辨本机与远端）；缺省本机 */
     localHost?: boolean;
-    /** 这一条连接是怎么连上的（`/upgrade` 只在本机那一台上做得了）；缺省本机 */
     hostMode?: "local" | "remote";
-    /** 这一台装了哪几颗模块（`host.initialize` 的快照）；缺省不给 = 全露 */
     modules?: readonly string[];
-    /** 本进程挂着的会话（`/sessions` 的两处数据之一，缺省一段也没有） */
     liveSessions?: CommandLiveSession[];
   } = {},
 ): {
@@ -437,7 +357,6 @@ function createHost(
   const host: ChatCommandHost = {
     session: session as unknown as ChatSession,
     api: fakeApi(routes, calls),
-    // 本机那几句话的去处：`/lang` 写偏好失败那一句（这一组不关心它说了什么，但要能说得出去了哪儿）
     logger: (line) => logs.push(line),
     notice: (text, tone) => notices.push({ text, tone }),
     clearTranscript: vi.fn(),
@@ -451,24 +370,17 @@ function createHost(
     },
     openWizard: vi.fn(async () => {}),
     openKeyEditor: vi.fn(async () => {}),
-    // 「让这个端点的密钥就位」：缺省「配不上」（`/model` 那组用例按需覆写成 `true`）
     ensureKey: vi.fn(async () => false),
     doExit: vi.fn(async () => {}),
-    // 覆盖层入口是一个异步口（命令层拿不到 React setter）：默认「没人作答」，
-    // 需要作答的用例自己替换它。
     pick: vi.fn(async () => null),
     showDetail: vi.fn(async () => {}),
-    // 表单那个口（`/form` 用它）：默认「没有填」，需要看内容的用例自己替换
     askForm: vi.fn(async () => ({ action: "cancel" as const })),
-    // 换会话的两个口子（`/new` / `/sessions`）：会话归进程所有，命令层只说「换成哪一段」
     newSession: vi.fn(async () => "conv-new"),
     liveSessions: options.liveSessions ?? [],
-    // `/delete` 删完之后把这一段从登记里摘掉（注册表的口子；这一组只看它调没调、传的哪一段）
     dropSession: vi.fn(),
     setInputText: vi.fn(),
     refreshLocale: vi.fn(),
     localHost: options.localHost ?? true,
-    // 这一组用例连的是本机那一台（发现文件 + 拉起）：`/upgrade` 那一支只在它上面做得了
     hostMode: options.hostMode ?? "local",
     enterWorkspace: vi.fn(async () => {}),
     ...(options.modules === undefined ? {} : { modules: options.modules }),
@@ -476,17 +388,12 @@ function createHost(
   return { host, session, calls, notices, logs };
 }
 
-/** 接管选择器：记下标题 / 标签 / 提示 / 值并立即作答（不真弹覆盖层） */
 function capturePick(host: ChatCommandHost, answer: string | null) {
   const seen = {
     title: "",
     labels: [] as string[],
     hints: [] as (string | undefined)[],
-    // `value` 也记一份：有些项的值是命令层自己定的哨兵（比如「清掉」），用例要从这儿取回来，
-    // 而不是把哨兵值在用例里再写一遍
     values: [] as string[],
-    // 第三格（附加项）：`/sessions` 与 `/load` 拿 `initialValue` 把光标先放到当前那一段上，
-    // 其余选择器不传（`undefined`）
     options: undefined as PickOptions | undefined,
   };
   host.pick = async (title, items, options) => {
@@ -500,7 +407,6 @@ function capturePick(host: ChatCommandHost, answer: string | null) {
   return seen;
 }
 
-/** 多级选择器：按顺序把答案交回去，并把每一级看到的东西记下来 */
 function capturePicks(host: ChatCommandHost, answers: Array<string | null>) {
   const seen: Array<{
     title: string;
@@ -526,7 +432,6 @@ function capturePicks(host: ChatCommandHost, answers: Array<string | null>) {
 const texts = (notices: Array<{ text: string }>) => notices.map((n) => n.text).join("\n");
 const methods = (calls: CallRecord[]) => calls.map((call) => call.method);
 
-/** 界面上那个时刻（本地时区 HH:MM）：与命令层 `clockOf` 同一把尺子，不追时区 */
 function clock(at: number): string {
   const date = new Date(at);
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -539,17 +444,13 @@ describe("/new：开新的一段，不打断当前那一段", () => {
 
     await runCommand("new", "/new", host);
 
-    // 开新会话的路走注册表：原地 `adopt` 会把这一段会话挪到新会话上，旧那段就丢订阅了
     expect(host.newSession).toHaveBeenCalledTimes(1);
     expect(host.clearTranscript).not.toHaveBeenCalled();
-    // 换屏时把「已开始新会话」带到新屏（旧屏的通知栏跟着卸载了）
     expect(host.exit).toHaveBeenCalledWith({
       load: { sessionId: "conv-new" },
       notice: t("cmd.new.started"),
     });
-    // 走重挂载这一支就不会再就地弹一句话（新屏会自己说）
     expect(notices).toEqual([]);
-    // 当前那一段的会话一个动作都没被叫：没在它身上开新会话
     expect(session.setModel).not.toHaveBeenCalled();
   });
 });
@@ -582,7 +483,6 @@ describe("/sessions：列会话与切换", () => {
   it("行从 `session.list` 来（按当前项目）；挂着的那一段多说出具体那一句（`phaseText`）", async () => {
     const { host, calls } = createHost({
       routes: {
-        // 行上那几格是宿主现算的：`sess-2` 正在跑
         "session.list": () => ({
           sessions: [
             sessionView({ id: "sess-1", sessionId: "sess-1", name: "会话一" }),
@@ -605,25 +505,16 @@ describe("/sessions：列会话与切换", () => {
 
     await runCommand("sessions", "/sessions", host);
 
-    // 一次 `session.list`，入参是当前这一段的项目
     expect(calls).toEqual([
       { method: "session.list", verb: "query", params: { workspaceId: "ws-1" } },
     ]);
-    // 挂着的那一段（`sess-2`）说得出正在跑的具体那一句，还有本地压着的条数
     expect(seen.hints[1]).toContain("正在写回复");
     expect(seen.hints[1]).toContain(t("cmd.sessions.inboxPending", { n: 2 }));
-    // 没挂着的那一段（`sess-1`）：行上说我活着、没在干活（`state` 那一格没出现），
-    // 于是状态那一段一个字也不说 —— 不猜它在干什么
     expect(seen.hints[0]).not.toContain(t("cmd.sessions.working"));
     expect(seen.hints[0]).not.toContain(t("cmd.sessions.inboxPending", { n: 2 }));
     expect(seen.hints[0]).not.toContain(t("cmd.sessions.workspace", { name: "项目一" }));
   });
 
-  /**
-   * 每一段都要说出自己此刻在干什么：事实读的是 `session.list` 那一行上现算的那几格
-   * （`alive` / `state` / `queued`），不是只认本进程 enter 过的那几段（`liveSessions` 里那几段 ——
-   * 没切过去过的行在那里根本没有，而它们就在表上占着一行）。
-   */
   it("不在本进程那一批里的行也带状态（行上的 alive / state / queued 就是「此刻」）", async () => {
     const { host } = createHost({
       routes: {
@@ -638,22 +529,18 @@ describe("/sessions：列会话与切换", () => {
         }),
       },
     });
-    // `liveSessions` 是空的：这五行本进程一段都没开过
     const seen = capturePick(host, null);
 
     await runCommand("sessions", "/sessions", host);
 
     expect(seen.hints[0]).toContain(t("cmd.sessions.working"));
     expect(seen.hints[1]).toContain(t("cmd.sessions.queued"));
-    // 行上那个 `queued` 就是「还压着几条」：不在本进程里的行也说得出
     expect(seen.hints[1]).toContain(t("cmd.sessions.inboxPending", { n: 2 }));
     expect(seen.hints[2]).toContain(t("cmd.sessions.idle"));
-    // 没起来的那一段：说「未运行」，不说「闲着」，也不说压着几条
     expect(seen.hints[2]).not.toContain(t("cmd.sessions.dead"));
     expect(seen.hints[3]).toContain(t("cmd.sessions.dead"));
     expect(seen.hints[3]).not.toContain(t("cmd.sessions.idle"));
     expect(seen.hints[3]).not.toContain(t("cmd.sessions.inboxPending"));
-    // 正在交接：借用现成那一句（没有就另造一条词的事不在这里干）
     expect(seen.hints[4]).toContain(t("phase.handoff"));
   });
 
@@ -734,14 +621,11 @@ describe("/sessions：列会话与切换", () => {
 
     await runCommand("sessions", "/sessions", host);
 
-    // 本地那一份比行上的快照更贴近此刻：有就报它，不把两个数都印出来
     expect(seen.hints[0]).toContain(t("cmd.sessions.inboxPending", { n: 2 }));
     expect(seen.hints[0]).not.toContain(t("cmd.sessions.inboxPending", { n: 5 }));
-    // 本地压着 0 条时退回行上的 `queued`
     expect(seen.hints[1]).toContain(t("cmd.sessions.inboxPending", { n: 4 }));
   });
 
-  /** 默认项：`/sessions` 的第三个参数里带着当前那一段的 id（光标先压在它自己身上） */
   it("默认选中当前这一段：把当前会话的 id 作为 `initialValue` 交给选择器", async () => {
     const { host, notices } = createHost();
     const seen = capturePick(host, "sess-1");
@@ -749,7 +633,6 @@ describe("/sessions：列会话与切换", () => {
     await runCommand("sessions", "/sessions", host);
 
     expect(seen.options).toEqual({ initialValue: "sess-1" });
-    // 回车即落在它自己身上：走「已是当前会话」那条分支，不重挂载
     expect(texts(notices)).toBe(t("cmd.sessions.already"));
     expect(host.exit).not.toHaveBeenCalled();
   });
@@ -775,7 +658,6 @@ describe("/sessions：列会话与切换", () => {
   it("当前那一段不在列表里时：`initialValue` 依旧是它，而它不在 `values` 里（选择器退回第一行）", async () => {
     const { host } = createHost({
       routes: {
-        // 跨项目没搜到 / 它被删了：表上就是没有 `sess-1`
         "session.list": () => ({
           sessions: [
             sessionView({ id: "s-1", name: "一号" }),
@@ -792,11 +674,6 @@ describe("/sessions：列会话与切换", () => {
     expect(seen.values).not.toContain(seen.options?.initialValue);
   });
 
-  /**
-   * `--all` 是全库那一档：宿主那一条不给 `workspaceId` 就是全仓，而且它已经排好序（置顶优先 +
-   * 最后动过的时刻倒序）。客户端只剩一件事 —— 把 `workspaceId` 换成项目名：列表上那一行要印得出
-   * 人认得的名字。
-   */
   it("`--all` / `-a`：一次不带项目的 `session.list` + 一次 `workspace.list`（只为取项目名），顺序照宿主给的", async () => {
     const { host, calls } = createHost({
       routes: {
@@ -820,7 +697,6 @@ describe("/sessions：列会话与切换", () => {
       "session.list:{}",
       "workspace.list:{}",
     ]);
-    // 顺序是宿主给的那一份，这一层一次都不排：两处各排一次，某天次序改了就只剩一处认新口径
     expect(seen.labels).toEqual(["置顶的那段", "刚聊过的那段"]);
     expect(seen.hints[0]).toContain(t("cmd.sessions.pinned"));
     expect(seen.hints[0]).toContain(t("cmd.sessions.workspace", { name: "项目一" }));
@@ -890,11 +766,9 @@ describe("/sessions：列会话与切换", () => {
     }
   });
 
-  /** 死掉的那一段（`alive === false`）也在列表里：切过去只是看，要发话才会重新叫起来 */
   it("死掉的那一段也在列表里（切过去只是看，要发话才会重新叫起来）", async () => {
     const { host } = createHost({
       routes: {
-        // 行上那几格是宿主现算的那一份：`sess-2` 没有活物
         "session.list": () => ({
           sessions: [
             sessionView({ id: "sess-1", sessionId: "sess-1", name: "会话一" }),
@@ -918,7 +792,6 @@ describe("/sessions：列会话与切换", () => {
     await runCommand("sessions", "/sessions", host);
 
     expect(seen.hints[1]).toContain(t("cmd.sessions.dead"));
-    // 死了就没有「在干什么」那一句，但还压着几条照样说
     expect(seen.hints[1]).not.toContain(t("cmd.sessions.idle"));
     expect(seen.hints[1]).toContain(t("cmd.sessions.inboxPending", { n: 3 }));
   });
@@ -944,15 +817,9 @@ describe("/back：按消息 id 撤回，内容回填输入框", () => {
 
     expect(seen.values).toEqual(["u-2", "u-1"]);
     expect(seen.labels).toEqual(["第二条", "第一条"]);
-    // 其它选择器不传默认项（第 0 行）：只有会话切换那两处（`/sessions` / `/load`）带了 `initialValue`
     expect(seen.options).toBeUndefined();
   });
 
-  /**
-   * 换屏那一格**不带**消息表：撤回的摘除是宿主随后那一片 `_message_removed` 落到镜像上的事，
-   * 这一句调用那一刻的镜像还是旧的 —— 递过去等于让新屏先照它画一遍要撤回的那几条，再自己擦。
-   * 新屏本来就是一个订阅者，照旧自己从镜像读。
-   */
   it("撤回后重挂载：带上此刻的会话 id 与被撤回的内容，不带一份过时的消息表", async () => {
     const { host, session } = createHost();
     capturePick(host, "u-2");
@@ -965,10 +832,8 @@ describe("/back：按消息 id 撤回，内容回填输入框", () => {
       sessionId: "sess-1",
       initialInput: "第二条",
       initialAssetIds: [],
-      // 条数用回执里那一个（删掉几条是宿主数的）
       notice: t("cmd.back.done", { n: 2 }),
     });
-    // 上面那一比是逐格比的：真的多带一格 `messages` 就会红（不另写一条「没有那一格」）
   });
 
   it("带图的那条：素材按原顺序跟着回填一起交回输入框", async () => {
@@ -1002,7 +867,6 @@ describe("/back：按消息 id 撤回，内容回填输入框", () => {
 
     await runCommand("back", "/back", host);
 
-    // 那几张的 id 由 `session.rewind` 从正文里认出来（今天正文里那一格是 `{ type: "image", assetId }`）
     expect(host.exit).toHaveBeenCalledWith({
       restart: true,
       sessionId: "sess-1",
@@ -1075,7 +939,6 @@ describe("/load：列表来自 session.list，选中后换会话", () => {
     expect(seen.values).toEqual(["sess-1", "sess-2"]);
   });
 
-  /** 默认项：`/load`（含 `--all`）也把光标先压在当前那一段上，回车即落在它自己身上 */
   it("默认选中当前这一段：把当前会话的 id 作为 `initialValue` 交给选择器", async () => {
     for (const raw of ["/load", "/load --all", "/load -a"]) {
       const { host } = createHost();
@@ -1124,7 +987,6 @@ describe("/load：列表来自 session.list，选中后换会话", () => {
     expect(calls.map((call) => `${call.method}:${JSON.stringify(call.params)}`)).toEqual([
       "session.list:{}",
     ]);
-    // 每条带上它属于哪个项目（`--all` 那一档的提示说的就是这件事）
     expect(seen.hints).toEqual([
       t("cmd.load.hintAll", { workspace: "ws-1", id: "s-1" }),
       t("cmd.load.hintAll", { workspace: "ws-2", id: "s-2" }),
@@ -1181,7 +1043,6 @@ describe("/load：列表来自 session.list，选中后换会话", () => {
     await runCommand("load", "/load", host);
 
     expect(seen.labels).toContain(t("cmd.sessions.archived", { name: "上一段" }));
-    // 每次现问：两次命令 = 两次 `session.list`
     expect(methods(calls)).toEqual(["session.list", "session.list"]);
   });
 
@@ -1224,12 +1085,6 @@ describe("/load：列表来自 session.list，选中后换会话", () => {
   });
 });
 
-/**
- * 「处理中不可用」那道门（`CommandMeta.needsIdle`）。
- *
- * 判据是**会话那一面折出来的三档**（`state`），不是流上那一片 `status`：`status` 的 `unknown` 不是
- * 「闲」，拿它判「能不能改模型」，一条看不见的会话会被放行，而宿主那一侧紧接着就会拒。
- */
 describe("忙时禁用", () => {
   it("`/back` 处理中不可用：不弹选择器，一个 procedure 都不发", async () => {
     const { host, calls, notices } = createHost({
@@ -1275,11 +1130,6 @@ describe("忙时禁用", () => {
     expect(calls).toEqual([]);
   });
 
-  /**
-   * `pending` 不是闲着：本批收口了，但队列里那几条还没被取走 —— 它们下一批就会拿新参数去跑。
-   * 所以这几条命令在 `pending` 上与 `working` 同一道门，一条规则，不按命令再分一次。
-   *（这一档旧版叫 `queued`，内核今天叫 `pending`。）
-   */
   it("有活压着没跑（state 是 pending）时同样拦：不是「闲着」", async () => {
     for (const [name, raw] of [
       ["back", "/back"],
@@ -1315,18 +1165,11 @@ describe("忙时禁用", () => {
 
     await runCommand("ws", "/ws", host);
 
-    // 没被那道门拦住：选择器真弹了，也确实切了
     expect(seen.values).toEqual(["ws-1"]);
     expect(texts(notices)).toContain(t("cmd.ws.switched", { name: "项目一", path: "/tmp/one" }));
   });
 });
 
-/**
- * `/pin` 只碰 `pinned` 一个格子：列表怎么排（置顶优先 + 最后动过的时刻倒序）是宿主的事。
- *
- * 不给参数就是**翻转**（宿主那一条的口径）：所以今天这一条不再先读一遍当前行再传反值 ——
- * 那一次读是旧版为了自己算反值才有的。
- */
 describe("/pin：仅生成 pinned 一个字段，顺序归宿主", () => {
   it("无参：交给宿主的翻转（`pin()` 不带参数），不先读一遍现状", async () => {
     const { host, session, calls } = createHost();
@@ -1334,9 +1177,7 @@ describe("/pin：仅生成 pinned 一个字段，顺序归宿主", () => {
     await runCommand("pin", "/pin", host);
 
     expect(session.pin).toHaveBeenCalledWith(undefined);
-    // 一个 procedure 都不发：这一条落的是会话那一面的一手
     expect(calls).toEqual([]);
-    // 替身照宿主的翻转办（false → true）：上屏那一句读的是动作之后那一刻的行
     expect(session.pinned).toBe(true);
   });
 
@@ -1354,7 +1195,6 @@ describe("/pin：仅生成 pinned 一个字段，顺序归宿主", () => {
     await runCommand("pin", "/pin on", host);
     await runCommand("pin", "/pin off", host);
 
-    // `on` 与 `off` 各发一次自己的值：`undefined` 才是翻转
     expect(session.pin).toHaveBeenNthCalledWith(1, true);
     expect(session.pin).toHaveBeenNthCalledWith(2, false);
   });
@@ -1387,22 +1227,14 @@ describe("/pin：仅生成 pinned 一个字段，顺序归宿主", () => {
   });
 });
 
-/**
- * `/low`：把正文按**低优先级**投出去（`SendOptions.priority`：等手上这一轮跑完再取）。
- *
- * 只钉三件事：正文就是 `/low` 后面那串、档位那一格是 `"low"`；空正文一条请求都不发（也不退回普通
- * 发送）；发送失败原话上屏（走 `runCommand` 那道兜底，不吞）。
- */
 describe("/low：正文按低优先级投出", () => {
   it('`/low 内容`：`session.send` 收到（正文，`{ priority: "low" }`），宿主一条过程都不发', async () => {
     const { host, session, calls } = createHost();
 
     await runCommand("low", "/low 等一下再看这个", host);
 
-    // 正文就是后面那串；档位那一格只给 `priority`（不另带 source / idempotencyKey 那些）
     expect(session.send).toHaveBeenCalledTimes(1);
     expect(session.send).toHaveBeenCalledWith("等一下再看这个", { priority: "low" });
-    // 回执 / 镜像 / baseline 都在 `session.send` 那一层：命令层不再多发一条过程
     expect(calls).toEqual([]);
   });
 
@@ -1441,11 +1273,6 @@ describe("/low：正文按低优先级投出", () => {
   });
 });
 
-/**
- * 思考档位那几趟读：档位表在配置的模型行上（`reasoningLevels`），「这一段选中的是哪一档」在会话行
- * 上。定义那一侧的判据在 `reasoning-effort.ts` 的 `agentThinkingOf` 一处，会话那一侧把行上那一格
- * 摆成定义那一格的形状交给它（见 `handlers.ts` 的 `sessionThinkingOf`）。
- */
 function effortRoutes(definition: AgentDefinition) {
   const config = configDoc({
     models: [
@@ -1466,9 +1293,7 @@ describe("/model：三档作用级别各写各的那一层", () => {
 
     await runCommand("model", "/model m2", host);
 
-    // 两件事今天是一条过程，只给模型那一格（档位那一格不动）
     expect(session.setModel).toHaveBeenCalledWith({ modelId: "m2" });
-    // 读那四条各一次（三份清单各一条 + 偏好那条），没有另外改 AgentDefinition 或全局兜底
     expect(methods(calls).sort()).toEqual([
       "models.endpoints.list",
       "models.image.list",
@@ -1485,11 +1310,6 @@ describe("/model：三档作用级别各写各的那一层", () => {
     });
   });
 
-  /**
-   * 写定义那一趟**不**再重读这一段：今天 `ChatSession.reload` 是 `workspace.reload`（项目那一档的
-   * 事），而「改了定义之后那几段活会话怎么办」归宿主 —— `config.agents.update` 自己把用着这条定义
-   * 的会话重装一遍。
-   */
   it("--agent / -a：写助手定义，客户端不再自己刷这一段", async () => {
     const { host, session, calls } = createHost();
 
@@ -1546,7 +1366,6 @@ describe("/model：三档作用级别各写各的那一层", () => {
     await runCommand("model", "/model m1", host);
 
     expect(session.setModel).not.toHaveBeenCalled();
-    // 行上那一格与定义上那一格是同一个 → 这一段用的是助手定义那一档
     expect(notices.at(-1)).toEqual({
       text: t("cmd.model.already", { scope: t("cmd.model.scope.agent"), id: "m1" }),
       tone: "info",
@@ -1564,7 +1383,6 @@ describe("/model：三档作用级别各写各的那一层", () => {
     expect(seen[0]!.values).toEqual(["ep-main"]);
     expect(seen[0]!.hints).toEqual([t("cmd.model.endpointHint", { count: 2 })]);
     expect(seen[1]!.values).toEqual(["m1", "m2"]);
-    // 当前那一台挂着「现在」这一句
     expect(seen[1]!.labels[0]).toBe(`模型一${t("common.current")}`);
   });
 
@@ -1687,7 +1505,6 @@ describe("/think：会话行与助手定义两个作用级别", () => {
 
     await runCommand("think", "/think default", host);
 
-    // `null` 在 `session.setModel` 那一路有明确的意思（跟随定义上那个档位），所以它必须照发
     expect(session.setModel).toHaveBeenCalledWith({ thinkingLevel: null });
   });
 
@@ -1773,7 +1590,6 @@ describe("/think：会话行与助手定义两个作用级别", () => {
 
       await runCommand("think", raw, host);
 
-      // 档位现状那一句在标题里（`thinkingView` 交出来的那一个词）
       expect(seen[0]!.title).toBe(t(key, { level: t("effort.default") }));
     }
   });
@@ -1942,15 +1758,6 @@ describe("/mcp：入口作用域看 mcp.list 的 scope", () => {
     });
   });
 
-  /**
-   * 这条过程调不到的时候：宿主没装 `mcp` 那一颗（`procedure-missing`），或者这一版不认得那张表。
-   *
-   * 断的是「**宿主那一句话上了屏、向导一个都没弹**」这一件事 —— 不是失败的类型名。走表之后那一次失败
-   * 是 `ClientError`（有分类、有码、有宿主给的成品句子），`runCommand` 把它原句折进「命令失败」那一句。
-   *
-   * 入口该不该先露出来是菜单的事（`HostHandles.modules` 那一份快照）：没装那一颗时用户不该先看见
-   * `/mcp`、按下去才撞上这一句。那一格不在命令层（命令层没有快照），记在这一包的答复里。
-   */
   it("宿主没有这一条过程（没装 mcp 那一颗）：那句话说上屏，向导不弹", async () => {
     const { host, notices } = createHost({
       routes: {
@@ -1981,7 +1788,6 @@ describe("/mcp：入口作用域看 mcp.list 的 scope", () => {
 
 describe("/lang：语言是用户的属性，不是连接的属性", () => {
   afterEach(() => {
-    // 这一组会把界面语言真切到对面去：切完还原（`/lang` 走的是 `setLocale`）
     setLocale(DEFAULT_LOCALE);
     vi.restoreAllMocks();
   });
@@ -2199,15 +2005,10 @@ describe("/help：说明就是命令表里的本地词条", () => {
     const text = texts(notices);
     expect(text).toContain(t("cmd.help.title"));
     expect(text).toContain(t("cmd.new.desc"));
-    // 别名也印出来（`/back /revert` 是一行）
     expect(text).toContain(t("cmd.new.desc"));
     expect(text).toMatch(/\/back \/revert/);
   });
 
-  /**
-   * `/help` 与斜杠菜单是同一份：两处各筛一次，就会有一处把宿主没装的那几条印出来。
-   * 快照那一格的来源是 `HostHandles.modules`（拼 `ChatCommandHost` 那一处递进来）。
-   */
   it("按宿主的模块快照印：没装 handoff 那一颗时不印 /handoff，/mcp 照样在", async () => {
     const { host, notices } = createHost({ modules: ["mcp"] });
 
@@ -2217,17 +2018,12 @@ describe("/help：说明就是命令表里的本地词条", () => {
     expect(text).toMatch(/\/mcp/);
     expect(text).not.toMatch(/\/handoff/);
     expect(text).not.toMatch(/\/migrate/);
-    // 客户端自己的那几条一条都不少（`/help` 自己也在里面）
     expect(text).toMatch(/\/help/);
     expect(text).toMatch(/\/new/);
   });
 });
 
 describe("/version：客户端内联的那一版 + 宿主那一份读数", () => {
-  /**
-   * 宿主那三格（host / sdk / core）由 `host-status.ts` 的 `readHostStatus` 读（与 `--server-status`
-   * 同一份读数）：这一份数据根上没有宿主，所以那一支走的是「问不到」—— 三格写「未知」，命令不失败。
-   */
   it("问不到宿主：那三格写「未知」，命令不失败", async () => {
     const { host, notices } = createHost();
 
@@ -2247,11 +2043,6 @@ describe("/version：客户端内联的那一版 + 宿主那一份读数", () =>
 });
 
 describe("/reload：让宿主重新读这个项目，再把回执说给人听", () => {
-  /**
-   * 回执与旧版那三个数（`total` / `refreshed` / `failed`）不是同一份：今天一条只对一个项目，答的是
-   * 「这一趟实际看见什么」。上屏的是两句成品话：有没有东西被重装（`live`）与核心自己那两份读成了
-   * 没有（`errors`）；模块自己那几份不在回执里（它自己的事归它自己说）。
-   */
   it("刷新成了：一句成品话，没有别的行", async () => {
     const { host, session, notices } = createHost();
 
@@ -2301,11 +2092,9 @@ describe("/reload：让宿主重新读这个项目，再把回执说给人听", 
 
     await runCommand("reload", "/reload", host);
 
-    // 两句：这一趟刷了（`done`）与没读成的那一份为什么 —— 一份读不动不是整条失败，所以不上 error 色
     const text = texts(notices);
     expect(text).toContain(t("cmd.reload.done"));
     expect(text).toContain(t("cmd.reload.errors", { reasons: reason }));
-    // 没读成的那两份一起，只出那一行、一条原因也不丢
     expect(text.split("\n")).toHaveLength(2);
   });
 
@@ -2372,7 +2161,6 @@ describe("宿主拒绝：一条通知，不是一条未处理的 rejection", () 
       text: t("cmd.failed", { name: "new", error: "workspace missing" }),
       tone: "error",
     });
-    // 没开成就没有「换屏」这回事
     expect(host.exit).not.toHaveBeenCalled();
   });
 
@@ -2445,7 +2233,6 @@ describe("宿主拒绝：一条通知，不是一条未处理的 rejection", () 
 
 describe("/ws：列 / 选 / 新建", () => {
   beforeEach(() => {
-    // 记忆是落盘的：每条用例从「本机没记过」开始
     rmSync(pathsFor(zen.dir).cliDir, { recursive: true, force: true });
   });
 
@@ -2645,7 +2432,6 @@ describe("/ws delete：先摆代价、再一次确认、连带删会话", () => 
         "session.list": () => ({ sessions: [sessionView({ id: "sess-1", workspaceId: "ws-1" })] }),
         "workspace.remove": () => ({ sessions: ["s-x"], messages: 1, inbox: 0 }),
       },
-      // 当前那一段挂在 ws-1 上，删的是 ws-2
       session: { view: sessionView({ id: "sess-1", workspaceId: "ws-1" }) },
     });
     capturePick(host, "yes");
@@ -2809,7 +2595,6 @@ describe("moveAfterGone：一段会话没了之后往哪儿去", () => {
       },
     );
 
-    // 一次不带项目的 `session.list` 就够（项目名这一档用不上，`/load --all` 把项目印在提示里的那一格是 id）
     expect(methods(calls)).toEqual(["session.list"]);
     expect(calls[0]!.params).toEqual({});
     expect(host.exit).toHaveBeenCalledWith({
@@ -2819,10 +2604,6 @@ describe("moveAfterGone：一段会话没了之后往哪儿去", () => {
   });
 });
 
-/**
- * `/kill` 关掉的是**任意一段**（带 id 或名字时不是当前这一段），所以它落的是命令层的
- * `session.close` 那一条过程，不是 `ChatSession.close()` 那一手。
- */
 describe("/kill：先摆代价、再关那一段、不换屏", () => {
   it("不带参数 = 关当前这一段：代价说清排队区几条会作废，并且只调 `session.close`", async () => {
     const { host, session, calls, notices } = createHost({
@@ -2898,7 +2679,6 @@ describe("/kill：先摆代价、再关那一段、不换屏", () => {
     await runCommand("kill", "/kill 别的那段", host);
 
     expect(seen.title).toBe(t("cmd.kill.title", { name: "别的那段", pending: 2 }));
-    // 那一份快照就是「问它此刻的样子」那一次往返
     expect(calls.filter((call) => call.method === "session.open")).toHaveLength(1);
   });
 
@@ -2965,7 +2745,6 @@ describe("/kill：先摆代价、再关那一段、不换屏", () => {
 
     await runCommand("kill", "/kill", host);
 
-    // 只递了一次，没有重试
     expect(calls.filter((call) => call.method === "session.close")).toHaveLength(1);
     expect(notices.at(-1)).toEqual({
       text: t("cmd.failed", { name: "kill", error: "not-found: session-missing" }),
@@ -3000,7 +2779,6 @@ describe("/delete：先摆代价、再硬删、然后换一段", () => {
 
   it("确认：调 `session.remove`，上屏的数字用回执里的（不用自己数的那一份）", async () => {
     const { host, session, notices } = createHost({
-      // 这一项目里只剩它一段：`whenEmpty: stay` 那两支都进通知栏
       routes: { "session.list": () => ({ sessions: [] }) },
     });
     session.cost = vi.fn(async () => ({ messages: 3, assets: 1 }));
@@ -3009,7 +2787,6 @@ describe("/delete：先摆代价、再硬删、然后换一段", () => {
 
     await runCommand("delete", "/delete", host);
 
-    // 上屏用的是回执里那几个数（4 / 2），不是代价那一趟问来的（3 / 1）
     expect(texts(notices)).toContain(t("cmd.delete.done", { messages: 4, assets: 2 }));
   });
 
@@ -3316,10 +3093,6 @@ describe("/title：让模型给这一段重新起个名字", () => {
     expect(notices.at(-1)).toEqual({ text: t("cmd.title.unchanged"), tone: "info" });
   });
 
-  /**
-   * 回执的另一支：没起成的原因是「这几秒里行变了」（那期间用户自己改了名）。它与「模型没给出名字」
-   * 是两件事，不能合成一句 —— 说成模型没给，用户会以为是模型不行。
-   */
   it("没起成的原因是行变了：与「模型没给名字」分开说", async () => {
     const { host, session, notices } = createHost();
     session.retitle = vi.fn(async () => ({ name: null, why: "row-changed" as const }));

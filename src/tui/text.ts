@@ -36,7 +36,7 @@ export function wrapText(text: string, limit: number): string[] {
   return out.length > 0 ? out : [""];
 }
 
-export interface InputLayout {
+interface InputLayout {
   lines: string[];
   rowStarts: number[];
   cursorRow: number;
@@ -121,12 +121,7 @@ export function clipWidth(text: string, max: number): string {
   return `${out}…`;
 }
 
-/**
- * 按显示宽裁到不超 `max` 列，**不补省略号**（只丢字、不拆字素簇）。
- *
- * 输入框那几行不能拿 ink 的 `wrap="truncate"` 兜底：它补的 `…` 会顶掉光标前那个字。折行仍旧归
- * `layoutInput`；这里只做渲染前最后那道「万一还宽了一两列」的显示宽裁切。
- */
+// 不能拿 ink 的 wrap="truncate" 兜底：它补的 … 会顶掉光标前那个字
 export function clipCells(text: string, max: number): string {
   const limit = Math.max(0, max);
   if (displayWidth(text) <= limit) return text;
@@ -141,7 +136,6 @@ export function clipCells(text: string, max: number): string {
   return out;
 }
 
-/** 与 {@link clipCells} 相反：保留右边的尾巴（丢掉开头），同样不补省略号、不拆簇。 */
 export function clipCellsStart(text: string, max: number): string {
   const limit = Math.max(0, max);
   if (displayWidth(text) <= limit) return text;
@@ -158,12 +152,6 @@ export function clipCellsStart(text: string, max: number): string {
   return kept.reverse().join("");
 }
 
-/**
- * 整帧能用几行：用满终端行数（键位提示落在最后一行，底下不留空行）。
- *
- * 整帧高度等于终端行数时 ink 认这是全屏帧（`isFullscreen`），不再补末尾那个换行。副作用：退出那一刻
- * ink 会清一次屏（`shouldClearOnUnmount`），终端上不再留着刚才那一屏。
- */
 export function usableFrameRows(terminalRows: number): number {
   return Math.max(1, terminalRows);
 }

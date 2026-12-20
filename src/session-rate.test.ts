@@ -17,7 +17,6 @@ describe("estimateTokens（按字符估算）", () => {
   });
 
   it("混合文本按字符逐类累加", () => {
-    // 2 个中文（1.4）+ 4 个英文（1.0）
     expect(estimateTokens("中文abcd")).toBeCloseTo(2.4, 5);
   });
 });
@@ -31,9 +30,8 @@ describe("TokenRateMeter（实时 + 本轮平均）", () => {
   it("实时速率按滑动窗口算，不把更早的爆发算进来", () => {
     const meter = new TokenRateMeter();
     meter.begin(0);
-    meter.addDelta("x".repeat(40), 0); // 10 tok
-    meter.addDelta("x".repeat(40), 2000); // 再来 10 tok
-    // 窗口 = [0, 2000]，基准值是 t=0 的 10 → 窗口内 10 tok / 2s
+    meter.addDelta("x".repeat(40), 0);
+    meter.addDelta("x".repeat(40), 2000);
     expect(meter.snapshot(2000).live).toBeCloseTo(5, 5);
   });
 
@@ -59,22 +57,19 @@ describe("TokenRateMeter（实时 + 本轮平均）", () => {
     meter.addDelta("x".repeat(40), 3000);
     meter.setExact(50);
     meter.finish(3500);
-    // 真实 50 tok / 首字到末字 2s
     expect(meter.snapshot(3500)).toEqual({ live: null, average: 25, running: false });
   });
 
   it("没有真实用量时退回估算值", () => {
     const meter = new TokenRateMeter();
     meter.begin(0);
-    meter.addDelta("x".repeat(40), 1000); // 10 tok
-    meter.addDelta("x".repeat(40), 3000); // 累计 20 tok
+    meter.addDelta("x".repeat(40), 1000);
+    meter.addDelta("x".repeat(40), 3000);
     meter.finish(3500);
     expect(meter.snapshot(3500).average).toBeCloseTo(10, 5);
   });
 
   it("真实用量是「本轮累计」：同一帧重复给同一个值不会翻倍", () => {
-    // 多轮工具调用时这一批的产出 = 各条消息之和，由调用方加起来一次给出（30 + 20 = 50）。
-    // 若这里做成累加，同一次收尾被观察两帧就会翻成 100，所以语义是赋值。
     const meter = new TokenRateMeter();
     meter.begin(0);
     meter.addDelta("x".repeat(40), 1000);
@@ -83,7 +78,7 @@ describe("TokenRateMeter（实时 + 本轮平均）", () => {
     meter.setExact(50);
     meter.setExact(50);
     meter.finish(3000);
-    expect(meter.snapshot(3000).average).toBeCloseTo(25, 5); // 50 / 2s
+    expect(meter.snapshot(3000).average).toBeCloseTo(25, 5);
   });
 
   it("跨度太短时本轮平均为 null（算不出可信速率）", () => {

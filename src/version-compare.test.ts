@@ -50,11 +50,6 @@ describe("compareVersions", () => {
   });
 });
 
-/**
- * `/upgrade` 挑目标版本的那一步（「在所有发布标签里挑版本最高的」）。
- *
- * 用例名就是需求：alpha 比 latest 新时选 alpha；全都相等时选那个；畸形串跳过而不炸。
- */
 describe("pickNewest", () => {
   it("alpha 比 latest 新时选 alpha（发布常态）", () => {
     expect(pickNewest(["0.9.0", "1.0.0-alpha.23"])).toBe("1.0.0-alpha.23");

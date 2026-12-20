@@ -65,7 +65,6 @@ describe("resolveInvocation", () => {
 
   it("hook 缺参数 → usage（只是要看用法，不是错误）", () => {
     expect(resolveInvocation(["hook"], TTY)).toEqual({ kind: "hook", action: "usage" });
-    // `ai hook --help` 与 `ai hook` 等价：--help 被当选项吃掉，不该以非零码退出
     expect(resolveInvocation(["hook", "--help"], TTY)).toEqual({ kind: "hook", action: "usage" });
   });
 
@@ -102,7 +101,6 @@ describe("resolveInvocation", () => {
     expect(resolveInvocation(["--server-status", "随便说点什么"], TTY)).toEqual({
       kind: "server-status",
     });
-    // 管道场景下同样是诊断动作（不该因为没有 TTY 就退化成 stdio 提问）
     expect(resolveInvocation(["--server-status"], PIPE_OUT)).toEqual({ kind: "server-status" });
   });
 
@@ -131,10 +129,6 @@ describe("resolveInvocation", () => {
   });
 });
 
-/**
- * `--tui`：显式覆盖「有参数 → stdio」的规则。shell 钩子（`ai --tui --new -- "$@"`）靠它进 TUI，
- * 把敲错的命令当首条消息发给模型，而不是落到管道模式输出一段就退出。
- */
 describe("resolveInvocation / --tui（shell 钩子路径）", () => {
   it("全 TTY + 有参数 → tui，参数作为待发送的首条消息", () => {
     expect(resolveInvocation(["--tui", "gti", "status"], TTY)).toEqual({
@@ -172,13 +166,6 @@ describe("resolveInvocation / --tui（shell 钩子路径）", () => {
   });
 });
 
-/**
- * shell 钩子实际发出的 argv：`ai --tui --new -- "$@"`。
- *
- * `--` 是分界线：左边是 ai 自己的选项，右边是敲错的那条命令。少了它，命令里的 `--help` /
- * `--version` / `--server` 会被当成 ai 的选项（`gti --version` 于是打印版本、根本不进界面），
- * 首词是 `hook` 时还会真去写 rc 文件。
- */
 describe("resolveInvocation / shell 钩子的 argv（`--tui --new -- <原命令>`）", () => {
   const hookArgv = (...words: string[]) => ["--tui", "--new", "--", ...words];
 
@@ -229,9 +216,6 @@ describe("resolveInvocation / shell 钩子的 argv（`--tui --new -- <原命令>
   });
 });
 
-/**
- * `--new`：只影响 TUI 路径的「是否续接上一轮会话」，不改变模式判定本身。
- */
 describe("resolveInvocation / --new（强制新会话）", () => {
   it("全 TTY + 无参数 → tui + newSession", () => {
     expect(resolveInvocation(["--new"], TTY)).toEqual({ kind: "tui", newSession: true });
@@ -288,13 +272,6 @@ describe("resolveInvocation / --new（强制新会话）", () => {
   });
 });
 
-/**
- * `--server <url>`：显式服务端地址。
- *
- * 本模块只负责认出它并原样带在结果上：合法性由 `config.ts` 的早期校验判（两条命令不该
- * 对同一个拼写错误说两种话），优先级（`--server` > `AI_ZEN_SERVER_URL`）也在那边。
- * 所以这里断言的全是「这个值有没有跟着走」，不是「它对不对」。
- */
 describe("resolveInvocation / --server（显式地址）", () => {
   const URL_ = "wss://example.com/ai-zen";
 
@@ -341,7 +318,6 @@ describe("resolveInvocation / --server（显式地址）", () => {
   });
 
   it("`--server` 结尾没给值 → 空串（不是「没给」：静默连回本机会掩盖拼错）", () => {
-    // 无位置参数 + 全 TTY 时模式仍是 TUI，但地址照样得带着（拼接错误不分模式）
     expect(resolveInvocation(["--server"], TTY)).toEqual({
       kind: "tui",
       initialPrompt: undefined,
@@ -365,12 +341,6 @@ describe("resolveInvocation / --server（显式地址）", () => {
   });
 });
 
-/**
- * `-p` / `--print`：新版拿它点名那一句指令（`ai -p "看看这个"`；旧版只有位置参数）。
- *
- * 它认的是「后面那一格就是指令」，不是「多了一个开关」：所以它落到与位置参数同一格上，并且与
- * `--server` 一样，结尾没给值时是空串 —— 空串由 stdio 那一档按「没有输入」报出来，而不是在这里猜一句。
- */
 describe("resolveInvocation / -p 与 --print（新版点名指令的那一格）", () => {
   it("`-p` 后面那一格就是指令（不再是一条位置参数拼进去）", () => {
     expect(resolveInvocation(["-p", "看看这个"], TTY)).toEqual({

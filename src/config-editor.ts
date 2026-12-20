@@ -7,10 +7,6 @@ import type {
 } from "./config.js";
 import { t } from "./i18n/index.js";
 
-/**
- * 按 id 找一条模型。`modelId` 收 `null`：那一格（默认项 / 定义上那一格）的「没指」就是 `null`
- * （设置那张表里读出来的就是它），而「没指」与「没传」在这里是同一件事 —— 都不算找到一条模型。
- */
 export function findModel(
   config: Pick<ConfigDocument, "models">,
   modelId: string | null | undefined,
@@ -54,7 +50,7 @@ export function maskSecret(secret: string): string {
   return `${secret.slice(0, 3)}…${secret.slice(-4)}`;
 }
 
-export interface CredentialInfo {
+interface CredentialInfo {
   modelId: string;
   modelName: string;
   endpointId: string;
@@ -90,7 +86,7 @@ export function summarizeEndpoints(config: Pick<ConfigDocument, "endpoints">): s
     .join(" · ");
 }
 
-export interface EndpointKeyState {
+interface EndpointKeyState {
   endpointName: string | null;
   ready: boolean;
 }
@@ -104,7 +100,7 @@ export function endpointKeyState(
   return { endpointName: endpoint.name || endpoint.id, ready: endpoint.apiKey !== "" };
 }
 
-export interface ApiKeyGuide {
+interface ApiKeyGuide {
   vendor: string;
   url?: string;
 }
@@ -227,7 +223,6 @@ export function formatArgs(args: string[] | undefined): string {
     .join(" ");
 }
 
-/** 解析 `KEY=VALUE`（以首个 `=` 分割；KEY 去空白，VALUE 原样保留）；不含 `=` 或 KEY 为空返回 null */
 export function parseKvInput(raw: string): { key: string; value: string } | null {
   const at = raw.indexOf("=");
   if (at < 0) return null;
@@ -236,41 +231,30 @@ export function parseKvInput(raw: string): { key: string; value: string } | null
   return { key, value: raw.slice(at + 1) };
 }
 
-/** 键值映射 → 有序数组（保持插入顺序） */
 export function kvEntries(
   map: Record<string, string> | undefined,
 ): { key: string; value: string }[] {
   return Object.entries(map ?? {}).map(([key, value]) => ({ key, value }));
 }
 
-/** 键值映射的展示摘要，如 `2 项（PATH, HOME）` / `（空）` */
 export function kvSummary(map: Record<string, string> | undefined): string {
   const keys = Object.keys(map ?? {});
   if (keys.length === 0) return t("common.empty");
   return t("common.kvSummary", { n: keys.length, keys: keys.join(", ") });
 }
 
-/** Agent 三维权限的维度顺序 */
 export const PERMISSION_DIMENSIONS = ["tools", "skills", "mcps"] as const;
 export type PermissionDimension = (typeof PERMISSION_DIMENSIONS)[number];
-/** 一条权限策略（`allow: [...]` 或 `deny: [...]`） */
-export type PermissionPolicy = NonNullable<
+type PermissionPolicy = NonNullable<
   NonNullable<AgentDefinition["permissions"]>[PermissionDimension]
 >;
 
-/** 权限策略 → 紧凑文本（`allow: a, b` / `deny: *`）；未设置 → 空串 */
 export function formatPermission(policy: PermissionPolicy | undefined): string {
   if (!policy) return "";
   if ("allow" in policy) return `allow: ${policy.allow.join(", ")}`;
   return `deny: ${policy.deny.join(", ")}`;
 }
 
-/**
- * 紧凑文本 → 权限策略：
- *   - 空串 → `null`（未设置）
- *   - 非法 → 返回错误文本（string）
- *   - 合法 → 返回 `PermissionPolicy`
- */
 export function parsePermission(raw: string): PermissionPolicy | null | string {
   const text = raw.trim();
   if (!text) return null;
@@ -285,7 +269,6 @@ export function parsePermission(raw: string): PermissionPolicy | null | string {
   return mode === "allow" ? { allow: list } : { deny: list };
 }
 
-/** 读某维权限的紧凑文本 */
 export function formatAgentPermission(
   permissions: AgentDefinition["permissions"] | null,
   dim: PermissionDimension,
@@ -293,19 +276,12 @@ export function formatAgentPermission(
   return formatPermission(permissions?.[dim]);
 }
 
-/** 权限总览：列出已配置的维度（如 `3 维（tools, skills, mcps）`） */
 export function summarizePermissions(permissions: AgentDefinition["permissions"] | null): string {
   const set = PERMISSION_DIMENSIONS.filter((dim) => permissions?.[dim]);
   if (set.length === 0) return t("common.unset");
   return t("common.permissionSummary", { n: set.length, dims: set.join(", ") });
 }
 
-/**
- * 改写某一维权限（`policy` 为 null 时删掉该维），返回要交给 `agent.update` 的那份。
- *
- * 浅合并的活归宿主：这里给出的是「这一版权限四维应该长成的样子」，而 `agent.update` 收的
- * 就是 `permissions` 的完整值。
- */
 export function patchPermission(
   permissions: AgentDefinition["permissions"] | null,
   dim: PermissionDimension,
@@ -317,26 +293,11 @@ export function patchPermission(
   return next;
 }
 
-/**
- * 读提示词：首条 system 消息的纯文本。
- *
- * 只认 `content` 是字符串的那一种。分段内容（`MessageContentSection[]`）没法用一段纯文本
- * 表示 —— 拼成字符串再写回去等于悄悄把用户的分段结构换成纯文本；读不到（`messages` 为
- * `null` / 没有 system 消息 / 内容是分段）时就当空，屏上显示为「空」，改不改由用户决定。
- */
 export function agentPromptText(messages: AgentDefinition["messages"] | null | undefined): string {
   const system = (messages ?? []).find((message) => message.role === AgentNS.Role.System);
   return typeof system?.content === "string" ? system.content : "";
 }
 
-/**
- * 编辑后的文本 → `agent.update` 的 `messages` 补丁（整串）。
- *
- * 宿主对 `messages` 是整份替换（`requireMessages`：非空且至少一条 system），所以每次都要给
- * 全串：换掉首条 system 的 `content`，其余消息连同它们自己的 id 原样带上；没有 system 时在
- * 前面补一条。构造出来的这一串天然满足「非空 + 有 system」，于是「清空提示词」（content 为空
- * 串）也是一次合法的写入 —— 客户端不替用户补任何默认值。
- */
 export function withAgentPrompt(
   messages: AgentDefinition["messages"] | null | undefined,
   text: string,

@@ -44,7 +44,7 @@ export function promptLayout(input: PromptLayoutInput): PromptLayout {
   };
 }
 
-export interface PromptScreenProps {
+interface PromptScreenProps {
   columns: number;
   rows: number;
   title: string;

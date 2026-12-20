@@ -1,10 +1,8 @@
-// 附件行（已附加的图那一条）的渲染。
 import { afterEach, describe, expect, it } from "vitest";
 import { render } from "../../test-support/ink.js";
 import { PastedImagesBar } from "../components.js";
 import { DEFAULT_LOCALE, setLocale } from "../../i18n/index.js";
 
-// 语言是共享的模块级状态（`isolate: false`）：这一份把它锁成中文，用完还原
 afterEach(() => setLocale(DEFAULT_LOCALE));
 
 const lines = (frame: string) => frame.split("\n").filter((line) => line.trim().length > 0);

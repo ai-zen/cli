@@ -79,7 +79,7 @@ export interface FieldWriters {
   ) => Promise<string | null>;
 }
 
-export interface FieldBuilderDeps {
+interface FieldBuilderDeps {
   config: AppConfig;
   writers: FieldWriters;
   go: (next: WizardStep) => void;
@@ -121,7 +121,6 @@ export function createFieldBuilders(deps: FieldBuilderDeps): FieldBuilders {
     key: "endpointId",
     label: t("field.endpoint"),
     kind: "enum",
-    // 手写的模型可以不给 `endpointId`（宿主那一侧按空处理，那种模型选不上）：屏上写「未设置」
     value:
       findEndpoint(config, currentEndpointId)?.name ?? currentEndpointId ?? t("common.unsetPlain"),
     options: config.endpoints.map((endpoint) => ({
@@ -181,7 +180,6 @@ export function createFieldBuilders(deps: FieldBuilderDeps): FieldBuilders {
     const levels = levelsOf(model);
     const presetValue = levels.length
       ? t("wiz.presetLevels", {
-          // 手写的 config.json 可以缺 `family`（宿主那一侧按 `chat-completions` 补），屏上就写没设置
           name: model.family ?? t("common.unsetPlain"),
           levels: levels.join(" / "),
         })
@@ -310,8 +308,6 @@ export function createFieldBuilders(deps: FieldBuilderDeps): FieldBuilders {
         key: "transport",
         label: t("field.transport"),
         kind: "enum",
-        // 传输方式在线上那一份里是可缺的（宿主的推断结果，推不出来时没有这一格）：屏上就写未设置，
-        // 不替他挑一个「默认 stdio」—— 那会让人以为这条写的是 stdio
         value: server.transport ?? t("common.unsetPlain"),
         options: [
           { label: t("common.transportStdio"), value: "stdio" },
@@ -344,7 +340,6 @@ export function createFieldBuilders(deps: FieldBuilderDeps): FieldBuilders {
       },
     ];
     if (server.transport === "stdio") {
-      // `formatArgs` 收的是可改的那一种（那是解析器的写法）：线上那一格是只读的，这里展一份
       const readonlyArgs = server.args === undefined ? undefined : [...server.args];
       fields.push(
         {
@@ -453,9 +448,6 @@ export function createFieldBuilders(deps: FieldBuilderDeps): FieldBuilders {
       ["handoffTokens", "field.handoffThreshold", "handoff"],
       ["guardTokens", "field.guardThreshold", "guard"],
     ] as const) {
-      // 这一格在宿主那一侧是模块的扩展格（`TRD.md` §4.2）：手写的定义可以没写它，装了那颗模块的
-      // 宿主读的是模块自己的缺省。屏上就写「未设置」—— 不把任何缺省数写上去，那会让人以为文件里
-      // 本来就写着那个数
       const shown = agent.tokenThresholds?.[pick];
       fields.push({
         key,
@@ -464,14 +456,9 @@ export function createFieldBuilders(deps: FieldBuilderDeps): FieldBuilders {
         value: shown === undefined ? t("common.unsetPlain") : String(shown),
         initial: shown === undefined ? "" : String(shown),
         commit: (raw) => {
-          // 留空 = 不改这一行。没有这一道的时候空串会算成 0（`Number("")` 是 0，它是有限的），
-          // 那是一次静默的错写；清空一个原本有值的格子也算「不改」（要改就写一个数）
           if (!raw.trim()) return null;
           const n = Math.floor(Number(raw.trim()));
           if (!Number.isFinite(n)) return t("err.positiveInteger");
-          // 只写这一格：另一条线写没写是另一回事 —— 装那里一颗模块才要求那里一个数，本屏不知道
-          // 这台宿主装了哪几颗，也就不代它补一个数（补了就是替一个可能没装的模块写它的格，
-          // 而宿主那一侧真缺的时候会自己报那一句，屏上照旧看得见）
           return save({ tokenThresholds: { ...agent.tokenThresholds, [pick]: n } }, t(label));
         },
       });

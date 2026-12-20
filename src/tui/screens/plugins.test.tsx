@@ -1,10 +1,3 @@
-/**
- * 插件那一屏（`plugins.tsx`）的用例：**照着宿主交回来的那一份表画**（出厂只读、用户带开关），
- * 两格 `enabled` / `state` 分开读，顶层的 `stateError` 原样摆上屏。
- *
- * 这一屏不认任何插件 id、也不把 `reason` / `stateError` 译一遍：它们已经是宿主在交出来那一刻按
- * 用户语言渲染好的成品话。用例里虚构的 id 与虚构的成品句就是钉这一条的 —— 认 id 或再译一次都会红。
- */
 import { render, waitUntilRenderFlush } from "../../test-support/ink.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -21,7 +14,6 @@ const DOWN = "\u001B[B";
 const ENTER = "\r";
 const ESC = "\u001B";
 
-/** 一屏 + 一本开关账（每次按下记下 `{ id, enabled }`） */
 function mount(
   options: {
     plugins?: ReturnType<typeof pluginRows>;
@@ -71,11 +63,9 @@ describe("插件那一屏：出厂只读、用户带开关", () => {
   it("出厂那行按 Enter 不发调用；用户那行按 Enter 发的是它自己那一颗的新愿望", async () => {
     const { stdin, toggled, unmount } = mount();
     await waitUntilRenderFlush();
-    // 第一行是出厂 handoff：按下去安静无动作
     stdin.write(ENTER);
     await waitUntilRenderFlush();
     expect(toggled).toEqual([]);
-    // 第二行是用户 smoke：按下去发 `!enabled`（true → false）
     stdin.write(DOWN);
     await waitUntilRenderFlush();
     stdin.write(ENTER);

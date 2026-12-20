@@ -9,24 +9,10 @@ import type { McpEditableScope, McpEntry } from "../../config.js";
 import type { HostHandles } from "../../server-client/connection.js";
 import type { OpenEditor } from "./prompt-editor.js";
 
-/**
- * 向导手里那一台宿主：调用口，加一条「这一台装了哪几颗模块」的快照。
- *
- * 调用口是宿主那条连接上按过程表派生的那一只（`api["config.get"].query()`）：旧版这一格是
- * `HostClient["api"]`（`@ai-zen/agents-client` 那个包），今天那个包不在仓库里，形状由 SDK 的过程表
- * 派生（与 `connection.ts` 的 `HostHandles` 取法相同）。四张模块表已经静态写进那一张表，所以
- * `config.mcp.*` 三条也在类型上 —— 宿主装没装 mcp 那一颗不由类型说，由 `modules` 说。
- */
 export type WizardApi = HostHandles["api"];
 
 export interface WizardHost {
   readonly api: WizardApi;
-  /**
-   * 这一台根上装着的模块名（`host.initialize` 的快照，`HostHandles.modules`）。
-   *
-   * 只干一件事：菜单里露不露 MCP 那一项。调用口上的名字是静态写全的，没装 mcp 那一颗的宿主调它那些
-   * 过程拿到的是 `procedure-missing`；但界面不该先把入口画出来再让人撞上那句话。
-   */
   readonly modules: readonly string[];
 }
 
@@ -38,7 +24,7 @@ export type ImageModelChange = Partial<Omit<ImageModelDefinition, "id">>;
 
 export type EndpointField = "apiKey" | "baseUrl";
 
-export type AgentTextField = "prompt";
+type AgentTextField = "prompt";
 
 export type WizardStep =
   | { kind: "menu" }

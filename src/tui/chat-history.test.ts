@@ -1,7 +1,3 @@
-// `↑` 历史的数据源：直接派生自 `session.messages`（不再是 hook 内部的一份 string[]）。
-//
-// 旧实现只存文本，于是 `↑` 回到「带图片的消息」时图片静默丢失，直接回车把一张图
-// 变成了纯文本重发。真相本来就在 messages 的内容段里（素材块上的 assetId），派生出草稿即可。
 import { describe, expect, it } from "vitest";
 import { AgentNS } from "@ai-zen/agents-core";
 import { userDrafts } from "./chat-history.js";
@@ -11,7 +7,6 @@ const user = (content: unknown) =>
 const assistant = (content: unknown) =>
   ({ role: AgentNS.Role.Assistant, content }) as unknown as AgentNS.Message;
 
-/** 已经传上去的图（段上只剩素材 id，本地没有字节） */
 const uploadedImage = (assetId: string) => ({ type: "image" as const, assetId });
 
 describe("userDrafts（↑ 历史 = messages 里的用户消息）", () => {

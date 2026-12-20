@@ -30,7 +30,7 @@ export interface DetailAction {
   cost?: readonly string[];
 }
 
-export interface DetailStepProps {
+interface DetailStepProps {
   columns: number;
   rows: number;
   title: string;

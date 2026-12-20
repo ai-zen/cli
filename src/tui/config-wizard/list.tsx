@@ -5,7 +5,7 @@ import { usableFrameRows } from "../text.js";
 import { Header, WizardFrame, Row, textRows } from "./frame.js";
 import { t } from "../../i18n/index.js";
 
-export interface ListStepProps<T> {
+interface ListStepProps<T> {
   columns: number;
   rows: number;
   title: string;

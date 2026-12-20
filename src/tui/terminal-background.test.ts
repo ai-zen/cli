@@ -45,7 +45,6 @@ describe("终端底色（OSC 11）", () => {
 
   it("不是答复就不认（早到的按键、别家的序列）", () => {
     expect(parseTerminalBackground("a")).toBeUndefined();
-    // OSC 10 问的是前景色，不是底色
     expect(parseTerminalBackground("\u001b]10;rgb:ffff/ffff/ffff\u0007")).toBeUndefined();
   });
 

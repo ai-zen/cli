@@ -175,12 +175,6 @@ export function toolSpans(name: string, args: string): Span[] {
   return spans;
 }
 
-/**
- * 正文那几行：按 `width` 折行、逐行着色。
- *
- * **行首不加缩进**：整屏已经在两侧各留了 2 列（`Chat` 那一个 `paddingX={2}`），正文再缩 2 列的话，
- * 角色名（`你` / `AI`，它们顶格）与正文就不在同一条竖线上 —— 一眼看上去像是两件事。
- */
 export function contentLines(kind: LineKind, key: string, text: string, width: number): RLine[] {
   const out: RLine[] = [];
   let n = 0;

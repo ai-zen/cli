@@ -7,13 +7,6 @@ import { displayWidth } from "../text.js";
 import { contrastRatio, readableTextOn, theme, toHex } from "../theme.js";
 import { CursorInputRow, type CursorPosition } from "./input-row.js";
 
-/**
- * 从 ink 的渲染结果里读颜色：假 stdout 不是 TTY，chalk 默认降到 0 级（只输出纯文本），颜色码一个都
- * 看不见。这里把 ink 用的那一个 chalk 实例（从 ink 的解析路径找到同一份）临时提到 3 级，跑完恢复。
- *
- * 只在这条用例里提：其它用例的断言都是纯文本片段，带不带 SGR 都按原样对；若全局提了，`.toContain`
- * 会被夹在字中间的色码打断。
- */
 const requireFromInk = createRequire(import.meta.resolve("ink"));
 const chalkUrl = pathToFileURL(requireFromInk.resolve("chalk")).href;
 
@@ -36,7 +29,6 @@ interface StyledCell {
   inverse: boolean;
 }
 
-/** 把一帧按 SGR 拆成带前景 / 背景 / 属性的格子（够读 38;2 / 48;2 与 dim / inverse 这几档） */
 function ansiCells(frame: string): StyledCell[] {
   const cells: StyledCell[] = [];
   let fg: string | undefined;
@@ -90,15 +82,6 @@ function ansiCells(frame: string): StyledCell[] {
   return cells;
 }
 
-/**
- * `CursorInputRow` 的职责只有一件事：让渲染器说出光标在哪一列、哪一行。
- *
- * 这些断言的价值在于它们不依赖本仓的宽度模型：期望值取自 Ink 自身的排版结果
- * （`⚡` 算 2 列、` 中文 ` 算 4 列），而不是 `displayWidth`。最后一条用例专门把两者
- * 摆在一起对比 —— 手算会错 1 列，实测不会。
- */
-
-/** 把目标行放在 `filler` 行内容之后，模拟真实帧里的位置 */
 function renderRow(input: {
   before: string;
   at: string;
@@ -159,17 +142,14 @@ describe("CursorInputRow（渲染器实测的光标坐标）", () => {
     await waitUntilRenderFlush();
     const lines = (frame.lastFrame() ?? "").split("\n");
     expect(lines).toHaveLength(1);
-    // 光标被钳在可用区边缘，而不是溢出到屏幕外
     expect(measured.at(-1)?.x).toBeLessThanOrEqual(38);
     expect(measured.at(-1)?.x).toBeGreaterThan(30);
     frame.unmount();
   });
 
   it("⚡ 这类宽符号按 Ink 的排版算（⚡ 占 2 列）", async () => {
-    // "ab⚡cd"：⚡ 在 Unicode 里是 East Asian Wide，Ink（string-width）按 2 列排
     const { measured, frame } = renderRow({ before: "ab⚡cd", at: "e", after: "" });
     await waitUntilRenderFlush();
-    // 左侧 padding 1 + 「ab⚡cd」（⚡ 按 2 列）= 7
     expect(measured.at(-1)?.x).toBe(7);
     frame.unmount();
   });
@@ -184,7 +164,6 @@ describe("CursorInputRow（渲染器实测的光标坐标）", () => {
     const text = frame.lastFrame() ?? "";
     expect(text).not.toContain("…");
     expect(text.split("\n")).toHaveLength(1);
-    // 左侧 1 列 padding + 最多 38 列内容
     expect(displayWidth(text.trimEnd())).toBeLessThanOrEqual(39);
     expect(measured.at(-1)?.x).toBeLessThanOrEqual(38);
     expect(measured.at(-1)?.x).toBeGreaterThan(0);
@@ -255,11 +234,9 @@ describe("CursorInputRow（渲染器实测的光标坐标）", () => {
     await waitUntilRenderFlush();
     const countAfterFirst = measured.length;
     expect(countAfterFirst).toBe(1);
-    // 内容不变的重渲染：坐标相同 → 不再上报
     frame.rerender(view("ab"));
     await waitUntilRenderFlush();
     expect(measured).toHaveLength(1);
-    // 内容变化 → 重新上报
     frame.rerender(view("abcd"));
     await waitUntilRenderFlush();
     expect(measured.length).toBe(2);

@@ -1,8 +1,8 @@
 import type { FormFieldView, FormSchemaView } from "../../types/index.js";
 
-export type FormValues = Record<string, string | boolean | readonly string[]>;
+type FormValues = Record<string, string | boolean | readonly string[]>;
 
-export type FormMode = "browsing" | "editing";
+type FormMode = "browsing" | "editing";
 
 export interface FormEditing {
   readonly values: FormValues;
@@ -73,7 +73,7 @@ function singleEnumOf(schema: FormSchemaView): { name: string; field: FormFieldV
   return enumValues(field) === undefined ? undefined : { name, field };
 }
 
-export const ALL_ACTIONS = ["accept", "decline", "cancel"] as const;
+const ALL_ACTIONS = ["accept", "decline", "cancel"] as const;
 
 export type FormAction = (typeof ALL_ACTIONS)[number];
 
@@ -267,19 +267,19 @@ function type(
   return { ...editing, values: { ...editing.values, [name]: capped } };
 }
 
-export function enumValues(field: FormFieldView): readonly string[] | undefined {
+function enumValues(field: FormFieldView): readonly string[] | undefined {
   if (field.type === "string") return field.enum;
   if (field.type === "array") return field.items.enum;
   return undefined;
 }
 
-export function labelsOf(field: FormFieldView): readonly string[] {
+function labelsOf(field: FormFieldView): readonly string[] {
   if (field.type === "string") return field.enumNames ?? field.enum ?? [];
   if (field.type === "array") return field.items.enumNames ?? field.items.enum;
   return [];
 }
 
-export type SubmitResult =
+type SubmitResult =
   { ok: true; content: Record<string, unknown> } | { ok: false; focus: number; reason: string };
 
 export function answerOf(schema: FormSchemaView, values: FormValues): SubmitResult {
@@ -386,17 +386,7 @@ export function lineText(line: FormLine): string {
   return `${body}${line.star === true ? " *" : ""}${line.rest ?? ""}`;
 }
 
-export function schemaRows(schema: FormSchemaView, buttons?: readonly FormAction[]): number {
-  const shown = buttonsOf(buttons);
-  const actionRows = shown.length === 0 ? 0 : 2;
-  const single = singleEnumOf(schema);
-  if (single !== undefined) {
-    return 1 + (enumValues(single.field)?.length ?? 0) + actionRows;
-  }
-  return fieldNames(schema).length + actionRows;
-}
-
-export interface FormTexts {
+interface FormTexts {
   readonly empty: string;
   readonly accept: string;
   readonly decline: string;

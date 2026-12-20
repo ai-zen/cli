@@ -1,4 +1,3 @@
-// 欢迎块（空会话时的品牌区）—— 纯函数产出 `RLine[]`，不依赖 Ink，可直接断言
 import { afterEach, describe, expect, it, beforeEach } from "vitest";
 import { welcomeLines } from "./welcome.js";
 import { DEFAULT_LOCALE, setLocale } from "../../i18n/index.js";
@@ -6,12 +5,8 @@ import { LOGO_COMPACT, LOGO_WIDE } from "../theme.js";
 import { displayWidth } from "../text.js";
 import { CLI_VERSION, SDK_VERSION, CORE_VERSION } from "../../version.js";
 
-// 这一组用例把界面语言锁成 zh：必须还原。`vitest.config.ts` 的 `isolate: false` 让全部文件
-// 共享一个模块图，最后一个锁了语言的文什就是下一个文件读到的语言（`src/app.test.ts` 断的是
-// 英文默认档）。
 afterEach(() => setLocale(DEFAULT_LOCALE));
 
-/** 行首空白列数 */
 const leftPad = (text: string) => text.length - text.trimStart().length;
 
 describe("welcomeLines", () => {
@@ -19,7 +14,6 @@ describe("welcomeLines", () => {
 
   it("宽终端用 6 行宽版 logo", () => {
     const lines = welcomeLines({ columns: 100 });
-    // logo 6 行 + 空行 + 标语 + 版本
     expect(lines).toHaveLength(6 + 1 + 2);
     LOGO_WIDE.forEach((logoLine, i) => {
       expect(lines[i].text.trimEnd().endsWith(logoLine.trim())).toBe(true);

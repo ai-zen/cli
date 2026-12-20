@@ -1,21 +1,3 @@
-/**
- * 会话主屏（`chat.tsx`）的护栏：一屏之内那条主链路上的行为。
- *
- * 为什么这一册这么长、而且换掉了旧版的假会话：主屏读的每一格都是**镜像派生**的，所以只有把真的
- * `ChatSession` 与真的 `SessionRegistry` 挂在一个假宿主上（`test-support/fake-connection.ts`），
- * 断言才对得上线上那一趟：发一句就是 `session.push` 那一条、忙闲是 `state_update` 那一片折出来的、
- * 「这一段没了」是 `_session { session: null }` 那一片。换一个假会话对象，那些片就全成了用例自己编的。
- *
- * 这一层只钉三类事：
- *
- * 1. **读口**：屏上画的是会话那一面此刻的交待（忙闲、两道闸、交接、排队区、子代理栏、用量）；
- * 2. **投递与按键**：回车走哪条过程、什么时候先开闸、Esc / Ctrl+C / Ctrl+R 各在什么状态下做什么；
- * 3. **宿主那几件「不在这一段上」的事**：通知（`_notice` / `notice.clear`）、表单（`form.filled` →
- *    `form.answer`）、素材（`asset.get`）。
- *
- * 过程表那一层（有没有那一条、入参出参对不对）由 `session.test.ts` / `handlers.test.ts` 在真宿主上钉；
- * 这一册的假宿主动词一律按过程名记流水，断言「调了哪一条、给了什么」，不校验 schema。
- */
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { pathsFor } from "@ai-zen/agents-sdk/host";
@@ -38,7 +20,6 @@ import { useTempAiZenDir } from "../../test-support/temp-dir.js";
 import { DEFAULT_LOCALE, setLocale, t } from "../../i18n/index.js";
 import { SessionRegistry } from "../../sessions-registry.js";
 import { recallSession, rememberSession } from "../../workspace.js";
-import { forgetAssetFacts, rememberAssetFacts } from "../../user-content.js";
 import { getCommandHints } from "../../commands/registry.js";
 import type { CommandApi } from "../../commands/types.js";
 import type { ClipboardTextResult } from "../../clipboard.js";
@@ -47,12 +28,8 @@ import { cachedMessageToLines, messageToLines } from "./messages-view.js";
 import { benchClock, until as benchUntil, type BenchClock } from "../../test-support/clock.js";
 import { settingRows } from "../../test-support/settings.js";
 
-/** 独立的临时 `AI_ZEN_DIR`：登记表会写 `last-session.json`（`rememberSession`） */
 const zen = useTempAiZenDir("aiz-chat-test-");
 
-// ─────────────────────────────── 剪贴板桩 ───────────────────────────────
-
-/** 剪贴板桩：不打桩就会真去 spawn `pbpaste` / `wl-paste` */
 const clipboardMock = vi.hoisted(() => ({
   image: { kind: "none" } as {
     kind: string;
@@ -60,57 +37,31 @@ const clipboardMock = vi.hoisted(() => ({
     bytes?: number;
   },
   text: { kind: "unavailable" } as ClipboardTextResult,
-  /** 屏幕传进来的单张字节上限（断言「这一层不比大小」用） */
   maxBytes: 0,
 }));
 
-// ─────────────────────────────── 等帧的小工具 ───────────────────────────────
-
-/**
- * 轮询到条件成立（上限 `ms`）：每一转等一次渲染（{@link waitUntilRenderFlush}）再看判据 —— 这一册的
- * 判据大多落在屏上那一帧上（或落在镜像推过来之后那一帧上）。
- *
- * 环与钟在台面那一份里（`test-support/clock.ts`）：`now` 走真时间定上限，`wait` 走那一次渲染。
- */
 const chatClock: BenchClock = { now: benchClock.now, wait: () => waitUntilRenderFlush() };
 
 const waitFor = (predicate: () => boolean, ms = 10_000): Promise<void> =>
   benchUntil(predicate, predicate.toString(), ms, 1, chatClock);
 
-/** 找出包含某片段的行号（-1 = 没渲染） */
 const rowOf = (frame: string, needle: string) =>
   frame.split("\n").findIndex((row) => row.includes(needle));
 
-/**
- * 输入框那一行的行号（-1 = 没渲染）。
- *
- * 从前靠「最后一条 `─` 分隔线的下一行」，再后来靠缩进 / `❯` / `┃`。这一版把提示符拿掉了、竖线也换成
- * 了实心色块（明文里只是一个空格），于是改认结构：块里元信息那一行（带模型名）的上一行就是输入行。
- * 草稿不止一行时它只给得出最后那一行 —— 用到这个桩的用例都是单行草稿。
- */
 const inputRowOf = (frame: string): number => rowOf(frame, MODEL_NAME) - 1;
 
-/** 取帧里输入框那一行的内容 */
 const inputLineOf = (frame: string): string => frame.split("\n")[inputRowOf(frame)] ?? "";
 
-/** 状态栏把「数字 + 单位」用不换行空格绑定，断言前统一归一化 */
 const normalised = (frame: string): string => frame.replace(/\u00a0/g, " ");
 
-/** 一句话在帧里出现了几次（「同一条提示只说一次」这类断言用） */
 const countOf = (frame: string, needle: string): number => frame.split(needle).length - 1;
 
-/** 等到输入区真的能收到键（会话就绪）：敲一个字符看输入框有没有回显，随即退格清掉 */
 const waitUntilEditable = async (
   stdin: { write: (data: string) => void },
   lastFrame: () => string | undefined,
 ) => {
-  // 输入行是拿状态栏那一格的模型名定位的（`inputRowOf`）：会话那一面还没进来时状态栏写的是「初始化中…」，
-  // 模型名那一格还没画出来 —— 那会儿敲进去的 z 其实已经进了草稿，只是 `inputLineOf` 认不出那一行，
-  // 于是重试再敲一个、退格只退一个，草稿里就留下一个 z。所以先等它就绪（那一格出来），再敲。
   await waitReady(lastFrame);
   await waitFor(() => rowOf(lastFrame() ?? "", MODEL_NAME) >= 0);
-  // 一次只敲一个 z，然后**等到它上屏**再决定：写死一拍再敲第二个的话，帧还没出来就多敲了一个，
-  // 而后面只退一格 —— 草稿里就留下一个 z（这一条曾经抖成过「看这两张z」）。
   for (let attempt = 0; attempt < 30; attempt++) {
     stdin.write("z");
     for (let spin = 0; spin < 12; spin++) {
@@ -124,13 +75,9 @@ const waitUntilEditable = async (
   }
 };
 
-// ─────────────────────────────── 一份配置 / 一条定义 ───────────────────────────────
-
 const MODEL_ID = "test-model";
-/** 显示名：状态栏那一格摆的是这个名字（不是 id，更不带供应商前缀） */
 const MODEL_NAME = "测试模型";
 
-/** `config.get` 出参里那一格（`config.json` 那一份文档） */
 function configDoc(overrides: Record<string, unknown> = {}) {
   return {
     endpoints: [{ id: "ep-1", name: "端点一", baseUrl: "https://example.test/v1", apiKey: "sk-x" }],
@@ -160,21 +107,12 @@ function definitionDoc(id = "default") {
   };
 }
 
-// ─────────────────────────────── 假宿主 + 真会话层 ───────────────────────────────
-
-/** 一次过程调用（命令层那张调用口上的） */
 interface CommandCall {
   readonly method: string;
   readonly verb: "query" | "mutate";
   readonly params: Record<string, unknown>;
 }
 
-/**
- * 命令层那张调用口：按名字回答，没打桩的当场抛。
- *
- * 与 `handlers.test.ts` 那一份同一个做法 —— 命令多调了一条、或者把名字抄错了，红在用例里而不是
- * 等在界面上少一行。
- */
 function fakeCommandApi(
   routes: Record<string, (params: Record<string, unknown>) => unknown>,
   calls: CommandCall[],
@@ -197,15 +135,10 @@ function fakeCommandApi(
 }
 
 interface RigOptions {
-  /** 那一段的行怎么摆（缺省 `sess-1`：活着的、`modelId: "test-model"`、`workspaceId: "ws-1"`） */
   row?: Partial<FakeSessionRow>;
-  /** 库里另外那几段（续接、跨段那一类用） */
   sessions?: readonly FakeSessionRow[];
-  /** 再叠一层「按过程名回答」（`config.*`、`workspace.files` 这些假宿主的缺省里没有的） */
   reply?: (procedure: string, params: unknown) => unknown;
-  /** `config.get` 交回的那份配置 */
   config?: Record<string, unknown>;
-  /** `settings.get` 那张表上要换的那几格（偏好那一半：不写就是出厂那一份） */
   settings?: Record<string, unknown>;
 }
 
@@ -215,20 +148,15 @@ interface Rig {
   readonly sessions: SessionRegistry;
   readonly commandApi: CommandApi;
   readonly commandCalls: CommandCall[];
-  /** 那一段的 id（这一段就是屏上这一段） */
   readonly sessionId: string;
-  /** 推一片给这一段的那条流 */
   readonly emit: (update: SessionUpdate) => void;
-  /** 只留过程名（按发生次序） */
   readonly procedures: () => string[];
-  /** 某一条过程最近的入参（没有就是 `undefined`） */
   readonly lastParams: (procedure: string) => unknown;
 }
 
 function makeRig(options: RigOptions = {}): Rig {
   const sessions = options.sessions ?? [sessionRow("sess-1", options.row ?? {})];
   const config = options.config ?? configDoc();
-  // 偏好那一半（`settings.get`）：缺省把默认模型/默认助手摆成这一册那一份（与旧那一份逐格相同）
   const settings = options.settings ?? { defaultModel: MODEL_ID, defaultAgent: "default" };
   const host = fakeHost({
     sessions,
@@ -236,7 +164,6 @@ function makeRig(options: RigOptions = {}): Rig {
       const fromTest = options.reply?.(procedure, params);
       if (fromTest !== undefined) return fromTest;
       switch (procedure) {
-        // 三条列表读口：台面手里那一份 `config` 文档折成三份（各交自己那一份，与真宿主同形）
         case "models.endpoints.list":
           return { endpoints: config.endpoints };
         case "models.text.list":
@@ -312,7 +239,6 @@ function makeRig(options: RigOptions = {}): Rig {
   };
 }
 
-/** 底下那条原始连接：只有 `/mcp` 那一处会用到（`config.mcp.list` 不在调用口上） */
 function rawConnectionOf(host: FakeHost): HostConnection {
   const api = host.handles.api as unknown as Record<
     string,
@@ -330,8 +256,6 @@ function rawConnectionOf(host: FakeHost): HostConnection {
   } as unknown as HostConnection;
 }
 
-// ─────────────────────────────── 挂屏 ───────────────────────────────
-
 interface MountOptions {
   rig?: Rig;
   props?: Partial<ChatScreenProps>;
@@ -346,7 +270,6 @@ function mountChat(options: MountOptions = {}) {
     sessions: rig.sessions,
     logger: () => {},
     readClipboardImage: async (_deps: unknown, maxBytes?: number) => {
-      // 记下屏幕传进来的上限：上限的真相在宿主，屏幕不该自己拍
       clipboardMock.maxBytes = maxBytes ?? 0;
       return clipboardMock.image as never;
     },
@@ -365,13 +288,6 @@ function mountChat(options: MountOptions = {}) {
   return { ...view, rig };
 }
 
-/**
- * 等到会话那一面**开好了**。
- *
- * 判据是状态栏那句提示：会话还没进来时它是「初始化中」，进来之后才换成「Enter 发送 / 中断」那一档。
- * 不等这一下就敲键，键会落进「这一段还没有」的那些手上 —— 屏在那一瞬间什么都不做（`runSubmit` 见到
- * 没有会话就早退），于是同一条用例在慢机器上红、快机器上绿。
- */
 const waitReady = async (lastFrame: () => string | undefined) => {
   await waitFor(() => {
     const frame = lastFrame() ?? "";
@@ -384,7 +300,6 @@ const waitReady = async (lastFrame: () => string | undefined) => {
   });
 };
 
-/** 走真按键那条路提交一句（写进输入框 → 回车）。先等会话就绪，再敲 */
 const submit = async (
   stdin: { write: (data: string) => void },
   lastFrame: () => string | undefined,
@@ -400,17 +315,13 @@ const submit = async (
 beforeEach(() => {
   zen.pin();
   setLocale("zh");
-  forgetAssetFacts();
   clipboardMock.image = { kind: "none" };
   clipboardMock.text = { kind: "unavailable" };
   clipboardMock.maxBytes = 0;
 });
 
-// 语言是共享的模块级状态（`isolate: false`）：这一份锁了中文，用完还原
 afterEach(() => setLocale(DEFAULT_LOCALE));
 afterAll(() => zen.cleanup());
-
-// ═══════════════════════════════ 就绪与渲染 ═══════════════════════════════
 
 describe("就绪与渲染", () => {
   it("会话就绪后渲染输入占位与状态栏身份块", async () => {
@@ -418,7 +329,6 @@ describe("就绪与渲染", () => {
     await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     const frame = lastFrame() ?? "";
     expect(frame).toContain("输入消息");
-    // 状态栏摆的是模型的名字（`name`），不是 id —— 更不是带供应商前缀的那个 id
     expect(frame).toContain(MODEL_NAME);
     expect(frame).not.toContain(MODEL_ID);
     unmount();
@@ -426,7 +336,6 @@ describe("就绪与渲染", () => {
 
   it("启动期已经知道开不出来（配置残缺）：首帧就上失败屏，且不再去开一次会话", async () => {
     const { lastFrame, unmount } = mountChat({
-      // 宿主渲染好的那一句（`error.modelUnresolved`），客户端不翻译也不改写
       props: {
         bootError: "这个助手定义没有可用的模型 —— 给它挑一个模型，或者在设置里指定一个默认模型。",
       },
@@ -435,14 +344,11 @@ describe("就绪与渲染", () => {
     const frame = lastFrame() ?? "";
     expect(frame).toContain("无法启动会话");
     expect(frame).toContain("这个助手定义没有可用的模型");
-    // 改配置的入口就在屏上（不是启动期报一句然后退出）
     expect(frame).toContain("按 k 打开配置中心");
     unmount();
   });
 
   it("宿主拒了开会话（真失败）：仍是那两行红字，提示与按键行为一致（Enter / Esc 退出）", async () => {
-    // 「还没配好」不在这里：它由开会话之前那一趟（`tui/boot-credential.tsx`）接住，摆的是上手
-    // 那一屏。能走到这一屏的只有真失败 —— 这一段是「真失败仍然报错」那一半
     const rig = makeRig({
       reply: (procedure) =>
         procedure === "session.open"
@@ -454,7 +360,6 @@ describe("就绪与渲染", () => {
     const frame = lastFrame() ?? "";
 
     expect(frame).toContain("会话「sess-1」不在库里");
-    // 那一支的按键是 `key.return || key.escape → exit("done")`：提示说的是退出，不是「返回」
     expect(frame).toContain("Enter 或 Esc 退出");
     expect(frame).not.toContain("Enter 返回");
     unmount();
@@ -469,7 +374,6 @@ describe("就绪与渲染", () => {
     await waitUntilRenderFlush();
     stdin.write("k");
     await waitUntilRenderFlush();
-    // 配置向导整屏接管：读的是这条连接上的那三份快照
     await waitFor(() => rig.procedures().includes("models.text.list"), 4000);
     expect(rig.procedures()).toContain("config.agents.list");
     expect(lastFrame() ?? "").not.toContain("无法启动会话");
@@ -496,9 +400,6 @@ describe("就绪与渲染", () => {
   });
 
   it("开局只有 system 消息（真实宿主那两条）时仍然出欢迎块", async () => {
-    // 真实宿主建会话那一刻就往历史里写两条 system（助手定义那句提示词 + 一条 `hidden` 的用户级记忆，
-    // 见 `session.test.ts`），它们渲染成 0 行。判据若按「`messages` 是空的」算，空会话永远落不到
-    // 欢迎块上 —— 屏幕上是一片空白。判据读的是转录区**画得出来的行数**，这一条钉的就是它
     const rig = makeRig({
       reply: (procedure) =>
         procedure === "session.open"
@@ -535,7 +436,7 @@ describe("就绪与渲染", () => {
     await waitFor(() => (lastFrame() ?? "").includes("hello"));
     expect(lastFrame() ?? "").not.toContain("终端 AI 协作台");
 
-    stdin.write("\u000c"); // Ctrl+L
+    stdin.write("\u000c");
     await waitFor(() => (lastFrame() ?? "").includes("终端 AI 协作台"));
     expect(lastFrame() ?? "").not.toContain("hello");
     unmount();
@@ -555,8 +456,6 @@ describe("就绪与渲染", () => {
     unmount();
   });
 });
-
-// ═══════════════════════════════ 投递那一条链 ═══════════════════════════════
 
 describe("投递：开闸 → 投递 → 等回话", () => {
   it("回车把输入框内容作为消息发出（`session.push` 那一趟）", async () => {
@@ -586,7 +485,6 @@ describe("投递：开闸 → 投递 → 等回话", () => {
   it("输出闸关着：先 `session.push` 再 `session.continue`（这一句与压着的那几条同一批被取走）", async () => {
     const rig = makeRig({
       row: { outputPaused: true },
-      // `session.continue` 回的是整份视图（那一条的回执折进镜像，界面据此画「在跑了」）
       reply: (procedure, params) => {
         if (procedure === "session.continue") {
           return sessionRow((params as { sessionId: string }).sessionId, { outputPaused: false });
@@ -599,7 +497,6 @@ describe("投递：开闸 → 投递 → 等回话", () => {
     await submit(stdin, lastFrame, "接着说");
     await waitFor(() => rig.procedures().includes("session.continue"));
     const order = rig.procedures();
-    // 次序是这一条的要点：先压进队再开闸，开闸那一刻宿主才能一句＋压着的那几条一起取走
     expect(order.indexOf("session.push")).toBeLessThan(order.indexOf("session.continue"));
     unmount();
   });
@@ -617,7 +514,6 @@ describe("投递：开闸 → 投递 → 等回话", () => {
     await submit(stdin, lastFrame, "发不出去的话");
     await waitFor(() => (lastFrame() ?? "").includes("正在交接"));
     expect(lastFrame() ?? "").toContain("正在交接");
-    // 投递在前：这一句已经留在队列里（等下一个开闸），只把「继续」那一步失败说清
     expect(rig.procedures().filter((one) => one === "session.push")).toHaveLength(1);
     expect(rig.procedures().filter((one) => one === "session.continue")).toHaveLength(1);
     unmount();
@@ -634,17 +530,13 @@ describe("投递：开闸 → 投递 → 等回话", () => {
     });
     const { stdin, lastFrame, unmount } = mountChat({ rig });
     await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
-    // 开这一段那一趟可能叫过醒（订不上流时 `ChatSession.attach` 会先 wake）：那一次不算屏幕的
     const wakesBefore = rig.procedures().filter((one) => one === "session.wake").length;
     await submit(stdin, lastFrame, "醒醒");
     await waitFor(() => (lastFrame() ?? "").includes("这一段没有活物"));
-    // 屏幕不自己再叫一次醒：投递失败就得让人看见
     expect(rig.procedures().filter((one) => one === "session.wake").length).toBe(wakesBefore);
     unmount();
   });
 });
-
-// ═══════════════════════════════ 忙闲与阶段行 ═══════════════════════════════
 
 describe("忙闲：阶段行、排队区与状态栏", () => {
   it("手上在动时：阶段那一格落在状态栏里（输入块内、输入行下面那一行）", async () => {
@@ -658,8 +550,6 @@ describe("忙闲：阶段行、排队区与状态栏", () => {
     const input = inputRowOf(frame);
     expect(phase).toBeGreaterThanOrEqual(0);
     expect(input).toBeGreaterThanOrEqual(0);
-    // 阶段从前是输入块上面单独一行，现在并进状态栏：它在输入行**下面**那一行（元信息那一行），
-    // 与模型名、速率同一行
     expect(phase).toBe(input + 1);
     expect(frame.split("\n")[phase]).toContain(MODEL_NAME);
     expect(inputLineOf(frame)).toContain("输入消息");
@@ -697,11 +587,9 @@ describe("忙闲：阶段行、排队区与状态栏", () => {
     const input = inputRowOf(frame);
     expect(rowOf(frame, "还有一句")).toBeLessThan(input);
     expect(rowOf(frame, "再一句")).toBeLessThan(input);
-    // 阶段那一格说的是手上在干什么，不是「排队中」；它在输入块里（输入行下面那一行）
     const phaseRow = rows.findIndex((row) => row.includes(t("phase.connecting")));
     expect(phaseRow).toBeGreaterThanOrEqual(0);
     expect(phaseRow).toBeGreaterThan(input);
-    // 「排队」只出现在队列那两句自己的行首（`inbox.pending` 前缀），一行一句
     const queueRows = rows.filter((row) => row.includes("排队"));
     expect(queueRows).toHaveLength(2);
     unmount();
@@ -710,13 +598,10 @@ describe("忙闲：阶段行、排队区与状态栏", () => {
   it("键位提示：前面空一行，自己落在整帧最后一行（底下不留空行）", async () => {
     const { lastFrame, unmount } = mountChat();
     await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
-    // 末尾的换行不算行：只数真的有内容的那些格
     const rows = (lastFrame() ?? "").replace(/\n+$/, "").split("\n");
     const hint = rows.findIndex((row) => row.includes(t("input.hint.ready")));
     expect(hint).toBeGreaterThanOrEqual(0);
-    // 整帧用满终端行数（`usableFrameRows`）：键位提示落最后一行
     expect(hint).toBe(rows.length - 1);
-    // 前面空一行（把上面那块底色块与这一行分开）
     expect(rows[hint - 1]).toBe("");
     unmount();
   });
@@ -761,7 +646,6 @@ describe("忙闲：阶段行、排队区与状态栏", () => {
         usage: { prompt_tokens: 100, completion_tokens: 20, total_tokens: 1284 },
       },
     });
-    // 1284 / 200_000 = 0.6% → 1%
     await waitFor(() => normalised(lastFrame() ?? "").includes("上下文 1%"));
     expect(normalised(lastFrame() ?? "")).toContain("累计 1.3K");
     unmount();
@@ -832,27 +716,21 @@ describe("忙闲：阶段行、排队区与状态栏", () => {
     const rig = makeRig();
     const { lastFrame, unmount } = mountChat({ rig });
     await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
-    // 这一条流收了场（`lost`）：那一片 `unknown` 说的正是「这条路上再也看不到这一段了」，
-    // 它不是第三种运行态 —— 会话那一面据此报 `state: null`（没有活物），屏这一层不许把它读成「闲」
     rig.emit({ sessionUpdate: "state_update", state: "unknown" });
     rig.host.endStream(rig.sessionId, "lost", new Error("连接断了"));
     await waitUntilRenderFlush();
     const frame = normalised(lastFrame() ?? "");
-    // 那两句话已经不在界面上了（忙闲那一格拿掉了），这两条断言锁的是「也不许冒出一个猜出来的」
     expect(frame).not.toContain("空闲");
     expect(frame).not.toContain("处理中");
     unmount();
   });
 });
 
-// ═══════════════════════════════ 交接期间 ═══════════════════════════════
-
 describe("交接期间：不发、说清楚、只留中断", () => {
   it("回车不发出去，并说明「你的话会交给下一段」", async () => {
     const rig = makeRig();
     const { stdin, lastFrame, unmount } = mountChat({ rig });
     await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
-    // 草稿先写好（交接期间打不进字），再进交接，再按回车
     stdin.write("这句先别发");
     await waitFor(() => inputLineOf(lastFrame() ?? "").includes("这句先别发"));
     rig.emit({ sessionUpdate: "_handoff", handingOff: true });
@@ -893,7 +771,6 @@ describe("交接期间：不发、说清楚、只留中断", () => {
     const rows = frame.split("\n");
     const phaseRow = rows.findIndex((row) => row.includes(t("phase.handoff")));
     expect(phaseRow).toBeGreaterThanOrEqual(0);
-    // 在输入块里的状态栏那一行（输入行下面一行），不再是输入块上面单独一行
     expect(phaseRow).toBe(inputRowOf(frame) + 1);
     unmount();
   });
@@ -911,8 +788,6 @@ describe("交接期间：不发、说清楚、只留中断", () => {
   });
 });
 
-// ═══════════════════════════════ 命令那两处 ═══════════════════════════════
-
 describe("命令层：接到会话那一面与宿主的过程表上", () => {
   it("`/new` 开一段新的（旧那一段既不 dispose、也不 abort）", async () => {
     const rig = makeRig();
@@ -923,7 +798,6 @@ describe("命令层：接到会话那一面与宿主的过程表上", () => {
     await waitUntilRenderFlush();
     stdin.write("\r");
     await waitFor(() => rig.procedures().includes("session.create"));
-    // 新那一段开出来了（`session.create` 之后紧接着 `session.open`）
     expect(rig.procedures()).toContain("session.open");
     expect(rig.procedures()).not.toContain("session.cancel");
     expect(rig.procedures()).not.toContain("session.close");
@@ -947,23 +821,12 @@ describe("命令层：接到会话那一面与宿主的过程表上", () => {
   }, 20_000);
 });
 
-// ═════════════════════════ 会话选择器：默认选中当前那一段 ═════════════════════════
-
 describe("会话选择器：默认选中当前那一段", () => {
-  /**
-   * 全链那一条：命令层递 `{ initialValue }` 给 `pick` → `pushPicker` → 覆盖层 → `PickerOverlay`
-   * 算成 `SelectList.initialIndex`。
-   *
-   * 三个文件各自有用例钉自己那一格（`handlers.test.ts` 钉递出去的默认项、`overlays.test.tsx` 钉
-   * 默认项算成那一行），这一条钉的是「接上了」：当前那一段摆在**第二行**，一级回车就落在它自己
-   * 身上 —— 走「已是当前会话」那条分支，不换屏、不重挂载。
-   */
   it("`/sessions`：当前那一段在第二行，一级回车就选中它（只报一句「已是当前会话」）", async () => {
     const rig = makeRig();
     const calls: CommandCall[] = [];
     const commandApi = fakeCommandApi(
       {
-        // 顺序照宿主给的：当前那一段排在后面（光标默认不该压在它上面）
         "session.list": () => ({
           sessions: [
             sessionRow("sess-2", { name: "别的一段" }),
@@ -980,18 +843,14 @@ describe("会话选择器：默认选中当前那一段", () => {
     await submit(stdin, lastFrame, "/sessions");
     await waitFor(() => (lastFrame() ?? "").includes(t("cmd.sessions.title")));
 
-    // 画出来 ≠ 有人接键：浮层的 `useInput` 订阅在这之后一拍才写进 messages
     await waitUntilRenderFlush();
 
-    // 一下回车就结算：选中的是当前那一段（否则会交给 `exit({ load })` 换屏，那一条不上屏）
     stdin.write("\r");
     await waitFor(() => (lastFrame() ?? "").includes(t("cmd.sessions.already")));
     expect(rig.procedures()).not.toContain("session.create");
     unmount();
   });
 });
-
-// ═══════════════════════════ 简洁 / 详细模式 ═══════════════════════════
 
 describe("简洁 / 详细模式：/brief 在同一屏里换画法", () => {
   const msg = (): AgentNS.Message =>
@@ -1026,12 +885,10 @@ describe("简洁 / 详细模式：/brief 在同一屏里换画法", () => {
     rig.emit({ sessionUpdate: "agent_message", message: msg() });
     await waitFor(() => (lastFrame() ?? "").includes("最后一段想法"));
     const detailed = lastFrame() ?? "";
-    // 详细档：思考整段 + 每次工具一块都在屏上
     expect(detailed).toContain("先想一段");
     expect(detailed).toContain("最后一段想法");
     expect(detailed).toContain('read({"path":"a"})');
     expect(detailed).toContain('grep({"q":"x"})');
-    // 工具调用那行不再带前缀符号
     expect(detailed).not.toContain("⚙");
     expect(detailed).toContain("最终答案");
     expect(detailed).not.toContain(t("msg.briefTools", { tools: 2 }));
@@ -1043,13 +900,11 @@ describe("简洁 / 详细模式：/brief 在同一屏里换画法", () => {
     await waitFor(() => (lastFrame() ?? "").includes(t("msg.briefTools", { tools: 2 })));
     const brief = lastFrame() ?? "";
     expect(brief).toContain(t("cmd.brief.brief"));
-    // 换屏：思考整段与两次工具块都不在了，只留一行摘要；正文照常
     expect(brief).not.toContain("先想一段");
     expect(brief).not.toContain("最后一段想法");
     expect(brief).not.toContain('read({"path":"a"})');
     expect(brief).not.toContain('grep({"q":"x"})');
     expect(brief).toContain("最终答案");
-    // 同一条会话、不重开；宿主设置那一笔写成简洁档
     expect(rig.procedures().filter((name) => name === "session.open")).toHaveLength(opensBefore);
     expect(rig.procedures()).not.toContain("session.create");
     expect(rig.commandCalls.slice(commandCallsBefore)).toEqual([
@@ -1103,8 +958,6 @@ describe("简洁 / 详细模式：/brief 在同一屏里换画法", () => {
   });
 });
 
-// ═══════════════════════════════ 通知 ═══════════════════════════════
-
 describe("通知栏", () => {
   it("宿主停在这一段名下的通知（`_notice`）上屏", async () => {
     const rig = makeRig();
@@ -1139,9 +992,8 @@ describe("通知栏", () => {
     await waitFor(() => (lastFrame() ?? "").includes("宿主说的话"));
     expect(lastFrame() ?? "").toContain(t("notice.deleteAllHint"));
 
-    stdin.write("\u0018"); // Ctrl+X
+    stdin.write("\u0018");
     await waitFor(() => rig.procedures().includes("notice.clear"));
-    // 只清宿主上这一段会话那一份（不带 `sessionId` 的清全部是另一个键）
     expect(rig.lastParams("notice.clear")).toEqual({ sessionId: rig.sessionId });
     await waitFor(() => !(lastFrame() ?? "").includes("宿主说的话"));
     expect(lastFrame() ?? "").not.toContain(t("notice.deleteAllHint"));
@@ -1193,7 +1045,7 @@ describe("通知栏", () => {
     const { stdin, lastFrame, unmount } = mountChat({ rig });
     await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
 
-    stdin.write("\u0007"); // Ctrl+G
+    stdin.write("\u0007");
     await waitFor(() => (lastFrame() ?? "").includes(t("notice.deleteAllAllConfirm")));
     await waitUntilRenderFlush();
     const frame = lastFrame() ?? "";
@@ -1229,10 +1081,7 @@ describe("通知栏", () => {
   });
 });
 
-// ═══════════════════════════════ 表单（镜像那一片） ═══════════════════════════════
-
 describe("表单（宿主出表 → 面板 → 作答）", () => {
-  /** 那张交接表单：一格枚举字段，没有按钮行 */
   const handoffForm = (): FakeFormRow =>
     ({
       id: "q1",
@@ -1323,8 +1172,6 @@ describe("表单（宿主出表 → 面板 → 作答）", () => {
     unmount();
   });
 });
-
-// ═══════════════════════════════ 粘贴 ═══════════════════════════════
 
 describe("粘贴：终端括号粘贴整段进草稿，不逐字当按键", () => {
   it("多行粘贴：整段进草稿（CRLF 收成 LF），不发消息、不弹命令菜单", async () => {
@@ -1427,7 +1274,6 @@ describe("粘贴：Ctrl+V 图片优先、无图回退文本", () => {
 
     stdin.write("\r");
     await waitFor(() => rig.procedures().includes("session.push"));
-    // 这一句进了历史（宿主那一侧把它落成一条带图片段的消息）
     rig.emit({
       sessionUpdate: "user_message",
       message: {
@@ -1450,7 +1296,6 @@ describe("粘贴：Ctrl+V 图片优先、无图回退文本", () => {
 
     stdin.write("\r");
     await waitFor(() => rig.procedures().filter((one) => one === "session.push").length === 2);
-    // 素材 id 走的是「手上那几份」那一格（不再上传一遍）
     expect(rig.lastParams("session.push")).toMatchObject({
       content: [
         { type: "text", text: "看这张" },
@@ -1495,8 +1340,6 @@ describe("粘贴：Ctrl+V 图片优先、无图回退文本", () => {
   });
 });
 
-// ═══════════════════════════════ 撤回回填 ═══════════════════════════════
-
 describe("撤回回填带图的那条", () => {
   it("文字与素材一起回来，输入行说清挂了几张；发送时只交 id（不再上传一遍）", async () => {
     const rig = makeRig();
@@ -1535,7 +1378,6 @@ describe("撤回回填带图的那条", () => {
     const rig = makeRig();
     const { stdin, lastFrame, unmount } = mountChat({ rig });
     await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
-    // 已经传上去的图：段上只剩素材 id（本地没有字节可还原）
     rig.emit({
       sessionUpdate: "user_message",
       message: {
@@ -1588,8 +1430,6 @@ describe("撤回回填带图的那条", () => {
   });
 });
 
-// ═══════════════════════════════ Esc / Ctrl+C / Ctrl+R 的分流 ═══════════════════════════════
-
 describe("Esc 的优先级：忙 > 闸关 > 清草稿", () => {
   it("闸关着、手上没活：`Ctrl+R` 是「继续」，草稿一句不丢", async () => {
     const rig = makeRig({ row: { outputPaused: true } });
@@ -1598,7 +1438,7 @@ describe("Esc 的优先级：忙 > 闸关 > 清草稿", () => {
 
     stdin.write("还没发出去的话");
     await waitUntilRenderFlush();
-    stdin.write("\u0012"); // Ctrl+R
+    stdin.write("\u0012");
     await waitFor(() => rig.procedures().includes("session.continue"));
     expect(rig.procedures()).not.toContain("session.cancel");
     expect(inputLineOf(lastFrame() ?? "")).toContain("还没发出去的话");
@@ -1610,9 +1450,6 @@ describe("Esc 的优先级：忙 > 闸关 > 清草稿", () => {
     const { stdin, lastFrame, unmount } = mountChat({ rig });
     await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     stdin.write("\u001b");
-    // 单发一个 `Esc` 没有渲染可等：ink 得先等 ~20ms 才能判定它不是某个转义序列的开头（按时间的那一道）——
-    // 这一处又**只**断言「没发生什么」，没个正信号可等，所以那一拍不许省（`waitUntilRenderFlush` 只管帧，
-    // 不管 ink 的输入解析器）
     await new Promise((resolve) => setTimeout(resolve, 30));
     await waitUntilRenderFlush();
     expect(rig.procedures()).not.toContain("session.continue");
@@ -1685,8 +1522,6 @@ describe("Esc 的优先级：忙 > 闸关 > 清草稿", () => {
   });
 });
 
-// ═══════════════════════════════ `@` 补全 ═══════════════════════════════
-
 describe("`@` 文件路径补全", () => {
   it("候选来自 `workspace.files`（问会话，不扫本机磁盘）", async () => {
     const rig = makeRig({
@@ -1707,7 +1542,6 @@ describe("`@` 文件路径补全", () => {
   });
 
   it("还没有项目：`@` 那一栏说清「尚未进入工作区」，不假装这里没有文件", async () => {
-    // 这一段没有挂到任何项目上（`workspaceId` 那一格空着）：`@` 补全问不出候选
     const rig = makeRig({
       sessions: [sessionRow("sess-1", { workspaceId: undefined as unknown as string })],
     });
@@ -1716,9 +1550,7 @@ describe("`@` 文件路径补全", () => {
 
     stdin.write("@");
     await waitFor(() => (lastFrame() ?? "").includes(t("notice.mentionNoWorkspace")));
-    // 一次都没去问那个问不出来的清单（那一次会答 `session-missing`，把「还没进项目」说成「这一段没了」）
     expect(rig.procedures()).not.toContain("workspace.files");
-    // 也没弹一个空菜单假装「这里没有文件」
     expect(lastFrame() ?? "").not.toContain(t("mention.scanning"));
     unmount();
   });
@@ -1761,7 +1593,6 @@ describe("`@` 文件路径补全", () => {
     await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     stdin.write("@");
     await waitFor(() => (lastFrame() ?? "").includes("README.md"));
-    // 空查询下按「浅 → 短」排：README.md → src/tui/screens/chat.tsx
     stdin.write("\u001b[B");
     await waitUntilRenderFlush();
     stdin.write("\t");
@@ -1793,9 +1624,6 @@ describe("`@` 文件路径补全", () => {
   });
 });
 
-// ═══════════════════════════════ 续接意图透传 ═══════════════════════════════
-// ═══════════════════════════════ 输入框：历史与多行草稿 ═══════════════════════════════
-
 describe("输入框：历史与多行草稿", () => {
   it("光标已在首行时 ↑ 才翻历史（单行输入保持原行为）", async () => {
     const rig = makeRig();
@@ -1803,14 +1631,12 @@ describe("输入框：历史与多行草稿", () => {
     await waitReady(lastFrame);
     await submit(stdin, lastFrame, "hello");
     await waitFor(() => rig.procedures().includes("session.push"));
-    // 那一句进了历史（宿主回显的那一片）：历史那一栏读的是消息，不是屏自己记的草稿
     rig.emit({
       sessionUpdate: "user_message",
       message: { id: "u-hello", createdAt: 1, role: AgentNS.Role.User, content: "hello" },
     });
     await waitFor(() => (lastFrame() ?? "").includes("hello"));
 
-    // 输入框已空、单行 → ↑ 拿回历史，再回车又发一遍同样的内容
     await waitUntilEditable(stdin, lastFrame);
     stdin.write("\u001b[A");
     await waitFor(() => inputLineOf(lastFrame() ?? "").includes("hello"));
@@ -1825,29 +1651,27 @@ describe("输入框：历史与多行草稿", () => {
     const { stdin, lastFrame, unmount } = mountChat({ rig, props: { initialInput: "aa\nbb" } });
     await waitReady(lastFrame);
 
-    stdin.write("\u001b[A"); // ↑：光标从第二行行尾移到第一行行尾
+    stdin.write("\u001b[A");
     await waitUntilRenderFlush();
-    stdin.write("X"); // 插在第一行 → 证明光标确实上去了
+    stdin.write("X");
     await waitFor(() => (lastFrame() ?? "").includes("aaX"));
 
-    stdin.write("\u001b[B"); // ↓：回到第二行行尾
+    stdin.write("\u001b[B");
     await waitUntilRenderFlush();
     stdin.write("Y");
     await waitFor(() => (lastFrame() ?? "").includes("bbY"));
     unmount();
   });
 
-  /** 20 行草稿：L0 … L19；挂载时光标在末尾（第 19 行） */
   const twentyLines = Array.from({ length: 20 }, (_, i) => `L${i}`).join("\n");
 
   it("草稿超过 8 行时只渲染 8 行，且光标在末行时窗口贴底", async () => {
     const { lastFrame, unmount } = mountChat({ props: { initialInput: twentyLines } });
     await waitUntilRenderFlush();
     const frame = lastFrame() ?? "";
-    expect(frame).toContain("L19"); // 光标所在行一定可见
+    expect(frame).toContain("L19");
     expect(frame).toContain("L12");
-    expect(frame).not.toContain("L11"); // 窗口上方折叠
-    // 只渲染 8 行输入（1 提示符行 + 7 缩进行）
+    expect(frame).not.toContain("L11");
     expect(frame.split("\n").filter((row) => /^\s*L\d+$/.test(row.trimEnd()))).toHaveLength(8);
     unmount();
   });
@@ -1855,12 +1679,12 @@ describe("输入框：历史与多行草稿", () => {
   it("窗口跟随光标：在末行按 ↑ 后整窗上移一行（不是钉在末尾）", async () => {
     const { stdin, lastFrame, unmount } = mountChat({ props: { initialInput: twentyLines } });
     await waitUntilRenderFlush();
-    stdin.write("\u001b[A"); // 光标到第 19 行 → 窗口 from = 11
+    stdin.write("\u001b[A");
     await waitUntilRenderFlush();
     const frame = lastFrame() ?? "";
     expect(frame).toContain("L18");
     expect(frame).toContain("L11");
-    expect(frame).not.toContain("L19"); // 已滚到窗口下方之外
+    expect(frame).not.toContain("L19");
     expect(frame).not.toContain("L10");
     unmount();
   });
@@ -1882,13 +1706,11 @@ describe("输入框：历史与多行草稿", () => {
     await waitReady(lastFrame);
     await waitUntilRenderFlush();
     let frame = lastFrame() ?? "";
-    // 草稿确实折成了多行（按输入块内宽 91 列折，不是整串挤在一行里）
     expect(frame.split("\n").filter((row) => row.includes("中文")).length).toBeGreaterThan(1);
     expect(frame).not.toContain("…");
     const endRows = frame.split("\n").length;
     expect(endRows).toBeLessThanOrEqual(24);
 
-    // 光标从行尾往左挪 4 个字素 → 停在第二行行中（前后都有字），再插一个标记确认它真在那儿
     for (let i = 0; i < 4; i += 1) stdin.write("\u001b[D");
     await waitUntilRenderFlush();
     stdin.write("★");
@@ -1908,9 +1730,6 @@ describe("续接意图透传（resume）", () => {
         sessionRow("sess-9", { workspaceId: "ws-1", name: "上次那一段" }),
       ],
     });
-    // 前面那些用例也在写同一份 `last-session.json`（登记表每次进一段都记）：等它们落定，清掉那份
-    // 记忆再写这一条 —— 并发写同一个文件会撕出一份读不回来的 json，而「读不回来」在这里就是
-    // 「没记过」（那正是 `local-memory.ts` 的三档之一）
     await waitUntilRenderFlush();
     await rm(join(pathsFor(zen.dir).cliDir, "last-session.json"), { force: true });
     await rememberSession("ws-1", "sess-9", () => {});
@@ -1918,7 +1737,6 @@ describe("续接意图透传（resume）", () => {
 
     const { unmount } = mountChat({ rig, props: { sessionId: undefined, resume: true } });
     await waitFor(() => rig.sessions.list().length === 1);
-    // 打开的是记着的那一段，不是新开一段
     expect(rig.sessions.list().map((one) => one.sessionId)).toEqual(["sess-9"]);
     expect(rig.procedures()).not.toContain("session.create");
     unmount();
@@ -1935,8 +1753,6 @@ describe("续接意图透传（resume）", () => {
   });
 });
 
-// ═══════════════════════════════ 会话的生死不归屏幕 ═══════════════════════════════
-
 describe("会话的生死不归屏幕", () => {
   it("卸载屏幕只摘听众：**不** dispose 会话（它可能还在后台跑）", async () => {
     const rig = makeRig();
@@ -1945,7 +1761,6 @@ describe("会话的生死不归屏幕", () => {
 
     unmount();
     await waitUntilRenderFlush();
-    // 登记表里那一段还在（`dispose` 会把整段摘掉、把那条流停掉）
     expect(rig.sessions.list()).toHaveLength(1);
     expect(rig.host.streams()).toEqual([rig.sessionId]);
   });
@@ -1956,7 +1771,6 @@ describe("会话的生死不归屏幕", () => {
     await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     const before = rig.procedures().length;
 
-    // 那一条流最后一片：`_session { session: null }`（本进程删与别处删在这一层是同一件事）
     rig.emit({ sessionUpdate: "_session", session: null });
     await waitFor(() => rig.commandCalls.some((call) => call.method === "session.list"));
     expect(rig.commandCalls.find((call) => call.method === "session.list")?.params).toEqual({
@@ -1967,10 +1781,7 @@ describe("会话的生死不归屏幕", () => {
   });
 });
 
-// ═══════════════════════════════ 图片：占位与打开 ═══════════════════════════════
-
 describe("图片：占位说事实，Ctrl+O 用本机默认程序打开", () => {
-  /** 一条带素材的图片消息（今天客户端写出来的就是这一种：段上只有素材 id） */
   const imageMessage = (extra: Record<string, unknown> = {}) => ({
     id: "u-img",
     createdAt: 1,
@@ -2005,35 +1816,6 @@ describe("图片：占位说事实，Ctrl+O 用本机默认程序打开", () => 
     unmount();
   });
 
-  it("上传那一刻记下的事实：占位行给得出真实宽高与文件名", async () => {
-    const rig = makeRig();
-    const { lastFrame, unmount } = mountChat({ rig });
-    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
-    rememberAssetFacts([
-      {
-        id: "a-1",
-        sha256: "sha-a-1",
-        mime: "image/png",
-        name: "shot.png",
-        size: 3,
-        createdAt: 1,
-        width: 1280,
-        height: 720,
-      },
-    ]);
-    rig.emit({
-      sessionUpdate: "user_message",
-      message: {
-        id: "u-img",
-        role: AgentNS.Role.User,
-        content: [{ type: "image" as const, assetId: "a-1" }],
-      } as AgentNS.Message,
-    });
-    await waitFor(() => (lastFrame() ?? "").includes("尺寸：1280 × 720"));
-    expect(lastFrame() ?? "").toContain("文件名：shot.png");
-    unmount();
-  });
-
   it("Ctrl+O 之后真的取了一次 `asset.get`，并把落地的路径交给打开函数", async () => {
     const rig = makeRig({
       reply: (procedure) => {
@@ -2051,7 +1833,7 @@ describe("图片：占位说事实，Ctrl+O 用本机默认程序打开", () => 
     });
     await waitFor(() => (lastFrame() ?? "").includes("看这张"));
 
-    stdin.write("\u000f"); // Ctrl+O
+    stdin.write("\u000f");
     await waitFor(() => (lastFrame() ?? "").includes(t("notice.imagePickTitle")));
     await waitUntilRenderFlush();
     stdin.write("\r");
@@ -2132,14 +1914,8 @@ describe("图片：占位说事实，Ctrl+O 用本机默认程序打开", () => 
   });
 });
 
-// ═══════════════════════════════ 转录与滚动态 ═══════════════════════════════
-
 describe("转录：滚动态与显示起点", () => {
   it("滚动态下正文逐行完整：不许把两行挤在同一行上、也不许有行被压没", async () => {
-    // 50 条消息 × 4 行（空行 / 「你」/ 正文第一行 / 正文第二行）远超一屏。从前排版层交出去的是
-    // `slice(top)` 后面**全部**行、指望转录区的 `overflowY="hidden"` 裁 —— 那裁不掉：flex 子项的
-    // `flex-shrink` 缺省是 1，yoga 把每行按比例压扁，ink 于是把「第二行 36」和「你」挤进同一行、
-    // 该有的一行凭空没了。现在只交这一屏放得下的那几行（`computeChatLayout`），这里逐行对。
     const rig = makeRig();
     const { stdin, lastFrame, unmount } = mountChat({ rig });
     await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
@@ -2156,12 +1932,11 @@ describe("转录：滚动态与显示起点", () => {
     }
     await waitFor(() => (lastFrame() ?? "").includes("第 49 行"));
 
-    stdin.write("\u001b[5~"); // PgUp：切到滚动态（一屏行数比放得下的多，正是出事那一处）
+    stdin.write("\u001b[5~");
     await waitFor(() => (lastFrame() ?? "").includes(t("input.hint.scrolling")));
     const rows = (lastFrame() ?? "").split("\n");
     const transcriptRows = rows.slice(0, inputRowOf(rows.join("\n")));
 
-    // 每一条消息那几行都得是完整的：一条 `第 N 行` 后面紧跟的就是它的 `第二行 N`
     const heads = transcriptRows.filter((row) => /^\s*第 \d+ 行$/.test(row));
     expect(heads.length).toBeGreaterThan(0);
     for (const head of heads) {
@@ -2169,7 +1944,6 @@ describe("转录：滚动态与显示起点", () => {
       const at = transcriptRows.indexOf(head);
       expect(transcriptRows[at + 1]?.trim()).toBe(`第二行 ${n}`);
     }
-    // 每一条消息的头一行上面就是「你」（中间不被压掉一行）
     for (const head of heads) {
       const at = transcriptRows.indexOf(head);
       expect(transcriptRows[at - 1]?.trim()).toBe("你");
@@ -2190,7 +1964,7 @@ describe("转录：滚动态与显示起点", () => {
     await waitFor(() => (lastFrame() ?? "").includes("第 199 行"));
     expect(lastFrame() ?? "").toContain(t("input.hint.ready"));
 
-    stdin.write("\u001b[5~"); // PgUp
+    stdin.write("\u001b[5~");
     await waitFor(() => (lastFrame() ?? "").includes(t("input.hint.scrolling")));
     unmount();
   });
@@ -2209,10 +1983,9 @@ describe("转录：滚动态与显示起点", () => {
     });
     await waitFor(() => (lastFrame() ?? "").includes("旧答复"));
 
-    stdin.write("\u000c"); // Ctrl+L
+    stdin.write("\u000c");
     await waitFor(() => !(lastFrame() ?? "").includes("旧答复"));
 
-    // 交接换记忆：同一段会话，消息只剩一条断点消息 —— 起点落在末尾之外了
     rig.emit({ sessionUpdate: "_message_removed", messageId: "m1", removed: 2 });
     rig.emit({
       sessionUpdate: "agent_message",
@@ -2245,11 +2018,8 @@ describe("转录：滚动态与显示起点", () => {
     await waitFor(() => (lastFrame() ?? "").includes("/clear"));
     const after = (lastFrame() ?? "").split("\n");
 
-    // 转录区顶那一行没动：候选若是排进底部那一列的（挤掉转录区几行），这一行会换成更后面的一句
     expect(after[0]).toBe(before[0]);
-    // 底部那一段也没被顶走
     expect(inputRowOf(after.join("\n"))).toBe(bottomBefore);
-    // 候选的下沿就贴在输入块上沿（中间只隔输入块自己那一行上内边距）
     expect(inputRowOf(after.join("\n"))).toBe(rowOf(after.join("\n"), "/clear") + 2);
     unmount();
   });
@@ -2265,16 +2035,13 @@ describe("转录：滚动态与显示起点", () => {
     expect(clear).toBeGreaterThanOrEqual(0);
     expect(config).toBeGreaterThanOrEqual(0);
     expect(config).toBeLessThan(clear);
-    // 菜单最后一行 → 输入框那一行上内边距 → 输入行
     expect(inputRowOf(frame)).toBe(clear + 2);
     expect(frame.split("\n")[clear]).toContain("▪");
     unmount();
   });
 
-  /** 高亮项（菜单行的 `❯` 在两格缩进之后；输入行的 `❯` 只有一格缩进） */
   const highlightedCommand = (frame: string): string | null => {
     for (const row of frame.split("\n")) {
-      // 输入块那几行前面有 `┃`，不是菜单行
       const match = /^\s*▪ (\S+)/.exec(row);
       if (match) return match[1]!;
     }
@@ -2310,16 +2077,7 @@ describe("转录：滚动态与显示起点", () => {
   });
 });
 
-// ═══════════════════════════════ 流式增量 ═══════════════════════════════
-
 describe("流式增量：正在写的那一条读增量，定稿之后读整条", () => {
-  /**
-   * 宿主出生那一帧的那条 assistant 占位：还没有正文，`status` 是 `pending`。
-   *
-   * 纯文本流式期间宿主只发 `agent_message_chunk`（整条只在带得动工具调用、停因、用量、状态那几格
-   * 时才发），所以客户端手上这一条从头到尾都停在出生那一帧的样子上 —— 这一册的四条用例都按这个
-   * 线上形状来，不另造一条「客户端会收到还在写的整条」的假路径。
-   */
   const placeholder = (id = "a-1"): AgentNS.Message =>
     ({
       id,
@@ -2365,7 +2123,6 @@ describe("流式增量：正在写的那一条读增量，定稿之后读整条"
     await waitFor(() => (lastFrame() ?? "").includes("Hello, world"));
     const third = lastFrame() ?? "";
 
-    // 每一片之后屏幕都不相等，而且长在同一行上（不是又开了一段）
     expect(second).not.toBe(first);
     expect(third).not.toBe(second);
     expect(countOf(third, t("msg.aiHeader"))).toBe(1);
@@ -2387,7 +2144,6 @@ describe("流式增量：正在写的那一条读增量，定稿之后读整条"
     await waitFor(() => (lastFrame() ?? "").includes("结论在这里"));
 
     const frame = lastFrame() ?? "";
-    // 推理那一行在正文那一行之前，且两段各自成行（并成一行就分不出「想完了开始说」）
     expect(rowOf(frame, "先想一步")).toBeGreaterThanOrEqual(0);
     expect(rowOf(frame, "先想一步")).toBeLessThan(rowOf(frame, "结论在这里"));
     expect(countOf(frame, t("msg.aiHeader"))).toBe(1);
@@ -2413,12 +2169,10 @@ describe("流式增量：正在写的那一条读增量，定稿之后读整条"
     rig.emit({ sessionUpdate: "agent_message", message: finished });
     await waitFor(() => (lastFrame() ?? "").includes("半句说完的整段话"));
 
-    // 整条那一份里「半句」只出现一次：增量那一段没有与它并排留在屏上
     const frame = lastFrame() ?? "";
     expect(countOf(frame, "半句")).toBe(1);
     expect(countOf(frame, t("msg.aiHeader"))).toBe(1);
 
-    // 那一行就是整条那一行：增量传进去也不改结果
     expect(messageToLines(finished, 80, { text: "半句", reasoning: "想过" })).toEqual(
       messageToLines(finished, 80),
     );
@@ -2427,7 +2181,6 @@ describe("流式增量：正在写的那一条读增量，定稿之后读整条"
 
   it("打开会话时已经在写的那一条：前截在整条里、后截在增量里，两截接上不长丢字", async () => {
     const rig = makeRig();
-    // `session.open` 交回的就是内核手上那一条：那一轮已经在写，正文到了「前半段」
     const { lastFrame, unmount } = mountChat({ rig });
     await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
 
@@ -2439,7 +2192,6 @@ describe("流式增量：正在写的那一条读增量，定稿之后读整条"
     rig.emit({ sessionUpdate: "agent_message", message: live });
     await waitFor(() => (lastFrame() ?? "").includes("前半段"));
 
-    // 订上这一条流之后来的片只带后那一截
     say(rig, "尾巴");
     await waitFor(() => (lastFrame() ?? "").includes("前半段尾巴"));
     expect(countOf(lastFrame() ?? "", "前半段尾巴")).toBe(1);
@@ -2459,7 +2211,6 @@ describe("流式增量：正在写的那一条读增量，定稿之后读整条"
     expect(third).not.toBe(second);
     expect(third.map((line) => line.text).join("")).toContain("想");
 
-    // 同一份增量（同样两格长度）再来一次：命中缓存，还是同一个引用
     expect(cachedMessageToLines(message, 80, { text: "一二", reasoning: "想" })).toBe(third);
   });
 });
@@ -2470,7 +2221,6 @@ describe("输入块：不画分隔线，靠左竖线与底色划开", () => {
     await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     const frame = lastFrame() ?? "";
     expect(frame).not.toContain("───");
-    // 输入行上面那一行是块的顶：只有竖线 + 内边距，一个字的正文也没有
     expect(frame.split("\n")[inputRowOf(frame) - 1] ?? "").toMatch(/^\s*$/);
     unmount();
   });

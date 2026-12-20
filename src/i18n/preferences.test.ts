@@ -11,10 +11,8 @@ import {
   writePreferences,
 } from "./preferences.js";
 
-/** 本文件创建过的临时目录，`afterAll` 统一删除（否则每跑一次测试就在 /tmp 留一堆） */
 const tempDirs: string[] = [];
 
-/** 每个用例一个独立临时文件 */
 function tmpPrefs(): string {
   const dir = mkdtempSync(join(tmpdir(), "aiz-prefs-"));
   tempDirs.push(dir);
@@ -23,7 +21,6 @@ function tmpPrefs(): string {
 
 afterEach(() => setLocale(DEFAULT_LOCALE));
 
-/** 本文件里报出去的话（日志口从参数上递，不再走从前的全局日志器） */
 const warnings: string[] = [];
 
 const logger = (line: string): void => void warnings.push(line);
@@ -97,7 +94,6 @@ describe("initLocale", () => {
   it("无偏好时按系统语言识别，并把结果落盘（只识别一次）", async () => {
     const file = tmpPrefs();
     const locale = await initLocale(logger, file);
-    // 识别结果写入磁盘，下次启动不再依赖系统语言
     expect(await readPreferences(logger, file)).toEqual({ language: locale });
     expect(getLocale()).toBe(locale);
   });
@@ -111,7 +107,6 @@ describe("偏好文件读不出来 / 写不进去", () => {
     const locale = await initLocale(logger, file);
 
     expect(warnings.join("\n")).toContain(file);
-    // 写回就等于把那份读不出来的偏好覆盖成「识别结果」
     expect(readFileSync(file, "utf-8")).toBe("{ not json");
     expect(getLocale()).toBe(locale);
   });
@@ -119,7 +114,6 @@ describe("偏好文件读不出来 / 写不进去", () => {
   it("写不进去时报一句（不然重启后语言变回去，用户以为是自己记错了）", async () => {
     const dir = mkdtempSync(join(tmpdir(), "aiz-prefs-"));
     tempDirs.push(dir);
-    // 父路径是个普通文件：`mkdir` 必定 ENOTDIR，写一定失败
     const blocker = join(dir, "blocker");
     writeFileSync(blocker, "x", "utf-8");
 
@@ -130,7 +124,6 @@ describe("偏好文件读不出来 / 写不进去", () => {
 });
 
 describe("syncLocaleToHost（连上之后，把本机语言同步给宿主）", () => {
-  /** 宿主那一格：读给什么、写到哪里由用例定 */
   function hostOf(language: string | undefined) {
     const written: string[] = [];
     return {
@@ -149,7 +142,6 @@ describe("syncLocaleToHost（连上之后，把本机语言同步给宿主）", 
     await syncLocaleToHost(host.source, logger);
 
     expect(host.written).toEqual(["zh"]);
-    // 本机一个字没动：宿主的语言不回头覆盖界面
     expect(getLocale()).toBe("zh");
   });
 

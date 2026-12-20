@@ -1,11 +1,3 @@
-// 会话屏非交互部分的两类契约：
-//
-// 1. 渲染输出：`components.tsx` 的四个小组件（状态栏 / 斜杠菜单 / 选择列表 / 启动画面），
-//    断言的是帧内容与「量出来的行数 == 渲染出来的行数」这类必须自洽的约束；
-// 2. 数学：转录行生成（`screens/messages-view.ts`）、帧布局（`screens/layout.ts`）、
-//    IME 光标位置（`screens/input.ts`）、按键词法（`text.ts`）。
-//
-// 交互相关（按键 → 状态迁移）在 `screens/*.test.tsx` 各自文件里，不在这里。
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, waitUntilRenderFlush } from "../test-support/ink.js";
 import { Box, Text } from "ink";
@@ -57,13 +49,9 @@ import { statusBlocksOf, type StatusBlock } from "../status-blocks.js";
 import { theme } from "./theme.js";
 import { LineView } from "./screens/render.js";
 
-// 这一份的断言大多是中文文案（标题字、占位提示、占位那块那几行），所以整个文件锁 zh，
-// 每一条用例前后各钉一次：`vitest.config.ts` 的 `isolate: false` 让全部文件共享一个模块图，
-// 既不能跟着前一个文件的语言走，也不能把 zh 留给下一个文件（`src/app.test.ts` 断的是英文默认档）。
 beforeEach(() => setLocale("zh"));
 afterEach(() => setLocale(DEFAULT_LOCALE));
 
-/** 状态栏把「数字 + 单位」用不换行空格绑定，断言前统一归一化 */
 const normalize = (text: string): string => text.replace(/\u00a0/g, " ");
 
 let seq = 0;
@@ -140,13 +128,6 @@ describe("contextPercent（这一轮的量占上下文窗口几成）", () => {
 });
 
 describe("StatusBar", () => {
-  /**
-   * 四块的事实：身份（模型 / 思考档）、用量（本次 / 累计 tok，会话层从消息的 `usage` 上算）、
-   * 速率（客户端采样）、快捷键（无事实）。
-   *
-   * 这里不直接写块数组：块由 `statusBlocksOf` 现拼 —— 谁把已撤的块（上下文 / 目录 / 在跑的工具 /
-   * 子 AgentDefinition）加回去，下面的用例会直接红，而不是“夹具里没写所以看不见”。
-   */
   const factsOf = (
     overrides: {
       model?: string;
@@ -173,7 +154,6 @@ describe("StatusBar", () => {
       source: "manual" as const,
       params: {},
     },
-    // 默认给两个真实的数：用量块在这套用例里是“应该看得见”的东西
     lastTokens: overrides.lastTokens === undefined ? 1284 : overrides.lastTokens,
     totalTokens: overrides.totalTokens === undefined ? 20345 : overrides.totalTokens,
     contextWindow: overrides.contextWindow === undefined ? 200_000 : overrides.contextWindow,
@@ -192,7 +172,6 @@ describe("StatusBar", () => {
     statusBarRows(props, columns).map((row) => normalize(row.map((s) => s.text).join("")));
 
   it("身份块摆的是模型自己的名字，不是带供应商前缀的 id", () => {
-    // 真机上那一格拿的是配置里的 `name`（`opencode-go:deepseek-v4.1-flash` 这种 id 前半截是供应商）
     const facts = {
       ...factsOf(),
       model: {
@@ -206,7 +185,6 @@ describe("StatusBar", () => {
     expect(plain).toContain("DeepSeek V4.1 Flash");
     expect(plain).not.toContain("opencode-go");
     expect(plain).not.toContain("deepseek-v4.1-flash");
-    // 名字都取不到（配置里连这一台都找不到）才写那个「—」
     const nameless = statusBlocksOf({
       ...facts,
       model: { ...facts.model, name: "" },
@@ -215,17 +193,14 @@ describe("StatusBar", () => {
   });
 
   it("身份块只有两段：模型 · 思考 档位（「当前助手」那一格已经从状态栏拿掉）", () => {
-    // 内容断言走纯函数：台面那只假终端只有 100 列，超宽的行会被裁掉
     const rows = plainRows({ blocks: blocksOf() }, 400);
     const identity = rows.join("\n");
     expect(identity).toContain("deepseek-v4-flash · 思考 高");
-    // 助手那一格整段不存在（连标签带名字都没有）
     expect(identity).not.toContain("agent");
     expect(identity).not.toContain("default");
   });
 
   it("闸门常显（两道闸各一个「名字 状态」），死了单独说一句", () => {
-    // 正常态：两道闸门各一个「名字 状态」—— 闸门常显，不靠「关了才冒出来」表达
     const idle = plainRows({ blocks: blocksOf() }, 400).join("\n");
     expect(idle).toContain(
       normalize(
@@ -245,7 +220,6 @@ describe("StatusBar", () => {
     );
     expect(idle).not.toContain(t("status.dead"));
 
-    // 中断之后（输出开关关）且正忙：闸门那一格照旧说「受理 停」
     const paused = plainRows(
       { blocks: blocksOf({ status: "working", outputPaused: true }) },
       400,
@@ -259,25 +233,20 @@ describe("StatusBar", () => {
       ),
     );
 
-    // 死了：说「已终止」并标红
     const dead = plainRows({ blocks: blocksOf({ alive: false }) }, 400).join("\n");
     expect(dead).toContain(t("status.dead"));
   });
 
   it("「处理中 / 空闲」不再上状态栏：在干什么由阶段那一格说，闲着就是没有那一格", () => {
-    // 这两句是拿掉的那两格。留下它们就与阶段那一格（`phase`：思考中… / 调用工具…）说同一件事，
-    // 状态栏本来就窄，一行里塞两个说法只是在抢列
     for (const status of ["working", "idle"] as const) {
       const plain = plainRows({ blocks: blocksOf({ status }) }, 400).join("\n");
       expect(plain, status).not.toContain("处理中");
       expect(plain, status).not.toContain("空闲");
-      // 闸门那一格照旧在（它是事实，不随忙闲走）
       expect(plain, status).toContain(normalize(t("status.gateInput")));
     }
   });
 
   it("压着活（`pending`）仍然单独说一句「待取」：阶段那一格报不出它", () => {
-    // 有活压着但没在跑：`phaseLine` 对这一档一律不报（它只说「此刻在干什么」），所以这一格得留着
     const pending = plainRows(
       { blocks: blocksOf({ status: "pending", outputPaused: true }) },
       400,
@@ -285,7 +254,6 @@ describe("StatusBar", () => {
     expect(pending).toContain(t("status.queued"));
     expect(pending).not.toContain("处理中");
     expect(pending).not.toContain("空闲");
-    // 块首不得带分隔符：徽标拿掉之后，没有徽标那几档是**从闸门起头**的
     const bare = blocksOf().filter((block) => block.id === "gates");
     const row = plainRows({ blocks: bare }, 400).join("");
     expect(row.startsWith("·")).toBe(false);
@@ -293,12 +261,9 @@ describe("StatusBar", () => {
   });
 
   it("`unknown` 不是第三档运行态：写那一句实话，绝不画成一盏「空闲」灯", () => {
-    // `StatusBlockFacts.status` 是 `SessionState | null`，`unknown` 只在运行时从
-    // `state_update` 那一片进来（`MirrorState`），所以这里 cast 一下才送得进去。
     const plain = plainRows({ blocks: blocksOf({ status: "unknown" as never }) }, 400).join("\n");
-    expect(plain).toContain(t("这条路上看不到这一段了"));
+    expect(plain).toContain(t("这条路上看不到该会话了"));
     expect(plain).not.toContain("空闲");
-    // 闸门照旧画：它们是事实，不靠忙闲推
     expect(plain).toContain(normalize(t("status.gateInput")));
   });
 
@@ -329,7 +294,6 @@ describe("StatusBar", () => {
     );
     const plain = rows.join(" ");
     expect(plain).toContain("⚡ 42 tok/s");
-    // 每一块各说各的：速率段里不再带 token 数（那会让同一个数字出现在两处）
     expect(plain).toContain("上下文 1%");
   });
 
@@ -349,7 +313,6 @@ describe("StatusBar", () => {
     expect(at("上下文 1%")).toBeGreaterThan(at("思考 高"));
     expect(at("累计 20.3K")).toBeGreaterThan(at("上下文 1%"));
     expect(at("⚡ 42 tok/s")).toBeGreaterThan(at("累计 20.3K"));
-    // 状态栏不挂笼统的「生成中」（那是阶段那一格的事），这里只锁顺序
     expect(at("Enter 发送")).toBeGreaterThan(at("⚡"));
   });
 
@@ -415,20 +378,17 @@ describe("StatusBar", () => {
     for (const gone of ["目录", "在跑的工具", "子助手"]) {
       expect(frame).not.toContain(gone);
     }
-    // 用量那两块是另一回事：它们能算出来（消息上的 `usage`），所以在屏上
     expect(frame).toContain("上下文");
     expect(frame).toContain("累计");
   });
 
   it("没有提示时快捷键块整块不占位（不会留一个空的分隔符）", () => {
     const rows = plainRows({ blocks: blocksOf() }, 400);
-    // 没数据的那几块被 `packSegments` 跳过：行内不得以分隔符结尾
     expect(rows.join("\n")).not.toMatch(/·\s*$/);
     expect(rows.join("\n")).toContain("deepseek-v4-flash");
   });
 
   it("窄屏（40 列）：块各自整块占一行，且行数与布局拿到的 statusBarLines 一致", () => {
-    // 短一点的模型名与提示：让每一块都装得进 40 列，于是“整块占一行”是可观测的
     const hint = "Enter 发送 · Ctrl+J 换行";
     const props = {
       blocks: blocksOf({
@@ -441,11 +401,7 @@ describe("StatusBar", () => {
     };
     const rows = plainRows(props, 40);
 
-    // 每行不得超宽（超了就说明装行算错，会把整帧顶高）
     for (const row of rows) expect(displayWidth(row)).toBeLessThanOrEqual(40);
-    // 块是原子的，但能并排的会并排：忙闲那一格拿掉之后，身份块（`m1 · 思考 高`）与闸门块
-    // （`收信 开 · 受理 开`）合起来还装得进 40 列 —— 于是那一行是两块，块内不被劈开。
-    // 用量块再往上并就超宽了，所以它另起一行。三行。
     expect(rows).toHaveLength(3);
     expect(rows[0]).toContain("m1");
     expect(rows[0]).toContain("思考 高");
@@ -486,7 +442,6 @@ describe("StatusBar", () => {
 describe("BottomMenu（候选浮层：`/` 的命令与 `@` 的文件共用）", () => {
   const mk = (n: number) =>
     Array.from({ length: n }, (_, i) => ({ key: `k${i}`, label: `item${i}`, hint: `hint${i}` }));
-  /** 只取非空行：ink 会把尾部空行也拼进 lastFrame */
   const rowsOf = (frame: string) => frame.split("\n").filter((row) => row.trim().length > 0);
 
   it("第一项紧贴输入框（渲染在最底行），往上依次生长", () => {
@@ -495,7 +450,6 @@ describe("BottomMenu（候选浮层：`/` 的命令与 `@` 的文件共用）", 
     );
     const rows = rowsOf(lastFrame() ?? "");
     expect(rows).toHaveLength(3);
-    // 数据顺序 item0 → item2；视觉顺序自下而上，所以末行是 item0、首行是 item2
     expect(rows[2]).toContain("item0");
     expect(rows[1]).toContain("item1");
     expect(rows[0]).toContain("item2");
@@ -520,7 +474,7 @@ describe("BottomMenu（候选浮层：`/` 的命令与 `@` 的文件共用）", 
     const frame = lastFrame() ?? "";
     const rows = rowsOf(frame);
     expect(rows).toHaveLength(4);
-    expect(rows[3]).toContain("item0"); // 仍然贴着输入框
+    expect(rows[3]).toContain("item0");
     expect(frame).toContain("item3");
     expect(frame).not.toContain("item4");
     expect(frame).not.toContain("item9");
@@ -533,7 +487,6 @@ describe("BottomMenu（候选浮层：`/` 的命令与 `@` 的文件共用）", 
     );
     const rows = rowsOf(lastFrame() ?? "");
     expect(rows).toHaveLength(8);
-    // from = 12 − 8 + 1 = 5 → 可见 5..12，选中项（最高索引）落在窗口最上一行
     expect(rows[0]).toContain("item12");
     expect(rows[0]).toContain("▪");
     expect(rows[7]).toContain("item5");
@@ -556,7 +509,7 @@ describe("BottomMenu（候选浮层：`/` 的命令与 `@` 的文件共用）", 
     expect(rows).toHaveLength(4);
     expect(rows[0]).toContain("扫描中");
     expect(rows[3]).toContain("item0");
-    expect(rowsOf(lastFrame() ?? "").join()).not.toContain("item3"); // 只剩 3 行给候选
+    expect(rowsOf(lastFrame() ?? "").join()).not.toContain("item3");
     unmount();
   });
 
@@ -578,17 +531,15 @@ describe("BottomMenu（候选浮层：`/` 的命令与 `@` 的文件共用）", 
       </Box>,
     );
     const row = (lastFrame() ?? "").split("\n")[0] ?? "";
-    // label 与描述若是两个并列 flex 子节点，描述更长就抢走宽度，命令被裁成 `/confi`
     expect(row).toContain("/config");
-    expect(row).toContain("▪ /config"); // 标记也不允许被挤掉
-    expect(row).toContain("打开配置"); // 描述仍有开头，只是被截断
+    expect(row).toContain("▪ /config");
+    expect(row).toContain("打开配置");
     expect(displayWidth(row)).toBeLessThanOrEqual(40);
     unmount();
   });
 
   it("剩余宽度不够时整条描述不显示（不留半个省略号）", () => {
     const items = [{ key: "handoff", label: "/handoff", hint: "生成交接文档（不切换会话）" }];
-    // 22 列：块宽 18、块内 14、减标记 2 → 名字 8 + 间隔 2 之后只剩 2，不到 4 列的下限 → 描述整条不画
     const { lastFrame, unmount } = render(
       <Box width={22}>
         <BottomMenu items={items} selected={0} maxRows={1} columns={22} tone={theme.accent} />
@@ -681,24 +632,16 @@ describe("resolveSubmitText（回车执行高亮命令）", () => {
 });
 
 describe("truncate（单行化 + 截断）", () => {
-  /**
-   * 回归：用 `.length` / `.slice` 按 UTF-16 code unit 切，截断点落在 emoji
-   * 中间时会留下孤立代理项 —— 屏幕上是一个方框（或直接乱码）。`/back` 的列表项标签、
-   * `/load` 的预览都过这个函数。
-   */
   it("按字素簇截断：不拆 emoji / ZWJ 序列，补一个省略号", () => {
     expect(truncate("👍👍👍", 2)).toBe("👍…");
     expect(truncate("👨‍👩‍👧‍👦👨‍👩‍👧‍👦👨‍👩‍👧‍👦", 2)).toBe("👨‍👩‍👧‍👦…");
     expect(truncate("✌️✌️✌️", 2)).toBe("✌️…");
-    // 不超长时原样返回，且不补省略号
     expect(truncate("👍👍", 2)).toBe("👍👍");
-    // 空白折叠/裁剪仍然生效
     expect(truncate("  a  \n b  ", 10)).toBe("a b");
   });
 });
 
 describe("标题 + 说明：两列对齐", () => {
-  /** 某一行的说明从第几列（显示宽度）开始 */
   const hintColumn = (row: string, hint: string): number => {
     const at = row.indexOf(hint);
     expect(at).toBeGreaterThan(-1);
@@ -722,7 +665,6 @@ describe("标题 + 说明：两列对齐", () => {
     const first = hintColumn(rows[0]!, "甲说明");
     expect(hintColumn(rows[1]!, "乙说明")).toBe(first);
     expect(hintColumn(rows[2]!, "丙说明")).toBe(first);
-    // 列宽按最长的那个标题算（含左边两格光标位）：`很长的标题` 是五个字 = 10 列
     expect(first).toBe(2 + displayWidth("很长的标题") + 2);
     unmount();
   });
@@ -741,10 +683,8 @@ describe("标题 + 说明：两列对齐", () => {
       />,
     );
     const rows = (lastFrame() ?? "").split("\n").filter((row) => row.trim().length > 0);
-    // 视觉反转：下标大的在上面，所以 `/verylong` 是第 0 行
     const first = hintColumn(rows[0]!, "乙说明");
     expect(hintColumn(rows[1]!, "甲说明")).toBe(first);
-    // 4 格缩进（左侧色条 1 + 块内左内边距 1 + 选中标记 2）+ 最长的命令名 + 2 格间隔
     expect(first).toBe(4 + displayWidth("/verylong") + 2);
     unmount();
   });
@@ -770,11 +710,6 @@ describe("SelectList", () => {
     unmount();
   });
 
-  /**
-   * 回归：`index` 只在挂载时算一次（`useState(min(initialIndex, …))`），
-   * 列表变短后不重置，而回车用 `items[index].value` —— 越界就抛 TypeError。
-   * 这里让 items 由 3 项变 1 项（光标原本停在末项）。
-   */
   it("items 变短后回车不崩，且选中的是钳制后的项", async () => {
     const onSelect = vi.fn();
     const { stdin, rerender, unmount } = render(
@@ -789,7 +724,7 @@ describe("SelectList", () => {
     );
     stdin.write("\x1b[B");
     await waitUntilRenderFlush();
-    stdin.write("\x1b[B"); // 光标到末项（index 2）
+    stdin.write("\x1b[B");
     await waitUntilRenderFlush();
 
     rerender(<SelectList items={[{ label: "甲", value: "a" }]} onSelect={onSelect} />);
@@ -800,12 +735,6 @@ describe("SelectList", () => {
     unmount();
   });
 
-  /**
-   * 装不下的候选滚动，不再截断：窗口只画 `maxRows` 条，高亮走到窗口外时窗口跟着走。
-   *
-   * 这两条钉的是同一件事的两面：行数恒等于窗高（否则覆盖层比可用帧还高，输入框被顶出屏幕），
-   * 而每一条候选都到得了（旧版 `slice` 之后排在后面的根本按不出来）。
-   */
   const manyItems = Array.from({ length: 20 }, (_v, index) => ({
     label: `第 ${index + 1} 条`,
     value: `v${index}`,
@@ -818,7 +747,6 @@ describe("SelectList", () => {
     await waitUntilRenderFlush();
     const rows = (lastFrame() ?? "").split("\n").filter((row) => row.trim() !== "");
     expect(rows).toHaveLength(5);
-    // 顶部就是第一条（窗口自顶部锚定），所以只有末尾那行说「下面还有」
     expect(rows[0]).toContain("❯ 第 1 条");
     expect(rows[0]).not.toContain("↑");
     expect(rows[4]).toContain("↓");
@@ -837,9 +765,7 @@ describe("SelectList", () => {
     await waitUntilRenderFlush();
     const rows = (lastFrame() ?? "").split("\n").filter((row) => row.trim() !== "");
     expect(rows).toHaveLength(5);
-    // 末页贴底：窗口里是 16～20 条，光标在最后一条
     expect(rows[4]).toContain("❯ 第 20 条");
-    // 上面还有 → 首行说「↑」
     expect(rows[0]).toContain("↑");
     expect(rows.join("\n")).not.toContain("第 15 条");
 
@@ -849,9 +775,6 @@ describe("SelectList", () => {
     unmount();
   });
 });
-
-// 空会话的品牌区由 `welcome.ts` 生成，用例分别在 `welcome.test.ts`（纯函数）与
-// `screens/chat.test.tsx`（接入会话区）里。
 
 describe("stripCwdNote", () => {
   it("去除首次注入的工作目录后缀", () => {
@@ -886,8 +809,6 @@ describe("messageToLines（直接按 messages 渲染）", () => {
   });
 
   it("markdown 里的空行也占一行（空串的 `<Text>` 在 ink 里高度是 0 —— 排版把它算进预算了）", () => {
-    // 正文去掉行首缩进之后，空行成了 `text: ""` 的一行：画的时候得垫一个空格，否则它不占行，
-    // 排版预算与实际帧高差出几条 markdown 空行，多出来的行就坠到键位提示底下（实测过）
     const lines = messageToLines(
       msg({ role: AgentNS.Role.Assistant, content: "第一段\n\n第二段" }),
       80,
@@ -920,10 +841,8 @@ describe("messageToLines（直接按 messages 渲染）", () => {
       80,
     );
     const body = lines[2]!;
-    // 文本一个字都不少（着色不做语义渲染，用户原话必须原样留在屏上）
     expect(body.text).toBe("**粗体** 与 `代码`");
     expect(body.spans?.length ?? 0).toBeGreaterThan(1);
-    // 粗体那一段加粗（`strong` 只给 bold、不写死颜色），行内代码那一段有颜色
     expect(body.spans?.some((span) => span.bold === true)).toBe(true);
     expect(body.spans?.some((span) => span.color !== undefined)).toBe(true);
   });
@@ -937,7 +856,6 @@ describe("messageToLines（直接按 messages 渲染）", () => {
     expect(texts).toContain("```js");
     expect(texts).toContain("```");
     expect(texts).toContain("const a = 1;");
-    // 代码段按 js 词法上色（关键字那一段带颜色）
     expect(lines.some((line) => line.spans?.some((span) => span.color !== undefined))).toBe(true);
   });
 
@@ -993,7 +911,7 @@ describe("messageToLines（直接按 messages 渲染）", () => {
       80,
     );
     const kinds = lines.map((l) => l.kind);
-    expect(kinds.indexOf("tool")).toBe(2); // gap + ai-header + tool
+    expect(kinds.indexOf("tool")).toBe(2);
   });
 
   it("空 assistant / system / tool 不渲染", () => {
@@ -1009,7 +927,6 @@ describe("messageToLines（直接按 messages 渲染）", () => {
   });
 
   it("不进上下文的消息划删除线（status 非 undefined/Completed）", () => {
-    // 中断后按 drop 结算 / 出错的 assistant：会渲染，但整行划掉
     for (const status of [AgentNS.MessageStatus.Aborted, AgentNS.MessageStatus.Error]) {
       const lines = messageToLines(msg({ role: AgentNS.Role.User, content: "x", status }), 80);
       expect(lines.length, status).toBeGreaterThan(0);
@@ -1017,7 +934,6 @@ describe("messageToLines（直接按 messages 渲染）", () => {
         lines.filter((l) => l.kind !== "gap").every((l) => l.struck === true),
         status,
       ).toBe(true);
-      // 空行不划
       expect(lines.filter((l) => l.kind === "gap").every((l) => l.struck === undefined)).toBe(true);
     }
   });
@@ -1117,7 +1033,6 @@ describe("简洁档（brief）与详细档", () => {
       "gap| ",
       "content|最终答案",
     ]);
-    // 显式传 detailed 与不传是同一份（今天的行为）
     expect(messageToLines(message, 80, undefined, { mode: "detailed" })).toEqual(lines);
   });
 
@@ -1134,17 +1049,12 @@ describe("简洁档（brief）与详细档", () => {
     const echo = briefLines[0]!;
     expect(echo.text).toContain("最后一段想法");
     expect(echo.text).toContain('grep({"q":"x"})');
-    // 顺序是动作在前、思考片段在后
     expect(echo.text.indexOf('grep({"q":"x"})')).toBeLessThan(echo.text.indexOf("最后一段想法"));
-    // 工具调用那行不带任何前缀符号
     expect(echo.text).not.toContain("⚙");
-    // 不是整段思考：前一段不在这行回显里
     expect(echo.text).not.toContain("早先的想法");
-    // 正文照常
     expect(lines.some((line) => line.kind === "content" && line.text === "正在说的答案")).toBe(
       true,
     );
-    // 不出现摘要（还没收口）
     expect(lines.some((line) => line.kind === "brief" && line.text.includes("思考"))).toBe(false);
     expect(displayWidth(echo.text)).toBeLessThanOrEqual(innerWidth(80));
     expect(echo.text).not.toContain("…");
@@ -1368,7 +1278,6 @@ describe("ReasoningClock（按消息 id 量思考秒数）", () => {
     clock.observe([historical], noStream, true, 60_000);
     expect(clock.secondsOf("a-hist")).toBeNull();
 
-    // 打开 / 重连时已经在写且整条里带着半截思考：起点不在这块屏上
     const resumed = assistant({ id: "a-resumed", reasoning: { text: "已经想的半截" } });
     clock.observe([resumed], noStream, true, 70_000);
     resumed.status = AgentNS.MessageStatus.Completed;
@@ -1463,8 +1372,6 @@ describe("computeChatLayout（从实测的可见行数切窗口）", () => {
   });
 
   it("只交这一屏放得下的那几行（多出来的不交给 `overflowY` 裁 —— 那裁不掉）", () => {
-    // flex 子项的 `flex-shrink` 缺省是 1：交出去的行数超过容器高，yoga 会把每一行按比例压扁，
-    // ink 于是把两行文字挤在同一行上（滚动态下正文挤成一团、换行丢失）。裁在这儿才对
     const layout = computeChatLayout({ transcript, visibleRows: 18, viewTop: 0 });
     expect(layout.lines).toHaveLength(18);
     expect(layout.lines[17]!.text).toBe("L17");
@@ -1497,7 +1404,6 @@ describe("computeChatLayout（从实测的可见行数切窗口）", () => {
 });
 
 describe("clampViewTop（翻页 / 按行 / 滚轮共用的滚动钳制）", () => {
-  // totalLines=100、budget=20 → maxTop=80，贴着底部时 viewTop 记为 null
   it("贴底与越过底部都返回 null（视口重新跟随最新）", () => {
     expect(clampViewTop(100, 20, 80)).toBeNull();
     expect(clampViewTop(100, 20, 9999)).toBeNull();
@@ -1529,12 +1435,6 @@ describe("usableFrameRows（用满终端行数：键位提示落在最后一行�
   });
 });
 
-/**
- * `Panel` —— 浮层面板：**不画框线**，区块边界靠底色块 + 左侧色条划。
- *
- * 钉两件真会出事的事：长出来的行数必须与 `PANEL_CHROME_ROWS` 对得上（差一行，`pickerCapacity`
- * 算出来的条数就会把面板撑出屏），以及不带框线字符（回到框线就是这次改动的反面）。
- */
 describe("Panel（浮层面板）", () => {
   const hints: [string, string][] = [
     ["↑ ↓", "选择"],
@@ -1570,29 +1470,18 @@ describe("Panel（浮层面板）", () => {
   });
 
   it("宽度自算：内容多宽就给多宽，夹在最小宽度与终端宽度 − 2 之间", () => {
-    // 内容 10 列 → 10 + 色条 2 + 内边距 4 = 16，不到最小宽度 28
     expect(panelWidth(80, 10)).toBe(28);
-    // 内容 40 列 → 46
     expect(panelWidth(80, 40)).toBe(46);
-    // 内容再宽也不贴边：最多到终端宽度 − 2
     expect(panelWidth(80, 200)).toBe(78);
-    // 终端比最小宽度还窄：跟着终端缩，不撑出屏
     expect(panelWidth(20, 200)).toBe(18);
   });
 });
 
-/**
- * `pickerCapacity` —— 「终端能放下几条选择器候选」的唯一实现。
- *
- * 命令层只收结果，所以「装得下」必须在这里被量住：浮层压在整屏上，判据是面板行数（`pickerLines`）
- * 不超过整帧行数。
- */
 describe("pickerCapacity（选择器条数上限）", () => {
   const fits = (terminalRows: number, pickerItems: number): boolean =>
     pickerLines(pickerItems) <= usableFrameRows(terminalRows);
 
   it("给多少条就刚好装得下，多一条就装不下", () => {
-    // 从 16 行起：再矮就轮到下面那条「不小于 1」的退化分支（容不下也要能选一个）
     for (const rows of [16, 24, 40]) {
       const capacity = pickerCapacity(rows);
       expect(capacity).toBeGreaterThanOrEqual(2);
@@ -1624,7 +1513,6 @@ describe("跨词移动（Ctrl/Alt + ← →）", () => {
 
 describe("多行光标上下移动（↑ / ↓ 在行间移动）", () => {
   it("按折行后的同列上下移动", () => {
-    // "aa\nbb" 光标 5 = 第 2 行行尾（row1 col2）→ 上一行同列 = 下标 2
     expect(moveCursorRow("aa\nbb", 5, 80, -1)).toBe(2);
     expect(moveCursorRow("aa\nbb", 2, 80, 1)).toBe(5);
   });
@@ -1636,19 +1524,16 @@ describe("多行光标上下移动（↑ / ↓ 在行间移动）", () => {
   it("首行按 ↑ / 末行按 ↓ 返回 null（交给历史）", () => {
     expect(moveCursorRow("aa\nbb", 1, 80, -1)).toBeNull();
     expect(moveCursorRow("aa\nbb", 5, 80, 1)).toBeNull();
-    // 单行输入上下都不动
     expect(moveCursorRow("hello", 3, 80, -1)).toBeNull();
     expect(moveCursorRow("hello", 3, 80, 1)).toBeNull();
   });
 
   it("软折行也算一行（宽度决定，不是只有 \\n 才算行）", () => {
-    // 宽度 4："abcdefgh" 折成 "abcd" / "efgh"
     expect(moveCursorRow("abcdefgh", 6, 4, -1)).toBe(2);
     expect(moveCursorRow("abcdefgh", 2, 4, 1)).toBe(6);
   });
 
   it("宽字符按显示宽度折行", () => {
-    // 宽度 4："中文字符" 折成 "中文" / "字符"
     expect(moveCursorRow("中文字符", 2, 4, 1)).toBe(4);
     expect(moveCursorRow("中文字符", 4, 4, -1)).toBe(2);
   });
@@ -1657,9 +1542,7 @@ describe("多行光标上下移动（↑ / ↓ 在行间移动）", () => {
 describe("按词删除（Ctrl+W / Alt+Backspace、Alt+D / Ctrl+Delete、Ctrl+K）", () => {
   it("deleteWordLeft 删掉光标前的分隔符与单词", () => {
     expect(deleteWordLeft("hello world", 11)).toEqual({ text: "hello ", cursor: 6 });
-    // 词尾带空格时，空格也一并吃掉（与 readline 的 backward-kill-word 一致）
     expect(deleteWordLeft("hello world ", 12)).toEqual({ text: "hello ", cursor: 6 });
-    // 光标已在词首时，吃掉的是前一个词与它后面的空格
     expect(deleteWordLeft("hello world", 6)).toEqual({ text: "world", cursor: 0 });
   });
   it("deleteWordLeft 在光标为 0 时为空操作", () => {
@@ -1684,7 +1567,6 @@ describe("按词删除（Ctrl+W / Alt+Backspace、Alt+D / Ctrl+Delete、Ctrl+K�
   it("deleteToLineStart 删到行首（Ctrl+U，macOS 的 ⌘⌫ 会落到这里）", () => {
     expect(deleteToLineStart("abc def", 7)).toEqual({ text: "", cursor: 0 });
     expect(deleteToLineStart("abc def", 4)).toEqual({ text: "def", cursor: 0 });
-    // 多行：只影响当前行，上一行不受影响
     expect(deleteToLineStart("foo\nbar", 7)).toEqual({ text: "foo\n", cursor: 4 });
     expect(deleteToLineStart("foo\nbar", 4)).toEqual({ text: "foo\nbar", cursor: 4 });
   });
@@ -1696,7 +1578,6 @@ describe("按词删除（Ctrl+W / Alt+Backspace、Alt+D / Ctrl+Delete、Ctrl+K�
 describe("workingSpinnerLabel（忙碌期 spinner 文案）", () => {
   const userTurn = (overrides: Partial<AgentNS.Message> = {}): AgentNS.Message => ({
     id: "m1",
-    // `createdAt` 是 core 的必填格（夹具补齐，断言一个字不动）
     createdAt: overrides.createdAt ?? 1,
     role: AgentNS.Role.Assistant,
     status: AgentNS.MessageStatus.Writing,
@@ -1704,7 +1585,6 @@ describe("workingSpinnerLabel（忙碌期 spinner 文案）", () => {
   });
 
   it("在忙时：由契约事实推（忙闲 + 那条消息的思考 / 正文 / 工具调用）", () => {
-    // 没有阶段值可读 —— 那一句话是 `phaseLine` 从事实推出来的
     expect(
       workingSpinnerLabel(
         {
@@ -1727,7 +1607,6 @@ describe("workingSpinnerLabel（忙碌期 spinner 文案）", () => {
         "upgrade",
       ),
     ).toBe(t("phase.streaming"));
-    // 正在等工具：只说「等工具返回」那一句，不把工具名念出来
     expect(
       workingSpinnerLabel(
         {
@@ -1752,7 +1631,6 @@ describe("workingSpinnerLabel（忙碌期 spinner 文案）", () => {
       "update",
     );
     expect(label).toBe(t("cmd.running", { name: "update" }));
-    // 回归守卫：这正是「光转圈」的病根——命令期间回落成「处理中…」
     expect(label).not.toBe(t("phase.working"));
     expect(label).toContain("update");
   });

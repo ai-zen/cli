@@ -1,12 +1,3 @@
-/**
- * 选项目那一屏：只在远端那一台上摆出来（本机那一台用当前目录，见 `workspace.ts`）。
- *
- * 三条要钉的：
- *
- *   1. 有项目就列出来让人挑，回车就是它；「新建项目…」那一项要一个**宿主上的路径**（原样递上去）；
- *   2. 一个项目都没有时直接进填路径那一屏（摆一个只有「新建」一行的列表是让人多按一次 Enter）；
- *   3. 读不到清单不是「一个项目都没有」：那是两件事，各自一句自己的话。
- */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { render, waitUntilRenderFlush } from "../../test-support/ink.js";
 
@@ -16,13 +7,11 @@ import { WorkspacePickScreen, type WorkspacePickResult } from "./workspace-pick.
 import { until } from "../../test-support/clock.js";
 
 beforeEach(() => setLocale("zh"));
-// 语言是模块级状态（`vitest.config.ts` 的 `isolate: false`）：锁了就要还原
 afterEach(() => setLocale(DEFAULT_LOCALE));
 
 const ENTER = "\r";
 const ESC = "\u001b";
 
-/** 一台只认 `workspace.*` 的假宿主（那台机器上的项目清单由用例给） */
 function hostWith(
   handler: (procedure: string, params: unknown) => unknown,
 ): ReturnType<typeof fakeHost> {
@@ -51,12 +40,11 @@ describe("有项目：列出来让人挑", () => {
 
     await until(() => screen.frame().includes("ws-1"), "清单上屏");
     expect(screen.frame()).toContain("/srv/a");
-    // 这一屏只在远端那一台上有意义：那句「路径都在那一台机器上」要说在屏上
     expect(screen.frame()).toContain("另一台机器");
     expect(screen.frame()).toContain("新建项目");
 
     await waitUntilRenderFlush();
-    screen.stdin.write("\u001b[B"); // ↓ 到 ws-2
+    screen.stdin.write("\u001b[B");
     await waitUntilRenderFlush();
     screen.stdin.write(ENTER);
     await until(() => screen.results.length > 0, "选完的结局");
@@ -81,7 +69,7 @@ describe("有项目：列出来让人挑", () => {
 
     await until(() => screen.frame().includes("ws-1"), "清单上屏");
     await waitUntilRenderFlush();
-    screen.stdin.write("\u001b[B"); // ↓ 到「新建项目…」
+    screen.stdin.write("\u001b[B");
     await waitUntilRenderFlush();
     screen.stdin.write(ENTER);
     await until(() => screen.frame().includes("项目目录"), "填路径那一屏");
@@ -120,7 +108,6 @@ describe("读不到清单：那是另一件事", () => {
     const screen = mountScreen(host);
 
     await until(() => screen.frame().includes("到宿主的连接没了"), "失败原因上屏");
-    // 这一屏不该假装能填路径：读不到清单时填了也登记不上
     expect(screen.frame()).not.toContain("请填写宿主上的路径");
     screen.view.unmount();
   });

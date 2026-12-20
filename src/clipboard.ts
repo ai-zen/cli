@@ -5,7 +5,7 @@ export interface ClipboardImage {
   mime: string;
 }
 
-export type ClipboardImageResult =
+type ClipboardImageResult =
   | { kind: "image"; image: ClipboardImage }
   | { kind: "too-large"; bytes: number }
   | { kind: "none" };

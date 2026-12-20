@@ -8,7 +8,7 @@ import { Header, WizardFrame, Row, textRows } from "./frame.js";
 import { PromptScreen } from "./prompt.js";
 import { t } from "../../i18n/index.js";
 
-export interface KvEditorScreenProps {
+interface KvEditorScreenProps {
   columns: number;
   rows: number;
   title: string;

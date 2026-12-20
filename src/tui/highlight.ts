@@ -8,8 +8,7 @@ export interface HlToken {
   scope: string;
 }
 
-export type CodeSegment =
-  { type: "text"; text: string } | { type: "code"; lang?: string; text: string };
+type CodeSegment = { type: "text"; text: string } | { type: "code"; lang?: string; text: string };
 
 function shortScope(className: string): string {
   return className.replace(/^hljs-/, "");

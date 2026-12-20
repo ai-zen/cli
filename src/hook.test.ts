@@ -1,13 +1,3 @@
-/**
- * shell 钩子安装 / 卸载用例。
- *
- * 全部在临时 HOME 下进行：`detectShell()` 读 `SHELL`，rc 路径来自 `homedir()`，
- * 所以改这几个环境变量就能完全隔离，绝不触碰真实 `~/.bashrc`。
- *
- * `HOME` 与 `USERPROFILE` 两个都要设：`os.homedir()` 在 Windows 上取的是后者，只设 `HOME`
- * 时这些用例会在开发机的真实主目录下找不到刚写的文件（在 bash/zsh 里则完全没问题）。
- */
-
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { promises as fs } from "node:fs";
 import { join } from "node:path";
@@ -29,7 +19,6 @@ beforeEach(async () => {
   process.env.HOME = home;
   process.env.USERPROFILE = home;
   process.env.SHELL = "/bin/bash";
-  // 安装过程会打印提示，测试里静音（同时避免污染 vitest 输出）
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -56,7 +45,6 @@ describe("installHook", () => {
     expect(content).toContain(MARKER_END);
     expect(content).toContain("command_not_found_handle() {");
     expect(content).toContain('  ai --tui --new -- "$@"');
-    // 钩子总是开一条新会话：不续接该目录的上一轮会话
     expect(countBlocks(content)).toBe(1);
   });
 
@@ -78,7 +66,6 @@ describe("installHook", () => {
   });
 
   it('已装旧函数体（`ai --tui --new "$@"`，没有 `--`）时原地升级到最新版本', async () => {
-    // 模拟上一个版本装下的钩子（MARKER 未变，函数体是旧写法）
     await fs.writeFile(
       rcFile,
       [
@@ -103,13 +90,10 @@ describe("installHook", () => {
   });
 
   it("rc 里残留两个块、且第一块已是最新版时，仍会收敛成一个块", async () => {
-    // 复现场景：正常装过一次（第一块 = 当前版本），其后又被老版本追加了一块。
-    // 旧实现只看第一块 → 判定「已安装」→ 第二块永远清不掉。
     await installHook();
     const installed = await read();
     await fs.writeFile(
       rcFile,
-      // 第二个块用当前标记但函数体是老版本（老版本与新版本共用同一对标记）
       [
         installed.replace(/\n+$/, ""),
         MARKER_START,
@@ -131,8 +115,6 @@ describe("installHook", () => {
   });
 
   it("rc 读不出来（不是「不存在」）：命令失败，rc 一个字节都没动", async () => {
-    // 只给写权限（0o200）：读必定 EACCES，而「写」本来是能成的 —— 于是这条用例能分辨
-    // 「读失败就收手」与「读失败当空内容、然后写回去」两种行为（后者会把 FOO 抹掉）
     await fs.writeFile(rcFile, "export FOO=1\n", "utf-8");
     await fs.chmod(rcFile, 0o200);
 
@@ -180,7 +162,6 @@ describe("uninstallHook", () => {
 
     await expect(uninstallHook()).rejects.toThrow(/EACCES/);
 
-    // 「没有安装（文件不存在）」这个判断不成立：文件在，只是读不出来
     expect(console.log).not.toHaveBeenCalled();
     await fs.chmod(rcFile, 0o600);
     expect(await read()).toBe("export FOO=1\n");

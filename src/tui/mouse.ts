@@ -8,7 +8,7 @@ const SGR_MOUSE = /^(?:\u001b)?\[<(\d+);(\d+);(\d+)([Mm])$/;
 
 const MODIFIER_BITS = 0b11100;
 
-export interface WheelEvent {
+interface WheelEvent {
   direction: -1 | 1;
   x: number;
   y: number;

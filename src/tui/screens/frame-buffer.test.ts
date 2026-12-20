@@ -11,7 +11,7 @@ describe("FrameBuffer（流式合帧）", () => {
     buffer.push(1);
     buffer.push(2);
     buffer.push(3);
-    expect(flushed).toHaveLength(0); // 尚未到帧间隔，不上屏
+    expect(flushed).toHaveLength(0);
     vi.advanceTimersByTime(STREAM_FRAME_MS);
     expect(flushed).toEqual([[1, 2, 3]]);
   });
@@ -55,16 +55,12 @@ describe("FrameBuffer（流式合帧）", () => {
   it("高帧率输入被显著降频，但事件总量不丢", () => {
     const batches: number[] = [];
     const buffer = new FrameBuffer<number>((items) => batches.push(items.length));
-    // 每 2ms 一个 delta，持续 200ms → 共 100 个事件
     for (let elapsed = 0; elapsed < 200; elapsed += 2) {
       buffer.push(1);
       vi.advanceTimersByTime(2);
     }
-    // 收尾：让最后一帧也输出
     vi.advanceTimersByTime(STREAM_FRAME_MS * 2);
-    // 200ms / 60ms ≈ 3~5 帧，远小于 100 次上屏
     expect(batches.length).toBeLessThanOrEqual(5);
-    // 不丢事件
     expect(batches.reduce((sum, n) => sum + n, 0)).toBe(100);
   });
 });
