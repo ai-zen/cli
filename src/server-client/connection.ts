@@ -134,7 +134,7 @@ async function handshakeOf(connected: {
     return {
       modules: handshake.modules,
       procedures: handshake.procedures,
-      version: handshake.version,
+      version: handshake.versions.host,
       launcher: handshake.launcher,
     };
   } catch (cause) {

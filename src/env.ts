@@ -1,4 +1,4 @@
-import { join } from "node:path";
+import { resolveDataRoot } from "@ai-zen/agents-sdk";
 import { addressProblem } from "./server-address.js";
 
 export interface CliEnv {
@@ -9,7 +9,7 @@ export interface CliEnv {
 
 export function resolveCliEnv(input: { env: NodeJS.ProcessEnv; serverUrlFlag?: string }): CliEnv {
   const { env, serverUrlFlag } = input;
-  const aiZenDir = env.AI_ZEN_DIR || join(env.HOME || env.USERPROFILE || "", ".ai-zen");
+  const aiZenDir = resolveDataRoot(env);
   return {
     aiZenDir,
     serverUrl: serverUrlFlag !== undefined ? serverUrlFlag : nonBlank(env.AI_ZEN_SERVER_URL),

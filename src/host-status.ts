@@ -57,7 +57,7 @@ export async function readHostStatus(env: CliEnv): Promise<HostStatus> {
       running: true,
       endpoint: url,
       host: {
-        version: handshake.version,
+        version: handshake.versions.host,
         sdk: handshake.versions.sdk,
         core: handshake.versions.core,
       },
