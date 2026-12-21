@@ -4,22 +4,11 @@ import { AgentNS } from "@ai-zen/agents-core";
 
 import { resolveConnectPlan } from "./connect-plan.js";
 import type { CliEnv } from "./env.js";
+import { t } from "./i18n/index.js";
 import { openHost } from "./server-client/index.js";
 import type { HostHandles } from "./server-client/index.js";
 import { ChatSession } from "./session.js";
 import { preferencesOf } from "./settings.js";
-
-const NO_INPUT =
-  'ai: 没有输入：请将指令写在 -p 后面（ai -p "看看这段日志"），或通过管道传入（cat 文件 | ai -p "看看这段日志"）';
-
-const NO_ANSWER = "ai: 宿主没有返回任何助手消息，本轮没有正文可输出";
-
-const ABORTED_ANSWER = "ai: 该回答已被中止，没有正文可输出";
-
-const NO_AGENT =
-  "ai: 宿主配置中没有默认助手（config.defaultAgent）：请先配置默认助手，此模式将从它获取模型与权限";
-
-const CANCELLED = "ai: 已取消本次运行";
 
 function writeStdout(text: string): void {
   process.stdout.write(text);
@@ -90,7 +79,7 @@ export async function runStdio(instruction: string, deps: StdioDeps = {}): Promi
 
   const prompt = mergePrompt(instruction, await io.readStdin());
   if (!prompt.trim()) {
-    io.writeErr(NO_INPUT);
+    io.writeErr(t("stdio.noInput"));
     return 2;
   }
 
@@ -118,7 +107,7 @@ export async function runStdio(instruction: string, deps: StdioDeps = {}): Promi
 
   const stopCode = (): number | undefined => {
     if (stopped === undefined) return undefined;
-    if (stopped === "sigint") io.writeErr(CANCELLED);
+    if (stopped === "sigint") io.writeErr(t("stdio.cancelled"));
     return STOP_CODE[stopped];
   };
 
@@ -184,7 +173,7 @@ async function runSaved(input: {
     workspaceId: workspace.id,
     agentId,
   });
-  io.writeErr(`Saved session: ${row.id}`);
+  io.writeErr(t("stdio.savedSession", { id: row.id }));
   await host.client.session.wake.mutate({ sessionId: row.id });
 
   const chat = await ChatSession.open(host, row.id, () => {});
@@ -214,17 +203,17 @@ type AnswerVerdict =
 
 function verdictOf(messages: readonly AgentNS.Message[]): AnswerVerdict {
   const answer = lastAnswer(messages);
-  if (answer === undefined) return { kind: "failed", line: NO_ANSWER };
+  if (answer === undefined) return { kind: "failed", line: t("stdio.noAnswer") };
 
   if (answer.status === AgentNS.MessageStatus.Error) {
     const said = answer.error?.message;
     return {
       kind: "failed",
-      line: said !== undefined && said.length > 0 ? said : NO_ANSWER,
+      line: said !== undefined && said.length > 0 ? said : t("stdio.noAnswer"),
     };
   }
   if (answer.status === AgentNS.MessageStatus.Aborted) {
-    return { kind: "failed", line: ABORTED_ANSWER };
+    return { kind: "failed", line: t("stdio.abortedAnswer") };
   }
 
   return { kind: "ok", text: extractText(answer.content) };
@@ -245,12 +234,12 @@ function writeAnswer(messages: readonly AgentNS.Message[], io: StdioIo): number 
 }
 
 function sentenceOf(error: unknown): string {
-  return error instanceof Error ? error.message : `ai: 本次运行失败：${String(error)}`;
+  return error instanceof Error ? error.message : t("stdio.runFailed", { error: String(error) });
 }
 
 async function defaultAgentId(host: HostHandles): Promise<string> {
   const agentId = preferencesOf((await host.client.settings.get.query()).settings).defaultAgent;
-  if (agentId === null) throw new Error(NO_AGENT);
+  if (agentId === null) throw new Error(t("stdio.noAgent"));
   return agentId;
 }
 

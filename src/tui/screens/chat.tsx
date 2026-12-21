@@ -1059,7 +1059,7 @@ export function Chat(props: ChatScreenProps) {
           {t("chat.bootFailed", { error: bootError })}
         </Text>
         <Text color={theme.dim} wrap="truncate">
-          {t("按 k 打开配置中心（设置 API Key 与端点地址）· Enter 或 Esc 退出")}
+          {t("chat.configCenterHint")}
         </Text>
       </Box>
     );

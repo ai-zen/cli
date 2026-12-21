@@ -124,11 +124,12 @@ describe("退出码与出口", () => {
   });
 
   it("--tui 但终端不是 TTY → 退出码 2，绝不降级成管道模式", async () => {
+    setLocale("zh");
     const { app, out, err, calls } = makeApp(["--tui"], {
       tty: { stdinIsTTY: false, stdoutIsTTY: false },
     });
     expect(await app.run()).toBe(2);
-    expect(err()).toContain("--tui requires an interactive terminal");
+    expect(err()).toContain("--tui 需要交互式终端");
     expect(out()).toBe("");
     expect(calls.tui).toHaveLength(0);
   });

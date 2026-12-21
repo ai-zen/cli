@@ -19,7 +19,7 @@ export async function readHostStatus(env: CliEnv): Promise<HostStatus> {
   if (url === undefined) {
     return {
       running: false,
-      reason: t("未找到宿主发现文件：{hostFile}", { hostFile: paths.hostFile }),
+      reason: t("host.discovery.fileMissing", { hostFile: paths.hostFile }),
     };
   }
 
@@ -32,7 +32,7 @@ export async function readHostStatus(env: CliEnv): Promise<HostStatus> {
     if (local === "") {
       return {
         running: false,
-        reason: t("无法读取本机令牌：{tokenFile}（该数据根下尚未写入令牌）", {
+        reason: t("host.token.unreadable", {
           tokenFile: paths.tokenFile,
         }),
       };

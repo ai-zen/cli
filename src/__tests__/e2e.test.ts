@@ -35,7 +35,8 @@ function runCli(
 ): Promise<CliResult> {
   return new Promise((resolve) => {
     const proc = spawn(process.execPath, [options.script ?? CLI, ...args], {
-      env: { ...process.env, ...options.env },
+      // 系统语言钉成中文：stdio 那一档也会按它定语言，断言里的中文才是确定的
+      env: { ...process.env, LANG: "zh_CN.UTF-8", LC_ALL: "", LC_MESSAGES: "", ...options.env },
       stdio: ["pipe", "pipe", "pipe"],
     });
 
@@ -202,7 +203,7 @@ describe("E2E: 一次性那一档（-p / --save / 纯 stdio 的错法）", () =>
 
     expect(run.exitCode).toBe(0);
     expect(run.stdout).toBe(`${REPLY}\n`);
-    expect(run.stderr).toMatch(/Saved session: \S+/);
+    expect(run.stderr).toMatch(/已创建会话：\S+/);
   }, 60_000);
 
   it("不带参数 + 空管道：既没有参数也没有管道输入 → 退出码 2，stdout 空", async () => {
@@ -265,7 +266,7 @@ describe("E2E: hook 与进界面那一档", () => {
 
     expect(run.exitCode).toBe(2);
     expect(run.stdout).toBe("");
-    expect(run.stderr).toContain("--tui requires an interactive terminal");
+    expect(run.stderr).toContain("--tui 需要交互式终端");
   });
 });
 

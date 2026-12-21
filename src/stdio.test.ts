@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { startFakeLlm } from "@ai-zen/fake-llm";
 import type { FakeLlm, FakeLlmRequest } from "@ai-zen/fake-llm";
 import { pathsFor } from "@ai-zen/agents-sdk";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DEFAULT_LOCALE, setLocale } from "./i18n/index.js";
 import { main } from "./index.js";
@@ -33,9 +33,24 @@ interface Bench {
 
 const benches: Bench[] = [];
 
+const ENV_LANG = process.env.LANG;
+const ENV_LOCALE_OVERRIDES = [process.env.LC_ALL, process.env.LC_MESSAGES];
+
+// stdio 那一档每次运行都会按偏好与系统语言定语言：把系统语言钉成中文，这样断言里的中文是确定的。
+beforeEach(() => {
+  delete process.env.LC_ALL;
+  delete process.env.LC_MESSAGES;
+  process.env.LANG = "zh_CN.UTF-8";
+});
+
 afterEach(async () => {
   for (const bench of benches.splice(0).reverse()) await dispose(bench);
   setLocale(DEFAULT_LOCALE);
+  if (ENV_LANG === undefined) delete process.env.LANG;
+  else process.env.LANG = ENV_LANG;
+  const [lcAll, lcMessages] = ENV_LOCALE_OVERRIDES;
+  if (lcAll !== undefined) process.env.LC_ALL = lcAll;
+  if (lcMessages !== undefined) process.env.LC_MESSAGES = lcMessages;
 });
 
 describe("stdio 那一档", () => {
@@ -108,7 +123,7 @@ describe("stdio 那一档 / --save", () => {
     expect(run.code).toBe(0);
     expect(run.stdout).toBe(`${REPLY}\n`);
 
-    const saved = /Saved session: (\S+)/.exec(run.stderr);
+    const saved = /已创建会话：(\S+)/.exec(run.stderr);
     expect(saved).not.toBeNull();
     const sessionId = saved![1]!;
 
@@ -143,7 +158,7 @@ describe("stdio 那一档 / --save", () => {
     expect(run.stdout).toBe("");
     expect(run.stderr).toContain(`无法连接「${DEAD_ENDPOINT}/chat/completions」`);
 
-    const saved = /Saved session: (\S+)/.exec(run.stderr);
+    const saved = /已创建会话：(\S+)/.exec(run.stderr);
     expect(saved).not.toBeNull();
     const host = await openHost({ dataRoot: bench.dataRoot, entry: HOST_CLI });
     try {
@@ -234,6 +249,7 @@ async function makeBench(options: { unreachable?: boolean } = {}): Promise<Bench
 
   const bench: Bench = { root, dataRoot, project, fake };
   benches.push(bench);
+  process.env.AIZ_PREFERENCES_FILE = join(root, "preferences.json");
   return bench;
 }
 

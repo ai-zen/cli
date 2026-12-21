@@ -204,7 +204,7 @@ function statusBlockSegments(block: StatusBlock, hint: string | undefined): Stat
           ? null
           : status === "pending"
             ? { text: t("status.queued"), color: theme.warn }
-            : { text: t("在当前连接上看不到该会话"), color: theme.faint };
+            : { text: t("session.notVisible"), color: theme.faint };
       const segments: StatusSegment[] = badge === null ? [] : [badge];
       const pushGate = (text: string, color: string) => {
         if (segments.length > 0) segments.push({ text: INNER_SEPARATOR, color: theme.dim });

@@ -22,7 +22,7 @@ export const zh: Record<string, string> = {
   "status.totalTokens": "累计\u00a0{n}",
   "status.avgRate": "⚡\u00a0均速\u00a0{rate}",
 
-  在当前连接上看不到该会话: "在当前连接上看不到该会话",
+  "session.notVisible": "在当前连接上看不到该会话",
 
   "effort.off": "关",
   "effort.none": "关",
@@ -308,8 +308,7 @@ export const zh: Record<string, string> = {
   "chat.sessionReloadFailed": "无法应用新配置：{error}",
   "chat.bootFailed": "✖ 无法启动会话：{error}",
   "chat.sessionRemoved": "本会话已被删除",
-  "按 k 打开配置中心（设置 API Key 与端点地址）· Enter 或 Esc 退出":
-    "按 k 打开配置中心（设置 API Key 与端点地址）· Enter 或 Esc 退出",
+  "chat.configCenterHint": "按 k 打开配置中心（设置 API Key 与端点地址）· Enter 或 Esc 退出",
   "welcome.tagline": "终端 AI 协作台",
   "msg.imageAssetHeader": "[图片 {n}] 素材位于宿主，终端不展开（Ctrl+O 打开）",
   "msg.imageSize": "尺寸：{width} × {height}",
@@ -332,6 +331,15 @@ export const zh: Record<string, string> = {
   "agentSwitch.err.agentMissing": "助手定义「{id}」不存在",
   "agentSwitch.summary": "已切换主助手：{name}（{id}）· 模型 {model}（{modelId}）",
 
+  "stdio.noInput":
+    'ai: 没有输入：请将指令写在 -p 后面（ai -p "看看这段日志"），或通过管道传入（cat 文件 | ai -p "看看这段日志"）',
+  "stdio.noAnswer": "ai: 宿主没有返回任何助手消息，本轮没有正文可输出",
+  "stdio.abortedAnswer": "ai: 该回答已被中止，没有正文可输出",
+  "stdio.noAgent":
+    "ai: 宿主配置中没有默认助手（config.defaultAgent）：请先配置默认助手，此模式将从它获取模型与权限",
+  "stdio.cancelled": "ai: 已取消本次运行",
+  "stdio.savedSession": "已创建会话：{id}",
+  "stdio.runFailed": "ai: 本次运行失败：{error}",
   "app.goodbye": "\n 已退出。\n",
   "app.noAgents": "无可用助手定义，请先在配置中心新建一个",
   "app.noDefaultAgent": "尚未选择默认助手，请先用 /agent 选择一个",
@@ -339,12 +347,11 @@ export const zh: Record<string, string> = {
   "app.unexpected": "✖ 发生未预期的错误：{error}",
   "app.modelSwitchFailed": "✖ 本会话未能切换到所选模型：{error}",
 
-  "远端宿主「{url}」需要访问令牌：请设置 AI_ZEN_SERVER_TOKEN，或在连接屏中输入（本机数据根中的令牌（{tokenFile}）与该宿主无关）":
+  "connect.remoteTokenRequired":
     "远端宿主「{url}」需要访问令牌：请设置 AI_ZEN_SERVER_TOKEN，或在连接屏中输入（本机数据根中的令牌（{tokenFile}）与该宿主无关）",
-  "未找到宿主发现文件：{hostFile}": "未找到宿主发现文件：{hostFile}",
-  "无法读取本机令牌：{tokenFile}（该数据根下尚未写入令牌）":
-    "无法读取本机令牌：{tokenFile}（该数据根下尚未写入令牌）",
-  "当前连接的是远端宿主（按地址连接）：所在机器无法安装软件包，因此无法执行升级":
+  "host.discovery.fileMissing": "未找到宿主发现文件：{hostFile}",
+  "host.token.unreadable": "无法读取本机令牌：{tokenFile}（该数据根下尚未写入令牌）",
+  "cmd.upgrade.remoteHost":
     "当前连接的是远端宿主（按地址连接）：所在机器无法安装软件包，因此无法执行升级",
 
   "connect.title": "连接宿主",
@@ -406,6 +413,7 @@ export const zh: Record<string, string> = {
 
   "cli.hookUsage": "用法: ai hook install|uninstall",
   "cli.hookUnknownAction": "未知子命令：{action}",
+  "cli.tuiRequiresTty": "ai: --tui 需要交互式终端（stdin 与 stdout 都必须是 TTY）",
   "hook.unsupportedShell": "✖ 不支持的 shell（仅支持 bash / zsh）",
   "hook.alreadyInstalled": "ai hook 已安装，无需重复安装",
   "hook.installed": "ai hook 已安装到 {file}",

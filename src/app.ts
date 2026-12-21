@@ -120,6 +120,7 @@ export class CliApp {
         return 0;
 
       case "stdio":
+        await this.initLocaleImpl();
         return this.runStdioImpl(invocation.instruction, {
           ...this.stdioDeps(),
           save: invocation.save,
@@ -133,9 +134,8 @@ export class CliApp {
         });
 
       case "tui-rejected":
-        this.writeErr(
-          "ai: --tui requires an interactive terminal (stdin and stdout must be TTYs)\n",
-        );
+        await this.initLocaleImpl();
+        this.writeErr(`${t("cli.tuiRequiresTty")}\n`);
         return 2;
     }
   }

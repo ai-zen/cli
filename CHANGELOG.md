@@ -24,6 +24,13 @@
   socket when the state stays away from `pending` that long, and a stream that ends after that is recorded as lost.
 - **The cast helper is removed**: `src/wire.ts` (`wireOf`) is deleted and its call sites assert types in place;
   `SessionHub` is deleted (`SessionRegistry` is used directly).
+- **One key scheme in the dictionaries.** The six entries still keyed by a Chinese source string
+  (`session.notVisible`, `chat.configCenterHint`, `connect.remoteTokenRequired`, `host.discovery.fileMissing`,
+  `host.token.unreadable`, `cmd.upgrade.remoteHost` now) are renamed to dotted keys, and the stdio mode's hardcoded
+  text (`stdio.noInput`, `stdio.noAnswer`, `stdio.abortedAnswer`, `stdio.noAgent`, `stdio.cancelled`,
+  `stdio.savedSession`, `stdio.runFailed`) moved into the dictionaries, so every user-visible line of the CLI goes
+  through `t()`. The stdio mode now initialises the language from the preferences and the system locale like the TUI
+  does, instead of always printing the untranslated text.
 
 ## [2.0.0-alpha.14] - 2026-12-21
 

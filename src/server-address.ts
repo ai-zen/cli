@@ -47,10 +47,7 @@ export function isLoopbackHost(address: string): boolean {
 }
 
 export function remoteTokenReason(url: string, tokenFile: string): string {
-  return t(
-    "远端宿主「{url}」需要访问令牌：请设置 AI_ZEN_SERVER_TOKEN，或在连接屏中输入（本机数据根中的令牌（{tokenFile}）与该宿主无关）",
-    { url, tokenFile },
-  );
+  return t("connect.remoteTokenRequired", { url, tokenFile });
 }
 
 function badAddress(raw: string): Error {

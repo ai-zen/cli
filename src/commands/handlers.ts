@@ -992,10 +992,7 @@ const cmdUpgrade: CommandHandler = async ({
   const npm = runNpm ?? defaultRunNpm;
 
   if (hostMode !== "local" && hostLauncher !== true) {
-    push(
-      t("当前连接的是远端宿主（按地址连接）：所在机器无法安装软件包，因此无法执行升级"),
-      "error",
-    );
+    push(t("cmd.upgrade.remoteHost"), "error");
     return;
   }
 

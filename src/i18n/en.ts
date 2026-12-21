@@ -22,7 +22,7 @@ export const en: Record<string, string> = {
   "status.totalTokens": "total\u00a0{n}",
   "status.avgRate": "⚡\u00a0avg\u00a0{rate}",
 
-  在当前连接上看不到该会话: "This session is not visible on the current connection",
+  "session.notVisible": "This session is not visible on the current connection",
 
   "effort.off": "off",
   "effort.none": "off",
@@ -333,7 +333,7 @@ export const en: Record<string, string> = {
   "chat.sessionReloadFailed": "Could not apply the new settings: {error}",
   "chat.bootFailed": "✖ Cannot start the session: {error}",
   "chat.sessionRemoved": "This session has been deleted",
-  "按 k 打开配置中心（设置 API Key 与端点地址）· Enter 或 Esc 退出":
+  "chat.configCenterHint":
     "Press k to open the configuration center (set the API key and endpoint URL) · Enter or Esc quits",
   "welcome.tagline": "AI collaboration in your terminal",
   "msg.imageAssetHeader":
@@ -361,6 +361,16 @@ export const en: Record<string, string> = {
   "agentSwitch.err.agentMissing": 'Agent "{id}" does not exist',
   "agentSwitch.summary": "Primary agent switched: {name} ({id}) · model {model} ({modelId})",
 
+  "stdio.noInput":
+    'ai: no input: put the instruction after -p (ai -p "review this log"), or pipe it in (cat file | ai -p "review this log")',
+  "stdio.noAnswer":
+    "ai: the host returned no assistant message, so there is no body to print for this round",
+  "stdio.abortedAnswer": "ai: this answer was aborted, so there is no body to print",
+  "stdio.noAgent":
+    "ai: the host configuration has no default agent (config.defaultAgent): set one first, since this mode takes its model and permissions from that agent",
+  "stdio.cancelled": "ai: this run was cancelled",
+  "stdio.savedSession": "Saved session: {id}",
+  "stdio.runFailed": "ai: this run failed: {error}",
   "app.goodbye": "\nSession closed.\n",
   "app.noAgents": "No agent definitions available; create one in the configuration center first",
   "app.noDefaultAgent": "No default agent is selected; use /agent to choose one first",
@@ -368,12 +378,12 @@ export const en: Record<string, string> = {
   "app.unexpected": "✖ An unexpected error occurred: {error}",
   "app.modelSwitchFailed": "✖ This session could not switch to the chosen model: {error}",
 
-  "远端宿主「{url}」需要访问令牌：请设置 AI_ZEN_SERVER_TOKEN，或在连接屏中输入（本机数据根中的令牌（{tokenFile}）与该宿主无关）":
+  "connect.remoteTokenRequired":
     'The remote host "{url}" requires an access token: set AI_ZEN_SERVER_TOKEN or enter it on the connect screen (the token in the local data root, {tokenFile}, does not apply to this host)',
-  "未找到宿主发现文件：{hostFile}": "Host discovery file not found: {hostFile}",
-  "无法读取本机令牌：{tokenFile}（该数据根下尚未写入令牌）":
+  "host.discovery.fileMissing": "Host discovery file not found: {hostFile}",
+  "host.token.unreadable":
     "Cannot read the local token: {tokenFile} (no token has been written under this data root yet)",
-  "当前连接的是远端宿主（按地址连接）：所在机器无法安装软件包，因此无法执行升级":
+  "cmd.upgrade.remoteHost":
     "This connection is to a remote host reached by address: packages cannot be installed on that machine, so the upgrade cannot be performed",
 
   "connect.title": "Connect to a host",
@@ -437,6 +447,8 @@ export const en: Record<string, string> = {
 
   "cli.hookUsage": "Usage: ai hook install|uninstall",
   "cli.hookUnknownAction": "Unknown subcommand: {action}",
+  "cli.tuiRequiresTty":
+    "ai: --tui requires an interactive terminal (stdin and stdout must be TTYs)",
   "hook.unsupportedShell": "✖ Unsupported shell (bash / zsh only)",
   "hook.alreadyInstalled": "ai hook is already installed; nothing to do",
   "hook.installed": "ai hook installed into {file}",
