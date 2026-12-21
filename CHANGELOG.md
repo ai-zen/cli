@@ -1,5 +1,20 @@
 ## [Unreleased]
 
+### Breaking
+
+- **Failure frames are recognised by `data.hostCode` only.** The tRPC `data.code` is its own error key, so
+  `failureOf` no longer falls back to it as the host code; a frame without `data.hostCode` is treated as a plain
+  error.
+- **Follows the SDK's unified error codes.** `HOST_ERROR_CODES` is the single code table (the boundary codes and
+  the core `AgentError` codes are entries in it; `BOUNDARY_CODES`, `SECOND_CATEGORY_OF`, `BORROWED_CODES` and
+  `BoundaryCode` are gone); the six categories are `invalid-params`, `not-found`, `unsupported`, `unauthorized`
+  (renamed from `auth`), `busy` and `internal` (`cancelled` is removed); `HostError` takes `(code, message,
+  details?)` and derives its category from the table; code `busy` is `session-busy`, core's `input_paused` is
+  `input-paused`, and `internalError` derives its category from the same table; ACP code-bearing failures put
+  the host code on `data.code`. Notice codes are kebab-case (`handoff-document`, `handoff-failed`,
+  `handoff-cancelled`, `definition-reloaded`, `crash-dump`, `guard-blocked`, `database-archived`,
+  `config-recovered`).
+
 ### Changed
 
 - **Follows the SDK's standard tRPC client**: `openHost` hands back `client` (tRPC's `TRPCClient<HostRouter>`) instead of

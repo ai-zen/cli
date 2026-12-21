@@ -304,7 +304,7 @@ describe("会话动作层", () => {
       expect((await chat.handoffStatus()).handingOff).toBe(false);
 
       const { notices } = await host.client.notice.list.query({ sessionId });
-      expect(notices.map((notice) => notice.code)).toContain("handoff_document");
+      expect(notices.map((notice) => notice.code)).toContain("handoff-document");
 
       const titled = await chat.retitle();
       expect(titled.name).toBe(TITLE);

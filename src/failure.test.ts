@@ -103,6 +103,18 @@ describe("failureText：一句能上屏、同时带着原文的失败", () => {
     expect(redactSecrets("sk-abc")).toBe("sk-abc");
     expect(redactSecrets("藏着 Bearer of bad news")).toBe("藏着 Bearer of bad news");
   });
+
+  it("只有 tRPC 的 data.code 时不当成宿主失败帧：hostCode 仍是 null", () => {
+    const error = Object.assign(new Error("宿主返回了一句普通错误"), {
+      data: { code: "INTERNAL_SERVER_ERROR", hostCategory: "internal" },
+    });
+
+    const failure = failureOf(error);
+
+    expect(failure.hostCode).toBeNull();
+    expect(failure.hostCategory).toBeNull();
+    expect(failure.text).toBe("宿主返回了一句普通错误");
+  });
 });
 
 describe("failure-ledger：上屏过的失败留得下", () => {

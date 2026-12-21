@@ -91,8 +91,7 @@ function frameOf(error: unknown): FailureFacts | null {
   const data = recordOf(frame["data"]);
   if (message === null || data === null) return null;
   const hostCode = textOf(data["hostCode"]);
-  const code = textOf(data["code"]);
-  if (hostCode === null && code === null) return null;
+  if (hostCode === null) return null;
   return {
     message,
     hostCode,
