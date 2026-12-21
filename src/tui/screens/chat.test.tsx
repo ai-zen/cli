@@ -250,7 +250,6 @@ function rawConnectionOf(host: FakeHost): HostConnection {
     subscribe: () => {
       throw new Error("命令层不订流");
     },
-    onGone: () => () => {},
     gone: false,
     close: async () => {},
   } as unknown as HostConnection;

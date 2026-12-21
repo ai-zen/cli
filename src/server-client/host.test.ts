@@ -112,7 +112,7 @@ describe("连接层", () => {
     const host = await openOn(bench);
     await expect(host.connection.query("config.mcp.没这一条", {})).rejects.toMatchObject({
       category: "not-found",
-      hostCode: "procedure-missing",
+      code: "procedure-missing",
     });
   });
 
@@ -213,7 +213,7 @@ describe("连接层", () => {
 
   it("宿主被杀之后：流以 lost 收场，这之后叫不动它（connection_lost），镜像不再说它活着", async () => {
     const bench = await makeBench();
-    const host = await openOn(bench, undefined, 200);
+    const host = await openOn(bench, 200);
     const { sessionId } = await createSession(host.api, bench.project);
 
     const mirror = new SessionMirror(sessionId);
@@ -226,13 +226,13 @@ describe("连接层", () => {
     let endKind: HostStreamEnd["kind"] | undefined;
     let failed: unknown;
 
-    const stream = await host.api["session.update"].subscribe(
+    const stream = host.api["session.update"].subscribe(
       { sessionId },
       () => {},
       (end) => {
-        const outcome = end as HostStreamEnd;
-        endKind = outcome.kind;
-        mirror.end(outcome.kind, outcome.kind === "lost" ? outcome.cause : undefined);
+        if (end === undefined) return;
+        endKind = end.kind;
+        mirror.end(end.kind, end.kind === "lost" ? end.cause : undefined);
         void host.api["session.list"].query({}).then(
           () => {
             failed = undefined;
@@ -263,26 +263,6 @@ describe("连接层", () => {
     expect(mirror.status).toEqual({ state: "unknown" });
     expect(mirror.ended?.kind).toBe("lost");
   });
-
-  it("注入的那一格钟一路走到连接那一层：连着时一次都不读，断的那一刻写下的就是它", async () => {
-    const bench = await makeBench();
-    const FIXED = 1_700_000_000_000;
-    let reads = 0;
-    const host = await openOn(bench, () => {
-      reads += 1;
-      return FIXED;
-    });
-    expect(reads).toBe(0);
-    expect(host.connection.lostAt).toBeUndefined();
-
-    const recorded = JSON.parse(await readFile(pathsFor(bench.dataRoot).hostFile, "utf8")) as {
-      pid: number;
-    };
-    process.kill(recorded.pid, "SIGKILL");
-    await until(() => reads > 0, "连接断的那一刻读一次注入的钟", 20_000);
-
-    expect(host.connection.lostAt).toBe(FIXED);
-  }, 30_000);
 });
 
 describe("镜像", () => {
@@ -328,7 +308,7 @@ describe("镜像", () => {
     const { sessionId } = await createSession(host.api, bench.project);
 
     const frames: SessionWatchFrame[] = [];
-    const stream = await host.api["session.watch"].subscribe(
+    const stream = host.api["session.watch"].subscribe(
       {},
       (frame) => frames.push(frame),
       () => {},
@@ -391,15 +371,10 @@ async function makeBench(): Promise<Bench> {
   return bench;
 }
 
-async function openOn(
-  bench: Bench,
-  now?: () => number,
-  goneAfterMs?: number,
-): Promise<HostHandles> {
+async function openOn(bench: Bench, goneAfterMs?: number): Promise<HostHandles> {
   const host = await openHost({
     dataRoot: bench.dataRoot,
     entry: HOST_CLI,
-    now,
     ...(goneAfterMs === undefined ? {} : { goneAfterMs }),
   });
   bench.hosts.push(host);
@@ -481,7 +456,7 @@ async function runTurn(
 ): Promise<{ sessionId: string; frames: SessionUpdateFrame[] }> {
   const { sessionId } = await createSession(api, project);
   const frames: SessionUpdateFrame[] = [];
-  const stream = await api["session.update"].subscribe(
+  const stream = api["session.update"].subscribe(
     { sessionId },
     (frame) => frames.push(frame),
     () => {},

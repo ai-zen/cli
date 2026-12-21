@@ -452,15 +452,15 @@ export class ChatSession {
       firstOutcome = resolve;
     });
 
-    const stream = await this.api["session.update"].subscribe(
+    const stream = this.api["session.update"].subscribe(
       { sessionId: this.sessionId },
       (frame: SessionUpdateFrame) => {
         this.mirror.apply(frame);
         this.notify();
         firstOutcome();
       },
-      (end?: unknown) => {
-        ended = end as HostStreamEnd | undefined;
+      (end) => {
+        ended = end;
         firstOutcome();
         if (!accepted || ended === undefined) return;
         this.mirror.end(

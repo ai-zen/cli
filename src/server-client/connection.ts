@@ -38,7 +38,6 @@ export interface OpenHostOptions {
   readonly range?: string;
   readonly token?: string;
   readonly goneAfterMs?: number;
-  readonly now?: () => number;
 }
 
 export async function openHost(options: OpenHostOptions = {}): Promise<HostHandles> {
@@ -69,7 +68,6 @@ export async function openHost(options: OpenHostOptions = {}): Promise<HostHandl
     at.info.version,
     "local",
     options.onStage,
-    options.now,
     options.goneAfterMs,
   );
 }
@@ -82,7 +80,6 @@ async function openRemote(options: OpenHostOptions, paths: Paths): Promise<HostH
     url,
     {
       token,
-      now: options.now,
       ...(options.goneAfterMs === undefined ? {} : { goneAfterMs: options.goneAfterMs }),
     },
     HOST_ROUTES,
@@ -106,12 +103,11 @@ async function dial(
   version: string,
   mode: "local" | "remote",
   onStage: ((stage: HostLaunchStage) => void) | undefined,
-  now: (() => number) | undefined,
   goneAfterMs?: number,
 ): Promise<HostHandles> {
   const connected = await connectHostApi(
     url,
-    { token, now, ...(goneAfterMs === undefined ? {} : { goneAfterMs }) },
+    { token, ...(goneAfterMs === undefined ? {} : { goneAfterMs }) },
     HOST_ROUTES,
   );
   const handshake = await handshakeOf(connected);

@@ -189,7 +189,7 @@ export function fakeHost(options: FakeHostOptions = {}): FakeHost {
     kind: "query",
     query: (params: unknown) => answer(procedure, "query", params),
     mutate: (params: unknown) => answer(procedure, "mutate", params),
-    subscribe: async (
+    subscribe: (
       params: unknown,
       onFrame: (frame: SessionUpdateFrame) => void,
       onEnd?: (end: unknown) => void,
@@ -201,9 +201,9 @@ export function fakeHost(options: FakeHostOptions = {}): FakeHost {
       const row = rows.get(sessionId);
       const end = onEnd ?? (() => {});
       if (row === undefined || !row.alive) {
-        const stopped = { stopped: false };
+        let stopped = false;
         queueMicrotask(() => {
-          if (stopped.stopped) return;
+          if (stopped) return;
           end({
             kind: "lost",
             cause: new ClientError(
@@ -215,8 +215,11 @@ export function fakeHost(options: FakeHostOptions = {}): FakeHost {
         });
         return {
           settled: Promise.resolve(),
+          get ended(): boolean {
+            return stopped;
+          },
           stop: () => {
-            stopped.stopped = true;
+            stopped = true;
           },
         };
       }
@@ -231,6 +234,9 @@ export function fakeHost(options: FakeHostOptions = {}): FakeHost {
       });
       return {
         settled: Promise.resolve(),
+        get ended(): boolean {
+          return stream.stopped;
+        },
         stop: () => {
           stream.stopped = true;
           if (streams.get(sessionId) === stream) streams.delete(sessionId);
