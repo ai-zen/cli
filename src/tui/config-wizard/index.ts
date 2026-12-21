@@ -7,7 +7,7 @@ export type {
   NewEndpointDraft,
   WizardCloseResult,
   WizardHost,
-  WizardApi,
+  WizardClient,
   ConfigWizardProps,
 } from "./types.js";
 export type { DetailFieldKind, DetailField, DetailAction } from "./detail.js";

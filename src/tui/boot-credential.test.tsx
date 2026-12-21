@@ -71,7 +71,7 @@ function fakeHost(
       },
     });
   return {
-    host: { api: make([]) as HostHandles["api"], modules } as unknown as HostHandles,
+    host: { client: make([]) as HostHandles["client"], modules } as unknown as HostHandles,
     calls,
   };
 }

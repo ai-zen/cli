@@ -66,7 +66,7 @@ describe("会话动作层", () => {
     expect(launched[2]).toBe("app");
     expect(launched).not.toContain(process.argv[1]);
 
-    const before = await host.api["session.open"].query({ sessionId });
+    const before = await host.client.session.open.query({ sessionId });
     expect(before.session.alive).toBe(false);
     expect(before.messages.map((message) => message.role)).toEqual(["system", "system"]);
     expect(before.messages[0]?.source).toEqual({ kind: "system", label: "助手定义" });
@@ -113,7 +113,7 @@ describe("会话动作层", () => {
       const receipt = await chat.send(USER_TEXT);
       await until(() => assistantOf(chat)?.status === "completed", "等不到那一条定稿的回话");
 
-      const history = await host.api["session.history"].query({ sessionId });
+      const history = await host.client.session.history.query({ sessionId });
       expect(chat.snapshot.messages.map((message) => message.id)).toEqual(
         history.messages.map((message) => message.id),
       );
@@ -218,7 +218,7 @@ describe("会话动作层", () => {
       await chat.send(USER_TEXT);
       await until(() => assistantOf(chat)?.status === "completed", "等不到那一条定稿的回话");
 
-      const history = await host.api["session.history"].query({ sessionId });
+      const history = await host.client.session.history.query({ sessionId });
       const cost = await chat.cost();
       expect(cost.messages).toBe(history.messages.length);
       expect(cost.messages).toBe(4);
@@ -226,7 +226,7 @@ describe("会话动作层", () => {
 
       const removed = await chat.remove();
       expect(removed).toEqual({ messages: 4, assets: 0, inbox: 0, sessions: 1 });
-      const listed = await host.api["session.list"].query({});
+      const listed = await host.client.session.list.query({});
       expect(listed.sessions.map((row) => row.id)).not.toContain(sessionId);
       expect(listed.sessions).toEqual([]);
     } finally {
@@ -258,7 +258,7 @@ describe("会话动作层", () => {
       expect(chat.snapshot.session?.modelId).toBe("fake-model-2");
       expect(chat.snapshot.alive).toBe(true);
       expect(chat.snapshot.outputPaused).toBe(false);
-      const reopened = await host.api["session.open"].query({ sessionId });
+      const reopened = await host.client.session.open.query({ sessionId });
       expect(reopened.session.modelId).toBe("fake-model-2");
     } finally {
       chat.dispose();
@@ -303,7 +303,7 @@ describe("会话动作层", () => {
       expect(chat.handoffSince).toBeNull();
       expect((await chat.handoffStatus()).handingOff).toBe(false);
 
-      const { notices } = await host.api["notice.list"].query({ sessionId });
+      const { notices } = await host.client.notice.list.query({ sessionId });
       expect(notices.map((notice) => notice.code)).toContain("handoff_document");
 
       const titled = await chat.retitle();
@@ -311,8 +311,8 @@ describe("会话动作层", () => {
       expect(chat.snapshot.session?.name).toBe(TITLE);
       expect(chat.snapshot.session?.nameSource).toBe("auto");
 
-      await host.api["session.rename"].mutate({ sessionId, name: USER_NAME });
-      const reopened = await host.api["session.open"].query({ sessionId });
+      await host.client.session.rename.mutate({ sessionId, name: USER_NAME });
+      const reopened = await host.client.session.open.query({ sessionId });
       expect(reopened.session.name).toBe(USER_NAME);
       expect(reopened.session.nameSource).toBe("user");
     } finally {
@@ -326,7 +326,7 @@ describe("会话动作层", () => {
     const { sessionId, workspaceId } = await createSession(host, bench.project);
     const chat = await openChat(bench, await ChatSession.open(host, sessionId, () => {}));
     try {
-      const opened = await host.api["session.open"].query({ sessionId });
+      const opened = await host.client.session.open.query({ sessionId });
       expect(chat.view?.id).toBe(sessionId);
       expect(chat.name).toBe(opened.session.name);
       expect(chat.nameSource).toBe(opened.session.nameSource);
@@ -355,11 +355,11 @@ describe("会话动作层", () => {
       expect(answer?.status).toBe("completed");
       expect(answer?.content).toBe(REPLY);
 
-      const history = await host.api["session.history"].query({ sessionId });
+      const history = await host.client.session.history.query({ sessionId });
       expect(chat.messages.map((message) => message.id)).toEqual(
         history.messages.map((message) => message.id),
       );
-      const row = (await host.api["session.list"].query({ workspaceId })).sessions.find(
+      const row = (await host.client.session.list.query({ workspaceId })).sessions.find(
         (item) => item.id === sessionId,
       );
       expect(chat.name).toBe(row?.name);
@@ -430,7 +430,7 @@ describe("会话动作层", () => {
       await chat.rename(USER_NAME);
       expect(chat.name).toBe(USER_NAME);
       expect(chat.nameSource).toBe("user");
-      expect((await host.api["session.open"].query({ sessionId })).session.name).toBe(USER_NAME);
+      expect((await host.client.session.open.query({ sessionId })).session.name).toBe(USER_NAME);
 
       await chat.pin(true);
       expect(chat.pinned).toBe(true);
@@ -442,7 +442,7 @@ describe("会话动作层", () => {
       await until(() => chat.inboxPending === 1, "等不到那一条进排队区");
       expect(await chat.clearInbox()).toBe(1);
       await until(() => chat.inboxPending === 0, "等不到清排队区那一片 `_inbox`");
-      expect((await host.api["session.inbox"].query({ sessionId })).entries).toEqual([]);
+      expect((await host.client.session.inbox.query({ sessionId })).entries).toEqual([]);
     } finally {
       chat.dispose();
     }
@@ -489,7 +489,9 @@ describe("会话动作层", () => {
       await until(() => chat.alive === false, "等不到关掉那一片 `_session`");
       expect(chat.state).toBeNull();
       expect(chat.outputPaused).toBeNull();
-      await expect(chat.send(AGAIN_TEXT)).rejects.toMatchObject({ code: "session-missing" });
+      await expect(chat.send(AGAIN_TEXT)).rejects.toMatchObject({
+        data: { hostCode: "session-missing" },
+      });
 
       await chat.wake();
       expect(chat.alive).toBe(true);
@@ -528,7 +530,7 @@ describe("会话动作层", () => {
       expect(image).toMatchObject({ type: "image" });
       const assetId = image !== undefined && image.type === "image" ? image.assetId : "";
       expect(assetId).not.toBe("");
-      const got = await host.api["asset.get"].query({ assetId });
+      const got = await host.client.asset.get.query({ assetId });
       expect(got.mime).toBe("image/png");
     } finally {
       chat.dispose();
@@ -627,8 +629,8 @@ async function createSession(
   host: HostHandles,
   project: string,
 ): Promise<{ sessionId: string; workspaceId: string }> {
-  const { workspace } = await host.api["workspace.ensure"].mutate({ cwd: project });
-  const { session } = await host.api["session.create"].mutate({ workspaceId: workspace.id });
+  const { workspace } = await host.client.workspace.ensure.mutate({ cwd: project });
+  const { session } = await host.client.session.create.mutate({ workspaceId: workspace.id });
   return { sessionId: session.id, workspaceId: workspace.id };
 }
 

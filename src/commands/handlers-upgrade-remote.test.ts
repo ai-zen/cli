@@ -116,7 +116,7 @@ function chatHostOf(input: {
 }): ChatCommandHost {
   return {
     session: fakeSession(),
-    api: input.handles.api,
+    client: input.handles.client,
     logger: () => {},
     notice: (text, tone) => input.notices.push({ text, tone }),
     clearTranscript: vi.fn(),

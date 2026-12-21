@@ -8,7 +8,7 @@ import { patchMemoryFile, readMemoryValue } from "./local-memory.js";
 import { isLoopbackHost } from "./server-address.js";
 import type { HostHandles } from "./server-client/index.js";
 
-export type WorkspaceCaller = Pick<HostHandles, "api">;
+export type WorkspaceCaller = Pick<HostHandles, "client">;
 
 export interface WorkspaceSnapshot {
   id: string;
@@ -37,7 +37,7 @@ export function workspaceHost(host: {
 }
 
 export async function listWorkspaces(host: WorkspaceCaller): Promise<WorkspaceSnapshot[]> {
-  const workspaces = await host.api["workspace.list"].query();
+  const workspaces = await host.client.workspace.list.query();
   return workspaces.map(workspaceOf);
 }
 
@@ -51,7 +51,7 @@ export async function useOrRegisterWorkspace(
 ): Promise<WorkspaceSnapshot> {
   const existing = (await listWorkspaces(host)).find((workspace) => workspace.folder.cwd === cwd);
   if (existing !== undefined) return existing;
-  const { workspace } = await host.api["workspace.ensure"].mutate({ cwd });
+  const { workspace } = await host.client.workspace.ensure.mutate({ cwd });
   return workspaceOf(workspace);
 }
 

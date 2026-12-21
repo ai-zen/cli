@@ -56,11 +56,11 @@ let configImpl: () => Promise<unknown> = async () => ({ config: fakeConfig() });
 let workspacesImpl: () => Promise<unknown> = async () => [{ id: "ws-1", cwd: "/work/demo" }];
 let sessionsImpl: () => Promise<unknown> = async () => [];
 
-const fakeApi = new Proxy(Object.create(null) as object, {
+const fakeClient = new Proxy(Object.create(null) as object, {
   get(_target, property: string) {
     return make(["", property]);
   },
-}) as unknown as HostHandles["api"];
+}) as unknown as HostHandles["client"];
 
 function make(path: string[]): unknown {
   return new Proxy(Object.create(null) as object, {
@@ -112,7 +112,7 @@ function Probe({
   modules?: readonly string[];
 }) {
   const w = useWizardHost({
-    api: fakeApi,
+    client: fakeClient,
     modules,
     modelId: "gpt-6",
     workspaceId: "ws-1",

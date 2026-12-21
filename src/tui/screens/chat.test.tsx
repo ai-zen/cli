@@ -5,8 +5,6 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { render, waitUntilRenderFlush } from "../../test-support/ink.js";
 import { AgentNS } from "@ai-zen/agents-core";
 import type { SessionUpdate } from "@ai-zen/agents-sdk";
-import { ClientError } from "@ai-zen/agents-sdk/server-client";
-import type { HostConnection } from "@ai-zen/agents-sdk/server-client";
 import type { HostHandles } from "../../server-client/index.js";
 import {
   fakeHost,
@@ -21,12 +19,14 @@ import { DEFAULT_LOCALE, setLocale, t } from "../../i18n/index.js";
 import { SessionRegistry } from "../../sessions-registry.js";
 import { recallSession, rememberSession } from "../../workspace.js";
 import { getCommandHints } from "../../commands/registry.js";
-import type { CommandApi } from "../../commands/types.js";
+import type { CommandClient } from "../../commands/types.js";
 import type { ClipboardTextResult } from "../../clipboard.js";
 import { Chat, type ChatDeps, type ChatScreenProps } from "./chat.js";
 import { cachedMessageToLines, messageToLines } from "./messages-view.js";
 import { benchClock, until as benchUntil, type BenchClock } from "../../test-support/clock.js";
 import { settingRows } from "../../test-support/settings.js";
+import { fakeClient } from "../../test-support/fake-client.js";
+import { hostError } from "../../test-support/host-error.js";
 
 const zen = useTempAiZenDir("aiz-chat-test-");
 
@@ -116,7 +116,7 @@ interface CommandCall {
 function fakeCommandApi(
   routes: Record<string, (params: Record<string, unknown>) => unknown>,
   calls: CommandCall[],
-): CommandApi {
+): CommandClient {
   const send = async (method: string, verb: "query" | "mutate", input: unknown) => {
     const params = { ...((input ?? {}) as Record<string, unknown>) };
     calls.push({ method, verb, params });
@@ -124,14 +124,10 @@ function fakeCommandApi(
     if (!route) throw new Error(`用例没给 ${method} 打桩`);
     return route(params);
   };
-  return new Proxy({} as CommandApi, {
-    get(_target, property: string) {
-      return {
-        query: (input?: unknown) => send(property, "query", input),
-        mutate: (input?: unknown) => send(property, "mutate", input),
-      };
-    },
-  });
+  const { client } = fakeClient((procedure, verb, input) =>
+    verb === "subscribe" ? undefined : send(procedure, verb, input),
+  );
+  return client as CommandClient;
 }
 
 interface RigOptions {
@@ -146,7 +142,7 @@ interface Rig {
   readonly host: FakeHost;
   readonly handles: HostHandles;
   readonly sessions: SessionRegistry;
-  readonly commandApi: CommandApi;
+  readonly commandApi: CommandClient;
   readonly commandCalls: CommandCall[];
   readonly sessionId: string;
   readonly emit: (update: SessionUpdate) => void;
@@ -201,12 +197,12 @@ function makeRig(options: RigOptions = {}): Rig {
   });
 
   const handles = {
-    api: host.handles.api,
+    client: host.handles.client,
     url: "ws://127.0.0.1:8790",
     version: "9.9.9",
     modules: ["handoff", "guard", "mcp", "upgrades"],
     procedures: [],
-    connection: rawConnectionOf(host),
+    gone: false,
     close: async () => {},
   } as unknown as HostHandles;
 
@@ -237,22 +233,6 @@ function makeRig(options: RigOptions = {}): Rig {
       return found?.params;
     },
   };
-}
-
-function rawConnectionOf(host: FakeHost): HostConnection {
-  const api = host.handles.api as unknown as Record<
-    string,
-    { query(input: unknown): Promise<unknown>; mutate(input: unknown): Promise<unknown> }
-  >;
-  return {
-    query: (name: string, input: unknown) => api[name]!.query(input),
-    mutate: (name: string, input: unknown) => api[name]!.mutate(input),
-    subscribe: () => {
-      throw new Error("命令层不订流");
-    },
-    gone: false,
-    close: async () => {},
-  } as unknown as HostConnection;
 }
 
 interface MountOptions {
@@ -351,7 +331,7 @@ describe("就绪与渲染", () => {
     const rig = makeRig({
       reply: (procedure) =>
         procedure === "session.open"
-          ? new ClientError("not-found", "session-missing", "会话「sess-1」不在库里")
+          ? hostError("会话「sess-1」不在库里", "session-missing", "not-found")
           : undefined,
     });
     const { lastFrame, unmount } = mountChat({ rig });

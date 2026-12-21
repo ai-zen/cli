@@ -1,21 +1,33 @@
-import type { SettingRow } from "@ai-zen/agents-sdk";
+import type { SettingRow, SettingRowWithLayer } from "@ai-zen/agents-sdk";
 
 import { parseConfigDocument, type AppConfig, type Preferences, type ViewMode } from "./config.js";
 import { failureLogText } from "./failure.js";
 
-export interface ConfigApi {
-  "models.endpoints.list": { query(): Promise<{ endpoints: readonly unknown[] }> };
-  "models.text.list": { query(): Promise<{ models: readonly unknown[] }> };
-  "models.image.list": { query(): Promise<{ imageModels: readonly unknown[] }> };
-  "settings.get": { query(): Promise<{ settings: readonly SettingRow[] }> };
+// 宿主送来的设置行：过线之后 default 与 value 成了可选格（JSON 那一份），cli 只读这两格
+export type SettingCell = Omit<SettingRow, "default" | "value"> & {
+  readonly default?: unknown;
+  readonly value?: unknown;
+};
+
+export type SettingCellWithLayer = SettingCell & { readonly layer: SettingRowWithLayer["layer"] };
+
+export interface ConfigClient {
+  readonly models: {
+    readonly endpoints: { readonly list: { query(): Promise<{ endpoints: readonly unknown[] }> } };
+    readonly text: { readonly list: { query(): Promise<{ models: readonly unknown[] }> } };
+    readonly image: { readonly list: { query(): Promise<{ imageModels: readonly unknown[] }> } };
+  };
+  readonly settings: {
+    readonly get: { query(): Promise<{ settings: readonly SettingCell[] }> };
+  };
 }
 
-export async function readConfig(api: ConfigApi): Promise<AppConfig> {
+export async function readConfig(client: ConfigClient): Promise<AppConfig> {
   const [endpoints, models, imageModels, { settings }] = await Promise.all([
-    api["models.endpoints.list"].query(),
-    api["models.text.list"].query(),
-    api["models.image.list"].query(),
-    api["settings.get"].query(),
+    client.models.endpoints.list.query(),
+    client.models.text.list.query(),
+    client.models.image.list.query(),
+    client.settings.get.query(),
   ]);
   return {
     ...parseConfigDocument({
@@ -27,9 +39,9 @@ export async function readConfig(api: ConfigApi): Promise<AppConfig> {
   };
 }
 
-export function preferencesOf(rows: readonly SettingRow[]): Preferences {
+export function preferencesOf(rows: readonly SettingCell[]): Preferences {
   const at = new Map(rows.map((row) => [row.key, row] as const));
-  const rowOf = (key: string): SettingRow => {
+  const rowOf = (key: string): SettingCell => {
     const row = at.get(key);
     if (row === undefined) {
       throw new Error(`宿主返回的设置中没有字段「${key}」：该字段可能未登记，或当前版本不支持`);
@@ -72,11 +84,11 @@ export function preferencesOf(rows: readonly SettingRow[]): Preferences {
 }
 
 export async function readViewMode(
-  api: Pick<ConfigApi, "settings.get">,
+  client: Pick<ConfigClient, "settings">,
   warn: (line: string) => void,
 ): Promise<ViewMode> {
   try {
-    const { settings } = await api["settings.get"].query();
+    const { settings } = await client.settings.get.query();
     const row = settings.find((one) => one.key === "viewMode");
     if (row === undefined) return "detailed";
     const value = row.value;

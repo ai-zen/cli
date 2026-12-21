@@ -204,7 +204,7 @@ describe("ChatSession.send：投一句话", () => {
     chat.dispose();
   });
 
-  it("宿主拒了：`ClientError` 原样抛上去（旧版把它折成一条通知，调用方以为发出去了）", async () => {
+  it("宿主拒了：错原样抛上去（旧版把它折成一条通知，调用方以为发出去了）", async () => {
     const host = fakeHost({
       reply: (procedure) =>
         procedure === "session.push" ? new Error("还有一张表单没答（form_pending）") : undefined,
@@ -370,7 +370,7 @@ describe("ChatSession：动作各自落到哪一条过程上", () => {
 
     host.emit(SESSION, { sessionUpdate: "_session", session: null });
     const before = host.calls.length;
-    await expect(chat.listWorkspaceFiles()).rejects.toMatchObject({ code: "session-missing" });
+    await expect(chat.listWorkspaceFiles()).rejects.toThrow(/已不存在/);
     expect(host.calls).toHaveLength(before);
     chat.dispose();
   });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { preferencesOf, readConfig, readViewMode, type ConfigApi } from "./settings.js";
+import { preferencesOf, readConfig, readViewMode, type ConfigClient } from "./settings.js";
 import { appliedRows, settingRows } from "./test-support/settings.js";
 
 const ROWS = settingRows();
@@ -82,41 +82,51 @@ describe("preferencesOf：settings.get 那张表 → 十一格", () => {
 });
 
 describe("readConfig：三条清单各问一条、偏好问 settings.get，拼一份", () => {
-  function fakeApi(rows = ROWS): { api: ConfigApi; asked: string[] } {
+  function fakeClient(rows = ROWS): { client: ConfigClient; asked: string[] } {
     const asked: string[] = [];
-    const api: ConfigApi = {
-      "models.endpoints.list": {
-        query: async () => {
-          asked.push("models.endpoints.list");
-          return { endpoints: [{ id: "ep", baseUrl: "https://x.test", apiKey: "sk-1" }] };
+    const client: ConfigClient = {
+      models: {
+        endpoints: {
+          list: {
+            query: async () => {
+              asked.push("models.endpoints.list");
+              return { endpoints: [{ id: "ep", baseUrl: "https://x.test", apiKey: "sk-1" }] };
+            },
+          },
+        },
+        text: {
+          list: {
+            query: async () => {
+              asked.push("models.text.list");
+              return { models: [{ id: "m1" }] };
+            },
+          },
+        },
+        image: {
+          list: {
+            query: async () => {
+              asked.push("models.image.list");
+              return { imageModels: [] };
+            },
+          },
         },
       },
-      "models.text.list": {
-        query: async () => {
-          asked.push("models.text.list");
-          return { models: [{ id: "m1" }] };
-        },
-      },
-      "models.image.list": {
-        query: async () => {
-          asked.push("models.image.list");
-          return { imageModels: [] };
-        },
-      },
-      "settings.get": {
-        query: async () => {
-          asked.push("settings.get");
-          return { settings: rows };
+      settings: {
+        get: {
+          query: async () => {
+            asked.push("settings.get");
+            return { settings: rows };
+          },
         },
       },
     };
-    return { api, asked };
+    return { client, asked };
   }
 
   it("三条清单各问一条、偏好问 settings 那条，拼出来的一份既有清单又有偏好", async () => {
-    const { api, asked } = fakeApi(settingRows({ language: "zh", defaultModel: "m1" }));
+    const { client, asked } = fakeClient(settingRows({ language: "zh", defaultModel: "m1" }));
 
-    const config = await readConfig(api);
+    const config = await readConfig(client);
 
     expect(asked.sort()).toEqual([
       "models.endpoints.list",
@@ -131,12 +141,14 @@ describe("readConfig：三条清单各问一条、偏好问 settings.get，拼�
   });
 
   it("两条都失败时那一次读就失败：不交一份半份配置出去", async () => {
-    const { api } = fakeApi();
-    const failing: ConfigApi = {
-      ...api,
-      "settings.get": {
-        query: async () => {
-          throw new Error("宿主没有这一条过程");
+    const { client } = fakeClient();
+    const failing: ConfigClient = {
+      ...client,
+      settings: {
+        get: {
+          query: async () => {
+            throw new Error("宿主没有这一条过程");
+          },
         },
       },
     };
@@ -145,11 +157,13 @@ describe("readConfig：三条清单各问一条、偏好问 settings.get，拼�
   });
 
   it("清单那三条回来了、偏好那条没回来：整份读失败（不拿一份只有清单的半份顶上）", async () => {
-    const { api } = fakeApi();
-    const half: ConfigApi = {
-      ...api,
-      "settings.get": {
-        query: async () => ({ settings: [] as never[] }),
+    const { client } = fakeClient();
+    const half: ConfigClient = {
+      ...client,
+      settings: {
+        get: {
+          query: async () => ({ settings: [] as never[] }),
+        },
       },
     };
 
@@ -160,31 +174,39 @@ describe("readConfig：三条清单各问一条、偏好问 settings.get，拼�
 describe("readViewMode：启动时读宿主那一格，读不到落回 detailed", () => {
   it("读到 brief / detailed 就照它打开", async () => {
     const asked: string[] = [];
-    const api = {
-      "settings.get": {
-        query: async () => {
-          asked.push("settings.get");
-          return { settings: settingRows({ viewMode: "brief" }) };
+    const client = {
+      settings: {
+        get: {
+          query: async () => {
+            asked.push("settings.get");
+            return { settings: settingRows({ viewMode: "brief" }) };
+          },
         },
       },
     };
-    expect(await readViewMode(api, () => {})).toBe("brief");
+    expect(await readViewMode(client, () => {})).toBe("brief");
     expect(asked).toEqual(["settings.get"]);
   });
 
   it("宿主旧了没这一格：静默按 detailed（不抛也不记话）；值非法 / 请求失败：记一句并落回 detailed", async () => {
     const warnings: string[] = [];
     const oldHost = {
-      "settings.get": {
-        query: async () => ({ settings: settingRows().filter((row) => row.key !== "viewMode") }),
+      settings: {
+        get: {
+          query: async () => ({
+            settings: settingRows().filter((row) => row.key !== "viewMode"),
+          }),
+        },
       },
     };
     expect(await readViewMode(oldHost, (line) => warnings.push(line))).toBe("detailed");
     expect(warnings).toEqual([]);
 
     const badValue = {
-      "settings.get": {
-        query: async () => ({ settings: settingRows({ viewMode: "nope" }) }),
+      settings: {
+        get: {
+          query: async () => ({ settings: settingRows({ viewMode: "nope" }) }),
+        },
       },
     };
     expect(await readViewMode(badValue, (line) => warnings.push(line))).toBe("detailed");
@@ -192,9 +214,11 @@ describe("readViewMode：启动时读宿主那一格，读不到落回 detailed"
 
     warnings.length = 0;
     const failing = {
-      "settings.get": {
-        query: async () => {
-          throw new Error("宿主没答这一条");
+      settings: {
+        get: {
+          query: async () => {
+            throw new Error("宿主没答这一条");
+          },
         },
       },
     };

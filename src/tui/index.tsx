@@ -28,7 +28,7 @@ import { HostDownloadScreen } from "./screens/host-download.js";
 import type { HostDownloadScreenResult } from "./screens/host-download.js";
 import { WorkspacePickScreen } from "./screens/workspace-pick.js";
 import type { WorkspacePickResult } from "./screens/workspace-pick.js";
-import type { CommandApi } from "../commands/types.js";
+import type { CommandClient } from "../commands/types.js";
 
 export { RENDER_OPTIONS };
 
@@ -84,8 +84,8 @@ interface ChatTarget {
 
 async function resolveTarget(host: HostHandles, workspaceId: string): Promise<ChatTarget> {
   const [config, definitions] = await Promise.all([
-    readSettingsConfig(host.api),
-    host.api["config.agents.list"].query(),
+    readSettingsConfig(host.client),
+    host.client.config.agents.list.query(),
   ]);
   const list = agentListOf(definitions, config);
   const agentId = list.defaultAgentId;
@@ -119,7 +119,7 @@ type ChatOutcome = { kind: "done" } | { kind: "host-closed"; reason: string };
 
 async function runChat(
   host: HostHandles,
-  commandApi: CommandApi,
+  commandApi: CommandClient,
   sessions: SessionRegistry,
   target: ChatTarget,
   options: ChatRunOptions,
@@ -244,14 +244,14 @@ export async function runTui(options: RunTuiOptions): Promise<number> {
 
     await syncLocaleToHost(
       {
-        read: async () => preferencesOf((await host.api["settings.get"].query()).settings).language,
+        read: async () => preferencesOf((await host.client.settings.get.query()).settings).language,
         write: async (locale) => {
-          await host.api["settings.set"].mutate({ key: "language", value: locale });
+          await host.client.settings.set.mutate({ key: "language", value: locale });
         },
       },
       warn,
     );
-    const initialViewMode = await readViewMode(host.api, warn);
+    const initialViewMode = await readViewMode(host.client, warn);
 
     const sessions = new SessionRegistry(host, warn);
     try {
@@ -321,7 +321,7 @@ export async function runTui(options: RunTuiOptions): Promise<number> {
 
       const outcome = await runChat(
         host,
-        host.api,
+        host.client,
         sessions,
         target,
         {

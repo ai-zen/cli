@@ -1,31 +1,25 @@
 import { pathsFor, resolveDataRoot } from "@ai-zen/agents-sdk";
-import type { Paths } from "@ai-zen/agents-sdk";
-import { handoffRoutes, guardRoutes, mcpRoutes, upgradesRoutes } from "@ai-zen/agents-sdk";
-import type { HostRoutes } from "@ai-zen/agents-sdk";
-import { connectHostApi, ensureHost, localToken } from "@ai-zen/agents-sdk/server-client";
-import type { HostApiOf, HostConnection, HostLaunchStage } from "@ai-zen/agents-sdk/server-client";
+import type { HostRouter, Paths } from "@ai-zen/agents-sdk";
+import { connectHost, ensureHost, localToken } from "@ai-zen/agents-sdk/server-client";
+import type { HostLaunchStage } from "@ai-zen/agents-sdk/server-client";
+import type { TRPCClient, TRPCWebSocketClient } from "@ai-zen/agents-sdk/server-client";
 
 import { isLoopbackHost, normalizeAddress, remoteTokenReason } from "../server-address.js";
 import { AGENTS_HOST_RANGE } from "../version.js";
 
-// 必须写成字面量元组：普通数组会把 HostApiOf 推成 T[]，「我认哪几张」在类型上就丢了
-const HOST_ROUTES = [
-  handoffRoutes,
-  guardRoutes,
-  mcpRoutes,
-  upgradesRoutes,
-] as const satisfies readonly HostRoutes[];
+const GONE_AFTER_MS = 5_000;
 
 export interface HostHandles {
   readonly mode: "local" | "remote";
   readonly launcher: boolean | undefined;
-  readonly api: HostApiOf<typeof HOST_ROUTES>;
+  readonly client: TRPCClient<HostRouter>;
   readonly url: string;
   readonly version: string;
   readonly paths: Paths;
   readonly modules: readonly string[];
   readonly procedures: readonly string[];
-  readonly connection: HostConnection;
+  // 断线判死/已关：这条连接不再作数
+  readonly gone: boolean;
   close(): Promise<void>;
 }
 
@@ -76,14 +70,7 @@ async function openRemote(options: OpenHostOptions, paths: Paths): Promise<HostH
   const url = normalizeAddress(options.url ?? "");
   const token = options.token ?? (isLoopbackHost(url) ? localToken(paths.tokenFile) : "");
   if (token === "") throw new Error(remoteTokenReason(url, paths.tokenFile));
-  const connected = await connectHostApi(
-    url,
-    {
-      token,
-      ...(options.goneAfterMs === undefined ? {} : { goneAfterMs: options.goneAfterMs }),
-    },
-    HOST_ROUTES,
-  );
+  const connected = await connectedHostOf(url, token, options.goneAfterMs);
   const handshake = await handshakeOf(connected);
   options.onStage?.("connected");
   return handlesOf({
@@ -105,28 +92,93 @@ async function dial(
   onStage: ((stage: HostLaunchStage) => void) | undefined,
   goneAfterMs?: number,
 ): Promise<HostHandles> {
-  const connected = await connectHostApi(
-    url,
-    { token, ...(goneAfterMs === undefined ? {} : { goneAfterMs }) },
-    HOST_ROUTES,
-  );
+  const connected = await connectedHostOf(url, token, goneAfterMs);
   const handshake = await handshakeOf(connected);
   onStage?.("connected");
   return handlesOf({ connected, handshake, url, version, paths, mode });
 }
 
-// 握手失败要把这条连接关掉，不然它连着一个没人拿到的地址
-async function handshakeOf(connected: {
-  api: HostHandles["api"];
+interface Connected {
+  readonly client: TRPCClient<HostRouter>;
+  readonly gone: boolean;
   close(): Promise<void>;
-}): Promise<{
+}
+
+// tRPC 自己一直重连；这边要的是旧的「断了 goneAfterMs 就判死」：到点把 socket 关掉，这条连接作废。
+async function connectedHostOf(
+  url: string,
+  token: string,
+  goneAfterMs: number = GONE_AFTER_MS,
+): Promise<Connected> {
+  const { client, socket } = await connectHost(url, { token });
+  let gone = false;
+  const stopWatching = watchGone(socket, goneAfterMs, () => {
+    gone = true;
+  });
+  return {
+    client,
+    get gone(): boolean {
+      return gone;
+    },
+    close: async () => {
+      gone = true;
+      stopWatching();
+      await socket.close();
+    },
+  };
+}
+
+function watchGone(
+  socket: TRPCWebSocketClient,
+  goneAfterMs: number,
+  onGone: () => void,
+): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let dead = false;
+  let stopped = false;
+  const stop = (): void => {
+    stopped = true;
+    if (timer !== undefined) clearTimeout(timer);
+    timer = undefined;
+  };
+  const watch = socket.connectionState.subscribe({
+    next: (state) => {
+      if (stopped) return;
+      if (dead) {
+        // tRPC 的 close() 不是终态：下一次调用会重新开一条，连着重连循环。判死之后谁把它接回来就再掐掉，
+        // 那些调用当场以 TRPCClientError 收场，不再挂着等一台不会回来的宿主。
+        if (state.state !== "idle") void socket.close();
+        return;
+      }
+      if (state.state === "pending") {
+        if (timer !== undefined) clearTimeout(timer);
+        timer = undefined;
+        return;
+      }
+      timer ??= setTimeout(() => {
+        timer = undefined;
+        dead = true;
+        onGone();
+        void socket.close();
+      }, goneAfterMs);
+      timer.unref?.();
+    },
+  });
+  return () => {
+    stop();
+    watch.unsubscribe();
+  };
+}
+
+// 握手失败要把这条连接关掉，不然它连着一个没人拿到的地址
+async function handshakeOf(connected: Connected): Promise<{
   modules: readonly string[];
   procedures: readonly string[];
   version: string;
   launcher: boolean | undefined;
 }> {
   try {
-    const handshake = await connected.api["host.initialize"].query();
+    const handshake = await connected.client.host.initialize.query();
     return {
       modules: handshake.modules,
       procedures: handshake.procedures,
@@ -140,12 +192,7 @@ async function handshakeOf(connected: {
 }
 
 function handlesOf(input: {
-  connected: {
-    api: HostHandles["api"];
-    url: string;
-    connection: HostConnection;
-    close(): Promise<void>;
-  };
+  connected: Connected;
   handshake: {
     modules: readonly string[];
     procedures: readonly string[];
@@ -159,14 +206,16 @@ function handlesOf(input: {
 }): HostHandles {
   return {
     mode: input.mode,
-    api: input.connected.api,
+    client: input.connected.client,
     url: input.url,
     version: input.version,
     paths: input.paths,
     modules: input.handshake.modules,
     procedures: input.handshake.procedures,
     launcher: input.handshake.launcher,
-    connection: input.connected.connection,
+    get gone(): boolean {
+      return input.connected.gone;
+    },
     close: () => input.connected.close(),
   };
 }

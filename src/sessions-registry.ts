@@ -87,7 +87,7 @@ export class SessionRegistry implements SessionHub {
         `会话「${current.chat.sessionId}」没有关联工作区（该字段为空），无法新建会话`,
       );
     }
-    const { session } = await this.host.api["session.create"].mutate({ workspaceId });
+    const { session } = await this.host.client.session.create.mutate({ workspaceId });
     await this.openEntry({ sessionId: session.id });
     return session.id;
   }
@@ -187,7 +187,7 @@ export class SessionRegistry implements SessionHub {
         }
       }
     }
-    const { session } = await this.host.api["session.create"].mutate({
+    const { session } = await this.host.client.session.create.mutate({
       workspaceId,
       ...(request.agentId === undefined ? {} : { agentId: request.agentId }),
     });
@@ -197,7 +197,7 @@ export class SessionRegistry implements SessionHub {
   private async resumeTargetOf(workspaceId: string, remembered: string): Promise<string | null> {
     let rows: readonly SessionView[];
     try {
-      rows = (await this.host.api["session.list"].query({ workspaceId })).sessions;
+      rows = (await this.host.client.session.list.query({ workspaceId })).sessions;
     } catch (error) {
       this.warn(
         `无法获取该工作区的会话列表（${failureLogText(error)}）：将改为按已记录的会话续接（${remembered}）`,

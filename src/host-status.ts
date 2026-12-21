@@ -1,10 +1,5 @@
 import { pathsFor } from "@ai-zen/agents-sdk";
-import {
-  connectHostApi,
-  localToken,
-  readHostFile,
-  type ConnectedHostApi,
-} from "@ai-zen/agents-sdk/server-client";
+import { connectHost, localToken, readHostFile } from "@ai-zen/agents-sdk/server-client";
 
 import type { CliEnv } from "./env.js";
 import { t } from "./i18n/index.js";
@@ -45,14 +40,14 @@ export async function readHostStatus(env: CliEnv): Promise<HostStatus> {
     token = local;
   }
 
-  let connected: ConnectedHostApi;
+  let connected: Awaited<ReturnType<typeof connectHost>>;
   try {
-    connected = await connectHostApi(url, { token });
+    connected = await connectHost(url, { token });
   } catch (error) {
     return { running: false, reason: sentenceOf(error) };
   }
   try {
-    const handshake = await connected.api["host.initialize"].query();
+    const handshake = await connected.client.host.initialize.query();
     return {
       running: true,
       endpoint: url,
@@ -65,7 +60,7 @@ export async function readHostStatus(env: CliEnv): Promise<HostStatus> {
   } catch (error) {
     return { running: false, reason: sentenceOf(error) };
   } finally {
-    await connected.close();
+    await connected.socket.close();
   }
 }
 

@@ -4,12 +4,12 @@ import { agentListOf, type AgentList } from "../../agents-store.js";
 import { resolveCredential } from "../../config-editor.js";
 import { readConfig as readSettingsConfig } from "../../settings.js";
 import { failureText } from "../../failure.js";
-import type { WizardApi, WizardCloseResult, WizardStep } from "../config-wizard/index.js";
+import type { WizardClient, WizardCloseResult, WizardStep } from "../config-wizard/index.js";
 import { t } from "../../i18n/index.js";
 import type { Notice } from "./notice.js";
 
 interface WizardHostDeps {
-  api: WizardApi;
+  client: WizardClient;
   modules: readonly string[];
   modelId: string;
   workspaceId: string;
@@ -31,7 +31,7 @@ interface WizardHostState {
 }
 
 export function useWizardHost({
-  api,
+  client,
   modules,
   modelId,
   workspaceId,
@@ -56,20 +56,20 @@ export function useWizardHost({
   };
 
   const readSnapshots = async () => {
-    const definitions = await api["config.agents.list"].query();
+    const definitions = await client.config.agents.list.query();
     const servers =
       modules.includes("mcp") && workspaceId !== ""
-        ? (await api["config.mcp.list"].query({ workspaceId })).servers
+        ? (await client.config.mcp.list.query({ workspaceId })).servers
         : [];
-    const parsed = await readSettingsConfig(api);
+    const parsed = await readSettingsConfig(client);
     return { config: parsed, agents: agentListOf(definitions, parsed), servers };
   };
 
   const countSessionsByAgent = async (): Promise<Record<string, number> | null> => {
     try {
-      const workspaces = await api["workspace.list"].query();
+      const workspaces = await client.workspace.list.query();
       const perWorkspace = await Promise.all(
-        workspaces.map((workspace) => api["session.list"].query({ workspaceId: workspace.id })),
+        workspaces.map((workspace) => client.session.list.query({ workspaceId: workspace.id })),
       );
       const counts: Record<string, number> = {};
       for (const session of perWorkspace.flatMap((listed) => listed.sessions)) {

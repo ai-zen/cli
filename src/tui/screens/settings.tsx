@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Box, Text, useCursor, useInput } from "ink";
-import type { SettingRowWithLayer } from "@ai-zen/agents-sdk";
+import type { SettingCellWithLayer } from "../../settings.js";
 
 import { theme } from "../theme.js";
 import { KeyHints, SelectList, type SelectItem } from "../components.js";
@@ -9,12 +9,12 @@ import { Header, Row, WizardFrame, textRows } from "../config-wizard/frame.js";
 import { PromptScreen } from "../config-wizard/prompt.js";
 import { t } from "../../i18n/index.js";
 
-declare type SettingChoices = NonNullable<SettingRowWithLayer["choices"]>;
+declare type SettingChoices = NonNullable<SettingCellWithLayer["choices"]>;
 
 interface SettingsScreenProps {
   columns: number;
   rows: number;
-  settings: readonly SettingRowWithLayer[];
+  settings: readonly SettingCellWithLayer[];
   choiceLists?: Partial<Record<SettingChoices, readonly SelectItem<string>[]>>;
   onSet: (key: string, value: unknown) => Promise<string | null>;
   onBack: () => void;
@@ -23,7 +23,7 @@ interface SettingsScreenProps {
 
 type Control = "switch" | "choice" | "number" | "text";
 
-function controlOf(row: SettingRowWithLayer): Control {
+function controlOf(row: SettingCellWithLayer): Control {
   if (row.type === "boolean") return "switch";
   if (row.values !== undefined && row.values.length > 0) return "choice";
   if (row.choices !== undefined) return "choice";
@@ -31,28 +31,28 @@ function controlOf(row: SettingRowWithLayer): Control {
   return "text";
 }
 
-function shownValue(row: SettingRowWithLayer): string {
+function shownValue(row: SettingCellWithLayer): string {
   const value = row.value;
   if (value === null || value === undefined || value === "") return t("settings.unset");
   if (typeof value === "boolean") return value ? t("settings.on") : t("settings.off");
   return String(value);
 }
 
-function optionLabel(row: SettingRowWithLayer, value: string): string {
+function optionLabel(row: SettingCellWithLayer, value: string): string {
   if (row.type === "boolean") return value === "true" ? t("settings.on") : t("settings.off");
   return value === "" ? t("settings.unset") : value;
 }
 
-function layerNote(row: SettingRowWithLayer): string | null {
+function layerNote(row: SettingCellWithLayer): string | null {
   return row.layer === "workspace" ? t("settings.fromWorkspace") : null;
 }
 
-function rowNote(row: SettingRowWithLayer): string {
+function rowNote(row: SettingCellWithLayer): string {
   const note = layerNote(row);
   return note === null ? shownValue(row) : `${shownValue(row)} · ${note}`;
 }
 
-function rangeText(row: SettingRowWithLayer): string | null {
+function rangeText(row: SettingCellWithLayer): string | null {
   const min = row.range?.min;
   const max = row.range?.max;
   if (min !== undefined && max !== undefined) return t("settings.range.both", { min, max });
@@ -61,7 +61,7 @@ function rangeText(row: SettingRowWithLayer): string | null {
   return null;
 }
 
-function parseInput(row: SettingRowWithLayer, raw: string): unknown {
+function parseInput(row: SettingCellWithLayer, raw: string): unknown {
   const text = raw.trim();
   if (text === "") return null;
   if (row.type !== "number") return text;
@@ -74,13 +74,13 @@ export function SettingsScreen(props: SettingsScreenProps) {
 
   const [step, setStep] = useState<
     | { kind: "list" }
-    | { kind: "pick"; row: SettingRowWithLayer }
-    | { kind: "type"; row: SettingRowWithLayer }
+    | { kind: "pick"; row: SettingCellWithLayer }
+    | { kind: "type"; row: SettingCellWithLayer }
   >({ kind: "list" });
   const [said, setSaid] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
 
-  const write = async (row: SettingRowWithLayer, value: unknown): Promise<void> => {
+  const write = async (row: SettingCellWithLayer, value: unknown): Promise<void> => {
     setFailure(null);
     const failed = await onSet(row.key, value);
     if (failed !== null) {
@@ -174,7 +174,7 @@ export function SettingsScreen(props: SettingsScreenProps) {
 }
 
 function candidatesOf(
-  row: SettingRowWithLayer,
+  row: SettingCellWithLayer,
   choiceLists: Partial<Record<SettingChoices, readonly SelectItem<string>[]>> | undefined,
 ): readonly SelectItem<string>[] {
   if (row.values !== undefined && row.values.length > 0) {

@@ -1,7 +1,8 @@
-import { ClientError } from "@ai-zen/agents-sdk";
 import type { SessionUpdate, SessionUpdateFrame } from "@ai-zen/agents-sdk";
 
 import type { HostHandles, SessionMirrorSnapshot } from "../server-client/index.js";
+import { verbsOf } from "./fake-client.js";
+import { hostError } from "./host-error.js";
 
 export type FakeSessionRow = NonNullable<SessionMirrorSnapshot["session"]>;
 
@@ -92,9 +93,19 @@ export function noticeRow(
   return sessionId === undefined ? row : { ...row, sessionId };
 }
 
+// 每条过程挂哪个动词：照真路由表来，叶子才只长它自己的那一个。
+const VERB_OF = verbsOf();
+
+interface SubscriptionObserver {
+  onData?: (frame: SessionUpdateFrame) => void;
+  onError?: (cause: unknown) => void;
+  onComplete?: () => void;
+  onStarted?: () => void;
+}
+
 interface FakeStream {
   readonly onFrame: (frame: SessionUpdateFrame) => void;
-  readonly onEnd: (end: unknown) => void;
+  readonly end: (kind: "lost" | "completed", cause?: unknown) => void;
   stopped: boolean;
 }
 
@@ -132,7 +143,7 @@ export function fakeHost(options: FakeHostOptions = {}): FakeHost {
         const { sessionId } = params as { sessionId: string };
         const row = rows.get(sessionId);
         if (row === undefined) {
-          throw new ClientError("not-found", "session-missing", `会话「${sessionId}」不在库里`);
+          throw hostError(`会话「${sessionId}」不在库里`, "session-missing", "not-found");
         }
         return { session: row, messages: [], inbox: [] };
       }
@@ -185,74 +196,86 @@ export function fakeHost(options: FakeHostOptions = {}): FakeHost {
     }
   };
 
-  const callerOf = (procedure: string) => ({
-    kind: "query",
-    query: (params: unknown) => answer(procedure, "query", params),
-    mutate: (params: unknown) => answer(procedure, "mutate", params),
-    subscribe: (
-      params: unknown,
-      onFrame: (frame: SessionUpdateFrame) => void,
-      onEnd?: (end: unknown) => void,
-    ) => {
-      calls.push({ procedure, verb: "subscribe", params });
-      const fromTest = options.reply?.(procedure, params);
-      if (fromTest instanceof Error) throw fromTest;
-      const { sessionId } = params as { sessionId: string };
-      const row = rows.get(sessionId);
-      const end = onEnd ?? (() => {});
-      if (row === undefined || !row.alive) {
-        let stopped = false;
-        queueMicrotask(() => {
-          if (stopped) return;
-          end({
-            kind: "lost",
-            cause: new ClientError(
-              "not-found",
-              "session-missing",
-              `会话「${sessionId}」没有运行中的执行体`,
-            ),
-          });
-        });
-        return {
-          settled: Promise.resolve(),
-          get ended(): boolean {
-            return stopped;
-          },
-          stop: () => {
-            stopped = true;
-          },
-        };
-      }
-      const stream: FakeStream = { onFrame, onEnd: end, stopped: false };
-      streams.set(sessionId, stream);
+  const subscribeTo = (
+    procedure: string,
+    params: unknown,
+    observer: SubscriptionObserver,
+  ): { unsubscribe(): void } => {
+    calls.push({ procedure, verb: "subscribe", params });
+    const fromTest = options.reply?.(procedure, params);
+    if (fromTest instanceof Error) throw fromTest;
+    const { sessionId } = params as { sessionId: string };
+    const row = rows.get(sessionId);
+    const onFrame = observer.onData ?? (() => {});
+    const onError = observer.onError ?? (() => {});
+    const onComplete = observer.onComplete ?? (() => {});
+
+    if (row === undefined || !row.alive) {
+      let stopped = false;
+      // 被拒的流要在收到错误时才判得出：受理之后当场出错，不出第一片
       queueMicrotask(() => {
-        if (stream.stopped) return;
-        onFrame({
-          sessionId,
-          update: { sessionUpdate: "state_update", state: wireStateOf(row) },
-        });
+        if (stopped) return;
+        onError(
+          hostError(`会话「${sessionId}」没有运行中的执行体`, "session-missing", "not-found"),
+        );
       });
       return {
-        settled: Promise.resolve(),
-        get ended(): boolean {
-          return stream.stopped;
-        },
-        stop: () => {
-          stream.stopped = true;
-          if (streams.get(sessionId) === stream) streams.delete(sessionId);
+        unsubscribe: () => {
+          stopped = true;
         },
       };
-    },
-  });
+    }
 
-  const api = new Proxy(Object.create(null) as Record<string, unknown>, {
-    get(_target, property: string) {
-      return callerOf(property);
-    },
-  });
+    const stream: FakeStream = {
+      onFrame,
+      end: (kind, cause) => {
+        if (kind === "completed") onComplete();
+        else onError(cause ?? hostError("流的连接断了", "internal", "internal"));
+      },
+      stopped: false,
+    };
+    streams.set(sessionId, stream);
+    queueMicrotask(() => {
+      if (stream.stopped) return;
+      observer.onStarted?.();
+      onFrame({
+        sessionId,
+        update: { sessionUpdate: "state_update", state: wireStateOf(row) },
+      });
+    });
+    return {
+      unsubscribe: () => {
+        stream.stopped = true;
+        if (streams.get(sessionId) === stream) streams.delete(sessionId);
+      },
+    };
+  };
+
+  const nodeOf = (segments: readonly string[]): unknown =>
+    new Proxy(Object.create(null) as Record<string, unknown>, {
+      get(_target, property) {
+        if (typeof property !== "string") return undefined;
+        return leafOf([...segments, property]);
+      },
+    });
+
+  const leafOf = (segments: readonly string[]): unknown => {
+    const procedure = segments.join(".");
+    const verb = VERB_OF.get(procedure);
+    if (verb === undefined) return nodeOf(segments);
+    if (verb === "subscribe") {
+      return {
+        subscribe: (params: unknown, observer: SubscriptionObserver) =>
+          subscribeTo(procedure, params, observer),
+      };
+    }
+    return verb === "query"
+      ? { query: (params?: unknown) => answer(procedure, "query", params) }
+      : { mutate: (params?: unknown) => answer(procedure, "mutate", params) };
+  };
 
   return {
-    handles: { api } as unknown as HostHandles,
+    handles: { client: nodeOf([]), gone: false } as unknown as HostHandles,
     calls,
     procedures: () => calls.map((call) => call.procedure),
     emit: (sessionId, update) => {
@@ -265,7 +288,7 @@ export function fakeHost(options: FakeHostOptions = {}): FakeHost {
       if (stream === undefined || stream.stopped) return;
       stream.stopped = true;
       streams.delete(sessionId);
-      stream.onEnd(kind === "lost" ? { kind, cause } : { kind });
+      stream.end(kind, cause);
     },
     streams: () => [...streams.keys()],
     row: (sessionId) => rows.get(sessionId),

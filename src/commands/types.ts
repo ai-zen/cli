@@ -18,7 +18,7 @@ export type WizardEntryStep =
   | { kind: "mcp"; scope: McpEditableScope }
   | { kind: "edit"; field: "apiKey"; endpointId: string };
 
-export type CommandApi = HostHandles["api"];
+export type CommandClient = HostHandles["client"];
 
 export interface CommandLiveSession {
   readonly sessionId: string;

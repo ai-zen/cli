@@ -1,5 +1,4 @@
 import { AgentNS } from "@ai-zen/agents-core";
-import { ClientError } from "@ai-zen/agents-sdk";
 import type { SessionView, TitleOutcome } from "@ai-zen/agents-sdk";
 import { readFile, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -39,7 +38,7 @@ import {
   type CommandName,
 } from "./registry.js";
 import type {
-  CommandApi,
+  CommandClient,
   CommandLiveSession,
   PickOptions,
   SelectItem,
@@ -49,7 +48,7 @@ import type { MessageViewMode } from "../tui/screens/messages-view.js";
 
 export interface ChatCommandHost {
   session: ChatSession;
-  api: CommandApi;
+  client: CommandClient;
   logger: (line: string) => void;
   notice: (text: string, tone?: NoticeTone) => void;
   clearTranscript: () => void;
@@ -112,11 +111,7 @@ function textOf(content: AgentNS.MessageContent | undefined): string {
 function rowOf(session: ChatSession): SessionView {
   const view = session.view;
   if (view === null) {
-    throw new ClientError(
-      "not-found",
-      "session-missing",
-      `会话「${session.sessionId}」已不存在（已被删除）`,
-    );
+    throw new Error(`会话「${session.sessionId}」已不存在（已被删除）`);
   }
   return view;
 }
@@ -131,10 +126,10 @@ interface SessionWithWorkspace {
   workspaceName: string;
 }
 
-async function sessionsWithWorkspace(api: CommandApi): Promise<SessionWithWorkspace[]> {
+async function sessionsWithWorkspace(client: CommandClient): Promise<SessionWithWorkspace[]> {
   const [{ sessions }, workspaces] = await Promise.all([
-    api["session.list"].query({}),
-    api["workspace.list"].query(),
+    client.session.list.query({}),
+    client.workspace.list.query(),
   ]);
   const nameOf = new Map(workspaces.map((workspace) => [workspace.id, workspace.name]));
   return sessions.map((session) => ({
@@ -143,11 +138,11 @@ async function sessionsWithWorkspace(api: CommandApi): Promise<SessionWithWorksp
   }));
 }
 
-async function listSessionsEverywhere(api: CommandApi): Promise<SessionView[]> {
-  return (await api["session.list"].query({})).sessions;
+async function listSessionsEverywhere(client: CommandClient): Promise<SessionView[]> {
+  return (await client.session.list.query({})).sessions;
 }
 
-type GoneHost = Pick<ChatCommandHost, "api" | "notice" | "exit">;
+type GoneHost = Pick<ChatCommandHost, "client" | "notice" | "exit">;
 
 interface AfterGone {
   gone: readonly string[];
@@ -160,8 +155,8 @@ interface AfterGone {
 export async function moveAfterGone(host: GoneHost, after: AfterGone): Promise<void> {
   const rows =
     after.scope === "anywhere"
-      ? await listSessionsEverywhere(host.api)
-      : (await host.api["session.list"].query({ workspaceId: after.scope.workspaceId })).sessions;
+      ? await listSessionsEverywhere(host.client)
+      : (await host.client.session.list.query({ workspaceId: after.scope.workspaceId })).sessions;
   const gone = new Set(after.gone);
   const next = rows.find((row) => !gone.has(row.id));
 
@@ -180,11 +175,11 @@ export async function moveAfterGone(host: GoneHost, after: AfterGone): Promise<v
   });
 }
 
-const cmdLoad: CommandHandler = async ({ session, api, push, args, exit, pick }) => {
+const cmdLoad: CommandHandler = async ({ session, client, push, args, exit, pick }) => {
   const allWorkspaces = args.some((arg) => arg === "--all" || arg === "-a");
   const sessions = allWorkspaces
-    ? await listSessionsEverywhere(api)
-    : (await api["session.list"].query({ workspaceId: rowOf(session).workspaceId })).sessions;
+    ? await listSessionsEverywhere(client)
+    : (await client.session.list.query({ workspaceId: rowOf(session).workspaceId })).sessions;
   if (sessions.length === 0) {
     push(t("cmd.load.none"), "error");
     return;
@@ -213,7 +208,7 @@ interface SessionListRow {
 
 const cmdSessions: CommandHandler = async ({
   session,
-  api,
+  client,
   liveSessions,
   push,
   pick,
@@ -225,12 +220,12 @@ const cmdSessions: CommandHandler = async ({
   const allWorkspaces = args.some((arg) => arg === "--all" || arg === "-a");
   const live = new Map(liveSessions.map((item) => [item.sessionId, item]));
   const listed: SessionListRow[] = allWorkspaces
-    ? (await sessionsWithWorkspace(api)).map((item) => ({
+    ? (await sessionsWithWorkspace(client)).map((item) => ({
         session: item.session,
         workspaceName: item.workspaceName,
         live: live.get(item.session.id) ?? null,
       }))
-    : (await api["session.list"].query({ workspaceId: currentWorkspaceId })).sessions.map(
+    : (await client.session.list.query({ workspaceId: currentWorkspaceId })).sessions.map(
         (row) => ({
           session: row,
           workspaceName: null,
@@ -328,17 +323,17 @@ async function enterWorkspaceBy(
 }
 
 async function cmdWsDelete(
-  ctx: Pick<ChatCommandHost, "api" | "session" | "notice" | "pick" | "exit" | "dropSession"> & {
+  ctx: Pick<ChatCommandHost, "client" | "session" | "notice" | "pick" | "exit" | "dropSession"> & {
     typed: string;
   },
 ): Promise<void> {
-  const { api, session, notice, pick, exit, dropSession, typed } = ctx;
+  const { client, session, notice, pick, exit, dropSession, typed } = ctx;
 
   if (typed === "") {
     notice(t("cmd.ws.deleteUsage"), "error");
     return;
   }
-  const workspaces = await api["workspace.list"].query();
+  const workspaces = await client.workspace.list.query();
   const target =
     workspaces.find((workspace) => workspace.id === typed) ??
     workspaces.find((workspace) => workspace.name === typed);
@@ -347,7 +342,7 @@ async function cmdWsDelete(
     return;
   }
 
-  const sessions = (await api["session.list"].query({ workspaceId: target.id })).sessions;
+  const sessions = (await client.session.list.query({ workspaceId: target.id })).sessions;
 
   const choice = await pick(
     t("cmd.ws.deleteTitle", {
@@ -365,7 +360,7 @@ async function cmdWsDelete(
     return;
   }
 
-  const removed = await api["workspace.remove"].mutate({ workspaceId: target.id });
+  const removed = await client.workspace.remove.mutate({ workspaceId: target.id });
 
   for (const sessionId of removed.sessions) dropSession(sessionId);
 
@@ -380,7 +375,7 @@ async function cmdWsDelete(
     return;
   }
   await moveAfterGone(
-    { api, notice, exit },
+    { client, notice, exit },
     {
       gone: removed.sessions,
       scope: "anywhere",
@@ -393,7 +388,7 @@ async function cmdWsDelete(
 
 const cmdWs: CommandHandler = async ({
   session,
-  api,
+  client,
   args,
   push,
   pick,
@@ -406,7 +401,7 @@ const cmdWs: CommandHandler = async ({
 
   if (sub === "delete") {
     await cmdWsDelete({
-      api,
+      client,
       session,
       notice: push,
       pick,
@@ -423,7 +418,7 @@ const cmdWs: CommandHandler = async ({
       push(t("cmd.ws.newNeedsPath"), "error");
       return;
     }
-    const { workspace } = await api["workspace.ensure"].mutate({
+    const { workspace } = await client.workspace.ensure.mutate({
       cwd: typed === "" ? process.cwd() : typed,
     });
     await enterWorkspaceBy({ enterWorkspace, push }, workspace);
@@ -436,7 +431,7 @@ const cmdWs: CommandHandler = async ({
   }
 
   const current = rowOf(session).workspaceId;
-  const workspaces = await api["workspace.list"].query();
+  const workspaces = await client.workspace.list.query();
   if (workspaces.length === 0) {
     push(t("cmd.ws.none"), "error");
     push(t(localHost ? "cmd.ws.newHintLocal" : "cmd.ws.newHintRemote"));
@@ -581,11 +576,11 @@ const cmdClear: CommandHandler = async ({ clearTranscript }) => {
   clearTranscript();
 };
 
-const cmdBrief: CommandHandler = async ({ toggleViewMode, push, api }) => {
+const cmdBrief: CommandHandler = async ({ toggleViewMode, push, client }) => {
   const next = toggleViewMode();
   const mode = next === "brief" ? t("cmd.brief.brief") : t("cmd.brief.detailed");
   try {
-    await api["settings.set"].mutate({ key: "viewMode", value: next });
+    await client.settings.set.mutate({ key: "viewMode", value: next });
   } catch (error: unknown) {
     push(t("cmd.brief.saveFailed", { mode, error: failureText(error) }), "error");
     return;
@@ -637,15 +632,15 @@ function parseModelSelection(args: readonly string[]): ModelSelection {
   return { scope, modelId: args[1] };
 }
 
-async function modelSourceOf(api: CommandApi, session: ChatSession): Promise<ModelScope> {
+async function modelSourceOf(client: CommandClient, session: ChatSession): Promise<ModelScope> {
   const view = rowOf(session);
-  const { definition } = await api["config.agents.get"].query({ agentId: view.agentId });
+  const { definition } = await client.config.agents.get.query({ agentId: view.agentId });
   const definitionModelId = toDefinition(definition).modelId ?? null;
   return session.modelId !== null && session.modelId === definitionModelId ? "agent" : "session";
 }
 
-const cmdModel: CommandHandler = async ({ session, api, push, args, pick, ensureKey }) => {
-  const config = await readConfig(api);
+const cmdModel: CommandHandler = async ({ session, client, push, args, pick, ensureKey }) => {
+  const config = await readConfig(client);
   const models = config.models;
   if (models.length === 0) {
     push(t("cmd.model.noModels"), "error");
@@ -664,7 +659,7 @@ const cmdModel: CommandHandler = async ({ session, api, push, args, pick, ensure
     return;
   }
   if (chosen === undefined) {
-    const level = t(`cmd.model.scope.${await modelSourceOf(api, session)}`);
+    const level = t(`cmd.model.scope.${await modelSourceOf(client, session)}`);
 
     const current = models.find((model) => model.id === session.modelId);
     const byEndpoint = new Map<string, ModelDefinition[]>();
@@ -725,13 +720,13 @@ const cmdModel: CommandHandler = async ({ session, api, push, args, pick, ensure
   const currentOfScope = async (): Promise<string | null | undefined> => {
     if (selection.scope === "session") return session.modelId;
     if (selection.scope === "global") return config.defaultModel;
-    const { definition } = await api["config.agents.get"].query({ agentId: view.agentId });
+    const { definition } = await client.config.agents.get.query({ agentId: view.agentId });
     return toDefinition(definition).modelId;
   };
   if (chosen === (await currentOfScope())) {
     const alreadyScope =
       selection.scope === "session"
-        ? t(`cmd.model.scope.${await modelSourceOf(api, session)}`)
+        ? t(`cmd.model.scope.${await modelSourceOf(client, session)}`)
         : scopeName;
     push(t("cmd.model.already", { scope: alreadyScope, id: chosen }));
     return;
@@ -760,7 +755,7 @@ const cmdModel: CommandHandler = async ({ session, api, push, args, pick, ensure
     return;
   }
   if (selection.scope === "agent") {
-    await api["config.agents.update"].mutate({
+    await client.config.agents.update.mutate({
       agentId: view.agentId,
       change: { modelId: chosen },
     });
@@ -774,7 +769,7 @@ const cmdModel: CommandHandler = async ({ session, api, push, args, pick, ensure
     );
     return;
   }
-  await api["settings.set"].mutate({ key: "defaultModel", value: chosen });
+  await client.settings.set.mutate({ key: "defaultModel", value: chosen });
   push(t("cmd.model.done", { scope: scopeName, name: targetName, id: chosen }));
 };
 
@@ -797,15 +792,15 @@ function sessionThinkingOf(
   );
 }
 
-const cmdThink: CommandHandler = async ({ session, api, push, args, pick }) => {
+const cmdThink: CommandHandler = async ({ session, client, push, args, pick }) => {
   const view = rowOf(session);
   const flag = args[0]?.toLowerCase();
   const scope: ThinkScope = flag === "-a" || flag === "--agent" ? "agent" : "session";
   const direct = scope === "agent" ? args[1] : args[0];
 
-  const config = await readConfig(api);
+  const config = await readConfig(client);
   const definition = toDefinition(
-    (await api["config.agents.get"].query({ agentId: view.agentId })).definition,
+    (await client.config.agents.get.query({ agentId: view.agentId })).definition,
   );
   const thinking =
     scope === "agent"
@@ -871,16 +866,16 @@ const cmdThink: CommandHandler = async ({ session, api, push, args, pick }) => {
     push(t("effort.summarySession", { label: effortLabelText(next), model: modelLabel }));
     return;
   }
-  await api["config.agents.update"].mutate({
+  await client.config.agents.update.mutate({
     agentId: view.agentId,
     change: { modelParams: modelParamsWithLevel(definition.modelParams, next) },
   });
   push(t("effort.summary", { label: effortLabelText(next), id: view.agentId, model: modelLabel }));
 };
 
-const cmdAgent: CommandHandler = async ({ session, api, push, args, pick }) => {
-  const config = await readConfig(api);
-  const definitions = await api["config.agents.list"].query();
+const cmdAgent: CommandHandler = async ({ session, client, push, args, pick }) => {
+  const config = await readConfig(client);
+  const definitions = await client.config.agents.list.query();
   const list = agentListOf(definitions, config);
   const choices = listAgentChoices(config, list);
   if (choices.length === 0) {
@@ -922,7 +917,7 @@ const cmdAgent: CommandHandler = async ({ session, api, push, args, pick }) => {
     return;
   }
 
-  await api["settings.set"].mutate({ key: "defaultAgent", value: chosen });
+  await client.settings.set.mutate({ key: "defaultAgent", value: chosen });
   push(
     chosen === session.agentId
       ? t("cmd.agent.alreadyOn", { summary: check.summary })
@@ -949,7 +944,7 @@ function reloadLines(report: WorkspaceReload): string[] {
   return lines;
 }
 
-const cmdMcp: CommandHandler = async ({ session, api, push, args, openWizard }) => {
+const cmdMcp: CommandHandler = async ({ session, client, push, args, openWizard }) => {
   const rawScope = args[0];
   const explicit = parseMcpScope(rawScope);
   if (rawScope && !explicit) {
@@ -958,7 +953,7 @@ const cmdMcp: CommandHandler = async ({ session, api, push, args, openWizard }) 
   }
   let scope = explicit;
   if (scope === null) {
-    const { servers } = await api["config.mcp.list"].query({
+    const { servers } = await client.config.mcp.list.query({
       workspaceId: rowOf(session).workspaceId,
     });
     scope = pickStartScope(servers);
@@ -966,7 +961,7 @@ const cmdMcp: CommandHandler = async ({ session, api, push, args, openWizard }) 
   await openWizard({ kind: "mcp", scope });
 };
 
-const cmdLang: CommandHandler = async ({ push, args, refreshLocale, api, logger }) => {
+const cmdLang: CommandHandler = async ({ push, args, refreshLocale, client, logger }) => {
   const wanted = args[0]?.toLowerCase();
   const picked = SUPPORTED_LOCALES.find((locale) => locale === wanted);
   if (wanted && !picked) {
@@ -974,7 +969,7 @@ const cmdLang: CommandHandler = async ({ push, args, refreshLocale, api, logger 
     return;
   }
   const target = picked ?? (getLocale() === "zh" ? "en" : "zh");
-  const { settings } = await api["settings.set"].mutate({ key: "language", value: target });
+  const { settings } = await client.settings.set.mutate({ key: "language", value: target });
   const applied = normalizeLocale(preferencesOf(settings).language);
   if (!applied) return;
   await persistLocale(applied, logger);
@@ -985,7 +980,7 @@ const cmdLang: CommandHandler = async ({ push, args, refreshLocale, api, logger 
 const HOST_PACKAGE = "@ai-zen/agents-host";
 
 const cmdUpgrade: CommandHandler = async ({
-  api,
+  client,
   push,
   exit,
   runNpm,
@@ -1045,7 +1040,7 @@ const cmdUpgrade: CommandHandler = async ({
   push(t("cmd.upgrade.handoff", { version: target }));
   let accepted: { version: string };
   try {
-    accepted = await api["host.upgrade"].mutate({ version: target });
+    accepted = await client.host.upgrade.mutate({ version: target });
   } catch (error: unknown) {
     push(
       t("cmd.upgrade.rejected", { version: target, error: failureText(error), current }),
@@ -1174,7 +1169,7 @@ const cmdExit: CommandHandler = async ({ doExit }) => {
   await doExit();
 };
 
-const cmdDelete: CommandHandler = async ({ session, api, push, pick, exit, dropSession }) => {
+const cmdDelete: CommandHandler = async ({ session, client, push, pick, exit, dropSession }) => {
   const view = rowOf(session);
   const cost = await session.cost();
 
@@ -1200,7 +1195,7 @@ const cmdDelete: CommandHandler = async ({ session, api, push, pick, exit, dropS
   dropSession(session.sessionId);
 
   await moveAfterGone(
-    { api, notice: push, exit },
+    { client, notice: push, exit },
     {
       gone: [session.sessionId],
       scope: { workspaceId: view.workspaceId },
@@ -1211,14 +1206,14 @@ const cmdDelete: CommandHandler = async ({ session, api, push, pick, exit, dropS
   );
 };
 
-const cmdKill: CommandHandler = async ({ session, api, liveSessions, push, args, pick }) => {
+const cmdKill: CommandHandler = async ({ session, client, liveSessions, push, args, pick }) => {
   const typed = args.join(" ").trim();
   let target: KillCandidate;
   if (typed === "") {
     const view = rowOf(session);
     target = { id: session.sessionId, name: sessionLabel(view) };
   } else {
-    const matched = matchSession(await killCandidates({ session, api, liveSessions }), typed);
+    const matched = matchSession(await killCandidates({ session, client, liveSessions }), typed);
     if ("problem" in matched) {
       push(matched.problem, "error");
       return;
@@ -1226,7 +1221,7 @@ const cmdKill: CommandHandler = async ({ session, api, liveSessions, push, args,
     target = matched.session;
   }
 
-  const facts = await killFacts({ session, api, liveSessions }, target.id);
+  const facts = await killFacts({ session, client, liveSessions }, target.id);
   if (facts.alive === false) {
     push(t("cmd.kill.alreadyDead", { name: target.name }));
     return;
@@ -1241,11 +1236,11 @@ const cmdKill: CommandHandler = async ({ session, api, liveSessions, push, args,
     return;
   }
 
-  await api["session.close"].mutate({ sessionId: target.id });
+  await client.session.close.mutate({ sessionId: target.id });
   push(t("cmd.kill.done", { name: target.name }));
 };
 
-type KillCtx = Pick<ChatCommandHost, "session" | "api" | "liveSessions">;
+type KillCtx = Pick<ChatCommandHost, "session" | "client" | "liveSessions">;
 
 interface KillCandidate {
   id: string;
@@ -1254,7 +1249,7 @@ interface KillCandidate {
 
 async function killCandidates(ctx: KillCtx): Promise<KillCandidate[]> {
   const rows = (
-    await ctx.api["session.list"].query({ workspaceId: rowOf(ctx.session).workspaceId })
+    await ctx.client.session.list.query({ workspaceId: rowOf(ctx.session).workspaceId })
   ).sessions;
   const found = new Map<string, KillCandidate>(
     rows.map((row) => [row.id, { id: row.id, name: row.name }]),
@@ -1301,11 +1296,11 @@ async function killFacts(ctx: KillCtx, sessionId: string): Promise<KillFacts> {
   }
   const live = ctx.liveSessions.find((row) => row.sessionId === sessionId);
   if (live !== undefined) return { alive: live.alive, pending: live.inboxPending };
-  const snapshot = await ctx.api["session.open"].query({ sessionId });
+  const snapshot = await ctx.client.session.open.query({ sessionId });
   return { alive: snapshot.session.alive, pending: snapshot.inbox.length };
 }
 
-const cmdShutdown: CommandHandler = async ({ api, push, pick, exit }) => {
+const cmdShutdown: CommandHandler = async ({ client, push, pick, exit }) => {
   const choice = await pick(t("cmd.shutdown.title"), [
     { label: t("cmd.shutdown.confirm"), value: "yes" },
     { label: t("cmd.shutdown.cancel"), value: "no" },
@@ -1314,7 +1309,7 @@ const cmdShutdown: CommandHandler = async ({ api, push, pick, exit }) => {
     push(t("cmd.shutdown.cancelled"));
     return;
   }
-  await api["host.shutdown"].mutate();
+  await client.host.shutdown.mutate();
   exit({ backToConnect: t("cmd.shutdown.done") });
 };
 

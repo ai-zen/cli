@@ -35,7 +35,7 @@ function OnboardingGate(props: {
   const { exit } = useApp();
   return (
     <ConfigWizard
-      host={{ api: props.host.api, modules: props.host.modules }}
+      host={{ client: props.host.client, modules: props.host.modules }}
       workspaceId={props.workspaceId}
       config={props.config}
       agents={props.agents}
@@ -61,15 +61,15 @@ interface BootCredentialInput {
 export async function ensureBootCredential(input: BootCredentialInput): Promise<BootCredential> {
   const { host, workspaceId, agentId, mount } = input;
   const [definitions, parsed] = await Promise.all([
-    host.api["config.agents.list"].query(),
-    readSettingsConfig(host.api),
+    host.client.config.agents.list.query(),
+    readSettingsConfig(host.client),
   ]);
   const agents = definitions.map(toDefinition);
   const agent = agentId === undefined ? undefined : agents.find((item) => item.id === agentId);
   if (missingCredential(parsed, agent?.modelId) === null) return { kind: "ready" };
 
   const servers = host.modules.includes("mcp")
-    ? (await host.api["config.mcp.list"].query({ workspaceId })).servers
+    ? (await host.client.config.mcp.list.query({ workspaceId })).servers
     : [];
 
   const result = (await mount(
@@ -84,7 +84,7 @@ export async function ensureBootCredential(input: BootCredentialInput): Promise<
 
   if (!result?.dirty) return { kind: "cancelled" };
 
-  const after = await readSettingsConfig(host.api);
+  const after = await readSettingsConfig(host.client);
   const modelId = result.onboardedModelId ?? after.defaultModel ?? undefined;
   return modelId === undefined ? { kind: "onboarded" } : { kind: "onboarded", modelId };
 }

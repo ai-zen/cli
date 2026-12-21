@@ -8,6 +8,7 @@ import { openHost } from "./server-client/index.js";
 import type { HostHandles } from "./server-client/index.js";
 import { ChatSession } from "./session.js";
 import { preferencesOf } from "./settings.js";
+import { wireOf } from "./wire.js";
 
 const NO_INPUT =
   'ai: 没有输入：请将指令写在 -p 后面（ai -p "看看这段日志"），或通过管道传入（cat 文件 | ai -p "看看这段日志"）';
@@ -147,7 +148,7 @@ export async function runStdio(instruction: string, deps: StdioDeps = {}): Promi
       return await runSaved({ host, prompt, agentId, cwd, io, stopCode, stoppedAt });
     }
 
-    const { messages } = await host.api["runtime.agent.runOnce"].mutate({
+    const { messages } = await host.client.runtime.agent.runOnce.mutate({
       cwd,
       agentId,
       content: prompt,
@@ -155,7 +156,7 @@ export async function runStdio(instruction: string, deps: StdioDeps = {}): Promi
     const afterRun = stopCode();
     if (afterRun !== undefined) return afterRun;
 
-    return writeAnswer(messages, io);
+    return writeAnswer(wireOf(messages), io);
   } catch (error) {
     const code = stopCode();
     if (code !== undefined) return code;
@@ -179,13 +180,13 @@ async function runSaved(input: {
 }): Promise<number> {
   const { host, prompt, agentId, cwd, io, stopCode, stoppedAt } = input;
 
-  const { workspace } = await host.api["workspace.ensure"].mutate({ cwd });
-  const { session: row } = await host.api["session.create"].mutate({
+  const { workspace } = await host.client.workspace.ensure.mutate({ cwd });
+  const { session: row } = await host.client.session.create.mutate({
     workspaceId: workspace.id,
     agentId,
   });
   io.writeErr(`Saved session: ${row.id}`);
-  await host.api["session.wake"].mutate({ sessionId: row.id });
+  await host.client.session.wake.mutate({ sessionId: row.id });
 
   const chat = await ChatSession.open(host, row.id, () => {});
   try {
@@ -249,7 +250,7 @@ function sentenceOf(error: unknown): string {
 }
 
 async function defaultAgentId(host: HostHandles): Promise<string> {
-  const agentId = preferencesOf((await host.api["settings.get"].query()).settings).defaultAgent;
+  const agentId = preferencesOf((await host.client.settings.get.query()).settings).defaultAgent;
   if (agentId === null) throw new Error(NO_AGENT);
   return agentId;
 }

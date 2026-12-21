@@ -56,7 +56,7 @@ describe("stdio 那一档", () => {
     expect(launched).not.toContain(process.argv[1]);
     const host = await openHost({ dataRoot: bench.dataRoot, entry: HOST_CLI });
     try {
-      const listed = await host.api["session.list"].query({});
+      const listed = await host.client.session.list.query({});
       expect(listed.sessions).toEqual([]);
     } finally {
       await host.close();
@@ -114,10 +114,10 @@ describe("stdio 那一档 / --save", () => {
 
     const host = await openHost({ dataRoot: bench.dataRoot, entry: HOST_CLI });
     try {
-      const listed = await host.api["session.list"].query({});
+      const listed = await host.client.session.list.query({});
       expect(listed.sessions.map((row) => row.id)).toEqual([sessionId]);
 
-      const { messages } = await host.api["session.history"].query({ sessionId });
+      const { messages } = await host.client.session.history.query({ sessionId });
       const texts = messages.map((message) => JSON.stringify(message.content));
       expect(texts.some((text) => text.includes("留一份"))).toBe(true);
       expect(texts.some((text) => text.includes(REPLY))).toBe(true);
@@ -147,7 +147,7 @@ describe("stdio 那一档 / --save", () => {
     expect(saved).not.toBeNull();
     const host = await openHost({ dataRoot: bench.dataRoot, entry: HOST_CLI });
     try {
-      const listed = await host.api["session.list"].query({});
+      const listed = await host.client.session.list.query({});
       expect(listed.sessions.map((row) => row.id)).toEqual([saved![1]!]);
     } finally {
       await host.close();

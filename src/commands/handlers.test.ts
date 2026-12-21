@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { rmSync } from "node:fs";
 import { pathsFor } from "@ai-zen/agents-sdk";
 import { AgentNS } from "@ai-zen/agents-core";
-import { ClientError, type SessionView, type TitleOutcome } from "@ai-zen/agents-sdk";
+import type { SessionView, TitleOutcome } from "@ai-zen/agents-sdk";
 import { runCommand, moveAfterGone, type ChatCommandHost } from "./handlers.js";
 import { failureText } from "../failure.js";
 import { forgetFailures, recentFailures } from "../failure-ledger.js";
@@ -18,8 +18,10 @@ import type {
   WorkspaceReload,
 } from "../session.js";
 import type { NoticeTone } from "../types/index.js";
-import type { CommandApi, CommandLiveSession, PickOptions } from "./types.js";
+import type { CommandClient, CommandLiveSession, PickOptions } from "./types.js";
 import { appliedRows, settingRows } from "../test-support/settings.js";
+import { fakeClient } from "../test-support/fake-client.js";
+import { hostError } from "../test-support/host-error.js";
 import { useTempAiZenDir } from "../test-support/temp-dir.js";
 
 const zen = useTempAiZenDir("aiz-cmd-test-");
@@ -38,7 +40,7 @@ interface CallRecord {
 
 type Routes = Record<string, (params: Record<string, unknown>) => unknown>;
 
-function fakeApi(routes: Routes, calls: CallRecord[]): CommandApi {
+function stubClient(routes: Routes, calls: CallRecord[]): CommandClient {
   const listRouteOf = (
     method: string,
   ): ((params: Record<string, unknown>) => unknown) | undefined => {
@@ -65,14 +67,10 @@ function fakeApi(routes: Routes, calls: CallRecord[]): CommandApi {
     if (!route) throw new Error(`用例没给 ${method} 打桩`);
     return route(params);
   };
-  return new Proxy({} as CommandApi, {
-    get(_target, property: string) {
-      return {
-        query: (input?: unknown) => send(property, "query", input),
-        mutate: (input?: unknown) => send(property, "mutate", input),
-      };
-    },
-  });
+  const { client } = fakeClient((procedure, verb, input) =>
+    verb === "subscribe" ? undefined : send(procedure, verb, input),
+  );
+  return client as CommandClient;
 }
 
 function modelDoc(id: string, name: string, overrides: Record<string, unknown> = {}) {
@@ -357,7 +355,7 @@ function createHost(
   let viewMode: "detailed" | "brief" = "detailed";
   const host: ChatCommandHost = {
     session: session as unknown as ChatSession,
-    api: fakeApi(routes, calls),
+    client: stubClient(routes, calls),
     logger: (line) => logs.push(line),
     notice: (text, tone) => notices.push({ text, tone }),
     clearTranscript: vi.fn(),
@@ -1763,10 +1761,10 @@ describe("/mcp：入口作用域看 mcp.list 的 scope", () => {
     const { host, notices } = createHost({
       routes: {
         "config.mcp.list": () => {
-          throw new ClientError(
-            "not-found",
-            "procedure-missing",
+          throw hostError(
             "这台宿主上没有「config.mcp.list」这一条过程：宿主那一侧没装 mcp 那一颗插件",
+            "procedure-missing",
+            "not-found",
           );
         },
       },
@@ -1779,7 +1777,8 @@ describe("/mcp：入口作用域看 mcp.list 的 scope", () => {
       {
         text: t("cmd.failed", {
           name: "mcp",
-          error: "这台宿主上没有「config.mcp.list」这一条过程：宿主那一侧没装 mcp 那一颗插件",
+          error:
+            "[procedure-missing]：这台宿主上没有「config.mcp.list」这一条过程：宿主那一侧没装 mcp 那一颗插件",
         }),
         tone: "error",
       },
@@ -2515,7 +2514,7 @@ describe("moveAfterGone：一段会话没了之后往哪儿去", () => {
     });
 
     await moveAfterGone(
-      { api: host.api, notice: host.notice, exit: host.exit },
+      { client: host.client, notice: host.notice, exit: host.exit },
       {
         gone: ["sess-1"],
         scope: { workspaceId: "ws-1" },
@@ -2538,7 +2537,7 @@ describe("moveAfterGone：一段会话没了之后往哪儿去", () => {
     });
 
     await moveAfterGone(
-      { api: host.api, notice: host.notice, exit: host.exit },
+      { client: host.client, notice: host.notice, exit: host.exit },
       {
         gone: ["sess-1"],
         scope: { workspaceId: "ws-1" },
@@ -2559,7 +2558,7 @@ describe("moveAfterGone：一段会话没了之后往哪儿去", () => {
     });
 
     await moveAfterGone(
-      { api: host.api, notice: host.notice, exit: host.exit },
+      { client: host.client, notice: host.notice, exit: host.exit },
       {
         gone: ["sess-1"],
         scope: { workspaceId: "ws-1" },
@@ -2586,7 +2585,7 @@ describe("moveAfterGone：一段会话没了之后往哪儿去", () => {
     });
 
     await moveAfterGone(
-      { api: host.api, notice: host.notice, exit: host.exit },
+      { client: host.client, notice: host.notice, exit: host.exit },
       {
         gone: ["s-1"],
         scope: "anywhere",

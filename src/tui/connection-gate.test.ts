@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathsFor } from "@ai-zen/agents-sdk";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { ClientError } from "@ai-zen/agents-sdk/server-client";
+import { hostError } from "../test-support/host-error.js";
 
 import type { ConnectPlan } from "../connect-plan.js";
 import type { CliEnv } from "../env.js";
@@ -164,7 +164,7 @@ describe("连不上：屏上是那一句原话", () => {
   it("宿主拒了：连接屏上带的是它那一句（不折成「连接失败」）", async () => {
     const said = "宿主「ws://127.0.0.1:8790」拒绝了这次调用：令牌不对";
     const { open } = fakeOpen(async () => {
-      throw new ClientError("not-found", "agent-missing", said);
+      throw hostError(said, "agent-missing", "not-found");
     });
     const screens = fakeScreens();
     screens.showHostDownload = async (input) => {
@@ -179,7 +179,7 @@ describe("连不上：屏上是那一句原话", () => {
 
     expect(result).toEqual({ kind: "exited" });
     expect(screens.connectScreens).toHaveLength(1);
-    expect(screens.connectScreens[0]!.reason).toBe(said);
+    expect(screens.connectScreens[0]!.reason).toBe(`[agent-missing]：${said}`);
   });
 
   it("本机那一串令牌读不到：那一句原话（它说清了是哪个数据根）", async () => {

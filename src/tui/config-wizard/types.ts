@@ -9,10 +9,10 @@ import type { McpEditableScope, McpEntry } from "../../config.js";
 import type { HostHandles } from "../../server-client/connection.js";
 import type { OpenEditor } from "./prompt-editor.js";
 
-export type WizardApi = HostHandles["api"];
+export type WizardClient = HostHandles["client"];
 
 export interface WizardHost {
-  readonly api: WizardApi;
+  readonly client: WizardClient;
   readonly modules: readonly string[];
 }
 

@@ -1,17 +1,21 @@
 import { AgentNS, ZERO_USAGE, addUsage } from "@ai-zen/agents-core";
-import { ClientError, CONNECTION_LOST_CODE, clientErrorOf } from "@ai-zen/agents-sdk";
 import type {
   AssetRow,
   FormAnswer,
-  SessionUpdateFrame,
   SessionView,
   SessionWireRow,
   TitleOutcome,
 } from "@ai-zen/agents-sdk";
-import type { HostStreamEnd } from "@ai-zen/agents-sdk/server-client";
+import { isTRPCClientError } from "@ai-zen/agents-sdk/server-client";
 
 import { SessionMirror } from "./server-client/index.js";
-import type { HostHandles, MessageStream, SessionMirrorSnapshot } from "./server-client/index.js";
+import type {
+  HostHandles,
+  MessageStream,
+  SessionMirrorSnapshot,
+  StreamEnd,
+} from "./server-client/index.js";
+import { wireOf } from "./wire.js";
 
 export type SessionState = "working" | "pending" | "idle";
 
@@ -78,17 +82,19 @@ interface WorkspaceFiles {
 
 export class ChatSession {
   private mirror: SessionMirror;
-  private stream: { stop(): void } | undefined;
+  private stream: { unsubscribe(): void } | undefined;
+  private readonly client: HostHandles["client"];
   private disposed = false;
   private baseline: ReadonlySet<string> | null = null;
   private readonly waiters = new Set<() => void>();
   private handoffSinceValue: number | null = null;
 
   private constructor(
-    private readonly api: HostHandles["api"],
+    private readonly host: HostHandles,
     readonly sessionId: string,
     private readonly onUpdate: (snapshot: SessionMirrorSnapshot) => void,
   ) {
+    this.client = host.client;
     this.mirror = new SessionMirror(sessionId);
   }
 
@@ -98,7 +104,7 @@ export class ChatSession {
     sessionId: string,
     onUpdate: (snapshot: SessionMirrorSnapshot) => void,
   ): Promise<ChatSession> {
-    const session = new ChatSession(host.api, sessionId, onUpdate);
+    const session = new ChatSession(host, sessionId, onUpdate);
     try {
       await session.start();
     } catch (cause) {
@@ -243,7 +249,7 @@ export class ChatSession {
         .map((message) => message.id)
         .filter((id): id is string => id !== undefined),
     );
-    const receipt = await this.api["session.push"].mutate({
+    const receipt = await this.client.session.push.mutate({
       sessionId: this.sessionId,
       content: sections,
       ...(options.priority === undefined ? {} : { priority: options.priority }),
@@ -265,16 +271,16 @@ export class ChatSession {
   }
 
   async abort(): Promise<void> {
-    await this.api["session.cancel"].mutate({ sessionId: this.sessionId });
+    await this.client.session.cancel.mutate({ sessionId: this.sessionId });
   }
 
   async close(): Promise<void> {
-    await this.api["session.close"].mutate({ sessionId: this.sessionId });
+    await this.client.session.close.mutate({ sessionId: this.sessionId });
   }
 
   async wake(): Promise<void> {
-    await this.api["session.wake"].mutate({ sessionId: this.sessionId });
-    this.stream?.stop();
+    await this.client.session.wake.mutate({ sessionId: this.sessionId });
+    this.stream?.unsubscribe();
     this.stream = undefined;
     this.mirror = new SessionMirror(this.sessionId);
     this.baseline = null;
@@ -283,12 +289,12 @@ export class ChatSession {
   }
 
   async resumeInboxOutput(): Promise<void> {
-    this.applyView(await this.api["session.continue"].mutate({ sessionId: this.sessionId }));
+    this.applyView(await this.client.session.continue.mutate({ sessionId: this.sessionId }));
   }
 
   async gates(request: GateOptions): Promise<void> {
     this.applyView(
-      await this.api["session.gates"].mutate({
+      await this.client.session.gates.mutate({
         sessionId: this.sessionId,
         ...(request.inputPaused === undefined ? {} : { inputPaused: request.inputPaused }),
         ...(request.outputPaused === undefined ? {} : { outputPaused: request.outputPaused }),
@@ -297,7 +303,7 @@ export class ChatSession {
   }
 
   async setModel(request: { modelId?: string; thinkingLevel?: string | null }): Promise<void> {
-    const { session } = await this.api["session.setModel"].mutate({
+    const { session } = await this.client.session.setModel.mutate({
       sessionId: this.sessionId,
       ...(request.modelId === undefined ? {} : { modelId: request.modelId }),
       ...(request.thinkingLevel === undefined ? {} : { thinkingLevel: request.thinkingLevel }),
@@ -306,7 +312,7 @@ export class ChatSession {
   }
 
   async rename(name: string): Promise<void> {
-    const { session } = await this.api["session.rename"].mutate({
+    const { session } = await this.client.session.rename.mutate({
       sessionId: this.sessionId,
       name,
     });
@@ -314,7 +320,7 @@ export class ChatSession {
   }
 
   async pin(pinned?: boolean): Promise<void> {
-    const { session } = await this.api["session.pin"].mutate({
+    const { session } = await this.client.session.pin.mutate({
       sessionId: this.sessionId,
       ...(pinned === undefined ? {} : { pinned }),
     });
@@ -322,7 +328,7 @@ export class ChatSession {
   }
 
   async retitle(): Promise<TitleOutcome> {
-    const outcome = await this.api["session.retitle"].mutate({ sessionId: this.sessionId });
+    const outcome = await this.client.session.retitle.mutate({ sessionId: this.sessionId });
     if (outcome.name !== null) {
       this.foldRow({ name: outcome.name, nameSource: outcome.nameSource });
     }
@@ -332,7 +338,7 @@ export class ChatSession {
   async rewind(
     messageId: string,
   ): Promise<{ content: AgentNS.MessageContent; removed: number; assetIds: readonly string[] }> {
-    const receipt = await this.api["session.rewind"].mutate({
+    const receipt = await this.client.session.rewind.mutate({
       sessionId: this.sessionId,
       messageId,
     });
@@ -340,15 +346,15 @@ export class ChatSession {
   }
 
   async cost(): Promise<{ messages: number; assets: number }> {
-    return await this.api["session.cost"].query({ sessionId: this.sessionId });
+    return await this.client.session.cost.query({ sessionId: this.sessionId });
   }
 
   async remove(): Promise<{ messages: number; assets: number; inbox: number; sessions: number }> {
-    return await this.api["session.delete"].mutate({ sessionId: this.sessionId });
+    return await this.client.session.delete.mutate({ sessionId: this.sessionId });
   }
 
   async handoffStart(request: HandoffOptions = {}): Promise<{ sessionId: string }> {
-    return await this.api["handoff.start"].mutate({
+    return await this.client.handoff.start.mutate({
       sessionId: this.sessionId,
       ...(request.kind === undefined ? {} : { kind: request.kind }),
       ...(request.mode === undefined ? {} : { mode: request.mode }),
@@ -356,24 +362,24 @@ export class ChatSession {
   }
 
   async handoffCancel(): Promise<{ sessionId: string; cancelled: boolean }> {
-    return await this.api["handoff.cancel"].mutate({ sessionId: this.sessionId });
+    return await this.client.handoff.cancel.mutate({ sessionId: this.sessionId });
   }
 
   async handoffStatus(): Promise<{ sessionId: string; handingOff: boolean }> {
-    return await this.api["handoff.status"].query({ sessionId: this.sessionId });
+    return await this.client.handoff.status.query({ sessionId: this.sessionId });
   }
 
   async clearInbox(): Promise<number> {
-    const { cleared } = await this.api["session.clearInbox"].mutate({ sessionId: this.sessionId });
+    const { cleared } = await this.client.session.clearInbox.mutate({ sessionId: this.sessionId });
     return cleared;
   }
 
   async reload(): Promise<WorkspaceReload> {
-    return await this.api["workspace.reload"].mutate({ workspaceId: this.requireWorkspaceId() });
+    return await this.client.workspace.reload.mutate({ workspaceId: this.requireWorkspaceId() });
   }
 
   async listWorkspaceFiles(query = ""): Promise<WorkspaceFiles> {
-    const listed = await this.api["workspace.files"].query({
+    const listed = await this.client.workspace.files.query({
       workspaceId: this.requireWorkspaceId(),
       ...(query === "" ? {} : { query }),
     });
@@ -386,7 +392,7 @@ export class ChatSession {
     const warnings: string[] = [];
     for (const file of files) {
       try {
-        const { asset } = await this.api["asset.upload"].mutate({
+        const { asset } = await this.client.asset.upload.mutate({
           name: file.name,
           mime: file.mime,
           base64: Buffer.from(file.bytes).toString("base64"),
@@ -394,33 +400,35 @@ export class ChatSession {
         });
         assets.push(asset);
       } catch (cause) {
-        const error = clientErrorOf(cause);
-        if (error.code === CONNECTION_LOST_CODE) throw error;
-        warnings.push(`${file.name}：${error.message}`);
+        // 连接断了或已被判死时每个文件都会报同一个错：那不是这一个文件的事，直接抛上去
+        if (hostCodeOf(cause) === undefined) throw cause;
+        warnings.push(`${file.name}：${messageOf(cause)}`);
       }
     }
     return { assets, warnings };
   }
 
   async answerForm(formId: string, answer: FormAnswer): Promise<void> {
-    await this.api["form.answer"].mutate({ formId, answer });
+    await this.client.form.answer.mutate({ formId, answer });
     this.applyForms(this.mirror.forms.filter((form) => form.id !== formId));
   }
 
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
-    this.stream?.stop();
+    this.stream?.unsubscribe();
     this.stream = undefined;
     this.signalAll();
   }
 
   private async start(): Promise<void> {
-    this.mirror.applyOpen(await this.api["session.open"].query({ sessionId: this.sessionId }));
+    this.mirror.applyOpen(
+      wireOf(await this.client.session.open.query({ sessionId: this.sessionId })),
+    );
     this.notify();
     await this.attach();
-    this.applyForms(await this.api["form.list"].query({ sessionId: this.sessionId }));
-    const { notices } = await this.api["notice.list"].query({ sessionId: this.sessionId });
+    this.applyForms(await this.client.form.list.query({ sessionId: this.sessionId }));
+    const { notices } = await this.client.notice.list.query({ sessionId: this.sessionId });
     for (const notice of notices) {
       this.mirror.apply({
         sessionId: this.sessionId,
@@ -434,56 +442,67 @@ export class ChatSession {
   private async attach(): Promise<void> {
     const refused = await this.tryAttach();
     if (refused === undefined) return;
-    if (refused.code !== "session-missing") throw refused;
-    await this.api["session.wake"].mutate({ sessionId: this.sessionId });
-    this.mirror.applyOpen(await this.api["session.open"].query({ sessionId: this.sessionId }));
+    if (hostCodeOf(refused) !== "session-missing") throw refused;
+    await this.client.session.wake.mutate({ sessionId: this.sessionId });
+    this.mirror.applyOpen(
+      wireOf(await this.client.session.open.query({ sessionId: this.sessionId })),
+    );
     this.notify();
     const again = await this.tryAttach();
     if (again !== undefined) throw again;
   }
 
   // 探路那次尝试的收场不写进镜像：写进去会把好好的该会话记成收场态（SessionMirror.end 只记第一次）
-  private async tryAttach(): Promise<ClientError | undefined> {
-    let ended: HostStreamEnd | undefined;
+  private async tryAttach(): Promise<unknown> {
+    let ended: StreamEnd | undefined;
     let accepted = false;
-    // 不能只等 settled：tRPC 一受理就解开它，被拒的流要等第一片或当场收场才判得出挂没挂上
+    // 不能只听 onStarted：被拒的流要等第一片或当场收场才判得出挂没挂上
     let firstOutcome: () => void = () => {};
     const outcome = new Promise<void>((resolve) => {
       firstOutcome = resolve;
     });
 
-    const stream = this.api["session.update"].subscribe(
+    const subscription = this.client.session.update.subscribe(
       { sessionId: this.sessionId },
-      (frame: SessionUpdateFrame) => {
-        this.mirror.apply(frame);
-        this.notify();
-        firstOutcome();
-      },
-      (end) => {
-        ended = end;
-        firstOutcome();
-        if (!accepted || ended === undefined) return;
-        this.mirror.end(
-          ended.kind === "lost" ? "lost" : "completed",
-          ended.kind === "lost" ? ended.cause : undefined,
-        );
-        this.notify();
+      {
+        onData: (frame) => {
+          this.mirror.apply(wireOf(frame));
+          this.notify();
+          firstOutcome();
+        },
+        onError: (cause) => {
+          ended = { kind: "lost", cause };
+          firstOutcome();
+          this.endMirror(accepted, ended);
+        },
+        onComplete: () => {
+          ended = this.host.gone
+            ? { kind: "lost", cause: disconnectedError() }
+            : { kind: "completed" };
+          firstOutcome();
+          this.endMirror(accepted, ended);
+        },
       },
     );
-    await stream.settled;
     await outcome;
 
     if (ended === undefined) {
       accepted = true;
-      this.stream = stream;
+      this.stream = subscription;
       return undefined;
     }
-    if (ended.kind === "lost") return clientErrorOf(ended.cause);
-    return new ClientError(
-      "not-found",
-      "session-missing",
-      `无法订阅会话「${this.sessionId}」：宿主在订阅完成前已关闭该流`,
+    subscription.unsubscribe();
+    if (ended.kind === "lost") return ended.cause;
+    return new Error(`无法订阅会话「${this.sessionId}」：宿主在订阅完成前已关闭该流`);
+  }
+
+  private endMirror(accepted: boolean, ended: StreamEnd): void {
+    if (!accepted) return;
+    this.mirror.end(
+      ended.kind === "lost" ? "lost" : "completed",
+      ended.kind === "lost" ? ended.cause : undefined,
     );
+    this.notify();
   }
 
   private replyLanded(): boolean {
@@ -522,11 +541,7 @@ export class ChatSession {
   private requireWorkspaceId(): string {
     const workspaceId = this.mirror.session?.workspaceId;
     if (workspaceId === undefined) {
-      throw new ClientError(
-        "not-found",
-        "session-missing",
-        `会话「${this.sessionId}」已不存在（已被删除）：无法读取工作区`,
-      );
+      throw new Error(`会话「${this.sessionId}」已不存在（已被删除）：无法读取工作区`);
     }
     return workspaceId;
   }
@@ -570,9 +585,28 @@ export class ChatSession {
   }
 }
 
-export type WorkspaceReload = Awaited<ReturnType<HostHandles["api"]["workspace.reload"]["mutate"]>>;
+export type WorkspaceReload = Awaited<
+  ReturnType<HostHandles["client"]["workspace"]["reload"]["mutate"]>
+>;
 
 const WAIT_RECHECK_MS = 500;
+
+function disconnectedError(): Error {
+  return new Error("与宿主的连接已断开，该连接将不再接收任何更新");
+}
+
+// 宿主自己拒的错带着 hostCode；没带的那一种是这条连接出了问题（断了或已被判死）
+function hostCodeOf(cause: unknown): string | undefined {
+  if (!isTRPCClientError(cause)) return undefined;
+  const data: unknown = cause.data;
+  if (typeof data !== "object" || data === null) return undefined;
+  const code = (data as { hostCode?: unknown }).hostCode;
+  return typeof code === "string" ? code : undefined;
+}
+
+function messageOf(cause: unknown): string {
+  return cause instanceof Error ? cause.message : String(cause);
+}
 
 function inboxItemOf(entry: SessionMirrorSnapshot["inbox"][number]): InboxItem {
   const content = entry.content;

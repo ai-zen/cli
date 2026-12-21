@@ -59,7 +59,7 @@ function makeHost(
         return make([...path, property]);
       },
     });
-  return { host: { api: make([]) as HostHandles["api"], modules }, calls };
+  return { host: { client: make([]) as HostHandles["client"], modules }, calls };
 }
 
 const referencedError = () =>

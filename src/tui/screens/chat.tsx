@@ -47,7 +47,7 @@ import {
 } from "../../commands/registry.js";
 import { moveAfterGone, runCommand } from "../../commands/index.js";
 import type { ChatCommandHost, CommandExitValue } from "../../commands/handlers.js";
-import type { CommandApi, WizardEntryStep } from "../../commands/types.js";
+import type { CommandClient, WizardEntryStep } from "../../commands/types.js";
 import { ConfigWizard } from "../config-wizard/index.js";
 import {
   MAX_CLIPBOARD_TEXT_BYTES,
@@ -94,7 +94,7 @@ import {
 
 export interface ChatDeps {
   connection: HostHandles;
-  commandApi: CommandApi;
+  commandApi: CommandClient;
   sessions: SessionHub;
   logger: (line: string) => void;
   readClipboardImage: typeof readClipboardImage;
@@ -260,11 +260,11 @@ export function Chat(props: ChatScreenProps) {
   const [agentDefinition, setAgentDefinition] = useState<AgentDefinition | undefined>(undefined);
 
   const readConfig = async (agentId: string | null): Promise<AppConfig> => {
-    const parsed = await readSettingsConfig(deps.connection.api);
+    const parsed = await readSettingsConfig(deps.connection.client);
     setAppConfig(parsed);
     if (agentId !== null) {
       try {
-        const read = await deps.connection.api["config.agents.get"].query({ agentId });
+        const read = await deps.connection.client.config.agents.get.query({ agentId });
         setAgentDefinition(toDefinition(read.definition));
       } catch {
         setAgentDefinition(undefined);
@@ -286,7 +286,7 @@ export function Chat(props: ChatScreenProps) {
     openKeyEditor,
     closeWizard,
   } = useWizardHost({
-    api: deps.connection.api,
+    client: deps.connection.client,
     modules: deps.connection.modules,
     modelId,
     workspaceId: session?.workspaceId ?? props.workspaceId ?? "",
@@ -327,7 +327,7 @@ export function Chat(props: ChatScreenProps) {
       try {
         await moveAfterGone(
           {
-            api: deps.commandApi,
+            client: deps.commandApi,
             notice: (text, tone) => noticeChannel.push(text, tone),
             exit: (value?: CommandExitValue) =>
               exit(value === undefined ? undefined : { ...value, viewMode: viewModeRef.current }),
@@ -569,7 +569,7 @@ export function Chat(props: ChatScreenProps) {
     noticeChannel.clear();
     const sessionId = sessionRef.current?.sessionId;
     if (!sessionId) return;
-    void clearSessionNotices({ api: deps.connection.api }, sessionId).catch(() => {});
+    void clearSessionNotices({ client: deps.connection.client }, sessionId).catch(() => {});
   };
 
   const runSubmit = async (text: string, options: { asMessage?: boolean } = {}) => {
@@ -630,7 +630,7 @@ export function Chat(props: ChatScreenProps) {
 
   const commandHost = (current: ChatSession): ChatCommandHost => ({
     session: current,
-    api: deps.commandApi,
+    client: deps.commandApi,
     ...(commandModules === undefined ? {} : { modules: commandModules }),
     logger: deps.logger,
     notice: (text, tone) => noticeChannel.push(text, tone),
@@ -646,7 +646,7 @@ export function Chat(props: ChatScreenProps) {
     ensureKey: async (endpointId: string) => {
       const closed = await openWizard({ kind: "edit", field: "apiKey", endpointId });
       if (!closed?.dirty) return false;
-      const { endpoints } = await deps.connection.api["models.endpoints.list"].query();
+      const { endpoints } = await deps.connection.client.models.endpoints.list.query();
       return endpointHasKey(parseConfigDocument({ endpoints }), endpointId);
     },
     doExit,
@@ -685,16 +685,18 @@ export function Chat(props: ChatScreenProps) {
     noticeChannel.clear();
     const sessionId = sessionRef.current?.sessionId;
     if (!sessionId) return;
-    void clearSessionNotices({ api: deps.connection.api }, sessionId).catch((error: unknown) => {
-      noticeChannel.push(t("notice.deleteAllFailed", { error: failureText(error) }), "error");
-    });
+    void clearSessionNotices({ client: deps.connection.client }, sessionId).catch(
+      (error: unknown) => {
+        noticeChannel.push(t("notice.deleteAllFailed", { error: failureText(error) }), "error");
+      },
+    );
   };
   const clearNoticesKeys = { clear: clearNotices };
 
   const clearAllNotices = async () => {
     let all: readonly NoticeView[];
     try {
-      all = (await deps.connection.api["notice.list"].query({})).notices;
+      all = (await deps.connection.client.notice.list.query({})).notices;
     } catch (error) {
       noticeChannel.push(
         t("notice.deleteAllAllListFailed", { error: failureText(error) }),
@@ -711,7 +713,7 @@ export function Chat(props: ChatScreenProps) {
       return;
     }
     try {
-      await deps.connection.api["notice.clear"].mutate({});
+      await deps.connection.client.notice.clear.mutate({});
     } catch (error) {
       noticeChannel.push(t("notice.deleteAllAllFailed", { error: failureText(error) }), "error");
       return;
@@ -741,7 +743,7 @@ export function Chat(props: ChatScreenProps) {
 
     let payload: { mime: string; base64: string };
     try {
-      payload = await deps.connection.api["asset.get"].query({ assetId: image.assetId });
+      payload = await deps.connection.client.asset.get.query({ assetId: image.assetId });
     } catch (error) {
       noticeChannel.push(t("notice.imageGone", { error: failureText(error) }), "error");
       return;
@@ -1036,7 +1038,7 @@ export function Chat(props: ChatScreenProps) {
   if (wizardStep && wizardConfig && wizardAgents && wizardServers) {
     return (
       <ConfigWizard
-        host={{ api: deps.connection.api, modules: deps.connection.modules }}
+        host={{ client: deps.connection.client, modules: deps.connection.modules }}
         workspaceId={session?.workspaceId ?? props.workspaceId ?? ""}
         config={wizardConfig}
         agents={wizardAgents.agents}

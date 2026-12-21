@@ -14,7 +14,8 @@ import type { NpmCli, RunNpm } from "../npm.js";
 import type { HostReturn } from "../host-status.js";
 import type { ChatSession } from "../session.js";
 import { runCommand, type ChatCommandHost } from "./handlers.js";
-import type { CommandApi } from "./types.js";
+import type { CommandClient } from "./types.js";
+import { fakeClient } from "../test-support/fake-client.js";
 import { benchClock } from "../test-support/clock.js";
 
 const HOST_CLI = createRequire(import.meta.url).resolve("@ai-zen/agents-host");
@@ -88,24 +89,16 @@ function createHost(scenario: Scenario = {}) {
   const calls: CallRecord[] = [];
   const npmCalls: NpmCall[] = [];
 
-  const api = new Proxy({} as CommandApi, {
-    get(_target, property: string) {
-      return {
-        query: async (params: Record<string, unknown> = {}) => {
-          calls.push({ method: property, verb: "query", params });
-          throw new Error(`/upgrade 不该查 ${property}`);
-        },
-        mutate: async (params: Record<string, unknown> = {}) => {
-          calls.push({ method: property, verb: "mutate", params });
-          if (property !== "host.upgrade") throw new Error(`/upgrade 不该改 ${property}`);
-          if (scenario.upgradeError !== undefined) throw new Error(scenario.upgradeError);
-          return {
-            version: scenario.upgradedVersion ?? (params.version as string),
-            restarting: true as const,
-          };
-        },
-      };
-    },
+  const { client } = fakeClient(async (procedure, verb, input) => {
+    const params = (input ?? {}) as Record<string, unknown>;
+    calls.push({ method: procedure, verb: verb === "query" ? "query" : "mutate", params });
+    if (verb === "query") throw new Error(`/upgrade 不该查 ${procedure}`);
+    if (procedure !== "host.upgrade") throw new Error(`/upgrade 不该改 ${procedure}`);
+    if (scenario.upgradeError !== undefined) throw new Error(scenario.upgradeError);
+    return {
+      version: scenario.upgradedVersion ?? (params.version as string),
+      restarting: true as const,
+    };
   });
 
   const host: ChatCommandHost = {
@@ -116,7 +109,7 @@ function createHost(scenario: Scenario = {}) {
       messages: [],
       view: null,
     } as unknown as ChatSession,
-    api,
+    client: client as CommandClient,
     logger: () => {},
     notice: (text, tone) => notices.push({ text, tone }),
     clearTranscript: vi.fn(),
