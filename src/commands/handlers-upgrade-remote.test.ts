@@ -7,12 +7,11 @@ import {
   Credentials,
   MemoryBlobs,
   MemoryStore,
+  TrpcPlugin,
+  UpgradesPlugin,
   factoryDocuments,
-  listen,
   pathsFor,
   readVersionPin,
-  upgrades,
-  type Listening,
   type Paths,
 } from "@ai-zen/agents-sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -30,7 +29,8 @@ const TARGET = "9.9.9";
 
 interface RunningHost {
   readonly app: App;
-  readonly listening: Listening;
+  readonly url: string;
+  readonly port: number;
   readonly version: string;
 }
 
@@ -55,19 +55,18 @@ async function startHost(at: {
     fetch: registryOk,
     log: { warn: () => {}, error: () => {} },
   });
-  app.use(upgrades({ requestExit: at.onExit }));
+  app.use(new UpgradesPlugin({ requestExit: at.onExit }));
+  app.use(new TrpcPlugin({ host: "127.0.0.1", port: at.port }));
   await app.start();
-  const listening = await listen({
-    app,
-    host: "127.0.0.1",
-    port: at.port,
-  });
-  return { app, listening, version: at.version };
+  const trpc = app.trpc;
+  if (trpc?.url === undefined || trpc.port === undefined) {
+    throw new Error("这根上没有起 trpc：用例装的那一颗不见了");
+  }
+  return { app, url: trpc.url, port: trpc.port, version: at.version };
 }
 
 async function stopHost(one: RunningHost | null): Promise<void> {
   if (one === null) return;
-  await one.listening.close();
   await one.app.stop();
 }
 
@@ -178,12 +177,12 @@ describe("/upgrade：真远端 + 会按 pin 重拉它的启动方式", () => {
           });
         },
       });
-      port = running.listening.port;
+      port = running.port;
     };
 
     await launch(CURRENT);
     token = new Credentials(running!.app).create("test").token;
-    const url = running!.listening.url;
+    const url = running!.url;
     applyCliEnv(
       resolveCliEnv({
         env: {
@@ -236,7 +235,7 @@ describe("/upgrade：真远端 + 会按 pin 重拉它的启动方式", () => {
       },
     });
     const token = new Credentials(running.app).create("test").token;
-    const url = running.listening.url;
+    const url = running.url;
     applyCliEnv(
       resolveCliEnv({
         env: {
