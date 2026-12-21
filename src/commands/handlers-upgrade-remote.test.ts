@@ -6,7 +6,9 @@ import {
   App,
   Credentials,
   MemoryBlobs,
+  MemoryBlobsPlugin,
   MemoryStore,
+  MemoryStorePlugin,
   TrpcPlugin,
   UpgradesPlugin,
   factoryDocuments,
@@ -46,8 +48,6 @@ async function startHost(at: {
   readonly onExit: (code: number) => void;
 }): Promise<RunningHost> {
   const app = new App({
-    store: at.store,
-    blobs: at.blobs,
     paths: at.paths,
     seed: factoryDocuments(),
     versions: { host: at.version, sdk: "test", core: "test" },
@@ -55,6 +55,8 @@ async function startHost(at: {
     fetch: registryOk,
     log: { warn: () => {}, error: () => {} },
   });
+  app.use(new MemoryStorePlugin(at.store));
+  app.use(new MemoryBlobsPlugin(at.blobs));
   app.use(new UpgradesPlugin({ requestExit: at.onExit }));
   app.use(new TrpcPlugin({ host: "127.0.0.1", port: at.port }));
   await app.start();
