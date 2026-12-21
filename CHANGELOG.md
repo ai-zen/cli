@@ -6,7 +6,7 @@
 
 - **Copy pass**: user-visible messages, the wizard and the docs are written in a plain, professional tone; terminology
   is unified (workspace, session, inbox, agent definition, endpoint, model, host, plugin).
-- Follows the SDK cleanup: `pathsFor`, `resolveDataRoot`, `HostPaths`, `readVersionPin` come from
+- Follows the SDK cleanup: `pathsFor`, `resolveDataRoot`, `Paths`, `readVersionPin` come from
   `@ai-zen/agents-sdk` (no `./host` subpath); the `__HOST_VERSION__` build define is removed.
 - Removed dead code: `session-notice`, `user-content`, zero-reference exports, the dict-guard test.
 

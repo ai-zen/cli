@@ -10,7 +10,7 @@ import {
   factoryDocuments,
   upgrades,
 } from "@ai-zen/agents-sdk";
-import { pathsFor, readVersionPin, type HostPaths } from "@ai-zen/agents-sdk";
+import { pathsFor, readVersionPin, type Paths } from "@ai-zen/agents-sdk";
 import { listen, type Listening } from "@ai-zen/agents-sdk/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -34,7 +34,7 @@ interface RunningHost {
 const registryOk = (async () => new Response("{}", { status: 200 })) as typeof fetch;
 
 async function startHost(at: {
-  readonly paths: HostPaths;
+  readonly paths: Paths;
   readonly store: MemoryStore;
   readonly blobs: MemoryBlobs;
   readonly version: string;
@@ -58,9 +58,6 @@ async function startHost(at: {
     app,
     host: "127.0.0.1",
     port: at.port,
-    discoveryFile: at.paths.hostFile,
-    version: at.version,
-    dataRoot: at.paths.dataRoot,
   });
   return { app, listening, version: at.version };
 }
@@ -277,6 +274,6 @@ describe("/upgrade：真远端 + 会按 pin 重拉它的启动方式", () => {
   }, 60_000);
 });
 
-function readPin(paths: HostPaths): string | undefined {
+function readPin(paths: Paths): string | undefined {
   return readVersionPin(paths.versionPinFile)?.version;
 }

@@ -1,5 +1,5 @@
 import { pathsFor, resolveDataRoot } from "@ai-zen/agents-sdk";
-import type { HostPaths } from "@ai-zen/agents-sdk";
+import type { Paths } from "@ai-zen/agents-sdk";
 import { handoffRoutes, guardRoutes, mcpRoutes, upgradesRoutes } from "@ai-zen/agents-sdk";
 import type { HostRoutes } from "@ai-zen/agents-sdk";
 import { connectHostApi, ensureHost, localToken } from "@ai-zen/agents-sdk/server-client";
@@ -22,7 +22,7 @@ export interface HostHandles {
   readonly api: HostApiOf<typeof HOST_ROUTES>;
   readonly url: string;
   readonly version: string;
-  readonly paths: HostPaths;
+  readonly paths: Paths;
   readonly modules: readonly string[];
   readonly procedures: readonly string[];
   readonly connection: HostConnection;
@@ -74,7 +74,7 @@ export async function openHost(options: OpenHostOptions = {}): Promise<HostHandl
   );
 }
 
-async function openRemote(options: OpenHostOptions, paths: HostPaths): Promise<HostHandles> {
+async function openRemote(options: OpenHostOptions, paths: Paths): Promise<HostHandles> {
   const url = normalizeAddress(options.url ?? "");
   const token = options.token ?? (isLoopbackHost(url) ? localToken(paths.tokenFile) : "");
   if (token === "") throw new Error(remoteTokenReason(url, paths.tokenFile));
@@ -102,7 +102,7 @@ async function openRemote(options: OpenHostOptions, paths: HostPaths): Promise<H
 async function dial(
   url: string,
   token: string,
-  paths: HostPaths,
+  paths: Paths,
   version: string,
   mode: "local" | "remote",
   onStage: ((stage: HostLaunchStage) => void) | undefined,
@@ -158,7 +158,7 @@ function handlesOf(input: {
   };
   url: string;
   version: string;
-  paths: HostPaths;
+  paths: Paths;
   mode: "local" | "remote";
 }): HostHandles {
   return {
