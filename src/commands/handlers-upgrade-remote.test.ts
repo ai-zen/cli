@@ -9,7 +9,6 @@ import {
   MemoryStore,
   factoryDocuments,
   upgrades,
-  wsServe,
 } from "@ai-zen/agents-sdk";
 import { pathsFor, readVersionPin, type HostPaths } from "@ai-zen/agents-sdk";
 import { listen, type Listening } from "@ai-zen/agents-sdk/server";
@@ -51,7 +50,6 @@ async function startHost(at: {
     versions: { host: at.version, sdk: "test", core: "test" },
     launcher: at.launcher,
     fetch: registryOk,
-    serve: wsServe(),
     log: { warn: () => {}, error: () => {} },
   });
   app.use(upgrades({ requestExit: at.onExit }));
