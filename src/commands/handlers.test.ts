@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { rmSync } from "node:fs";
 import { pathsFor } from "@ai-zen/agents-sdk";
@@ -2233,7 +2234,7 @@ describe("宿主拒绝：一条通知，不是一条未处理的 rejection", () 
 
 describe("/ws：列 / 选 / 新建", () => {
   beforeEach(() => {
-    rmSync(pathsFor(zen.dir).cliDir, { recursive: true, force: true });
+    rmSync(join(pathsFor(zen.dir).generationDir, "cli"), { recursive: true, force: true });
   });
 
   it("无参：列出宿主的工作区（目录来自宿主），选中就交给上层（本机记忆 + 下一段会话的项目）", async () => {

@@ -350,9 +350,9 @@ function remember(record: {
   rememberToken?: boolean;
   token?: string;
 }): void {
-  mkdirSync(pathsFor(env.aiZenDir).cliDir, { recursive: true });
+  mkdirSync(join(pathsFor(env.aiZenDir).generationDir, "cli"), { recursive: true });
   writeFileSync(
-    join(pathsFor(env.aiZenDir).cliDir, "connection.json"),
+    join(pathsFor(env.aiZenDir).generationDir, "cli", "connection.json"),
     JSON.stringify({
       mode: record.mode,
       ...(record.url === undefined ? {} : { url: record.url }),
@@ -368,7 +368,7 @@ function remember(record: {
 function readMemory(): Record<string, string> | null {
   try {
     return JSON.parse(
-      readFileSync(join(pathsFor(env.aiZenDir).cliDir, "connection.json"), "utf-8"),
+      readFileSync(join(pathsFor(env.aiZenDir).generationDir, "cli", "connection.json"), "utf-8"),
     );
   } catch {
     return null;

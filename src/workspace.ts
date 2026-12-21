@@ -124,9 +124,9 @@ export async function rememberSession(
 }
 
 function workspaceMemoryPath(): string {
-  return join(pathsFor(cliEnv().aiZenDir).cliDir, "last-workspace.json");
+  return join(pathsFor(cliEnv().aiZenDir).generationDir, "cli", "last-workspace.json");
 }
 
 function sessionMemoryPath(): string {
-  return join(pathsFor(cliEnv().aiZenDir).cliDir, "last-session.json");
+  return join(pathsFor(cliEnv().aiZenDir).generationDir, "cli", "last-session.json");
 }

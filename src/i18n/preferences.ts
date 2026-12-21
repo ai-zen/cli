@@ -10,7 +10,8 @@ import { detectLocale, setLocale, getLocale, normalizeLocale, type Locale } from
 
 function preferencesFile(): string {
   return (
-    process.env.AIZ_PREFERENCES_FILE || join(pathsFor(cliEnv().aiZenDir).cliDir, "preferences.json")
+    process.env.AIZ_PREFERENCES_FILE ||
+    join(pathsFor(cliEnv().aiZenDir).generationDir, "cli", "preferences.json")
   );
 }
 

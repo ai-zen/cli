@@ -30,7 +30,7 @@ afterEach(() => {
 });
 
 function write(patch: Record<string, string>): void {
-  mkdirSync(pathsFor(env.aiZenDir).cliDir, { recursive: true });
+  mkdirSync(join(pathsFor(env.aiZenDir).generationDir, "cli"), { recursive: true });
   writeFileSync(connectionFile(env), JSON.stringify(patch), "utf-8");
 }
 
@@ -89,7 +89,7 @@ describe("读记住的那一台", () => {
       JSON.stringify({ mode: "别的" }),
     ]) {
       warnings.length = 0;
-      mkdirSync(pathsFor(env.aiZenDir).cliDir, { recursive: true });
+      mkdirSync(join(pathsFor(env.aiZenDir).generationDir, "cli"), { recursive: true });
       writeFileSync(connectionFile(env), content, "utf-8");
 
       expect(await readConnection(env, warn), content).toBeNull();
@@ -158,7 +158,7 @@ describe("写回那一份", () => {
   });
 
   it("文件读不出来就不写回（写下去等于拿一张空表覆盖它）", async () => {
-    mkdirSync(pathsFor(env.aiZenDir).cliDir, { recursive: true });
+    mkdirSync(join(pathsFor(env.aiZenDir).generationDir, "cli"), { recursive: true });
     writeFileSync(connectionFile(env), "{ 坏掉的 JSON", "utf-8");
 
     await saveConnection(env, { mode: "local" }, false, warn);

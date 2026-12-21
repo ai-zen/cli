@@ -20,7 +20,7 @@ export type StoredConnection =
     };
 
 export function connectionFile(env: CliEnv): string {
-  return join(pathsFor(env.aiZenDir).cliDir, "connection.json");
+  return join(pathsFor(env.aiZenDir).generationDir, "cli", "connection.json");
 }
 
 export async function readConnection(

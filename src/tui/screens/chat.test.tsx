@@ -1731,7 +1731,7 @@ describe("续接意图透传（resume）", () => {
       ],
     });
     await waitUntilRenderFlush();
-    await rm(join(pathsFor(zen.dir).cliDir, "last-session.json"), { force: true });
+    await rm(join(pathsFor(zen.dir).generationDir, "cli", "last-session.json"), { force: true });
     await rememberSession("ws-1", "sess-9", () => {});
     expect(await recallSession("ws-1", () => {})).toBe("sess-9");
 

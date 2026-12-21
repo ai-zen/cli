@@ -47,7 +47,7 @@ beforeEach(() => {
   zen.pin();
   setLocale("zh");
   warnings.length = 0;
-  rmSync(pathsFor(zen.dir).cliDir, { recursive: true, force: true });
+  rmSync(join(pathsFor(zen.dir).generationDir, "cli"), { recursive: true, force: true });
 });
 
 afterEach(() => setLocale(DEFAULT_LOCALE));
@@ -58,7 +58,9 @@ afterAll(() => {
 
 function workspaceMemory(): Record<string, string> {
   try {
-    return JSON.parse(readFileSync(join(pathsFor(zen.dir).cliDir, "last-workspace.json"), "utf-8"));
+    return JSON.parse(
+      readFileSync(join(pathsFor(zen.dir).generationDir, "cli", "last-workspace.json"), "utf-8"),
+    );
   } catch {
     return {};
   }
@@ -66,7 +68,9 @@ function workspaceMemory(): Record<string, string> {
 
 function sessionMemory(): Record<string, string> {
   try {
-    return JSON.parse(readFileSync(join(pathsFor(zen.dir).cliDir, "last-session.json"), "utf-8"));
+    return JSON.parse(
+      readFileSync(join(pathsFor(zen.dir).generationDir, "cli", "last-session.json"), "utf-8"),
+    );
   } catch {
     return {};
   }
@@ -147,8 +151,8 @@ describe("last-workspace.json：一格一份记忆", () => {
   });
 
   it("别的键原样留着（老文件里按宿主分开记的那几格不许被覆盖掉）", async () => {
-    const path = join(pathsFor(zen.dir).cliDir, "last-workspace.json");
-    mkdirSync(pathsFor(zen.dir).cliDir, { recursive: true });
+    const path = join(pathsFor(zen.dir).generationDir, "cli", "last-workspace.json");
+    mkdirSync(join(pathsFor(zen.dir).generationDir, "cli"), { recursive: true });
     writeFileSync(path, JSON.stringify({ "ws://10.0.0.5:8790": "ws-remote" }), "utf-8");
 
     await rememberWorkspace(LOCAL, "ws-local", warn);
@@ -163,8 +167,8 @@ describe("last-workspace.json：一格一份记忆", () => {
   });
 
   it("记的不是字符串：按「没记过」处理，下一次进入会写回一条干净的记忆", async () => {
-    const path = join(pathsFor(zen.dir).cliDir, "last-workspace.json");
-    mkdirSync(pathsFor(zen.dir).cliDir, { recursive: true });
+    const path = join(pathsFor(zen.dir).generationDir, "cli", "last-workspace.json");
+    mkdirSync(join(pathsFor(zen.dir).generationDir, "cli"), { recursive: true });
     writeFileSync(path, JSON.stringify({ local: 42 }), "utf-8");
 
     expect(await recallWorkspace(LOCAL, warn)).toBeNull();
@@ -200,8 +204,8 @@ describe("last-session.json：按项目分开记", () => {
 
 describe("两份记忆：读不出来不是「没记过」", () => {
   const memoryPath = (name: "last-workspace.json" | "last-session.json") => {
-    mkdirSync(pathsFor(zen.dir).cliDir, { recursive: true });
-    return join(pathsFor(zen.dir).cliDir, name);
+    mkdirSync(join(pathsFor(zen.dir).generationDir, "cli"), { recursive: true });
+    return join(pathsFor(zen.dir).generationDir, "cli", name);
   };
 
   it("报一句，并按「没记过」继续（多选一次项目，而不是拦住启动）", async () => {
@@ -228,7 +232,7 @@ describe("两份记忆：读不出来不是「没记过」", () => {
   });
 
   it("写不进去时说一句（那半句后果由写的那一处给）", async () => {
-    const dir = pathsFor(zen.dir).cliDir;
+    const dir = join(pathsFor(zen.dir).generationDir, "cli");
     mkdirSync(dir, { recursive: true });
     chmodSync(dir, 0o500);
 

@@ -26,7 +26,7 @@ beforeEach(() => {
   zen.pin();
   setLocale("zh");
   warnings.length = 0;
-  rmSync(pathsFor(zen.dir).cliDir, { recursive: true, force: true });
+  rmSync(join(pathsFor(zen.dir).generationDir, "cli"), { recursive: true, force: true });
 });
 
 afterEach(() => setLocale(DEFAULT_LOCALE));
@@ -464,8 +464,12 @@ describe("SessionRegistry：接着上次那一句聊（`last-session.json`）", 
   });
 
   it("记忆读坏了不是「没记过」：报一句、按没记过开一段新的（坏记忆不许把启动卡住）", async () => {
-    mkdirSync(pathsFor(zen.dir).cliDir, { recursive: true });
-    writeFileSync(join(pathsFor(zen.dir).cliDir, "last-session.json"), "{ 坏了", "utf-8");
+    mkdirSync(join(pathsFor(zen.dir).generationDir, "cli"), { recursive: true });
+    writeFileSync(
+      join(pathsFor(zen.dir).generationDir, "cli", "last-session.json"),
+      "{ 坏了",
+      "utf-8",
+    );
     const host = hostOf();
     const registry = new SessionRegistry(host.handles, warn);
 
