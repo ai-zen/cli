@@ -8,10 +8,13 @@ import {
   MemoryBlobs,
   MemoryStore,
   factoryDocuments,
+  listen,
+  pathsFor,
+  readVersionPin,
   upgrades,
+  type Listening,
+  type Paths,
 } from "@ai-zen/agents-sdk";
-import { pathsFor, readVersionPin, type Paths } from "@ai-zen/agents-sdk";
-import { listen, type Listening } from "@ai-zen/agents-sdk/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { applyCliEnv, cliEnv, resolveCliEnv } from "../env.js";
