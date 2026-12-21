@@ -101,6 +101,11 @@ describe("连接层", () => {
     for (const name of ["handoff", "guard", "mcp", "upgrades"]) {
       expect(host.modules).toContain(name);
     }
+    expect(host.procedures).toContain("handoff.start");
+    expect(host.procedures).toContain("session.updateThresholds");
+    expect(host.procedures).toContain("config.mcp.list");
+    expect(host.procedures).toContain("host.upgrade");
+    expect(host.procedures).toContain("session.list");
   });
 
   it("传多了的代价只是一句 procedure-missing：宿主没有那个名字时是一句明确的失败，不是静默", async () => {
@@ -164,6 +169,7 @@ describe("连接层", () => {
     expect(remote.mode).toBe("remote");
     expect(remote.url).toBe(local.url);
     expect((await remote.client.session.list.query({})).sessions).toEqual([]);
+    expect(remote.procedures).toContain("host.initialize");
     expect(hostPids(bench.dataRoot)).toEqual(running);
   });
 

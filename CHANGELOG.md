@@ -7,8 +7,7 @@
   (`{ onData, onError, onComplete }`, returning `{ unsubscribe() }`) and failures are `TRPCClientError` with the host's
   code on `error.data.hostCode`. The CLI keeps its own "gone after `goneAfterMs`" rule: the connection closes its
   socket when the state stays away from `pending` that long, and a stream that ends after that is recorded as lost.
-- **Single-implementation types and the cast helper are removed**: `HostHandles.procedures` is gone (the `modules`
-  handshake field stays), `src/wire.ts` (`wireOf`) is deleted and its call sites assert types in place, and
+- **The cast helper is removed**: `src/wire.ts` (`wireOf`) is deleted and its call sites assert types in place;
   `SessionHub` is deleted (`SessionRegistry` is used directly).
 
 ## [2.0.0-alpha.14] - 2026-12-21

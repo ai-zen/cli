@@ -17,6 +17,7 @@ export interface HostHandles {
   readonly version: string;
   readonly paths: Paths;
   readonly modules: readonly string[];
+  readonly procedures: readonly string[];
   // 断线判死/已关：这条连接不再作数
   readonly gone: boolean;
   close(): Promise<void>;
@@ -172,6 +173,7 @@ function watchGone(
 // 握手失败要把这条连接关掉，不然它连着一个没人拿到的地址
 async function handshakeOf(connected: Connected): Promise<{
   modules: readonly string[];
+  procedures: readonly string[];
   version: string;
   launcher: boolean | undefined;
 }> {
@@ -179,6 +181,7 @@ async function handshakeOf(connected: Connected): Promise<{
     const handshake = await connected.client.host.initialize.query();
     return {
       modules: handshake.modules,
+      procedures: handshake.procedures,
       version: handshake.versions.host,
       launcher: handshake.launcher,
     };
@@ -192,6 +195,7 @@ function handlesOf(input: {
   connected: Connected;
   handshake: {
     modules: readonly string[];
+    procedures: readonly string[];
     version: string;
     launcher: boolean | undefined;
   };
@@ -207,6 +211,7 @@ function handlesOf(input: {
     version: input.version,
     paths: input.paths,
     modules: input.handshake.modules,
+    procedures: input.handshake.procedures,
     launcher: input.handshake.launcher,
     get gone(): boolean {
       return input.connected.gone;
