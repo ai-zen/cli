@@ -4,11 +4,14 @@ import { join } from "node:path";
 
 import {
   App,
+  ConfigPlugin,
   Credentials,
+  DefinitionsPlugin,
   MemoryBlobs,
   MemoryBlobsPlugin,
   MemoryStore,
   MemoryStorePlugin,
+  SettingsPlugin,
   TrpcPlugin,
   UpgradesPlugin,
   factoryDocuments,
@@ -57,6 +60,9 @@ async function startHost(at: {
   });
   app.use(new MemoryStorePlugin(at.store));
   app.use(new MemoryBlobsPlugin(at.blobs));
+  app.use(new SettingsPlugin());
+  app.use(new ConfigPlugin());
+  app.use(new DefinitionsPlugin());
   app.use(new UpgradesPlugin({ requestExit: at.onExit }));
   app.use(new TrpcPlugin({ host: "127.0.0.1", port: at.port }));
   await app.start();
