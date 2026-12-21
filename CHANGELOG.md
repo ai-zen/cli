@@ -1,5 +1,16 @@
 ## [Unreleased]
 
+### Changed
+
+- **Follows the SDK's standard tRPC client**: `openHost` hands back `client` (tRPC's `TRPCClient<HostRouter>`) instead of
+  a derived `api`, so call sites read `host.client.session.history.query(...)`; subscriptions use tRPC's observer
+  (`{ onData, onError, onComplete }`, returning `{ unsubscribe() }`) and failures are `TRPCClientError` with the host's
+  code on `error.data.hostCode`. The CLI keeps its own "gone after `goneAfterMs`" rule: the connection closes its
+  socket when the state stays away from `pending` that long, and a stream that ends after that is recorded as lost.
+- **Single-implementation types and the cast helper are removed**: `HostHandles.procedures` is gone (the `modules`
+  handshake field stays), `src/wire.ts` (`wireOf`) is deleted and its call sites assert types in place, and
+  `SessionHub` is deleted (`SessionRegistry` is used directly).
+
 ## [2.0.0-alpha.14] - 2026-12-21
 
 ### Changed

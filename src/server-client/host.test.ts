@@ -16,8 +16,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { openHost } from "./connection.js";
 import type { HostHandles } from "./connection.js";
 import { SessionListMirror, SessionMirror } from "./mirror.js";
+import type { SessionOpenView } from "./mirror.js";
 import { ChatSession } from "../session.js";
-import { wireOf } from "../wire.js";
 import { benchClock, until } from "../test-support/clock.js";
 import { seedEntities } from "../test-support/entities.js";
 import { writeSettingsFile } from "../test-support/settings.js";
@@ -101,11 +101,6 @@ describe("连接层", () => {
     for (const name of ["handoff", "guard", "mcp", "upgrades"]) {
       expect(host.modules).toContain(name);
     }
-    expect(host.procedures).toContain("handoff.start");
-    expect(host.procedures).toContain("session.updateThresholds");
-    expect(host.procedures).toContain("config.mcp.list");
-    expect(host.procedures).toContain("host.upgrade");
-    expect(host.procedures).toContain("session.list");
   });
 
   it("传多了的代价只是一句 procedure-missing：宿主没有那个名字时是一句明确的失败，不是静默", async () => {
@@ -169,7 +164,6 @@ describe("连接层", () => {
     expect(remote.mode).toBe("remote");
     expect(remote.url).toBe(local.url);
     expect((await remote.client.session.list.query({})).sessions).toEqual([]);
-    expect(remote.procedures).toContain("host.initialize");
     expect(hostPids(bench.dataRoot)).toEqual(running);
   });
 
@@ -252,8 +246,8 @@ describe("镜像", () => {
 
     const opened = await host.client.session.open.query({ sessionId: turn.sessionId });
     const mirror = new SessionMirror(turn.sessionId);
-    mirror.applyOpen(wireOf(opened));
-    for (const frame of turn.frames) mirror.apply(wireOf(frame));
+    mirror.applyOpen(opened as SessionOpenView);
+    for (const frame of turn.frames) mirror.apply(frame);
 
     const history = await host.client.session.history.query({ sessionId: turn.sessionId });
     expect(mirror.messages).toHaveLength(history.messages.length);
@@ -295,7 +289,7 @@ describe("镜像", () => {
       {},
       {
         onData: (frame) => {
-          frames.push(frame);
+          frames.push(frame as unknown as SessionWatchFrame);
           first();
         },
       },
@@ -452,7 +446,7 @@ async function runTurn(
     {
       onStarted: () => started(),
       onData: (frame) => {
-        frames.push(wireOf(frame));
+        frames.push(frame as unknown as SessionUpdateFrame);
         started();
       },
     },

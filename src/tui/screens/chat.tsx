@@ -36,7 +36,7 @@ import { clearSessionNotices } from "../../pending-notices.js";
 import { phaseLine, type PhaseFacts } from "../../session-phase.js";
 import { SessionRateSampler, sessionStatusOf } from "../../session-status.js";
 import type { ChatSession, FileEntry } from "../../session.js";
-import type { SessionSink, SessionHub } from "../../sessions-registry.js";
+import type { SessionRegistry, SessionSink } from "../../sessions-registry.js";
 import { rememberWorkspace, workspaceHost } from "../../workspace.js";
 import type { HostHandles, SessionMirrorSnapshot } from "../../server-client/index.js";
 import {
@@ -95,7 +95,7 @@ import {
 export interface ChatDeps {
   connection: HostHandles;
   commandApi: CommandClient;
-  sessions: SessionHub;
+  sessions: SessionRegistry;
   logger: (line: string) => void;
   readClipboardImage: typeof readClipboardImage;
   readClipboardText: typeof readClipboardText;

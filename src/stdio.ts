@@ -8,7 +8,6 @@ import { openHost } from "./server-client/index.js";
 import type { HostHandles } from "./server-client/index.js";
 import { ChatSession } from "./session.js";
 import { preferencesOf } from "./settings.js";
-import { wireOf } from "./wire.js";
 
 const NO_INPUT =
   'ai: 没有输入：请将指令写在 -p 后面（ai -p "看看这段日志"），或通过管道传入（cat 文件 | ai -p "看看这段日志"）';
@@ -156,7 +155,7 @@ export async function runStdio(instruction: string, deps: StdioDeps = {}): Promi
     const afterRun = stopCode();
     if (afterRun !== undefined) return afterRun;
 
-    return writeAnswer(wireOf(messages), io);
+    return writeAnswer(messages as readonly AgentNS.Message[], io);
   } catch (error) {
     const code = stopCode();
     if (code !== undefined) return code;

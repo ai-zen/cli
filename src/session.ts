@@ -2,6 +2,7 @@ import { AgentNS, ZERO_USAGE, addUsage } from "@ai-zen/agents-core";
 import type {
   AssetRow,
   FormAnswer,
+  SessionUpdateFrame,
   SessionView,
   SessionWireRow,
   TitleOutcome,
@@ -13,9 +14,9 @@ import type {
   HostHandles,
   MessageStream,
   SessionMirrorSnapshot,
+  SessionOpenView,
   StreamEnd,
 } from "./server-client/index.js";
-import { wireOf } from "./wire.js";
 
 export type SessionState = "working" | "pending" | "idle";
 
@@ -422,8 +423,9 @@ export class ChatSession {
   }
 
   private async start(): Promise<void> {
+    // tRPC 客户端类型按 JSON 算：宿主上的类实例过线只剩字段，这里收回 SDK 的声明类型。
     this.mirror.applyOpen(
-      wireOf(await this.client.session.open.query({ sessionId: this.sessionId })),
+      (await this.client.session.open.query({ sessionId: this.sessionId })) as SessionOpenView,
     );
     this.notify();
     await this.attach();
@@ -445,7 +447,7 @@ export class ChatSession {
     if (hostCodeOf(refused) !== "session-missing") throw refused;
     await this.client.session.wake.mutate({ sessionId: this.sessionId });
     this.mirror.applyOpen(
-      wireOf(await this.client.session.open.query({ sessionId: this.sessionId })),
+      (await this.client.session.open.query({ sessionId: this.sessionId })) as SessionOpenView,
     );
     this.notify();
     const again = await this.tryAttach();
@@ -466,7 +468,7 @@ export class ChatSession {
       { sessionId: this.sessionId },
       {
         onData: (frame) => {
-          this.mirror.apply(wireOf(frame));
+          this.mirror.apply(frame as SessionUpdateFrame);
           this.notify();
           firstOutcome();
         },

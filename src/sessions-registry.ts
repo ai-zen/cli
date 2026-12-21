@@ -27,15 +27,6 @@ interface EnterSessionRequest {
   readonly remember?: boolean;
 }
 
-export interface SessionHub {
-  enter(request: EnterSessionRequest, sink: SessionSink): Promise<ChatSession>;
-  detach(sink: SessionSink): void;
-  newSegment(): Promise<string>;
-  list(): readonly LiveSession[];
-  drop(sessionId: string): void;
-  selectWorkspace(workspaceId: string): void;
-}
-
 interface Channel {
   sink: SessionSink | null;
 }
@@ -45,7 +36,7 @@ interface Entry {
   readonly channel: Channel;
 }
 
-export class SessionRegistry implements SessionHub {
+export class SessionRegistry {
   private readonly entries: Entry[] = [];
   private readonly opening = new Map<string, Promise<Entry>>();
   private current: Entry | null = null;

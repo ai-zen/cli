@@ -1,10 +1,10 @@
-import type { SettingRow, SettingRowWithLayer } from "@ai-zen/agents-sdk";
+import type { SettingRowWithLayer } from "@ai-zen/agents-sdk";
 
 import { parseConfigDocument, type AppConfig, type Preferences, type ViewMode } from "./config.js";
 import { failureLogText } from "./failure.js";
 
 // 宿主送来的设置行：过线之后 default 与 value 成了可选格（JSON 那一份），cli 只读这两格
-export type SettingCell = Omit<SettingRow, "default" | "value"> & {
+export type SettingCell = Omit<SettingRowWithLayer, "default" | "value" | "layer"> & {
   readonly default?: unknown;
   readonly value?: unknown;
 };
