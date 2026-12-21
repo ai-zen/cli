@@ -36,7 +36,6 @@ export interface FakeHost {
 export function sessionRow(id = "sess-1", overrides: Partial<FakeSessionRow> = {}): FakeSessionRow {
   return {
     id,
-    sessionId: id,
     workspaceId: "ws-1",
     name: "会话一",
     nameSource: "default",
@@ -182,7 +181,7 @@ export function fakeHost(options: FakeHostOptions = {}): FakeHost {
         return { sessionId, messageId: `${sessionId}-u-new` };
       }
       case "form.list":
-        return [];
+        return { forms: [] };
       case "notice.list":
         return { notices: [] };
       case "notice.delete":
@@ -190,7 +189,7 @@ export function fakeHost(options: FakeHostOptions = {}): FakeHost {
       case "notice.clear":
         return {};
       case "workspace.list":
-        return [];
+        return { workspaces: [] };
       default:
         return undefined;
     }

@@ -60,7 +60,7 @@ interface BootCredentialInput {
 
 export async function ensureBootCredential(input: BootCredentialInput): Promise<BootCredential> {
   const { host, workspaceId, agentId, mount } = input;
-  const [definitions, parsed] = await Promise.all([
+  const [{ definitions }, parsed] = await Promise.all([
     host.client.config.agents.list.query(),
     readSettingsConfig(host.client),
   ]);

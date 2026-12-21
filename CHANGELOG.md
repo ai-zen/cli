@@ -14,6 +14,12 @@
   the host code on `data.code`. Notice codes are kebab-case (`handoff-document`, `handoff-failed`,
   `handoff-cancelled`, `definition-reloaded`, `crash-dump`, `guard-blocked`, `database-archived`,
   `config-recovered`).
+- **Follows the SDK's named wire shapes.** Every multi-row read answers `{ <resource plural>: [...] }` and every
+  single-row read or mutation `{ <singular>: row }`: `workspace.list` → `{ workspaces }`,
+  `config.agents.list` → `{ agents }`, `form.list` → `{ forms }`, `form.answer` → `{ form }`,
+  `session.continue` / `session.gates` → `{ session }`, `search.messages` → `{ messages }`,
+  `search.sessions` → `{ sessions }`, `asset.list` → `{ assets }`. The session view carries its id in `id` only —
+  the duplicate `sessionId` is gone from the view (the `sessionId` on live frames is the frame's own field).
 
 ### Changed
 
@@ -24,6 +30,8 @@
   socket when the state stays away from `pending` that long, and a stream that ends after that is recorded as lost.
 - **The cast helper is removed**: `src/wire.ts` (`wireOf`) is deleted and its call sites assert types in place;
   `SessionHub` is deleted (`SessionRegistry` is used directly).
+- **Streams without an input subscribe with `undefined`**: `session.watch` takes `z.void()` on the host side now,
+  so the subscription is `client.session.watch.subscribe(undefined, { … })` (or `for await`) instead of `({}, …)`.
 - **One key scheme in the dictionaries.** The six entries still keyed by a Chinese source string
   (`session.notVisible`, `chat.configCenterHint`, `connect.remoteTokenRequired`, `host.discovery.fileMissing`,
   `host.token.unreadable`, `cmd.upgrade.remoteHost` now) are renamed to dotted keys, and the stdio mode's hardcoded

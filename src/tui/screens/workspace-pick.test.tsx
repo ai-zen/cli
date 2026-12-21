@@ -34,7 +34,9 @@ function mountScreen(connection: ReturnType<typeof hostWith>) {
 describe("有项目：列出来让人挑", () => {
   it("列出宿主那一侧的项目，回车就是它（一条 `workspace.ensure` 都不发）", async () => {
     const host = hostWith((procedure) =>
-      procedure === "workspace.list" ? [row("ws-1", "/srv/a"), row("ws-2", "/srv/b")] : undefined,
+      procedure === "workspace.list"
+        ? { workspaces: [row("ws-1", "/srv/a"), row("ws-2", "/srv/b")] }
+        : undefined,
     );
     const screen = mountScreen(host);
 
@@ -62,7 +64,7 @@ describe("有项目：列出来让人挑", () => {
   it("「新建项目…」要一个宿主上的路径：原样递上去（不在这里做路径运算）", async () => {
     const host = hostWith((procedure) =>
       procedure === "workspace.list"
-        ? [row("ws-1", "/srv/a")]
+        ? { workspaces: [row("ws-1", "/srv/a")] }
         : { workspace: row("ws-new", "/srv/c") },
     );
     const screen = mountScreen(host);
@@ -88,7 +90,9 @@ describe("有项目：列出来让人挑", () => {
   });
 
   it("路径空着：说清要填宿主上的路径，不发任何过程", async () => {
-    const host = hostWith((procedure) => (procedure === "workspace.list" ? [] : undefined));
+    const host = hostWith((procedure) =>
+      procedure === "workspace.list" ? { workspaces: [] } : undefined,
+    );
     const screen = mountScreen(host);
 
     await until(() => screen.frame().includes("工作区目录"), "一个项目都没有 → 直接填路径");
@@ -114,7 +118,7 @@ describe("读不到清单：那是另一件事", () => {
 
   it("Esc 就是退出，`kind: exit`（不是失败）", async () => {
     const host = hostWith((procedure) =>
-      procedure === "workspace.list" ? [row("ws-1", "/srv/a")] : undefined,
+      procedure === "workspace.list" ? { workspaces: [row("ws-1", "/srv/a")] } : undefined,
     );
     const screen = mountScreen(host);
 

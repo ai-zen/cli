@@ -163,7 +163,7 @@ describe("ensureBootCredential：开会话之前那一趟", () => {
     const config = DOC();
     const { host } = fakeHost({
       "config.get": () => ({ config }),
-      "config.agents.list": () => [definition()],
+      "config.agents.list": () => ({ definitions: [definition()] }),
       "config.mcp.list": () => ({ servers: [] }),
     });
     const { mount, screens } = harness();
@@ -186,7 +186,7 @@ describe("ensureBootCredential：开会话之前那一趟", () => {
     let doc: Record<string, unknown> = DOC();
     const { host, calls } = fakeHost({
       "config.get": () => ({ config: doc }),
-      "config.agents.list": () => [definition()],
+      "config.agents.list": () => ({ definitions: [definition()] }),
       "config.mcp.list": () => ({ servers: [] }),
       "models.endpoints.create": (params) => {
         doc = {
@@ -273,7 +273,7 @@ describe("ensureBootCredential：开会话之前那一趟", () => {
       "config.get": () => ({
         config: calls.some((call) => call.method === "models.endpoints.update") ? after : before,
       }),
-      "config.agents.list": () => [definition()],
+      "config.agents.list": () => ({ definitions: [definition()] }),
       "config.mcp.list": () => ({ servers: [] }),
       "models.endpoints.update": () => ({ endpoints: after.endpoints }),
     });
@@ -320,7 +320,7 @@ describe("ensureBootCredential：开会话之前那一趟", () => {
       "config.get": () => {
         throw new Error("宿主：config.get 这一条被拒了");
       },
-      "config.agents.list": () => [definition()],
+      "config.agents.list": () => ({ definitions: [definition()] }),
     });
     const { mount, screens } = harness();
 
@@ -335,7 +335,7 @@ describe("ensureBootCredential：开会话之前那一趟", () => {
     const { host, calls } = fakeHost(
       {
         "config.get": () => ({ config }),
-        "config.agents.list": () => [definition()],
+        "config.agents.list": () => ({ definitions: [definition()] }),
       },
       ["handoff", "guard"],
     );
@@ -366,7 +366,7 @@ describe("ensureBootCredential：开会话之前那一趟", () => {
     const { host, calls } = fakeHost(
       {
         "config.get": () => ({ config: documentOf(config) }),
-        "config.agents.list": () => [definition()],
+        "config.agents.list": () => ({ definitions: [definition()] }),
       },
       ["handoff", "guard", "mcp", "upgrades"],
       settingRows({ defaultModel: "deepseek-flash" }),

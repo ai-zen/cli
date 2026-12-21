@@ -58,7 +58,7 @@ describe("ChatSession.open：三步里的补读与那一格 `state`", () => {
   it("打开时读回的表与通知进镜像（`form.list` / `notice.list` 各读一次，按这一段读）", async () => {
     const host = fakeHost({
       reply: (procedure) => {
-        if (procedure === "form.list") return [formRow("q-1", "要交接吗？", SESSION)];
+        if (procedure === "form.list") return { forms: [formRow("q-1", "要交接吗？", SESSION)] };
         if (procedure === "notice.list")
           return { notices: [noticeRow("n-1", SESSION, "这一段的事")] };
         return undefined;
@@ -324,8 +324,8 @@ describe("ChatSession：动作各自落到哪一条过程上", () => {
   it("答一张表：`form.answer` 的两格，答完那张表就从镜像里摘掉", async () => {
     const host = fakeHost({
       reply: (procedure) => {
-        if (procedure === "form.list") return [formRow("q-1", "要交接吗？", SESSION)];
-        if (procedure === "form.answer") return formRow("q-1", "要交接吗？", SESSION);
+        if (procedure === "form.list") return { forms: [formRow("q-1", "要交接吗？", SESSION)] };
+        if (procedure === "form.answer") return { form: formRow("q-1", "要交接吗？", SESSION) };
         return undefined;
       },
     });

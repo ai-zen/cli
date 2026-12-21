@@ -56,7 +56,7 @@ export function useWizardHost({
   };
 
   const readSnapshots = async () => {
-    const definitions = await client.config.agents.list.query();
+    const { definitions } = await client.config.agents.list.query();
     const servers =
       modules.includes("mcp") && workspaceId !== ""
         ? (await client.config.mcp.list.query({ workspaceId })).servers
@@ -67,7 +67,7 @@ export function useWizardHost({
 
   const countSessionsByAgent = async (): Promise<Record<string, number> | null> => {
     try {
-      const workspaces = await client.workspace.list.query();
+      const { workspaces } = await client.workspace.list.query();
       const perWorkspace = await Promise.all(
         workspaces.map((workspace) => client.session.list.query({ workspaceId: workspace.id })),
       );

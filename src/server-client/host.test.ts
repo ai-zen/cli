@@ -291,15 +291,12 @@ describe("镜像", () => {
     const firstArrived = new Promise<void>((resolve) => {
       first = resolve;
     });
-    const subscription = host.client.session.watch.subscribe(
-      {},
-      {
-        onData: (frame) => {
-          frames.push(frame as unknown as SessionWatchFrame);
-          first();
-        },
+    const subscription = host.client.session.watch.subscribe(undefined, {
+      onData: (frame) => {
+        frames.push(frame as unknown as SessionWatchFrame);
+        first();
       },
-    );
+    });
     await firstArrived;
     await until(() => frames.length > 0, "等不到整张表的第一片快照", 10_000);
 

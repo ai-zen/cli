@@ -56,7 +56,7 @@ async function startHost(at: {
     versions: { host: at.version, sdk: "test", core: "test" },
     launcher: at.launcher,
     fetch: registryOk,
-    log: { warn: () => {}, error: () => {} },
+    log: { info: () => {}, warn: () => {}, error: () => {} },
   });
   app.use(new MemoryStorePlugin(at.store));
   app.use(new MemoryBlobsPlugin(at.blobs));

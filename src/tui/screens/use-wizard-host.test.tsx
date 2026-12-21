@@ -85,11 +85,11 @@ function make(path: string[]): unknown {
             case "settings.get":
               return { settings: settingRows() };
             case "config.agents.list":
-              return fakeDefinitions();
+              return { definitions: fakeDefinitions() };
             case "config.mcp.list":
               return { servers: fakeServers() };
             case "workspace.list":
-              return await workspacesImpl();
+              return { workspaces: await workspacesImpl() };
             case "session.list":
               return { sessions: await sessionsImpl() };
             default:

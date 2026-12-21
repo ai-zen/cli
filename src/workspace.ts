@@ -37,7 +37,7 @@ export function workspaceHost(host: {
 }
 
 export async function listWorkspaces(host: WorkspaceCaller): Promise<WorkspaceSnapshot[]> {
-  const workspaces = await host.client.workspace.list.query();
+  const { workspaces } = await host.client.workspace.list.query();
   return workspaces.map(workspaceOf);
 }
 

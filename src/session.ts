@@ -290,17 +290,17 @@ export class ChatSession {
   }
 
   async resumeInboxOutput(): Promise<void> {
-    this.applyView(await this.client.session.continue.mutate({ sessionId: this.sessionId }));
+    const { session } = await this.client.session.continue.mutate({ sessionId: this.sessionId });
+    this.applyView(session);
   }
 
   async gates(request: GateOptions): Promise<void> {
-    this.applyView(
-      await this.client.session.gates.mutate({
-        sessionId: this.sessionId,
-        ...(request.inputPaused === undefined ? {} : { inputPaused: request.inputPaused }),
-        ...(request.outputPaused === undefined ? {} : { outputPaused: request.outputPaused }),
-      }),
-    );
+    const { session } = await this.client.session.gates.mutate({
+      sessionId: this.sessionId,
+      ...(request.inputPaused === undefined ? {} : { inputPaused: request.inputPaused }),
+      ...(request.outputPaused === undefined ? {} : { outputPaused: request.outputPaused }),
+    });
+    this.applyView(session);
   }
 
   async setModel(request: { modelId?: string; thinkingLevel?: string | null }): Promise<void> {
@@ -429,7 +429,7 @@ export class ChatSession {
     );
     this.notify();
     await this.attach();
-    this.applyForms(await this.client.form.list.query({ sessionId: this.sessionId }));
+    this.applyForms((await this.client.form.list.query({ sessionId: this.sessionId })).forms);
     const { notices } = await this.client.notice.list.query({ sessionId: this.sessionId });
     for (const notice of notices) {
       this.mirror.apply({

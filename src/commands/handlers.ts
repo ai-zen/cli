@@ -127,7 +127,7 @@ interface SessionWithWorkspace {
 }
 
 async function sessionsWithWorkspace(client: CommandClient): Promise<SessionWithWorkspace[]> {
-  const [{ sessions }, workspaces] = await Promise.all([
+  const [{ sessions }, { workspaces }] = await Promise.all([
     client.session.list.query({}),
     client.workspace.list.query(),
   ]);
@@ -333,7 +333,7 @@ async function cmdWsDelete(
     notice(t("cmd.ws.deleteUsage"), "error");
     return;
   }
-  const workspaces = await client.workspace.list.query();
+  const { workspaces } = await client.workspace.list.query();
   const target =
     workspaces.find((workspace) => workspace.id === typed) ??
     workspaces.find((workspace) => workspace.name === typed);
@@ -431,7 +431,7 @@ const cmdWs: CommandHandler = async ({
   }
 
   const current = rowOf(session).workspaceId;
-  const workspaces = await client.workspace.list.query();
+  const { workspaces } = await client.workspace.list.query();
   if (workspaces.length === 0) {
     push(t("cmd.ws.none"), "error");
     push(t(localHost ? "cmd.ws.newHintLocal" : "cmd.ws.newHintRemote"));
@@ -875,7 +875,7 @@ const cmdThink: CommandHandler = async ({ session, client, push, args, pick }) =
 
 const cmdAgent: CommandHandler = async ({ session, client, push, args, pick }) => {
   const config = await readConfig(client);
-  const definitions = await client.config.agents.list.query();
+  const { definitions } = await client.config.agents.list.query();
   const list = agentListOf(definitions, config);
   const choices = listAgentChoices(config, list);
   if (choices.length === 0) {

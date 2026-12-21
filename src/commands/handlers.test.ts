@@ -148,7 +148,7 @@ function discoveryDoc(): { servers: ReturnType<typeof mcpEntry>[] } {
 function sessionView(overrides: Partial<SessionView> = {}): SessionView {
   return {
     id: "sess-1",
-    sessionId: "sess-1",
+
     workspaceId: "ws-1",
     name: "会话一",
     nameSource: "user",
@@ -313,18 +313,18 @@ function baseRoutes(): Routes {
       return { settings: appliedRows(rows, key, value) };
     },
     "config.agents.get": () => ({ definition: agentDoc() }),
-    "config.agents.list": () => [agentDoc()],
+    "config.agents.list": () => ({ definitions: [agentDoc()] }),
     "config.agents.update": () => ({ definition: agentDoc() }),
     "config.mcp.list": () => discoveryDoc(),
     "session.list": () => ({
       sessions: [
-        sessionView({ id: "sess-1", sessionId: "sess-1", name: "会话一" }),
-        sessionView({ id: "sess-2", sessionId: "sess-2", name: "会话二" }),
+        sessionView({ id: "sess-1", name: "会话一" }),
+        sessionView({ id: "sess-2", name: "会话二" }),
       ],
     }),
     "session.open": () => ({ session: sessionView(), messages: [], inbox: [] }),
     "session.close": (params) => ({ sessionId: params.sessionId }),
-    "workspace.list": () => [workspaceRow("ws-1", "/tmp/one", "项目一")],
+    "workspace.list": () => ({ workspaces: [workspaceRow("ws-1", "/tmp/one", "项目一")] }),
     "workspace.ensure": () => ({ workspace: workspaceRow("ws-9", "/tmp/new", "新项目") }),
     "workspace.remove": () => ({ sessions: [], messages: 0, inbox: 0 }),
     "host.shutdown": () => ({ accepted: true }),
@@ -484,8 +484,8 @@ describe("/sessions：列会话与切换", () => {
       routes: {
         "session.list": () => ({
           sessions: [
-            sessionView({ id: "sess-1", sessionId: "sess-1", name: "会话一" }),
-            sessionView({ id: "sess-2", sessionId: "sess-2", name: "会话二", state: "working" }),
+            sessionView({ id: "sess-1", name: "会话一" }),
+            sessionView({ id: "sess-2", name: "会话二", state: "working" }),
           ],
         }),
       },
@@ -550,13 +550,13 @@ describe("/sessions：列会话与切换", () => {
           sessions: [
             sessionView({
               id: "sess-1",
-              sessionId: "sess-1",
+
               name: "本进程那段",
               state: "working",
             }),
             sessionView({
               id: "sess-2",
-              sessionId: "sess-2",
+
               name: "别处跑的那段",
               state: "working",
             }),
@@ -590,14 +590,14 @@ describe("/sessions：列会话与切换", () => {
           sessions: [
             sessionView({
               id: "sess-1",
-              sessionId: "sess-1",
+
               name: "本进程那段",
               state: "working",
               queued: 5,
             }),
             sessionView({
               id: "sess-2",
-              sessionId: "sess-2",
+
               name: "别处那段",
               state: "working",
               queued: 4,
@@ -682,10 +682,12 @@ describe("/sessions：列会话与切换", () => {
             sessionView({ id: "s-2", name: "刚聊过的那段", workspaceId: "ws-2" }),
           ],
         }),
-        "workspace.list": () => [
-          workspaceRow("ws-1", "/tmp/one", "项目一"),
-          workspaceRow("ws-2", "/tmp/two", "项目二"),
-        ],
+        "workspace.list": () => ({
+          workspaces: [
+            workspaceRow("ws-1", "/tmp/one", "项目一"),
+            workspaceRow("ws-2", "/tmp/two", "项目二"),
+          ],
+        }),
       },
     });
     const seen = capturePick(host, null);
@@ -770,8 +772,8 @@ describe("/sessions：列会话与切换", () => {
       routes: {
         "session.list": () => ({
           sessions: [
-            sessionView({ id: "sess-1", sessionId: "sess-1", name: "会话一" }),
-            sessionView({ id: "sess-2", sessionId: "sess-2", name: "会话二", alive: false }),
+            sessionView({ id: "sess-1", name: "会话一" }),
+            sessionView({ id: "sess-2", name: "会话二", alive: false }),
           ],
         }),
       },
@@ -996,7 +998,7 @@ describe("/load：列表来自 session.list，选中后换会话", () => {
     const { host, notices } = createHost({
       routes: {
         "session.list": () => ({ sessions: [] }),
-        "workspace.list": () => [],
+        "workspace.list": () => ({ workspaces: [] }),
       },
     });
     const seen = capturePick(host, null);
@@ -1059,7 +1061,7 @@ describe("/load：列表来自 session.list，选中后换会话", () => {
 
   it("会话很多也全部交给选择器（不截断，标题不再说「只显示前几条」）", async () => {
     const sessions = Array.from({ length: 60 }, (_, index) =>
-      sessionView({ id: `s-${index}`, sessionId: `s-${index}`, name: `会话 ${index}` }),
+      sessionView({ id: `s-${index}`, name: `会话 ${index}` }),
     );
     const { host } = createHost({ routes: { "session.list": () => ({ sessions }) } });
     const seen = capturePick(host, null);
@@ -1072,7 +1074,7 @@ describe("/load：列表来自 session.list，选中后换会话", () => {
 
   it("`--all` 一样全量交上去，标题说清「所有工作区」", async () => {
     const sessions = Array.from({ length: 60 }, (_, index) =>
-      sessionView({ id: `s-${index}`, sessionId: `s-${index}`, name: `会话 ${index}` }),
+      sessionView({ id: `s-${index}`, name: `会话 ${index}` }),
     );
     const { host } = createHost({ routes: { "session.list": () => ({ sessions }) } });
     const seen = capturePick(host, null);
@@ -1660,10 +1662,12 @@ describe("/agent：选「以后的会话用哪个助手定义」（写默认助�
   it("选中之后仅生成 defaultAgent 这一个字段", async () => {
     const { host, calls } = createHost({
       routes: {
-        "config.agents.list": () => [
-          agentDoc({ id: "default", name: "默认 Agent" }),
-          agentDoc({ id: "writer", name: "写作 Agent" }),
-        ],
+        "config.agents.list": () => ({
+          definitions: [
+            agentDoc({ id: "default", name: "默认 Agent" }),
+            agentDoc({ id: "writer", name: "写作 Agent" }),
+          ],
+        }),
       },
     });
     capturePick(host, "writer");
@@ -1685,7 +1689,7 @@ describe("/agent：选「以后的会话用哪个助手定义」（写默认助�
 
   it("没有主助手定义：报错并指路 /config", async () => {
     const { host, notices } = createHost({
-      routes: { "config.agents.list": () => [] },
+      routes: { "config.agents.list": () => ({ definitions: [] }) },
     });
 
     await runCommand("agent", "/agent", host);
@@ -2252,10 +2256,12 @@ describe("/ws：列 / 选 / 新建", () => {
   it("当前那一段挂着的项目标一句「现在」", async () => {
     const { host } = createHost({
       routes: {
-        "workspace.list": () => [
-          workspaceRow("ws-1", "/tmp/one", "项目一"),
-          workspaceRow("ws-2", "/tmp/two", "项目二"),
-        ],
+        "workspace.list": () => ({
+          workspaces: [
+            workspaceRow("ws-1", "/tmp/one", "项目一"),
+            workspaceRow("ws-2", "/tmp/two", "项目二"),
+          ],
+        }),
       },
     });
     const seen = capturePick(host, null);
@@ -2283,7 +2289,7 @@ describe("/ws：列 / 选 / 新建", () => {
     ] as const) {
       const { host, notices } = createHost({
         localHost,
-        routes: { "workspace.list": () => [] },
+        routes: { "workspace.list": () => ({ workspaces: [] }) },
       });
 
       await runCommand("ws", "/ws", host);
@@ -2358,11 +2364,11 @@ describe("/ws：列 / 选 / 新建", () => {
 
 describe("/ws delete：先摆代价、再一次确认、连带删会话", () => {
   const routesWithSessions = () => ({
-    "workspace.list": () => [workspaceRow("ws-1", "/tmp/one", "项目一")],
+    "workspace.list": () => ({ workspaces: [workspaceRow("ws-1", "/tmp/one", "项目一")] }),
     "session.list": () => ({
       sessions: [
-        sessionView({ id: "sess-1", sessionId: "sess-1", workspaceId: "ws-1" }),
-        sessionView({ id: "s-2", sessionId: "s-2", workspaceId: "ws-1" }),
+        sessionView({ id: "sess-1", workspaceId: "ws-1" }),
+        sessionView({ id: "s-2", workspaceId: "ws-1" }),
       ],
     }),
     "workspace.remove": () => ({ sessions: ["sess-1", "s-2"], messages: 4, inbox: 0 }),
@@ -2425,10 +2431,12 @@ describe("/ws delete：先摆代价、再一次确认、连带删会话", () => 
     const { host, notices } = createHost({
       routes: {
         ...routesWithSessions(),
-        "workspace.list": () => [
-          workspaceRow("ws-2", "/tmp/two", "项目二"),
-          workspaceRow("ws-1", "/tmp/one", "项目一"),
-        ],
+        "workspace.list": () => ({
+          workspaces: [
+            workspaceRow("ws-2", "/tmp/two", "项目二"),
+            workspaceRow("ws-1", "/tmp/one", "项目一"),
+          ],
+        }),
         "session.list": () => ({ sessions: [sessionView({ id: "sess-1", workspaceId: "ws-1" })] }),
         "workspace.remove": () => ({ sessions: ["s-x"], messages: 1, inbox: 0 }),
       },
@@ -2450,7 +2458,7 @@ describe("/ws delete：先摆代价、再一次确认、连带删会话", () => 
       routes: {
         ...routesWithSessions(),
         "session.list": () => ({
-          sessions: [sessionView({ id: "s-other", sessionId: "s-other", workspaceId: "ws-2" })],
+          sessions: [sessionView({ id: "s-other", workspaceId: "ws-2" })],
         }),
         "workspace.remove": () => ({ sessions: ["sess-1"], messages: 2, inbox: 0 }),
       },
@@ -2508,7 +2516,7 @@ describe("moveAfterGone：一段会话没了之后往哪儿去", () => {
     const { host, notices } = createHost({
       routes: {
         "session.list": () => ({
-          sessions: [sessionView({ id: "s-2", sessionId: "s-2", name: "剩下的那段" })],
+          sessions: [sessionView({ id: "s-2", name: "剩下的那段" })],
         }),
       },
     });
@@ -2577,8 +2585,8 @@ describe("moveAfterGone：一段会话没了之后往哪儿去", () => {
       routes: {
         "session.list": () => ({
           sessions: [
-            sessionView({ id: "s-1", sessionId: "s-1", name: "没删掉的" }),
-            sessionView({ id: "s-2", sessionId: "s-2", name: "也在" }),
+            sessionView({ id: "s-1", name: "没删掉的" }),
+            sessionView({ id: "s-2", name: "也在" }),
           ],
         }),
       },
@@ -2640,8 +2648,8 @@ describe("/kill：先摆代价、再关那一段、不换屏", () => {
       routes: {
         "session.list": () => ({
           sessions: [
-            sessionView({ id: "sess-1", sessionId: "sess-1" }),
-            sessionView({ id: "kill-me-001", sessionId: "kill-me-001", name: "要停的" }),
+            sessionView({ id: "sess-1" }),
+            sessionView({ id: "kill-me-001", name: "要停的" }),
           ],
         }),
       },
@@ -2660,12 +2668,12 @@ describe("/kill：先摆代价、再关那一段、不换屏", () => {
       routes: {
         "session.list": () => ({
           sessions: [
-            sessionView({ id: "sess-1", sessionId: "sess-1" }),
-            sessionView({ id: "other-1", sessionId: "other-1", name: "别的那段" }),
+            sessionView({ id: "sess-1" }),
+            sessionView({ id: "other-1", name: "别的那段" }),
           ],
         }),
         "session.open": () => ({
-          session: sessionView({ id: "other-1", sessionId: "other-1", name: "别的那段" }),
+          session: sessionView({ id: "other-1", name: "别的那段" }),
           messages: [],
           inbox: [
             { messageId: "m-1", createdAt: 1, priority: "high", content: "压着的" },
@@ -2699,9 +2707,9 @@ describe("/kill：先摆代价、再关那一段、不换屏", () => {
       routes: {
         "session.list": () => ({
           sessions: [
-            sessionView({ id: "sess-1", sessionId: "sess-1", name: "会话一" }),
-            sessionView({ id: "dead-aaa11111", sessionId: "dead-aaa11111" }),
-            sessionView({ id: "dead-bbb22222", sessionId: "dead-bbb22222" }),
+            sessionView({ id: "sess-1", name: "会话一" }),
+            sessionView({ id: "dead-aaa11111" }),
+            sessionView({ id: "dead-bbb22222" }),
           ],
         }),
       },
@@ -2795,8 +2803,8 @@ describe("/delete：先摆代价、再硬删、然后换一段", () => {
       routes: {
         "session.list": () => ({
           sessions: [
-            sessionView({ id: "s-2", sessionId: "s-2", name: "最近的" }),
-            sessionView({ id: "s-3", sessionId: "s-3", name: "更早的" }),
+            sessionView({ id: "s-2", name: "最近的" }),
+            sessionView({ id: "s-3", name: "更早的" }),
           ],
         }),
       },
@@ -2816,7 +2824,7 @@ describe("/delete：先摆代价、再硬删、然后换一段", () => {
     const { host, session } = createHost({
       routes: {
         "session.list": () => ({
-          sessions: [sessionView({ id: "s-2", sessionId: "s-2", name: "剩下的那段" })],
+          sessions: [sessionView({ id: "s-2", name: "剩下的那段" })],
         }),
       },
     });

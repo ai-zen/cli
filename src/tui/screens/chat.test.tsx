@@ -173,7 +173,7 @@ function makeRig(options: RigOptions = {}): Rig {
             definition: definitionDoc((params as { agentId?: string }).agentId ?? "default"),
           };
         case "config.agents.list":
-          return [definitionDoc()];
+          return { definitions: [definitionDoc()] };
         case "config.mcp.list":
           return { servers: [] };
         case "session.list":
@@ -210,7 +210,7 @@ function makeRig(options: RigOptions = {}): Rig {
   const commandApi = fakeCommandApi(
     {
       "session.list": () => ({ sessions: [] }),
-      "workspace.list": () => [],
+      "workspace.list": () => ({ workspaces: [] }),
       "settings.set": () => ({ settings: [] }),
     },
     commandCalls,
@@ -466,7 +466,11 @@ describe("投递：开闸 → 投递 → 等回话", () => {
       row: { outputPaused: true },
       reply: (procedure, params) => {
         if (procedure === "session.continue") {
-          return sessionRow((params as { sessionId: string }).sessionId, { outputPaused: false });
+          return {
+            session: sessionRow((params as { sessionId: string }).sessionId, {
+              outputPaused: false,
+            }),
+          };
         }
         return undefined;
       },
@@ -812,7 +816,7 @@ describe("会话选择器：默认选中当前那一段", () => {
             sessionRow("sess-1", { name: "当前那段" }),
           ],
         }),
-        "workspace.list": () => [],
+        "workspace.list": () => ({ workspaces: [] }),
       },
       calls,
     );

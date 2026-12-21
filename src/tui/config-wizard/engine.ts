@@ -189,7 +189,7 @@ export function useWizardEngine(props: ConfigWizardProps): WizardEngine {
   const readSettings = async (): Promise<readonly SettingCellWithLayer[]> => {
     const [rows, agents, models, imageModels] = await Promise.all([
       attempt(() => client.settings.get.query()),
-      attempt(() => client.config.agents.list.query()),
+      attempt(async () => (await client.config.agents.list.query()).definitions),
       attempt(() => client.models.text.list.query()),
       attempt(() => client.models.image.list.query()),
     ]);

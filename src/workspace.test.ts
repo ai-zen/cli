@@ -79,7 +79,7 @@ function sessionMemory(): Record<string, string> {
 describe("useOrRegisterWorkspace：当前目录这条糖", () => {
   it("同一个目录已经登记过就复用它（不再登记一次）", async () => {
     const host = fakeWorkspaceHost((procedure) =>
-      procedure === "workspace.list" ? [row("ws-1", "/work/proj")] : undefined,
+      procedure === "workspace.list" ? { workspaces: [row("ws-1", "/work/proj")] } : undefined,
     );
 
     const workspace = await useOrRegisterWorkspace(host.handles, "/work/proj");
@@ -91,7 +91,7 @@ describe("useOrRegisterWorkspace：当前目录这条糖", () => {
   it("没登记过就登记它（cwd 原样递上去，不在这里做路径运算）", async () => {
     const host = fakeWorkspaceHost((procedure) =>
       procedure === "workspace.list"
-        ? [row("ws-other", "/elsewhere")]
+        ? { workspaces: [row("ws-other", "/elsewhere")] }
         : { workspace: row("ws-new", "/srv/repo") },
     );
 
@@ -103,7 +103,7 @@ describe("useOrRegisterWorkspace：当前目录这条糖", () => {
   });
 
   it("listWorkspaces 原样转出宿主的回执（两行就是两行，折出来的只有那三格）", async () => {
-    const host = fakeWorkspaceHost(() => [row("ws-1", "/a"), row("ws-2", "/b")]);
+    const host = fakeWorkspaceHost(() => ({ workspaces: [row("ws-1", "/a"), row("ws-2", "/b")] }));
 
     expect(await listWorkspaces(host.handles)).toEqual([
       view("ws-1", "/a", null),
@@ -115,7 +115,9 @@ describe("useOrRegisterWorkspace：当前目录这条糖", () => {
 describe("enterWorkspace：启动时进一个项目", () => {
   it("用当前目录，并把它记成「上次进的那个」", async () => {
     const host = fakeWorkspaceHost((procedure) =>
-      procedure === "workspace.list" ? [] : { workspace: row("ws-new", "/work/proj") },
+      procedure === "workspace.list"
+        ? { workspaces: [] }
+        : { workspace: row("ws-new", "/work/proj") },
     );
 
     const workspace = await enterWorkspace({
@@ -132,7 +134,9 @@ describe("enterWorkspace：启动时进一个项目", () => {
 
   it("宿主拒了（那不是一个现成的目录）：原话上抛，这一次没有项目可进", async () => {
     const host = fakeWorkspaceHost((procedure) =>
-      procedure === "workspace.list" ? [] : new Error("交上来的路径不是一个现成的目录"),
+      procedure === "workspace.list"
+        ? { workspaces: [] }
+        : new Error("交上来的路径不是一个现成的目录"),
     );
 
     await expect(
@@ -262,7 +266,7 @@ describe("远端那一台：只认记着的那一个", () => {
   const listWith = (rows: Array<{ id: string; cwd: string }>) =>
     fakeWorkspaceHost((procedure) =>
       procedure === "workspace.list"
-        ? rows.map((row) => ({ ...row, name: row.id, createdAt: 0 }))
+        ? { workspaces: rows.map((row) => ({ ...row, name: row.id, createdAt: 0 })) }
         : undefined,
     );
 
