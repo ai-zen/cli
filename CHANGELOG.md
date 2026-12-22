@@ -8,8 +8,8 @@
   assemble an app for themselves pass `without: ["sqlite-store", "file-blobs"]` and then `app.use` the in-memory
   pair. `host.initialize.modules` — the installed service names — now carries every preinstalled service
   (`store`, `blobs`, `assets`, `settings`, `config`, `definitions`, `forms`, `models`, `notices`, `sessions`,
-  `workspaces`, `credentials`, `search`) beside the optional ones it already listed, and `serviceOf` reports
-  `<name>-missing` for all of them.
+  `workspaces`, `credentials`, `search`) beside the optional ones it already listed; a service whose plugin is not
+  installed reads `undefined` (ask `app.hasService(name)`), and the tests mint tokens with `app.credentials`.
 - **Failure frames are recognised by `data.hostCode` only.** The tRPC `data.code` is its own error key, so
   `failureOf` no longer falls back to it as the host code; a frame without `data.hostCode` is treated as a plain
   error.

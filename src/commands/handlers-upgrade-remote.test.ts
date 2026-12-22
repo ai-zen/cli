@@ -13,7 +13,6 @@ import {
   factoryDocuments,
   pathsFor,
   readVersionPin,
-  serviceOf,
   type Paths,
 } from "@ai-zen/agents-sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -62,7 +61,7 @@ async function startHost(at: {
   app.use(new TrpcPlugin({ host: "127.0.0.1", port: at.port }));
   await app.start();
   const trpc = app.trpc;
-  if (trpc?.url === undefined || trpc.port === undefined) {
+  if (trpc.url === undefined || trpc.port === undefined) {
     throw new Error("这根上没有起 trpc：用例装的那一颗不见了");
   }
   return { app, url: trpc.url, port: trpc.port, version: at.version };
@@ -184,7 +183,7 @@ describe("/upgrade：真远端 + 会按 pin 重拉它的启动方式", () => {
     };
 
     await launch(CURRENT);
-    token = serviceOf(running!.app, "credentials").create("test").token;
+    token = running!.app.credentials.create("test").token;
     const url = running!.url;
     applyCliEnv(
       resolveCliEnv({
@@ -237,7 +236,7 @@ describe("/upgrade：真远端 + 会按 pin 重拉它的启动方式", () => {
         throw new Error("没有启动方式的一台不该被叫去退出");
       },
     });
-    const token = serviceOf(running.app, "credentials").create("test").token;
+    const token = running.app.credentials.create("test").token;
     const url = running.url;
     applyCliEnv(
       resolveCliEnv({
