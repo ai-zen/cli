@@ -1,6 +1,6 @@
 # Commands
 
-Type `/` to open the candidate menu, `/help` to list everything. Commands are a client concept: the host has one method table and does not know names such as `/back` or `/pin`. There is a single list, in `src/commands/registry.ts`.
+Type `/` to open the candidate menu, `/help` to list everything. Commands are a client concept: the host has one method table and does not know names such as `/back` or `/pin`.
 
 ## Sessions
 
@@ -88,4 +88,4 @@ Each command carries two attributes that change its behaviour:
 - **Needs idle** (`/model`, `/think`, `/back`, `/handoff`, `/migrate`): refused while the session is running, with "unavailable while processing". They change settings this session is using, and swapping them mid-run either breaks tool call formats or is rejected by the host immediately
 - **Blocks input** (`/title`, `/handoff`, `/migrate`): the host calls a model for tens of seconds during these. The input row is held for that period; otherwise you would assume nothing happened, keep typing, and the keys would be swallowed into a hidden buffer
 
-Both attributes belong to the command and are declared in the command table, not in a host-side whitelist: adding a command touches that one file and the behaviour follows.
+Both attributes belong to the command itself, not to a host-side whitelist.

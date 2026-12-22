@@ -2,7 +2,7 @@
 
 ### Breaking
 
-- **Follows the SDK's preinstalled plugins.** The twelve domains and the storage pair are plugins the SDK's `App`
+- **Follows the SDK's preinstalled plugins.** The eleven domains and the storage pair are plugins the SDK's `App`
   registers on its own, so a host assembled here no longer `app.use`s `SettingsPlugin`, `ConfigPlugin`,
   `DefinitionsPlugin`, `SearchPlugin`, `CredentialsPlugin`, `SqliteStorePlugin` or `FileBlobsPlugin`; the tests that
   assemble an app for themselves pass `without: ["sqlite-store", "file-blobs"]` and then `app.use` the in-memory
@@ -24,7 +24,7 @@
   `config-recovered`).
 - **Follows the SDK's named wire shapes.** Every multi-row read answers `{ <resource plural>: [...] }` and every
   single-row read or mutation `{ <singular>: row }`: `workspace.list` → `{ workspaces }`,
-  `config.agents.list` → `{ agents }`, `form.list` → `{ forms }`, `form.answer` → `{ form }`,
+  `config.agents.list` → `{ definitions }`, `form.list` → `{ forms }`, `form.answer` → `{ form }`,
   `session.continue` / `session.gates` → `{ session }`, `search.messages` → `{ messages }`,
   `search.sessions` → `{ sessions }`, `asset.list` → `{ assets }`. The session view carries its id in `id` only —
   the duplicate `sessionId` is gone from the view (the `sessionId` on live frames is the frame's own field).

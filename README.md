@@ -6,9 +6,11 @@
 
 The terminal client for AI-Zen agents. One executable takes either of two modes: an interactive interface for a person at a terminal, and pure stdio for scripts and pipes. The client connects to a host, renders the session and sends commands; sessions, history, model configuration and provider keys live on the host.
 
+English | [中文](README.zh.md)
+
 ## Install
 
-Node.js 24 or newer, and a host to connect to — either one already running, or none, in which case the client starts a local one. For users of the published package:
+Node.js 24 or newer, and a host to connect to — either one already running, or none, in which case the client starts a local one.
 
 ```bash
 npm i -g @ai-zen/cli
@@ -17,7 +19,7 @@ ai
 
 ```console
 $ ai --version
-1.1.0-alpha.10
+2.0.0-alpha.14
 ```
 
 `ai`, `aiz` and `zen` are three names for the same entry point. Without a global install there is a single command to run, which installs nothing permanently:
@@ -56,9 +58,18 @@ Exit codes come in three bands: `0` success; `1` failure after the run has start
 
 ## Inside the interface
 
-From the bottom up: status bar, input area (a hint row plus the input row), inbox area, phase row, command and file candidate menu, attached images, notice bar, and the transcript filling the rest. While notices are on screen, the key-hint row under the input adds one more item: `Ctrl+X clears this session's notices · Ctrl+G clears all`. `Enter` sends and `Ctrl+J` inserts a newline; `/` opens the command menu and `@` completes file paths; `PgUp` and `PgDn` look back through history. `Ctrl+C` aborts while the agent is generating, clears the input when there is a draft, and exits on an empty input; `Ctrl+D` twice exits the program and leaves the host running.
+From the bottom up: status bar, input area, inbox area, phase row, command and file candidate menu, attached images, notice bar, and the transcript filling the rest. Type to the input row and press `Enter`; `/` opens the command menu, `@` completes file paths, and `PgUp` / `PgDn` look back through history.
 
-While the agent runs, typing is still possible, but only abort and looking back take effect: anything sent waits in the inbox and is taken when the current batch finishes. There are no `Alt` shortcuts, because they behave differently across terminals, shells, tmux and input methods; application-level actions live on `Ctrl` only. The full key table is in [Interface](https://github.com/ai-zen/cli/blob/main/docs/en/interface.md).
+| Key | Effect |
+|---|---|
+| `Enter` / `Ctrl+J` | Send / newline |
+| `/` · `@` | Command menu · file completion |
+| `PgUp` `PgDn` | Look back through history |
+| `Ctrl+C` | Aborts while the agent generates, clears the input when there is a draft, exits on an empty input |
+| `Ctrl+D` twice | Exits the program and leaves the host running |
+| `Ctrl+X` / `Ctrl+G` | Clear this session's notices / clear all notices |
+
+While the agent runs, typing is still possible, but only abort and looking back take effect: anything sent waits in the inbox and is taken when the current batch finishes. There are no `Alt` shortcuts, because they behave differently across terminals, shells, tmux and input methods; application-level actions live on `Ctrl` only. Every area and all key bindings are in [Interface](docs/en/interface.md).
 
 ## Commands
 
@@ -71,18 +82,22 @@ Type `/` for candidates and `/help` for the whole list. The common ones:
 | `/ws` | Workspaces: list, switch, create, delete |
 | `/model` `/think` | Switch model (session, agent definition or global) and thinking level |
 | `/back` | Take back the last user message to edit and resend |
-| `/handoff` `/migrate` | Write a handoff document; write and swap memory |
+| `/free` `/clear` | Empty the inbox · clear the screen |
+| `/handoff` `/migrate` | Write a handoff document; write it and swap memory |
 | `/config` | Configuration centre: endpoints, models, agent definitions |
+| `/reload` | Reload tools, skills and MCP servers |
 | `/upgrade` | Upgrade the host to the highest release tag |
 | `/kill` `/delete` `/shutdown` `/exit` | Terminate the agent, delete the session, shut the host down, exit the program |
 
-`/model`, `/think`, `/back`, `/handoff` and `/migrate` are refused while the agent is busy: each changes settings the session is using at that moment, and swapping them mid-run makes tool call formats mismatch.
+`/model`, `/think`, `/back`, `/handoff` and `/migrate` are refused while the agent is busy: each changes settings the session is using at that moment, and swapping them mid-run makes tool call formats mismatch. The full list, its two scopes and its two attributes are in [Commands](docs/en/commands.md).
 
 ## Configuration
 
 Configuration is kept on the host side; the client stores only its own interface preferences. `<data root>/v2/settings.json` holds the preferences, including the global `defaultModel` (the workspace layer lives in `<workspace>/.ai-zen/settings.json`); endpoints, text models and image models live in the host's database and are managed through the `models.*` procedures; agent definitions are in `<data root>/v2/agents/*.json`; `<data root>/v2/cli/preferences.json` holds nothing but the interface language. `<data root>` comes from `AI_ZEN_DIR` and defaults to `~/.ai-zen`.
 
 The model is resolved in three levels: a session override, then the agent definition, then the global fallback (`defaultModel` in `settings.json`). When all three are empty the command fails and names the definition with no bound model, rather than quietly picking a factory model.
+
+`/think` offers the levels the current model lists in its `reasoningLevels` record: whatever that record holds is what you can pick, and a model that must think has no off level.
 
 ## Shell hook
 
@@ -114,21 +129,18 @@ pnpm test:e2e    # needs real ports and a running host
 pnpm dev         # build the workspace host and this CLI, run the CLI against the local host
 ```
 
-`pnpm dev` uses the host already running on the data root, or starts one, and leaves it running when the
-CLI exits. Arguments after `--` go to the CLI (`pnpm dev -- --resume`).
-
-The workspace links the `@ai-zen/*` packages from `../agents/packages`, so that repository has to be checked out next to this one and built first.
+`pnpm dev` uses the host already running on the data root, or starts one, and leaves it running when the CLI exits. Arguments after `--` go to the CLI (`pnpm dev -- --resume`). The workspace links the `@ai-zen/*` packages from `../agents/packages`, so that repository has to be checked out next to this one and built first.
 
 ## Documentation
 
-- [Getting started](https://github.com/ai-zen/cli/blob/main/docs/en/getting-started.md) — install, the connect screen, both modes, exit codes
-- [Interface](https://github.com/ai-zen/cli/blob/main/docs/en/interface.md) — every area, all key bindings, overlays
-- [Commands](https://github.com/ai-zen/cli/blob/main/docs/en/commands.md) — the full list, its scopes and attributes
-- [Configuration](https://github.com/ai-zen/cli/blob/main/docs/en/configuration.md) — the configuration centre, model resolution, thinking levels, thresholds
-- [Pipeline and hooks](https://github.com/ai-zen/cli/blob/main/docs/en/pipeline.md) — the output contract of a one-shot call, the shell hook
-- [Troubleshooting](https://github.com/ai-zen/cli/blob/main/docs/en/troubleshooting.md) — cannot connect, commands refused, diagnostics, logs, upgrades
+- [Getting started](docs/en/getting-started.md) — install, the connect screen, both modes, exit codes
+- [Interface](docs/en/interface.md) — every area, all key bindings, overlays
+- [Commands](docs/en/commands.md) — the full list, its scopes and attributes
+- [Configuration](docs/en/configuration.md) — the configuration centre, model resolution, thinking levels, thresholds
+- [Pipeline and hooks](docs/en/pipeline.md) — the output contract of a one-shot call, the shell hook
+- [Troubleshooting](docs/en/troubleshooting.md) — cannot connect, commands refused, diagnostics, logs, upgrades
 - [Issues](https://github.com/ai-zen/cli/issues) — bug reports and feature requests
 
 ## License
 
-MIT
+MIT, see [`LICENSE`](LICENSE).

@@ -54,7 +54,7 @@ Both thresholds can be written on the model definition or overridden per session
 | Handoff threshold (`handoff`) | Soft line. Crossed, the agent hands off when it is idle |
 | Guard threshold (`guard`) | Hard line. Compared before every request; crossing it rejects the request |
 
-The factory values are 40% and 80% of the window. Both are absolute numbers.
+The factory values are `400000` for the handoff line and `800000` for the guard line. Both are absolute token counts, not a share of the context window.
 
 ## API keys
 
