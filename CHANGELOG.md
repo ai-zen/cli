@@ -1,97 +1,25 @@
 ## [Unreleased]
 
-### Breaking
+2.0 turns the CLI into a terminal client for the host.
 
-- **It does not run agents any more.** The previous release called the model in process, with its
-  own provider SDKs, its own conversation store under `<data root>/cli/` and its own configuration
-  centre; now every model call, tool call, session, message, inbox, gate, handoff, asset and setting
-  belongs to `@ai-zen/agents-host`, reached over one WebSocket with the SDK's tRPC client. The
-  details of a session — the database, `settings.json`, `agents/`, endpoints and keys — are the
-  host's, and nothing about a session is written on this machine.
-- **The command table was rebuilt around that split.** `/new`, `/load`, `/sessions`, `/ws` (list,
-  switch, create, delete), `/pin`, `/back`, `/rename`, `/title`, `/form`,
-  `/editor`, `/clear`, `/free`, `/low`, `/brief`, `/config`, `/model`, `/think`,
-  `/agent`, `/mcp`, `/key`, `/reload`, `/upgrade`, `/lang`, `/handoff`, `/migrate`, `/version`,
-  `/error`, `/help`, `/kill`, `/delete`, `/shutdown`, `/exit` — with the aliases `/ps`, `/revert`,
-  `/save`, `/effort`, `/quit`; `/save` is no longer a command of its
-  own, the old `/update` is `/upgrade`, `/clear` and `/free` are two commands (clear the screen ·
-  empty the inbox), and `/mcp`, `/handoff`, `/migrate` and `/upgrade` are offered only when the host
-  reports the matching module in `host.initialize.modules`. `/model`, `/think`, `/back`, `/handoff`
-  and `/migrate` are refused whenever the session is not idle — including while it is `pending`,
-  with work stacked up and nothing running.
-- **Sessions, workspaces and names are host facts.** The session list follows the host's order (last
-  activity, not creation), a name records its source (`default`, `auto`, `user`, `handoff`),
-  `/handoff` writes the document only and `/migrate` writes it and swaps the memory now, leaving the
-  old memory as an archived session, and nothing is saved by exit: a session is persisted from the
-  moment it exists.
-- **The client keeps only its preferences and a few caches.** `cli/preferences.json` holds the
-  interface language, beside `cli/connection.json`, `cli/last-workspace.json` and
-  `cli/last-session.json`, all under `<data root>/v2/`; the data root comes from `AI_ZEN_DIR` and
-  defaults to `~/.ai-zen`.
-- **Connecting is explicit.** Without `--server <url>` (or `AI_ZEN_SERVER_URL`) the client opens the
-  connect screen: "local" makes sure a host runs on this machine — starting one through
-  `@ai-zen/agents-sdk/server-client`'s `ensureHost` when needed — and connects with the local token
-  at `<data root>/v2/run/token`; "remote" asks for an address and a token (`AI_ZEN_SERVER_TOKEN` for
-  scripts, since argv lands in `ps` and shell history). `--server-status` prints the running host's
-  status as JSON, starts nothing and exits 1 when no host is running.
-- **Every user-visible line goes through one dictionary.** Entries are dotted keys (`cmd.*`,
-  `stdio.*`, `download.stage.*`, `notice.*`), the old Chinese-source keys are gone, and the stdio
-  mode now initialises the language from the preferences and the system locale like the interface
-  does instead of printing fixed text.
-- **Every failure is folded in one place.** `failureText` / `failureOf` read a host failure frame by
-  `data.hostCode` only (tRPC's own `data.code` is not a host code), keep `message` as the sentence
-  and hang `hostCategory`, `original`, `issues` and the `cause` chain under it, and the screen masks
-  secrets while the log keeps them. `/error` prints the recent failures with those facts,
-  `/error <n>` an earlier one.
+1.0.2 called the model and ran the tools itself, keeping its conversations and configuration in
+its own files. 2.0 has none of that: sessions, messages, the inbox, the gates, handoff, workspaces,
+settings, the model catalog, agent definitions and API keys all belong to the host; the CLI holds
+only its preferences, the last workspace, the last session and the connection, connects to a host
+(local — starting one if needed — or remote by address and token) and shows what the host has.
 
-### Added
+What the terminal does now: an interactive interface and a pure stdio mode for scripts (one call,
+one answer on stdout, logs on stderr); all the session work — list, pick, rename, pin, delete,
+kill, handoff (write the document only) and migrate (write it and switch the memory now);
+workspaces with path completion; model and reasoning-effort pickers; a form panel for any question
+the host asks; a status bar with both gates; deleting and killing with the price shown first;
+`/error`, `/version` and `/upgrade`; and every line translated from one dictionary in the
+interface's language.
 
-- **Two run modes that do not mix**, one per process: the interactive interface, and pure stdio
-  where the answer text is the only thing on stdout and logs go to stderr. A stdio call is one call
-  and one answer — `--save` writes it into a real session (`workspace.ensure`, `session.create`,
-  `session.wake`, then `session.push`) and prints the session id on stderr, without `--save` it goes
-  through `runtime.agent.runOnce` and no session row is created. Exit codes are `0` success, `1`
-  failure after the run started, `2` the command itself was wrong.
-- **A form panel** for `FormRequest` (text, number, integer, boolean, single-choice, multi-choice):
-  the row is the cursor, Enter opens it, the buttons sit on one line, `Esc` answers `cancel`, and a
-  one-field form submits on Enter without buttons; an enum field without a default opens with
-  nothing selected, so "not answered" cannot be mistaken for "answered the first option".
-- **`/low <text>`** sends at low priority, **`/brief`** switches between the brief and detailed
-  display mode and persists it as the `viewMode` setting, **`/title`** asks the model to name the
-  session again, and **`/form`** puts every field kind on screen at once.
-- **`/error`, `/version` and `/upgrade`.** `/error` is a scrollable overlay over the recent
-  failures; `/version` prints the CLI version beside the host, SDK and core versions (read from the
-  running host's status, `unknown` when no host answers); `/upgrade` asks the host to take the
-  highest release tag and, on a local host, returns to the connect screen while the host restarts.
-- **Workspaces**: `/ws` lists, switches, creates and deletes them, and `@` completes a file path
-  from what the host lists for the workspace (`workspace.files`).
-- **The status bar always shows both gates** (`收信` — the input gate — and `受理` — the output
-  gate) and the activity word gained a third
-  value for a `pending` session, so an interrupted turn no longer keeps describing a step that has
-  ended.
-- **`/delete` and `/kill` state the price first**: `/delete` names the messages and assets that go
-  with the session, `/kill` the inbox entries that will be voided, and says so plainly when no agent
-  is left.
-
-### Changed
-
-- **Every setting and configuration edit is one host write as it is edited.** Endpoints, text models
-  and image models go through `models.*`, agent definitions through `config.agents.*`, preferences
-  through `settings.get` / `settings.set`, and each write returns the whole result, so the screen
-  shows what the host has. Model pickers are two levels throughout — endpoint first, then its models
-  — with `Esc` stepping back one level, and `/think` offers whatever the current model lists in
-  `reasoningLevels`.
-- **The interface is fed from host facts**: a status bar, a phase line derived from the session's
-  state and events, the inbox with each entry's priority, a notice bar in three tones, and one
-  overlay stack so a second dialog no longer swallows the first one's answer. `Ctrl+C` aborts while
-  the agent generates, clears a draft and exits on an empty input, `Esc` in the chat screen only
-  means stop, and no `Alt` shortcut exists.
-- **`ai hook install` writes `ai --tui --new -- "$@"`** into `~/.zshrc` or `~/.bashrc`, so a
-  mistyped command reaches the CLI as a message and not as options (`gti --version` no longer prints
-  this CLI's version); existing installs pick the fix up by running `ai hook install` again.
-- **`--server-status` and the connect plan share one address parser**: a value with no scheme is
-  `ws://`, a malformed address exits 2 before anything else happens, and a loopback target without a
-  token reports why instead of asking for one.
+Failures are read the host's way: a host error arrives with its code and category, is recorded in
+the failure list and shown with its message, and the screen masks secrets while the log keeps
+them. `ai hook install` writes a shell hook that turns an unknown command into a message instead
+of options.
 
 ## [1.0.2] - 2026-11-09
 
