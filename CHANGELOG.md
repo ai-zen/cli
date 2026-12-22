@@ -2,451 +2,96 @@
 
 ### Breaking
 
-- **Follows the SDK's preinstalled plugins.** The eleven domains and the storage pair are plugins the SDK's `App`
-  registers on its own, so a host assembled here no longer `app.use`s `SettingsPlugin`, `ConfigPlugin`,
-  `DefinitionsPlugin`, `SearchPlugin`, `CredentialsPlugin`, `SqliteStorePlugin` or `FileBlobsPlugin`; the tests that
-  assemble an app for themselves pass `without: ["sqlite-store", "file-blobs"]` and then `app.use` the in-memory
-  pair. `host.initialize.modules` — the installed service names — now carries every preinstalled service
-  (`store`, `blobs`, `assets`, `settings`, `config`, `definitions`, `forms`, `models`, `notices`, `sessions`,
-  `workspaces`, `credentials`, `search`) beside the optional ones it already listed; a service whose plugin is not
-  installed reads `undefined` (ask `app.hasService(name)`), and the tests mint tokens with `app.credentials`.
-- **Failure frames are recognised by `data.hostCode` only.** The tRPC `data.code` is its own error key, so
-  `failureOf` no longer falls back to it as the host code; a frame without `data.hostCode` is treated as a plain
-  error.
-- **Follows the SDK's unified error codes.** `HOST_ERROR_CODES` is the single code table (the boundary codes and
-  the core `AgentError` codes are entries in it; `BOUNDARY_CODES`, `SECOND_CATEGORY_OF`, `BORROWED_CODES` and
-  `BoundaryCode` are gone); the six categories are `invalid-params`, `not-found`, `unsupported`, `unauthorized`
-  (renamed from `auth`), `busy` and `internal` (`cancelled` is removed); `HostError` takes `(code, message,
-  details?)` and derives its category from the table; code `busy` is `session-busy`, core's `input_paused` is
-  `input-paused`, and `internalError` derives its category from the same table; ACP code-bearing failures put
-  the host code on `data.code`. Notice codes are kebab-case (`handoff-document`, `handoff-failed`,
-  `handoff-cancelled`, `definition-reloaded`, `crash-dump`, `guard-blocked`, `database-archived`,
-  `config-recovered`).
-- **Follows the SDK's named wire shapes.** Every multi-row read answers `{ <resource plural>: [...] }` and every
-  single-row read or mutation `{ <singular>: row }`: `workspace.list` → `{ workspaces }`,
-  `config.agents.list` → `{ definitions }`, `form.list` → `{ forms }`, `form.answer` → `{ form }`,
-  `session.continue` / `session.gates` → `{ session }`, `search.messages` → `{ messages }`,
-  `search.sessions` → `{ sessions }`, `asset.list` → `{ assets }`. The session view carries its id in `id` only —
-  the duplicate `sessionId` is gone from the view (the `sessionId` on live frames is the frame's own field).
+- **It does not run agents any more.** The previous release called the model in process, with its
+  own provider SDKs, its own conversation store under `<data root>/cli/` and its own configuration
+  centre; now every model call, tool call, session, message, inbox, gate, handoff, asset and setting
+  belongs to `@ai-zen/agents-host`, reached over one WebSocket with the SDK's tRPC client. The
+  details of a session — the database, `settings.json`, `agents/`, endpoints and keys — are the
+  host's, and nothing about a session is written on this machine.
+- **The command table was rebuilt around that split.** `/new`, `/load`, `/sessions`, `/ws` (list,
+  switch, create, delete), `/pin`, `/back`, `/rename`, `/title`, `/form`,
+  `/editor`, `/clear`, `/free`, `/low`, `/brief`, `/config`, `/model`, `/think`,
+  `/agent`, `/mcp`, `/key`, `/reload`, `/upgrade`, `/lang`, `/handoff`, `/migrate`, `/version`,
+  `/error`, `/help`, `/kill`, `/delete`, `/shutdown`, `/exit` — with the aliases `/ps`, `/revert`,
+  `/save`, `/effort`, `/quit`; `/save` is no longer a command of its
+  own, the old `/update` is `/upgrade`, `/clear` and `/free` are two commands (clear the screen ·
+  empty the inbox), and `/mcp`, `/handoff`, `/migrate` and `/upgrade` are offered only when the host
+  reports the matching module in `host.initialize.modules`. `/model`, `/think`, `/back`, `/handoff`
+  and `/migrate` are refused whenever the session is not idle — including while it is `pending`,
+  with work stacked up and nothing running.
+- **Sessions, workspaces and names are host facts.** The session list follows the host's order (last
+  activity, not creation), a name records its source (`default`, `auto`, `user`, `handoff`),
+  `/handoff` writes the document only and `/migrate` writes it and swaps the memory now, leaving the
+  old memory as an archived session, and nothing is saved by exit: a session is persisted from the
+  moment it exists.
+- **The client keeps only its preferences and a few caches.** `cli/preferences.json` holds the
+  interface language, beside `cli/connection.json`, `cli/last-workspace.json` and
+  `cli/last-session.json`, all under `<data root>/v2/`; the data root comes from `AI_ZEN_DIR` and
+  defaults to `~/.ai-zen`.
+- **Connecting is explicit.** Without `--server <url>` (or `AI_ZEN_SERVER_URL`) the client opens the
+  connect screen: "local" makes sure a host runs on this machine — starting one through
+  `@ai-zen/agents-sdk/server-client`'s `ensureHost` when needed — and connects with the local token
+  at `<data root>/v2/run/token`; "remote" asks for an address and a token (`AI_ZEN_SERVER_TOKEN` for
+  scripts, since argv lands in `ps` and shell history). `--server-status` prints the running host's
+  status as JSON, starts nothing and exits 1 when no host is running.
+- **Every user-visible line goes through one dictionary.** Entries are dotted keys (`cmd.*`,
+  `stdio.*`, `download.stage.*`, `notice.*`), the old Chinese-source keys are gone, and the stdio
+  mode now initialises the language from the preferences and the system locale like the interface
+  does instead of printing fixed text.
+- **Every failure is folded in one place.** `failureText` / `failureOf` read a host failure frame by
+  `data.hostCode` only (tRPC's own `data.code` is not a host code), keep `message` as the sentence
+  and hang `hostCategory`, `original`, `issues` and the `cause` chain under it, and the screen masks
+  secrets while the log keeps them. `/error` prints the recent failures with those facts,
+  `/error <n>` an earlier one.
 
-### Changed
-
-- **Follows the SDK's plugin split**: `search` and `credentials` are SDK plugins now (`SearchPlugin`,
-  `CredentialsPlugin`), so `app.search` / `app.credentials` are optional and the `search.*` routes come from the
-  search plugin instead of the built-in table. `agents-host` installs both, so the host the CLI talks to keeps its
-  routes and tokens as they were.
-- **Follows the SDK's standard tRPC client**: `openHost` hands back `client` (tRPC's `TRPCClient<HostRouter>`) instead of
-  a derived `api`, so call sites read `host.client.session.history.query(...)`; subscriptions use tRPC's observer
-  (`{ onData, onError, onComplete }`, returning `{ unsubscribe() }`) and failures are `TRPCClientError` with the host's
-  code on `error.data.hostCode`. The CLI keeps its own "gone after `goneAfterMs`" rule: the connection closes its
-  socket when the state stays away from `pending` that long, and a stream that ends after that is recorded as lost.
-- **The cast helper is removed**: `src/wire.ts` (`wireOf`) is deleted and its call sites assert types in place;
-  `SessionHub` is deleted (`SessionRegistry` is used directly).
-- **Streams without an input subscribe with `undefined`**: `session.watch` takes `z.void()` on the host side now,
-  so the subscription is `client.session.watch.subscribe(undefined, { … })` (or `for await`) instead of `({}, …)`.
-- **One key scheme in the dictionaries.** The six entries still keyed by a Chinese source string
-  (`session.notVisible`, `chat.configCenterHint`, `connect.remoteTokenRequired`, `host.discovery.fileMissing`,
-  `host.token.unreadable`, `cmd.upgrade.remoteHost` now) are renamed to dotted keys, and the stdio mode's hardcoded
-  text (`stdio.noInput`, `stdio.noAnswer`, `stdio.abortedAnswer`, `stdio.noAgent`, `stdio.cancelled`,
-  `stdio.savedSession`, `stdio.runFailed`) moved into the dictionaries, so every user-visible line of the CLI goes
-  through `t()`. The stdio mode now initialises the language from the preferences and the system locale like the TUI
-  does, instead of always printing the untranslated text.
-
-## [2.0.0-alpha.14] - 2026-12-21
-
-### Changed
-
-- **Copy pass**: user-visible messages, the wizard and the docs are written in a plain, professional tone; terminology
-  is unified (workspace, session, inbox, agent definition, endpoint, model, host, plugin).
-- Follows the SDK cleanup: `pathsFor`, `resolveDataRoot`, `Paths`, `readVersionPin` come from
-  `@ai-zen/agents-sdk` (no `./host` subpath); the `__HOST_VERSION__` build define is removed.
-- Removed dead code: `session-notice`, `user-content`, zero-reference exports, the dict-guard test.
-
-## [2.0.0-alpha.13] - 2026-12-21
-
-### Fixed
-
-- **`ai` installed through a symlink (global install, npx) runs again.** The entry point now compares `realpathSync`
-  of `argv[1]` with the real path of `import.meta.url`; before, a symlinked path did not match and `ai --version`
-  exited 0 silently.
-- **Windows: `npx` / `npm` commands are quoted per cmd.exe rules** instead of going through a shell string, so
-  arguments with spaces or cmd metacharacters survive.
-
-### Changed
-
-- **Follows the agents SDK rework**: the host routes handed to `connectHostApi` are `handoffRoutes` / `guardRoutes` /
-  `mcpRoutes` / `upgradesRoutes` typed as `HostRoutes`; `listen()` no longer takes procedures / handlers.
-- Wording cleanup: no bare `this/that + classifier` phrasing in messages, docs and README.zh.md.
-
-### Removed
-
-- Dead code: `session-notice` and `user-content` modules (and their tests), zero-reference exports and types, the
-  dict-guard test, explanatory comments (only pitfall notes remain).
-
-## [2.0.0-alpha.12] - 2026-12-20
-
-### Changed
-
-- **`/brief` now persists the brief / detailed display mode through host settings.** The choice is
-  stored in the `viewMode` setting (`detailed` / `brief`) through `settings.set` instead of living
-  only in the chat screen's React state; the TUI reads it back at startup (falling back to
-  `detailed` when the host does not have that cell yet), so the mode survives restarts. A failed
-  write is reported on screen while the local screen still switches. An older host process that
-  does not register `viewMode` yet is not a boot failure: a settings table without that row reads
-  as `detailed` (a value outside the two modes is still refused).
-- **`/handoff` and `/migrate` now ask which way to hand off before starting.** Without a mode
-  argument they sent the command with no mode, and the host ran its default (hand off inside this
-  session), so the choice was never actually put to the user. They now open a picker first — hand
-  off to self (keep writing the handoff document in this session) or a separate handoff (write the
-  document in its own call) — and send the chosen mode; Esc cancels without starting anything.
-  `/handoff self` / `/handoff summary` (and the same for `/migrate`) still skip the picker.
-
-## [2.0.0-alpha.11] - 2026-12-09
-
-> Renumbered: this release went out as `1.1.0-alpha.11` and is `2.0.0-alpha.11` from here on. The
-> client joins the `2.0.0` line that `@ai-zen/agents-sdk` and `@ai-zen/agents-host` are on — the same
-> major version the data generation (`v2`) is named after.
-
-### Fixed
-
-- **A failure on screen now carries the original text, and `/error` shows all of it.** One real
-  incident started here: `/sessions` only said "the host failed internally, this call did not
-  complete", while the cause was old rows colliding with the host's output contract — not a
-  business error, and that sentence had eaten the original, which was not in the log either. The
-  client folded errors into one sentence in five places (connection, session, command layer, wizard,
-  chat screen) plus thirty-odd `error instanceof Error ? message : String` sites, and all of them
-  kept `message` only, dropping the original text, the classification, which step failed and the
-  issues. Folding now happens in one place, `failureText()` in `src/failure.ts`: a host failure frame
-  (the one carrying `data.hostCode`) uses its `message` as the sentence and keeps `hostCode` / `path`
-  / `errorName` / `original` / `issues` as they are, and any other error falls back to `message` /
-  `String` with each layer of the `cause` chain appended after an arrow. The classification reads
-  `data.hostCode`, not `data.code` — tRPC's codes put busy and conflict, not_found and not_available
-  on the same value. What is printed is prefixed with the class and the step (`[output_invalid]
-  session.list：…`), and `/error` prints the last eight failures that reached the screen in one
-  scrollable overlay (`/error 2` for an earlier one). Secrets are masked on the way to the screen
-  and kept in the log: `failureLogText()` is what the eight logging sites now use.
-- **A second dialog no longer swallows the first one's answer.** Overlays used to be two slots — one
-  for a picker, one for a form — so a second one overwrote the first, the first dialog's promise
-  never settled, and a form the host had pushed stayed unanswered on the host side. They are one
-  stack now: pushing puts a layer on top, answering pops the top layer only, and the layer below
-  comes back as it was. Everything else in the session screen still keys off "which kind is on top",
-  so input gating, cursor placement and overlay height are unchanged.
-- **An answer field with no default no longer starts on its first option.** An enum field without
-  `default` used to open with its first choice highlighted, so Enter accepted it and "not answered"
-  looked exactly like "answered the first option" — on the handoff form that meant the first option
-  (hand off to self) was effectively preselected. Such a field now opens with nothing selected and
-  is reported by the required and enum rules on submit.
-- **The startup path no longer picks the first agent definition for you.** With no default agent it
-  took whichever definition came first in the list; being listed first is not the same as having
-  been chosen. It now stops and says to pick one with `/agent`.
-
-### Changed
-
-- **`pnpm dev` gives the three choices instead of one.** With a host already running on the data
-  root it used to ask "stop it? (y/N)" and exit on anything else — and in a non-interactive shell
-  nobody could answer, so it always exited. It now asks (connect to it / replace it with the dev
-  build / quit), a non-interactive run connects by default (stopping someone else's process is not
-  a script's call), `--connect` and `--replace` say it explicitly, and the host it connected to is
-  neither started nor stopped by the command.
-- **The config centre's agent-definitions row reports counts only, and the interrupt-strategy screen
-  no longer explains the mechanism.** The row read `助手定义 1 · 子助手 0 · 默认 默认助手`: a number
-  with no unit, and the default's name here and again on the defaults row — which is where it is
-  now stated. The strategy screen said the choice is submitted to the host and the host decides what
-  to reconnect; it now says the choice takes effect from the next message.
-
-### Removed
-
-- **The legacy method-name path is gone.** A table translated retired method names into `api.*`
-  procedures, hung off a `call()` entry point that was passed down to the command layer. No call
-  site ever used it: the only two methods that could be translated already spoke procedures.
-  Removing it also drops `boundCall`, the unsupported-method wording and the retired-name type.
-- **Two closed records in `dev-docs/TODO.md`**, per that file's own rule that a finished item leaves
-  the list.
-
-## [1.1.0-alpha.10] - 2026-12-04
-
-### Fixed
-
-- **The hardware cursor no longer jitters while an answer streams.** Ink's cursor position is a
-  side effect of one commit (`log-update`'s `cursorDirty` is cleared as it is read), so any component
-  that starts its own timer and re-renders only itself writes frames with no cursor suffix — the
-  terminal cursor parks at the bottom of the frame and is moved back on the next one. The spinner
-  (80 ms), the subagent blink (500 ms) and the rate meter (250 ms) all did that. There is now one
-  clock at the screen level: the session screen ticks every 80 ms, the whole tree re-renders, the
-  input row re-states its position on every frame, and those three read their phase from that tick.
-  Measured with the same frame capture before and after: frames without a position went from 110 of
-  267 (41 %) to 2 of 261 (the first and the last), and the cursor's `y` stays at the input row for
-  the whole stream instead of alternating between two values.
-
-### Changed
-
-- **Key semantics were reviewed screen by screen.** `Ctrl+C` now works in the config center too
-  (it was the only screen where it did nothing); `Esc` in the chat screen only ever means "stop"
-  (leave the `@` menu, interrupt what is in flight), and resuming a paused session moved to its own
-  key, `Ctrl+R`; secret fields are always masked (`Tab` no longer reveals a key); on the startup
-  path `Esc` steps back one level (`token` → `address`, new-workspace → the project list) while
-  `Ctrl+C` quits; the status bar's key block says `Esc 中断` while a request is in flight.
-- **Lists align their two columns.** A label and its description used to be drawn back to back, so
-  every row's description started wherever its label ended (and `SelectList` and the bottom menu
-  used two different width algorithms). The label column is now as wide as the longest label among
-  the visible rows, descriptions start at the same column, and the width arithmetic is shared and
-  uses display width (CJK and emoji are two columns; `padEnd` lies about them).
-- **Copy only says what is true right now.** Self-describing system notes are gone: the wizard's
-  five「改动即时生效，无需保存」lines, the duplicate hint row on top of the config menu, and
-  「已按新配置重建会话（消息与上下文均保留）」. Commands no longer cross-explain each other
-  (clearing the screen no longer mentions `/free`, missing sessions no longer tell you to press
-  `/new`), and the inbox is called 收信箱 rather than being described in words. The word 记忆 is
-  gone from user-facing text — it is reserved for the user-level memory feature.
-
-## [1.1.0-alpha.9] - 2026-12-04
-
-## [1.1.0-alpha.8] - 2026-12-04
-
-### Changed
-
-- **Every model picker now works the same way: provider first, then its models.** `/model` and the
-  model manager already did that; the three default slots in `/config` → defaults (default model,
-  migration model, naming model) and the agent definition's model field offered one flat list of
-  every model instead, so a subscription endpoint's dozen names sat next to each other and only the
-  hint column said which provider they came from. They now open the same two-level picker, Esc steps
-  back one level, and a model the agent definition has not pinned is shown as following the default
-  model. The default-image-model slot stays a flat list: image models have their own (short) list.
-- **`兜底模型` is now `默认模型`** — the same wording as 默认图片模型 / 默认助手定义 / 默认迁移模型
-  on the same screen. It is the global `defaultModel`, so nothing is lost, and "fallback to what?"
-  no longer needs explaining.
-
-### 💥 Breaking
-
-- **Thinking levels come from the model, not from a patch table.** `config.get` no longer returns
-  `presets`; the levels a model accepts are `ModelDefinition.reasoningLevels`, `/think` writes back
-  `{ reasoningLevel }`, and `reasoning-presets.json` is gone. A config written by an older version
-  keeps working: factory models adopt the factory family and level list on first load.
-- **Creating a model asks for its family.** The wizard has one extra step (`family`, required): the
-  request shape is a choice the user makes, not something guessed from the endpoint.
-
-### 💥 Breaking
-
-- **The status bar always shows both gates: `收信 开` / `受理 停`.** They used to appear only once
-  closed, as `已停止接收` / `已暂停处理` — which said that something was off but not which of the two
-  was, and said nothing at all in the normal case. Both are always drawn now (`开` dim, `停` warn),
-  and the activity word next to them gained a third value, `待取`: the host no longer folds "a batch
-  finished with messages still queued" into "working", so an interrupted turn stops describing a step
-  that already ended (it used to stay on 处理中 forever, which read as "still running").
-- **Commands that need an idle session now also refuse a `queued` one.** `/back` `/model` `/think`
-  `/handoff` `/migrate` are blocked when the host reports work stacked up without anything running.
-
-### 🐛 Fixed
-
-- **Image models can be taken over and handed back.** The detail screen now shows 出厂 / 自建 from the
-  row itself (`custom`) rather than from the endpoint, offers 「恢复出厂」 for the rows that ship with
-  the app (putting the factory copy back and handing the row back to managed), and offers 「删除」 only
-  for rows that are no longer factory-managed — a factory row's delete was refused by the host, so
-  the button would only have produced an error.
-- **Image models are editable again.** The previous release made every model on a catalog endpoint
-  read-only, image models included — but image models carry no code-only facts (no family, no
-  window, no levels), so the factory rows are now just a first-run seed and belong to the user:
-  the list always offers "new image model", the detail screen is editable and always offers
-  "delete". Text models on catalog endpoints stay read-only.
-- **Catalog models are read-only all the way down.** Their detail screen used to keep ordinary
-  editable fields: you could step in, type, press Enter, and get "this model comes from the built-in
-  catalog" back — a write that was never going to happen, one keystroke late. Those fields are now
-  read-only rows (Enter does nothing, the key hints do not say "edit") with one line saying why,
-  and the reply message and the stale "editing turns it into a custom one" note are gone. Models on
-  your own endpoints are still editable.
-- **An aborted turn can no longer leave the phase line stuck.** It used to say `等待工具返回…`
-  forever when the interrupt landed while a tool was running and messages were queued behind it:
-  the host kept reporting `working` (nothing said otherwise) while nothing was running. With the
-  third state, that frame says `待取 · 收信 开 · 受理 停` and the phase line is simply absent.
-- **The shell hook no longer loses the mistyped command to the CLI's own options.** The function body
-  written into the rc file is now `ai --tui --new -- "$@"`. Without that `--`, words inside the
-  command were parsed as ai's flags: typing `gti --version` printed the CLI's version and never opened
-  the interface, `foo --help` printed help, and a first word of `hook` (`hook install`) actually
-  edited the rc file. A `--` also stops `hook` / `help` / `version` from being read as subcommands,
-  since that check used to look at the first positional argument alone.
-
-  Existing installs pick this up by running `ai hook install` once more: the installed block is
-  compared by content and rewritten in place.
-
-## [1.1.0-alpha.7] - 2026-11-30
-
-### 🐛 Fixed
-
-- **`/version` reports the versions that are actually running.** It used to print the CLI plus the
-  `sdk` and `core` **inlined into this bundle**, which say nothing about a remote host. It now asks
-  the host once (`host.version`) and prints `cli · host · sdk (host side) · core (host side)`; when
-  the host does not answer, those three cells read "unknown" instead of showing the local numbers.
-
-## [1.1.0-alpha.6] - 2026-11-30
-
-> One visible change: the phase line can now tell "still connecting" from "accepted, waiting for the
-> first token". Everything else follows the host's event rename.
-
-### ✨ Added
-
-- **`连接中…` and `等待首字…` are now two different facts.** The assistant placeholder exists before
-  the request is sent, so both phases used to collapse into "waiting for the first token". The session
-  remembers which message the host reported as opened (`agent.request-open`) and the phase line picks
-  between the two; the wording is unchanged.
-
-### 🧹 Changed
-
-- **Event names follow the host**: `start` / `stop` / `kill` / `abort` / `idle` / `working`, the four
-  `inbox-*` switches, `outer-loop-*`, `inner-loop-*`, `tool-*`, `unknown-tool`, `sub-agent-*`,
-  `inbox-*`, `message-*`, `request-ready`, `request-open`, `response-finished`, `denied`, `failed`,
-  `observer-failed`.
-- **`session.pauseInboxOutput` / `resumeInboxOutput`** — the same two switches, named after the queue
-  they belong to.
-
-## [1.1.0-alpha.5] - 2026-11-30
-
-> Two things arrived that the terminal had no surface for: the host's questions became forms, and
-> the host grew MCP elicitation, which raises the same form mid-call. Everything else in this entry
-> is the interface catching up — pickers that scroll, one status bar fact instead of two, one frame
-> per answer instead of one per delta.
-
-### ✨ Added
-
-- **A form panel** — `FormRequest` is drawn field by field (text, number, integer, boolean,
-  single-choice, multi-choice). Two levels: the row is the cursor, Enter opens it, the buttons sit
-  on one line and `←` / `→` moves between them, `[提交]` / `[取消]` at the end. A one-field form
-  submits on Enter without drawing buttons; Esc answers `cancel`, which is what closing a panel
-  means now.
-- **`/form`** — puts every field kind on screen at once, so a change to the panel can be looked at
-  without waiting for a server to raise one.
-- **`/title`** — asks the model to name this session again.
-
-### 🧹 Changed
-
-- **`/model` is two levels**: endpoint first, then the models under it. The configuration centre's
-  model management follows the same order.
-- **`/sessions` follows the host's order** — last activity, not creation time.
-- **A session name shows where it came from**: a placeholder says "new session · time", an archived
-  name carries a word saying so.
-- **The status bar's identity block is model · thinking level.** The "current agent" cell is gone;
-  it repeated what the composer already said.
-- **Streaming renders from a per-turn frame buffer** — one answer no longer re-renders the whole
-  view for every delta.
-- **The sub-agent roster's end criterion** is the delegation tool's result message being final,
-  rather than a timer or a count.
-- **The queue shows each entry's priority**, spelled `high` / `low`.
-- **Pickers scroll** instead of overflowing or truncating.
-- **A bracketed paste is inserted as text**, with `\r\n` and control characters flattened.
-- **Busy commands are gated**: `/model` `/think` `/back` `/handoff` `/migrate` refuse with
-  "unavailable while processing" while this session is running — they change settings the running
-  batch is using.
-- **Alt is not a modifier for shortcuts**; the ones that used it moved to Ctrl.
-- **The hardware cursor is not drawn while streaming** — the position is still reported, and
-  `?25h` is dropped at the layer that writes to the terminal.
-- **The sub-agent panel collapses as soon as it is idle**, and the view returns to the main agent.
-- **The form API follows the host's rename** — `QuestionView` became `FormRequestView`, the
-  session's `questions` became `forms` (with `refreshForms` / `onForm` / `FormSlot`), the screen is
-  `form-request.ts` and the function is `askForm`, and the notice key is `notice.formsReadFailed`.
-  The old `question.*` group is gone from the legacy contract mirror.
-- **A workspace path may start with `~`** — the host expands it against its own home directory, and
-  the prompts no longer claim the path has to be absolute.
-- **The client's language is sent to the host on connect**, in one direction only.
-- **Notices are cleared at the moment of sending**, both levels, including the host's copy.
-
-### 🐛 Fixed
-
-- **A handoff no longer fails on a session that never ran**: the dead session is woken first.
-
-### 🧪 Tests
-
-- The four "sub-agent outcome" cases wait for the frame to be drawn instead of betting on one
-  flush.
-- Each e2e case brings its own free port, so a local host on 8790 is no longer fought over.
-
-## [1.1.0-alpha.4] - 2026-11-23
-
-> `1.0.2` was the last release cut, and everything after it — the move from a program that ran
-> its own agents to the terminal client of a resident host — never reached this file as a whole.
-> The alpha entries that stood here traced the steps along the way; by the release rule the alphas
-> before this one do not count as releases of their own, so this entry carries the whole distance
-> instead: what the CLI is now, set against the program that shipped as `1.0.2`.
->
-> In one line: it no longer carries an execution body of its own. One WebSocket speaks the host's
-> tRPC contract, and the terminal only fetches a fact, assembles the status and draws a frame.
-
-### 🧹 Changed
-
-- **It does not run agents any more.** `1.0.2` called the model in-process, with its own provider
-  SDKs, its own session store and its own configuration centre; now every model call, tool call
-  and sub-agent belongs to `@ai-zen/agents-host`, reached over one WebSocket, and the bundle holds
-  no provider SDK at all. Sessions, messages, the inbox, the gates, handoff and assets are facts
-  the host reports rather than things this program keeps.
-- **The command table was rebuilt around that split** — `/new` `/load` `/sessions` `/ws` (with
-  `new` and `delete`) `/pin` `/back` `/rename` `/editor` `/clear` `/free` `/config` `/model`
-  `/think` `/agent` `/mcp` `/key` `/reload` `/upgrade` `/lang` `/handoff` `/migrate` `/kill`
-  `/delete` `/shutdown` `/help` `/exit`. `/clear` and `/free` are two commands now (one command,
-  one thing: clear the screen, or drop the queue — before, `/clear` did both and neither could be
-  asked for alone), `/save` demoted to an alias of `/rename` because a session is persisted the
-  moment it exists, and `/search` is gone: search belongs to the desktop client.
-- **The two handoff commands differ in consequence, so they have two names.** `/handoff` only
-  writes the document; `/migrate` writes it and swaps memory now, leaving the old memory as an
-  archived session. `/reload` reloads nothing itself either — it asks the host to rediscover
-  tools, skills, MCP servers and sub-agents, since those capability containers live in the host
-  process, and the receipt says how many were picked up and which ones failed.
-- **Nothing about a session lands in this program.** What the client keeps on this machine is a
-  cache and its logs: `cli/connection.json`, `cli/last-workspace.json`, `cli/last-session.json`
-  and `cli/preferences.json` under the data root, plus `logs/cli/`. The database and `config.json`
-  belong to the host and are reachable only through procedures.
-- **Every configuration field writes as it is edited.** There is no global save key and no draft
-  copy to lose; each edit is one procedure call that returns the whole config, so the screen shows
-  what the host has instead of what the client hoped it wrote.
-- **Destructive actions state the price before they take it.** `/delete` names the message count
-  and the asset count that go with the session, `/ws delete` names how many sessions sit under
-  that workspace, and `/kill` names how many entries in the inbox will be voided — and says so
-  plainly when no agent is left to kill and nothing can be voided, rather than quoting a number.
-
-### ✨ Added
+### Added
 
 - **Two run modes that do not mix**, one per process: the interactive interface, and pure stdio
-  where the answer text is the only thing on stdout. A stdio call is one call and one answer —
-  with `--save` it goes through `session.create`, `agent.wake` and `agent.send` and prints the
-  session id on stderr; without it through `session.transient`, so no session row is created and
-  nothing appears in any list.
-- **A message is only sent to a live agent.** Liveness is read first (`agent.alive`, falling back
-  to `agent.wake` when the answer is not already known), so a session whose execution body was
-  stopped or never woken is brought back before the message is posted — instead of the message
-  going into a queue nothing will read.
-- **The interface is fed from host facts**: a five-block status bar (identity, gates, usage, rate,
-  keys), a phase line naming the phases the client can read out of what it has, one tab per
-  sub-agent, and a notice bar in three tones that keeps the four most recent notices — `Alt+X`
-  clears this session's, `Alt+Shift+X` asks once and clears everything. `Ctrl+O` fetches and opens
-  an image of the session, `Ctrl+V` attaches one from the clipboard, and `@` completes a file path
-  from what the host lists for the workspace.
-- **New configuration fields** — the interface language, the auto-title switch, the two interrupt
-  strategies (keep the partial answer in context or drop it; keep the whole batch of tool calls
-  with a reason backfilled for the unfinished ones or drop it), and the tool-output limit.
+  where the answer text is the only thing on stdout and logs go to stderr. A stdio call is one call
+  and one answer — `--save` writes it into a real session (`workspace.ensure`, `session.create`,
+  `session.wake`, then `session.push`) and prints the session id on stderr, without `--save` it goes
+  through `runtime.agent.runOnce` and no session row is created. Exit codes are `0` success, `1`
+  failure after the run started, `2` the command itself was wrong.
+- **A form panel** for `FormRequest` (text, number, integer, boolean, single-choice, multi-choice):
+  the row is the cursor, Enter opens it, the buttons sit on one line, `Esc` answers `cancel`, and a
+  one-field form submits on Enter without buttons; an enum field without a default opens with
+  nothing selected, so "not answered" cannot be mistaken for "answered the first option".
+- **`/low <text>`** sends at low priority, **`/brief`** switches between the brief and detailed
+  display mode and persists it as the `viewMode` setting, **`/title`** asks the model to name the
+  session again, and **`/form`** puts every field kind on screen at once.
+- **`/error`, `/version` and `/upgrade`.** `/error` is a scrollable overlay over the recent
+  failures; `/version` prints the CLI version beside the host, SDK and core versions (read from the
+  running host's status, `unknown` when no host answers); `/upgrade` asks the host to take the
+  highest release tag and, on a local host, returns to the connect screen while the host restarts.
+- **Workspaces**: `/ws` lists, switches, creates and deletes them, and `@` completes a file path
+  from what the host lists for the workspace (`workspace.files`).
+- **The status bar always shows both gates** (`收信` — the input gate — and `受理` — the output
+  gate) and the activity word gained a third
+  value for a `pending` session, so an interrupted turn no longer keeps describing a step that has
+  ended.
+- **`/delete` and `/kill` state the price first**: `/delete` names the messages and assets that go
+  with the session, `/kill` the inbox entries that will be voided, and says so plainly when no agent
+  is left.
 
-### 🐛 Fixed
+### Changed
 
-- **A session row is created with `session.create`, not by sending one message with an empty
-  body.** The old route made the execution body run a request that had nothing to answer, and left
-  an empty message in the history, so every new session paid for a round trip nobody asked for and
-  started with a blank entry in its transcript.
-
-### 🧪 Tests
-
-- **1208 unit cases in 66 files** + 18 e2e cases (1 skipped — it needs a real API key), with
-  `tsc`, `format:check`, the build and `check:imports` all clean: the bundle still contains
-  neither `openai` nor `@modelcontextprotocol/sdk`, and `dist/` has no runtime import of
-  `@ai-zen/agents-client`.
-
-### Renamed
-
-- **Every contract path follows the host's new names**: `api.runtime.agent.*` (including
-  `pauseOutput` / `resumeOutput`), `api.runtime.scope.reload`, `api.config.agents.*`,
-  `api.config.mcp.*`, `api.config.endpoints.*` / `models.*` / `imageModels.*`,
-  `api.config.defaults.update`, `api.config.update`, `session.delete`, `workspace.delete`,
-  `notice.deleteAll` / `notice.delete`, and `runtime.agent.runOnce` where `session.transient`
-  used to be.
-- **The client's own wrappers are named after the paths they call**: `updateModel`,
-  `updateThinkingLevel`, `rewind`, `wake`, `pauseOutput`, `resumeOutput`.
-- **Two words for two things in the interface**: `AgentDefinition` is 助手定义 (the template in the
-  configuration), a live `Agent` is 助手, and a `SubAgent` is 子助手. Switching, naming and listing
-  speak of 助手; creating, editing and deleting speak of 助手定义.
+- **Every setting and configuration edit is one host write as it is edited.** Endpoints, text models
+  and image models go through `models.*`, agent definitions through `config.agents.*`, preferences
+  through `settings.get` / `settings.set`, and each write returns the whole result, so the screen
+  shows what the host has. Model pickers are two levels throughout — endpoint first, then its models
+  — with `Esc` stepping back one level, and `/think` offers whatever the current model lists in
+  `reasoningLevels`.
+- **The interface is fed from host facts**: a status bar, a phase line derived from the session's
+  state and events, the inbox with each entry's priority, a notice bar in three tones, and one
+  overlay stack so a second dialog no longer swallows the first one's answer. `Ctrl+C` aborts while
+  the agent generates, clears a draft and exits on an empty input, `Esc` in the chat screen only
+  means stop, and no `Alt` shortcut exists.
+- **`ai hook install` writes `ai --tui --new -- "$@"`** into `~/.zshrc` or `~/.bashrc`, so a
+  mistyped command reaches the CLI as a message and not as options (`gti --version` no longer prints
+  this CLI's version); existing installs pick the fix up by running `ai hook install` again.
+- **`--server-status` and the connect plan share one address parser**: a value with no scheme is
+  `ws://`, a malformed address exits 2 before anything else happens, and a loopback target without a
+  token reports why instead of asking for one.
 
 ## [1.0.2] - 2026-11-09
 
