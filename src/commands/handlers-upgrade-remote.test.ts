@@ -5,7 +5,7 @@ import { join } from "node:path";
 import {
   App,
   ConfigPlugin,
-  Credentials,
+  CredentialsPlugin,
   DefinitionsPlugin,
   MemoryBlobs,
   MemoryBlobsPlugin,
@@ -17,6 +17,7 @@ import {
   factoryDocuments,
   pathsFor,
   readVersionPin,
+  serviceOf,
   type Paths,
 } from "@ai-zen/agents-sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -63,6 +64,7 @@ async function startHost(at: {
   app.use(new SettingsPlugin());
   app.use(new ConfigPlugin());
   app.use(new DefinitionsPlugin());
+  app.use(new CredentialsPlugin());
   app.use(new UpgradesPlugin({ requestExit: at.onExit }));
   app.use(new TrpcPlugin({ host: "127.0.0.1", port: at.port }));
   await app.start();
@@ -189,7 +191,7 @@ describe("/upgrade：真远端 + 会按 pin 重拉它的启动方式", () => {
     };
 
     await launch(CURRENT);
-    token = new Credentials(running!.app).create("test").token;
+    token = serviceOf(running!.app, "credentials").create("test").token;
     const url = running!.url;
     applyCliEnv(
       resolveCliEnv({
@@ -242,7 +244,7 @@ describe("/upgrade：真远端 + 会按 pin 重拉它的启动方式", () => {
         throw new Error("没有启动方式的一台不该被叫去退出");
       },
     });
-    const token = new Credentials(running.app).create("test").token;
+    const token = serviceOf(running.app, "credentials").create("test").token;
     const url = running.url;
     applyCliEnv(
       resolveCliEnv({

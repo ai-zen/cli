@@ -23,6 +23,10 @@
 
 ### Changed
 
+- **Follows the SDK's plugin split**: `search` and `credentials` are SDK plugins now (`SearchPlugin`,
+  `CredentialsPlugin`), so `app.search` / `app.credentials` are optional and the `search.*` routes come from the
+  search plugin instead of the built-in table. `agents-host` installs both, so the host the CLI talks to keeps its
+  routes and tokens as they were.
 - **Follows the SDK's standard tRPC client**: `openHost` hands back `client` (tRPC's `TRPCClient<HostRouter>`) instead of
   a derived `api`, so call sites read `host.client.session.history.query(...)`; subscriptions use tRPC's observer
   (`{ onData, onError, onComplete }`, returning `{ unsubscribe() }`) and failures are `TRPCClientError` with the host's
