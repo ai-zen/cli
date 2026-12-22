@@ -2,6 +2,14 @@
 
 ### Breaking
 
+- **Follows the SDK's preinstalled plugins.** The twelve domains and the storage pair are plugins the SDK's `App`
+  registers on its own, so a host assembled here no longer `app.use`s `SettingsPlugin`, `ConfigPlugin`,
+  `DefinitionsPlugin`, `SearchPlugin`, `CredentialsPlugin`, `SqliteStorePlugin` or `FileBlobsPlugin`; the tests that
+  assemble an app for themselves pass `without: ["sqlite-store", "file-blobs"]` and then `app.use` the in-memory
+  pair. `host.initialize.modules` — the installed service names — now carries every preinstalled service
+  (`store`, `blobs`, `assets`, `settings`, `config`, `definitions`, `forms`, `models`, `notices`, `sessions`,
+  `workspaces`, `credentials`, `search`) beside the optional ones it already listed, and `serviceOf` reports
+  `<name>-missing` for all of them.
 - **Failure frames are recognised by `data.hostCode` only.** The tRPC `data.code` is its own error key, so
   `failureOf` no longer falls back to it as the host code; a frame without `data.hostCode` is treated as a plain
   error.

@@ -4,14 +4,10 @@ import { join } from "node:path";
 
 import {
   App,
-  ConfigPlugin,
-  CredentialsPlugin,
-  DefinitionsPlugin,
   MemoryBlobs,
   MemoryBlobsPlugin,
   MemoryStore,
   MemoryStorePlugin,
-  SettingsPlugin,
   TrpcPlugin,
   UpgradesPlugin,
   factoryDocuments,
@@ -52,6 +48,7 @@ async function startHost(at: {
   readonly onExit: (code: number) => void;
 }): Promise<RunningHost> {
   const app = new App({
+    without: ["sqlite-store", "file-blobs"],
     paths: at.paths,
     seed: factoryDocuments(),
     versions: { host: at.version, sdk: "test", core: "test" },
@@ -61,10 +58,6 @@ async function startHost(at: {
   });
   app.use(new MemoryStorePlugin(at.store));
   app.use(new MemoryBlobsPlugin(at.blobs));
-  app.use(new SettingsPlugin());
-  app.use(new ConfigPlugin());
-  app.use(new DefinitionsPlugin());
-  app.use(new CredentialsPlugin());
   app.use(new UpgradesPlugin({ requestExit: at.onExit }));
   app.use(new TrpcPlugin({ host: "127.0.0.1", port: at.port }));
   await app.start();
