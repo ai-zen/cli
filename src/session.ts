@@ -10,6 +10,7 @@ import type {
 import { isTRPCClientError } from "@ai-zen/agents-sdk/server-client";
 
 import { SessionMirror } from "./server-client/index.js";
+import { t } from "./i18n/index.js";
 import type {
   HostHandles,
   MessageStream,
@@ -495,7 +496,7 @@ export class ChatSession {
     }
     subscription.unsubscribe();
     if (ended.kind === "lost") return ended.cause;
-    return new Error(`无法订阅会话「${this.sessionId}」：宿主在订阅完成前已关闭该流`);
+    return new Error(t("session.subscribeClosed", { id: this.sessionId }));
   }
 
   private endMirror(accepted: boolean, ended: StreamEnd): void {
@@ -543,7 +544,7 @@ export class ChatSession {
   private requireWorkspaceId(): string {
     const workspaceId = this.mirror.session?.workspaceId;
     if (workspaceId === undefined) {
-      throw new Error(`会话「${this.sessionId}」已不存在（已被删除）：无法读取工作区`);
+      throw new Error(t("session.goneNoWorkspace", { id: this.sessionId }));
     }
     return workspaceId;
   }
@@ -594,7 +595,7 @@ export type WorkspaceReload = Awaited<
 const WAIT_RECHECK_MS = 500;
 
 function disconnectedError(): Error {
-  return new Error("与宿主的连接已断开，该连接将不再接收任何更新");
+  return new Error(t("session.disconnected"));
 }
 
 // 宿主自己拒的错带着 hostCode；没带的那一种是这条连接出了问题（断了或已被判死）

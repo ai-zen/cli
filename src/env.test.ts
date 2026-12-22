@@ -101,7 +101,7 @@ describe("serverUrlError：早期校验（D12）", () => {
 
   it("`--server` 给了却没值 → 一句对症的话，不是「空串不是合法地址」", () => {
     expect(serverUrlError({ aiZenDir: "/tmp/aiz", serverUrl: "" })).toBe(
-      "--server 需要一个地址（示例：--server wss://example.com/ai-zen）",
+      "--server needs an address (for example: --server wss://example.com/ai-zen)",
     );
   });
 });

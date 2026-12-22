@@ -2,6 +2,7 @@ import { ChatSession } from "./session.js";
 import type { SessionState } from "./session.js";
 import type { SessionView } from "@ai-zen/agents-sdk";
 import { failureLogText } from "./failure.js";
+import { t } from "./i18n/index.js";
 import { phaseLine } from "./session-phase.js";
 import type { HostHandles, SessionMirrorSnapshot } from "./server-client/index.js";
 import { recallSession, rememberSession } from "./workspace.js";
@@ -70,13 +71,11 @@ export class SessionRegistry {
   async newSegment(): Promise<string> {
     const current = this.current;
     if (current === null) {
-      throw new Error("当前没有会话：新建会话前需要先进入一个会话");
+      throw new Error(t("sessions.noCurrent"));
     }
     const workspaceId = this.currentWorkspaceId;
     if (workspaceId === null) {
-      throw new Error(
-        `会话「${current.chat.sessionId}」没有关联工作区（该字段为空），无法新建会话`,
-      );
+      throw new Error(t("sessions.noWorkspaceOnSession", { id: current.chat.sessionId }));
     }
     const { session } = await this.host.client.session.create.mutate({ workspaceId });
     await this.openEntry({ sessionId: session.id });
@@ -161,7 +160,7 @@ export class SessionRegistry {
 
     const workspaceId = request.workspaceId;
     if (workspaceId === undefined) {
-      throw new Error("尚未进入工作区：请先使用 /ws 选择工作区（无法从本机推断远端宿主上的目录）");
+      throw new Error(t("sessions.noWorkspaceChosen"));
     }
     if (request.resume === true) {
       const remembered = await recallSession(workspaceId, this.warn);

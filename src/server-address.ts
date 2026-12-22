@@ -2,8 +2,7 @@ import { t } from "./i18n/index.js";
 
 export function normalizeAddress(raw: string): string {
   const text = raw.trim();
-  if (text === "")
-    throw new Error("--server 需要一个地址（示例：--server wss://example.com/ai-zen）");
+  if (text === "") throw new Error(t("server.addressRequired"));
   const withScheme = text.includes("://") ? text : `ws://${text}`;
   let parsed: URL;
   try {

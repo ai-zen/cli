@@ -1,8 +1,8 @@
-import { pathsFor } from "@ai-zen/agents-sdk";
+import { pathsFor, translatorFor } from "@ai-zen/agents-sdk";
 import { connectHost, localToken, readHostFile } from "@ai-zen/agents-sdk/server-client";
 
 import type { CliEnv } from "./env.js";
-import { t } from "./i18n/index.js";
+import { getLocale, t } from "./i18n/index.js";
 import { isLoopbackHost, remoteTokenReason } from "./server-address.js";
 
 export type HostStatus =
@@ -42,7 +42,7 @@ export async function readHostStatus(env: CliEnv): Promise<HostStatus> {
 
   let connected: Awaited<ReturnType<typeof connectHost>>;
   try {
-    connected = await connectHost(url, { token });
+    connected = await connectHost(url, { token, t: translatorFor(getLocale()) });
   } catch (error) {
     return { running: false, reason: sentenceOf(error) };
   }

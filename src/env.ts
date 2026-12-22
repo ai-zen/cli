@@ -26,8 +26,7 @@ export function applyCliEnv(env: CliEnv): void {
 export function cliEnv(): CliEnv {
   if (!current) {
     throw new Error(
-      "CliEnv 尚未设置：生产侧由 CliApp 在启动时设置，用例请使用 src/test-support/temp-dir.ts" +
-        "（或直接调用 applyCliEnv()）。",
+      "CliEnv is not set: production code sets it from CliApp at startup; tests should use src/test-support/temp-dir.ts (or call applyCliEnv() directly)",
     );
   }
   return current;

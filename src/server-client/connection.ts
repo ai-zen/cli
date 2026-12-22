@@ -1,9 +1,10 @@
-import { pathsFor, resolveDataRoot } from "@ai-zen/agents-sdk";
+import { pathsFor, resolveDataRoot, translatorFor } from "@ai-zen/agents-sdk";
 import type { HostRouter, Paths } from "@ai-zen/agents-sdk";
 import { connectHost, ensureHost, localToken } from "@ai-zen/agents-sdk/server-client";
 import type { HostLaunchStage } from "@ai-zen/agents-sdk/server-client";
 import type { TRPCClient, TRPCWebSocketClient } from "@ai-zen/agents-sdk/server-client";
 
+import { getLocale, t } from "../i18n/index.js";
 import { isLoopbackHost, normalizeAddress, remoteTokenReason } from "../server-address.js";
 import { AGENTS_HOST_RANGE } from "../version.js";
 
@@ -41,6 +42,7 @@ export async function openHost(options: OpenHostOptions = {}): Promise<HostHandl
   const entry = options.entry;
   const range = options.range ?? AGENTS_HOST_RANGE;
   const at = await ensureHost(paths, {
+    t: translatorFor(getLocale()),
     ...(entry === undefined ? {} : { entry }),
     ...(range === "" ? {} : { range }),
     ...(options.onStage === undefined ? {} : { onStage: options.onStage }),
@@ -51,8 +53,10 @@ export async function openHost(options: OpenHostOptions = {}): Promise<HostHandl
   const token = options.token ?? localToken(paths.tokenFile);
   if (token === "") {
     throw new Error(
-      `无法连接宿主：数据根「${paths.dataRoot}」下没有本地令牌（${paths.tokenFile}）。` +
-        `本机宿主启动时会写入该文件；若文件不存在，说明这台机器上尚未启动过宿主。`,
+      t("connect.localTokenMissing", {
+        dataRoot: paths.dataRoot,
+        tokenFile: paths.tokenFile,
+      }),
     );
   }
   return await dial(
@@ -110,7 +114,7 @@ async function connectedHostOf(
   token: string,
   goneAfterMs: number = GONE_AFTER_MS,
 ): Promise<Connected> {
-  const { client, socket } = await connectHost(url, { token });
+  const { client, socket } = await connectHost(url, { token, t: translatorFor(getLocale()) });
   let gone = false;
   const stopWatching = watchGone(socket, goneAfterMs, () => {
     gone = true;

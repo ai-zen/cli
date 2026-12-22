@@ -370,7 +370,7 @@ describe("ChatSession：动作各自落到哪一条过程上", () => {
 
     host.emit(SESSION, { sessionUpdate: "_session", session: null });
     const before = host.calls.length;
-    await expect(chat.listWorkspaceFiles()).rejects.toThrow(/已不存在/);
+    await expect(chat.listWorkspaceFiles()).rejects.toThrow(/no longer exists/);
     expect(host.calls).toHaveLength(before);
     chat.dispose();
   });

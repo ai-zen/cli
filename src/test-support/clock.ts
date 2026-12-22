@@ -20,7 +20,8 @@ export async function until(
   const deadline = clock.now() + timeoutMs;
   for (;;) {
     if (check()) return;
-    if (clock.now() > deadline) throw new Error(`等不到：${what}（上限 ${timeoutMs}ms）`);
+    if (clock.now() > deadline)
+      throw new Error(`timed out waiting for ${what} (limit ${timeoutMs}ms)`);
     await clock.wait(pollMs);
   }
 }

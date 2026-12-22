@@ -210,7 +210,7 @@ export class SessionMirror {
       default: {
         // 分派表要与变体一起长：漏一个变体类型上不报错，界面只是少点东西
         const unhandled: never = update;
-        throw new Error(`镜像未处理该事件：${JSON.stringify(unhandled)}`);
+        throw new Error(`the mirror did not handle this event: ${JSON.stringify(unhandled)}`);
       }
     }
   }

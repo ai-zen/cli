@@ -425,4 +425,20 @@ export const zh: Record<string, string> = {
   "hook.uninstalled": "ai hook 已从 {file} 卸载",
 
   "env.badServerUrl": "无效的宿主地址：{endpoint}（需以 ws://、wss://、http:// 或 https:// 开头）",
+
+  "server.addressRequired": "--server 需要一个地址（示例：--server wss://example.com/ai-zen）",
+
+  "connect.localTokenMissing":
+    "无法连接宿主：数据根「{dataRoot}」下没有本地令牌（{tokenFile}）。本机宿主启动时会写入该文件；若文件不存在，说明这台机器上尚未启动过宿主。",
+
+  "cmd.sessionGone": "会话「{id}」已不存在（已被删除）",
+  "session.subscribeClosed": "无法订阅会话「{id}」：宿主在订阅完成前已关闭该流",
+  "session.goneNoWorkspace": "会话「{id}」已不存在（已被删除）：无法读取工作区",
+  "session.disconnected": "与宿主的连接已断开，该连接将不再接收任何更新",
+  "sessions.noCurrent": "当前没有会话：新建会话前需要先进入一个会话",
+  "sessions.noWorkspaceOnSession": "会话「{id}」没有关联工作区（该字段为空），无法新建会话",
+  "sessions.noWorkspaceChosen":
+    "尚未进入工作区：请先使用 /ws 选择工作区（无法从本机推断远端宿主上的目录）",
+  "settings.fieldMissing": "宿主返回的设置中没有字段「{key}」：该字段可能未登记，或当前版本不支持",
+  "settings.badViewMode": "设置「viewMode」的值不是 detailed 或 brief（实际为 {value}）",
 };

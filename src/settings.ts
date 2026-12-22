@@ -2,6 +2,7 @@ import type { SettingRowWithLayer } from "@ai-zen/agents-sdk";
 
 import { parseConfigDocument, type AppConfig, type Preferences, type ViewMode } from "./config.js";
 import { failureLogText } from "./failure.js";
+import { t } from "./i18n/index.js";
 
 // 宿主送来的设置行：过线之后 default 与 value 成了可选格（JSON 那一份），cli 只读这两格
 export type SettingCell = Omit<SettingRowWithLayer, "default" | "value" | "layer"> & {
@@ -44,13 +45,13 @@ export function preferencesOf(rows: readonly SettingCell[]): Preferences {
   const rowOf = (key: string): SettingCell => {
     const row = at.get(key);
     if (row === undefined) {
-      throw new Error(`宿主返回的设置中没有字段「${key}」：该字段可能未登记，或当前版本不支持`);
+      throw new Error(t("settings.fieldMissing", { key }));
     }
     return row;
   };
   const text = (key: string): string => {
     const value = rowOf(key).value;
-    if (typeof value !== "string") throw wrong(key, "字符串", value);
+    if (typeof value !== "string") throw wrong(key, "a string", value);
     return value;
   };
   const viewModeOf = (): ViewMode => {
@@ -58,14 +59,16 @@ export function preferencesOf(rows: readonly SettingCell[]): Preferences {
     if (row === undefined) return "detailed";
     const value = row.value;
     if (value !== "detailed" && value !== "brief") {
-      throw new TypeError(`设置「viewMode」返回的值是「${String(value)}」，应为 detailed 或 brief`);
+      throw new TypeError(
+        `setting "viewMode" came back as ${String(value)}; expected detailed or brief`,
+      );
     }
     return value;
   };
   const idOf = (key: string): string | null => {
     const value = rowOf(key).value;
     if (value === null) return null;
-    if (typeof value !== "string") throw wrong(key, "id 或 null", value);
+    if (typeof value !== "string") throw wrong(key, "an id or null", value);
     return value === "" ? null : value;
   };
   return {
@@ -93,7 +96,7 @@ export async function readViewMode(
     if (row === undefined) return "detailed";
     const value = row.value;
     if (value === "detailed" || value === "brief") return value;
-    throw new Error(`设置「viewMode」的值不是 detailed 或 brief（实际为 ${String(value)}）`);
+    throw new Error(t("settings.badViewMode", { value: String(value) }));
   } catch (error) {
     warn(`无法读取宿主的显示模式设置：${failureLogText(error)}（将按详细模式启动）`);
     return "detailed";
@@ -101,16 +104,16 @@ export async function readViewMode(
 }
 
 function bool(value: unknown, key: string): boolean {
-  if (typeof value !== "boolean") throw wrong(key, "true 或 false", value);
+  if (typeof value !== "boolean") throw wrong(key, "true or false", value);
   return value;
 }
 
 function numberOf(value: unknown): number {
   if (typeof value !== "number" || !Number.isFinite(value))
-    throw wrong("maxToolOutput", "数字", value);
+    throw wrong("maxToolOutput", "a number", value);
   return value;
 }
 
 function wrong(key: string, wanted: string, value: unknown): TypeError {
-  return new TypeError(`设置「${key}」的返回类型为 ${typeof value}，期望：${wanted}`);
+  return new TypeError(`setting "${key}" came back as ${typeof value}; expected: ${wanted}`);
 }

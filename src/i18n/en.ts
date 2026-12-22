@@ -461,4 +461,26 @@ export const en: Record<string, string> = {
 
   "env.badServerUrl":
     "Invalid host address: {endpoint} (must start with ws://, wss://, http:// or https://)",
+
+  "server.addressRequired":
+    "--server needs an address (for example: --server wss://example.com/ai-zen)",
+
+  "connect.localTokenMissing":
+    'Cannot connect to the host: the data root "{dataRoot}" has no local token ({tokenFile}). A host writes that file when it starts; if the file is missing, no host has ever been started on this machine',
+
+  "cmd.sessionGone": 'Session "{id}" no longer exists (it was deleted)',
+  "session.subscribeClosed":
+    'Cannot subscribe to session "{id}": the host closed the stream before the subscription completed',
+  "session.goneNoWorkspace":
+    'Session "{id}" no longer exists (it was deleted): cannot read its workspace',
+  "session.disconnected":
+    "The connection to the host is gone; it will not receive any further updates",
+  "sessions.noCurrent": "There is no current session: enter a session before creating a new one",
+  "sessions.noWorkspaceOnSession":
+    'Session "{id}" has no workspace (that field is empty), so a new session cannot be created',
+  "sessions.noWorkspaceChosen":
+    "No workspace has been entered yet: choose one with /ws first (the directory on a remote host cannot be inferred locally)",
+  "settings.fieldMissing":
+    'The settings returned by the host have no field "{key}": the field may be unregistered, or this version does not support it',
+  "settings.badViewMode": 'The "viewMode" setting is neither detailed nor brief (it is {value})',
 };

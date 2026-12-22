@@ -111,7 +111,7 @@ function textOf(content: AgentNS.MessageContent | undefined): string {
 function rowOf(session: ChatSession): SessionView {
   const view = session.view;
   if (view === null) {
-    throw new Error(`会话「${session.sessionId}」已不存在（已被删除）`);
+    throw new Error(t("cmd.sessionGone", { id: session.sessionId }));
   }
   return view;
 }

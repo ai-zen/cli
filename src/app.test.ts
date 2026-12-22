@@ -305,7 +305,9 @@ describe("显式地址拼错：在启动早期说一句对症的话（D12）", (
   it("`--server` 给了却没值 → 一句「需要一个地址」，不是「空串不合法」", async () => {
     const { app, err, calls } = makeApp(["--server"]);
     expect(await app.run()).toBe(2);
-    expect(err()).toBe("ai: --server 需要一个地址（示例：--server wss://example.com/ai-zen）\n");
+    expect(err()).toBe(
+      "ai: --server needs an address (for example: --server wss://example.com/ai-zen)\n",
+    );
     expect(calls.stdio).toHaveLength(0);
   });
 

@@ -88,13 +88,13 @@ describe("stdio 那一档", () => {
     expect(lastUserText(bench.fake.requests)).toBe(`${INSTRUCTION}\n\n第一行素材\n第二行素材`);
   });
 
-  it("宿主那边失败（模型指到连不上的端点）：退出码非 0、stdout 空、stderr 里有宿主给的那句中文成品句", async () => {
+  it("宿主那边失败（模型指到连不上的端点）：退出码非 0、stdout 空、stderr 里有宿主给的那句成品句", async () => {
     const bench = await makeBench({ unreachable: true });
     const run = await runCli(bench, ["-p", "你好，宿主"]);
 
     expect(run.code).toBe(1);
     expect(run.stdout).toBe("");
-    expect(run.stderr).toContain(`无法连接「${DEAD_ENDPOINT}/chat/completions」`);
+    expect(run.stderr).toContain(`Cannot connect to "${DEAD_ENDPOINT}/chat/completions"`);
   });
 
   it("stdin 为空且没有 -p：退出码非 0，stderr 一句说得清的话，stdout 空", async () => {
@@ -156,7 +156,7 @@ describe("stdio 那一档 / --save", () => {
 
     expect(run.code).toBe(1);
     expect(run.stdout).toBe("");
-    expect(run.stderr).toContain(`无法连接「${DEAD_ENDPOINT}/chat/completions」`);
+    expect(run.stderr).toContain(`Cannot connect to "${DEAD_ENDPOINT}/chat/completions"`);
 
     const saved = /已创建会话：(\S+)/.exec(run.stderr);
     expect(saved).not.toBeNull();

@@ -60,7 +60,9 @@ export function fakeClient(
             ? { mutate: (input?: unknown) => send(path.join("."), "mutate", input) }
             : {
                 subscribe: () => {
-                  throw new Error(`假 client 不订流：${path.join(".")}`);
+                  throw new Error(
+                    `the fake client does not subscribe to streams: ${path.join(".")}`,
+                  );
                 },
               };
       },
