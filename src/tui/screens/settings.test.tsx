@@ -43,26 +43,26 @@ function mount(
   return { ...view, written, onBack };
 }
 
-describe("设置那一屏：一格两行，短名在上、说明在下", () => {
-  it("十一格都在屏上：每一格都有短名与说明", async () => {
+describe("设置那一屏：一格一行，只有短名和值，不印说明", () => {
+  it("十一格都在屏上：短名都在，那一行说明一句都不出现", async () => {
     const { lastFrame, unmount } = mount();
     await waitUntilRenderFlush();
     const frame = lastFrame() ?? "";
     for (const row of settingRows()) {
       expect(frame).toContain(row.title!);
-      expect(frame).toContain(row.label);
+      expect(frame).not.toContain(row.label);
     }
     unmount();
   });
 
-  it("短名那一行也摆着现在的值，说明落在下一行", async () => {
+  it("短名同一行摆着现在的值，说明不上屏", async () => {
     const { lastFrame, unmount } = mount({ settings: [row("autoTitle")] });
     await waitUntilRenderFlush();
-    const lines = (lastFrame() ?? "").split("\n");
+    const frame = lastFrame() ?? "";
+    const lines = frame.split("\n");
     const at = lines.findIndex((line) => line.includes("自动命名"));
     expect(lines[at]).toContain(t("settings.on"));
-    expect(lines[at]).not.toContain("新会话首次回复后是否自动生成会话名称");
-    expect(lines[at + 1]).toContain("新会话首次回复后是否自动生成会话名称");
+    expect(frame).not.toContain("新会话首次回复后是否自动生成会话名称");
     unmount();
   });
 
@@ -81,12 +81,12 @@ describe("设置那一屏：一格两行，短名在上、说明在下", () => {
     await waitUntilRenderFlush();
     const frame = lastFrame() ?? "";
     expect(frame).toContain("例子开关");
-    expect(frame).toContain("某个新加的那一格（用例里编的）");
+    expect(frame).not.toContain("某个新加的那一格（用例里编的）");
     expect(frame).toContain("low");
     unmount();
   });
 
-  it("旧宿主没给短名：那一句说明就当行首摆着", async () => {
+  it("旧宿主没给短名：那一句就当行首摆着", async () => {
     const legacy: SettingRowWithLayer = {
       key: "acmeOld",
       type: "boolean",
@@ -378,7 +378,7 @@ describe("设置那一屏：只有 workspace 的行带那句「来自项目那�
     layer,
   });
 
-  it("混在一张表里：那一句只跟着 workspace 那一行，摆在值下面", async () => {
+  it("混在一张表里：那一句只跟着 workspace 那一行的值同排，不单独占一行", async () => {
     const { lastFrame, unmount } = mount({
       settings: [rowAt("workspace", "acmeA", "甲格"), rowAt("user", "acmeB", "乙格")],
     });
@@ -389,7 +389,8 @@ describe("设置那一屏：只有 workspace 的行带那句「来自项目那�
     const b = lines.find((line) => line.includes("乙格")) ?? "";
     const note = t("settings.fromWorkspace");
     expect(a).toContain("low");
-    expect(lines[at + 1]).toContain(note);
+    expect(a).toContain(note);
+    expect(b).toContain("low");
     expect(b).not.toContain(note);
     unmount();
   });

@@ -60,12 +60,9 @@ function rowTitle(row: SettingCellWithLayer): string {
   return row.title ?? row.label;
 }
 
-function rowDescription(row: SettingCellWithLayer): string | null {
-  const parts = [
-    row.title !== undefined && row.title !== row.label ? row.label : null,
-    row.layer === "workspace" ? t("settings.fromWorkspace") : null,
-  ].filter((part): part is string => part !== null);
-  return parts.length === 0 ? null : parts.join(" · ");
+function rowNote(row: SettingCellWithLayer): string {
+  const value = shownValue(row);
+  return row.layer === "workspace" ? `${value} · ${t("settings.fromWorkspace")}` : value;
 }
 
 function rangeText(row: SettingCellWithLayer): string | null {
@@ -127,7 +124,6 @@ export function SettingsScreen(props: SettingsScreenProps) {
         columns={columns}
         rows={rows}
         title={rowTitle(row)}
-        description={rowDescription(row)}
         warning={failure}
         items={groups.map((group, index) => ({
           label: group.label ?? "",
@@ -156,7 +152,6 @@ export function SettingsScreen(props: SettingsScreenProps) {
         columns={columns}
         rows={rows}
         title={groupLabel ? `${rowTitle(row)} · ${groupLabel}` : rowTitle(row)}
-        description={rowDescription(row)}
         warning={failure}
         items={[...(group?.items ?? []), { label: t("settings.reset"), value: RESET }]}
         onPick={(value) => {
@@ -172,17 +167,13 @@ export function SettingsScreen(props: SettingsScreenProps) {
   if (step.kind === "type") {
     const row = step.row;
     const range = rangeText(row);
-    const description = rowDescription(row);
     return (
       <PromptScreen
         key={row.key}
         columns={columns}
         rows={rows}
         title={rowTitle(row)}
-        details={[
-          ...(description === null ? [] : [description]),
-          ...(range === null ? [] : [range]),
-        ]}
+        details={range === null ? [] : [range]}
         initialValue={row.value === null || row.value === undefined ? "" : String(row.value)}
         error={failure}
         hints={[
@@ -216,8 +207,7 @@ export function SettingsScreen(props: SettingsScreenProps) {
       items={settings.map((row) => ({
         label: rowTitle(row),
         value: row.key,
-        hint: shownValue(row),
-        description: rowDescription(row) ?? undefined,
+        hint: rowNote(row),
       }))}
       onPick={(key) => {
         const row = settings.find((one) => one.key === key);
@@ -251,7 +241,6 @@ function SettingsList(props: {
   columns: number;
   rows: number;
   title: string;
-  description?: string | null;
   items: SelectItem<string>[];
   notice?: string | null;
   said?: string | null;
@@ -259,8 +248,7 @@ function SettingsList(props: {
   onPick: (value: string) => void;
   onCancel: () => void;
 }) {
-  const { columns, rows, title, description, items, notice, said, warning, onPick, onCancel } =
-    props;
+  const { columns, rows, title, items, notice, said, warning, onPick, onCancel } = props;
   const { setCursorPosition } = useCursor();
   setCursorPosition(undefined);
   useInput((char, key) => {
@@ -269,7 +257,6 @@ function SettingsList(props: {
 
   const headerRows: Row[] = [
     ...textRows(title, columns, theme.highlight, true),
-    ...(description ? textRows(description, columns, theme.dim) : []),
     ...(notice ? textRows(notice, columns, theme.dim) : []),
     ...(said ? textRows(`✔ ${said}`, columns, theme.ok) : []),
     ...(warning ? textRows(`✖ ${warning}`, columns, theme.error) : []),
