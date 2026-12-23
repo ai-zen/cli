@@ -1,81 +1,82 @@
 # Interface
 
-One terminal window, laid out from the bottom up: the input row is pinned to the bottom and the transcript takes the remaining height. The frame height always equals the number of terminal rows — the layout computes its row budget before rendering instead of relying on wrapping at render time.
+The interface occupies one terminal window, arranged from the bottom up: the input box is fixed at the bottom and the session transcript takes the remaining height. The frame height always equals the number of terminal rows: the layout calculates its row count before rendering rather than relying on wrapping at render time.
 
-## From the bottom up
+## Layout (from bottom up)
 
 | Position | Area | Content |
 |---|---|---|
-| Bottom | Status bar | Identity, usage and key hints in three blocks. When the width is short a whole block moves to the next line rather than being cut in half |
-| Above it | Input area | A hint row and the input row. The hint follows the state: `Enter send · Ctrl+J newline · / commands · PgUp history`; while there are notices it gains one more sentence: `Ctrl+X clears this session's notices · Ctrl+G clears all` |
-| Above it | Inbox area | Entries the agent has not taken yet, prefixed "queued". Only the first two are shown; the rest collapse into "and N more" |
-| Above it | Phase row | What the agent is doing |
-| Above it | Bottom menu | Command candidates while typing `/`, file candidates while typing `@`; both use this block |
-| Above it | Attached images | How many pasted images are waiting to be sent |
-| Above it | Notice bar | Failures, hints, command results. Notices stay out of the transcript; `Ctrl+X` clears this session's, `Ctrl+G` clears all — that hint sits in the key-hint row under the input, not in the notice bar |
-| Rest | Transcript | The messages themselves, scrollable |
+| Bottom | Status bar | Model and thinking level, gate indicators (`inbox` / `taking`, each `open` or `paused`), usage and rate, and keyboard hints. When the width is insufficient, a whole block moves to the next line rather than being split |
+| Above it | Input area | A hint row and an input row. The hint row changes with the state: `Enter send · Ctrl+J newline · / commands · PgUp history` when ready, `Esc interrupts · PgUp for history` while generating, `Ctrl+R resumes taking input · Enter sends · PgUp for history` while output is paused, and `↕ browsing history · PgUp/PgDn pages · sending jumps back to the bottom` while reviewing history; when notices are present, `Ctrl+X clears this session's notices · Ctrl+G clears all` is appended at the end |
+| Above it | Inbox area | Entries the Agent has not yet taken, prefixed `pending`. When the entries take more than three lines, only the first two are shown and one further line reports `{n} more waiting` |
+| Above it | Phase row | The operation the Agent is currently performing |
+| Above it | Bottom menu | Command candidates when `/` is entered and file candidates when `@` is entered; both share this area |
+| Above it | Attached images bar | The number of pasted images waiting to be sent |
+| Above it | Notice bar | Failures, hints and command results. Notices never enter the session transcript; `Ctrl+X` clears this session's notices and `Ctrl+G` clears all notices (the corresponding key hints are shown in the hint row below the input, not in the notice bar) |
+| Remaining | Session transcript | Message content, scrollable for review |
 
-Phase row values: working, connecting, waiting for the first token, thinking, calling tool…, waiting for the tool…, streaming, handing off (no tool names).
+Phase row values: `Working…`, `Connecting…`, `Awaiting first token…`, `Thinking…`, `Calling tool…`, `Waiting for the tool…`, `Streaming…`, `Handing off…` (tool names are not shown).
 
-Status bar usage block: `this call N tok`, `total N tok`, `avg N tok/s`.
+The usage section of the status bar shows `this answer {n}` (shown as `context {n}%` when the model declares a context window) and `total {n}`; while generating it shows the live rate `⚡ {rate}`, and when idle the average rate `⚡ avg {rate}`, in tok/s.
 
-## Keys
+## Keyboard shortcuts
 
 ### Input
 
-| Key | Effect |
+| Key | Function |
 |---|---|
 | `Enter` | Send |
 | `Ctrl+J` | Newline |
-| `Ctrl+V` / `⌘V` | Paste. If the clipboard holds an image it is attached to the message, otherwise the text is pasted |
-| `Ctrl+S` | Stash the current draft; restore it when the draft is empty |
-| `Ctrl+A` / `Ctrl+E` | Start of line / end of line |
-| `Ctrl+U` / `Ctrl+K` / `Ctrl+W` | Delete to line start / line end / previous whitespace |
+| `Ctrl+V` / `⌘V` | Paste. When the clipboard contains an image, it is attached to the message; otherwise the text is pasted |
+| `Ctrl+S` | Stash the current draft; when the draft is empty, restore the stashed draft |
+| `Ctrl+A` / `Ctrl+E` | Move to the start / end of the line |
+| `Ctrl+U` / `Ctrl+K` / `Ctrl+W` | Delete to the start of the line / to the end of the line / to the previous whitespace |
 | `Ctrl+Backspace` / `Ctrl+Delete` | Delete the previous / next word |
-| `Ctrl+Y` | Yank back what was just deleted |
+| `Ctrl+Y` | Restore the most recently deleted content |
 | `Ctrl+_` or `Ctrl+Shift+-` | Undo the last input edit |
 | `Ctrl+P` / `Ctrl+N` | Previous / next history entry; switches candidates while a menu is open |
-| `Ctrl+C` | While generating: abort this request. Idle with a draft: clear the input. Empty input: exit |
-| `Ctrl+D` | With a draft: delete the character after the cursor. Empty draft: press twice to exit |
+| `Ctrl+C` | While generating: abort the current request. While idle with a draft: clear the input. With empty input: exit |
+| `Ctrl+R` | Resume accepting input while the output gate is closed (the hint row shows `Ctrl+R resumes taking input`) |
+| `Ctrl+D` | With a draft: delete the character after the cursor. With an empty draft: press twice to exit |
 
-### Looking back and the screen
+### Review and display
 
-| Key | Effect |
+| Key | Function |
 |---|---|
-| Wheel | Scroll line by line |
-| `PgUp` / `PgDn` | Page up / down. Some terminals keep these keys for their own scrollback; `Ctrl+B` / `Ctrl+F` do the same |
-| `Ctrl+L` | Clear the screen (display only, messages untouched) |
-| `Ctrl+O` | Pick an image from this session and open it with the system's default program |
-| `Ctrl+X` / `Ctrl+G` | Clear this session's notices / clear all notices (the latter asks for confirmation) |
-| `Esc` | Resume output that was paused; during a handoff, abandon it and restore the state from before |
+| Mouse wheel | Scroll line by line |
+| `PgUp` / `PgDn` | Page up / down. Some terminals reserve these keys for their own scrollback; `Ctrl+B` / `Ctrl+F` can be used instead |
+| `Ctrl+L` | Clear the screen (clears the display only; messages are unaffected) |
+| `Ctrl+O` | Select an image from this session and open it with the system's default program |
+| `Ctrl+X` / `Ctrl+G` | Clear this session's notices / clear all notices (the latter requires confirmation) |
+| `Esc` | While a handoff is in progress: abandon the handoff and restore the state from before it. While generating: abort the current request. Otherwise, in order: close the `@` candidate menu, clear attached images, clear the input and return to the bottom of the transcript |
 
-With the kitty keyboard protocol, `⌘[` / `⌘]` page and `⌘;` / `⌘'` scroll by line.
+When the terminal supports the kitty keyboard protocol, `⌘[` / `⌘]` page and `⌘;` / `⌘'` scroll by line.
 
-There are no `Alt` shortcuts. `Alt` is claimed by terminal emulators, shells, tmux and input methods, and the same combination can mean two different things on two machines; application-level actions live on `Ctrl` only.
+The interface does not provide `Alt` shortcuts. `Alt` combinations are commonly claimed by terminal emulators, shells, tmux and input methods, and the same combination may behave differently on different machines; application-level actions use `Ctrl` only.
 
-## While busy
+## Behaviour while the Agent is running
 
-While the agent runs you can still type, but only two kinds of keys do anything: abort (`Ctrl+C`) and looking back (scrolling, paging). Nothing you send is lost — it goes into the inbox and is taken once the current batch finishes.
+While the Agent is running, you can still type in the input box, but only two kinds of keys take effect: aborting (`Ctrl+C`) and reviewing (scrolling, paging). Content that has been sent is not lost: it enters the inbox area and is taken once the current answer finishes.
 
-Commands that need an idle agent (`/model`, `/think`, `/back`, `/handoff`, `/migrate`) are refused while it runs, with "unavailable while processing": they change settings the session is currently using, and swapping the model or thinking parameters mid-run makes tool call formats mismatch.
+Commands that require an idle session (`/model`, `/think`, `/back`, `/handoff`, `/migrate`) are refused while the session is running, reporting "unavailable while busy": these commands modify settings that the session is currently using, and changing the model or thinking parameters mid-run would make tool-call formats inconsistent.
 
 ## Overlays
 
-Three kinds of overlay sit on top of the transcript and share the same layout budget:
+The following overlays are drawn above the session transcript and share the same layout space:
 
-- **Pickers**: model, session, workspace, thinking level, command and file candidates. `↑↓` select, `Enter` confirms, `Esc` cancels
-- **Forms**: an MCP server asking for parameters, or the handoff executor form. `↑↓` moves between fields, `←→` changes a choice, space toggles a checkbox, `Enter` submits, `Esc` closes. Field types are text, email, single choice, multiple choice, number, integer, boolean
-- **Confirmations**: irreversible actions such as clearing all notices or upgrading the host
+- **Pickers**: models, sessions, workspaces, thinking effort, command candidates and file candidates. Use `↑↓` to select, `Enter` to confirm and `Esc` to cancel
+- **Forms**: shown when an MCP server requires additional parameters, or when asking how to perform a handoff. Use `↑↓` to switch fields, `←→` to switch options, space to toggle a checkbox, `Enter` to submit and `Esc` to close. Field types include text, number, integer, boolean, single-choice and multi-choice; a text field can carry format validation for email, URL, date and date-time
+- **Confirmations**: irreversible operations such as clearing all notices or upgrading the host require confirmation
 
-`/form` lays out one of every field type at once, for checking rendering and keys.
+`/form` displays every type of form field at once, for checking rendering and key bindings.
 
-## Two details inside the transcript
+## Session transcript details
 
-- The tool-call line carries **no `⚙` prefix** — only the tool name and a summary of its result.
-- The virtual cursor in the input is a background colour on the character (not an inverted block), and the input is no longer cut with `…`: a line that does not fit wraps to the next one.
+- Tool call lines have **no `⚙` prefix**; they show only the tool name and a summary of its result.
+- The virtual cursor in the input box uses the character's background colour (not an inverted block); input content is no longer truncated with `…`, and a line that does not fit wraps to the next line.
 
-Delegation goes through sub-sessions only (switched from `/sessions`): there are no sub-agent columns and no agent-tabs layer.
+Delegation is performed only through sub-sessions (switched in `/sessions`): the interface does not provide sub-agent panes and has no agent-tabs layer.
 
-## Where it ends and the transcript begins
+## Boundary with notices
 
-Notices, command receipts and log warnings never enter the message list: they are "what is happening right now", not conversation content. Clearing them does not affect the session; on reconnect the host's notice table fills in the failures and threshold crossings that happened meanwhile.
+Notices, command receipts and log warnings never enter the message list: they represent events in the present and are not part of the conversation. Clearing notices does not affect the session; upon reconnection, the host's notice table fills in the failures and threshold crossings that occurred during the period.

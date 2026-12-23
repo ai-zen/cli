@@ -1,14 +1,14 @@
 # AI-Zen CLI Documentation
 
-`@ai-zen/cli` is the terminal client for an AI-Zen host. The pages follow the order of use: connect, understand the interface, learn the commands, change the configuration.
+`@ai-zen/cli` is the terminal client for an AI-Zen host. The pages below follow the order of the main tasks — connecting to a host, the interface, commands, configuration, pipelines and troubleshooting — so you can go directly to the page you need.
 
 | Page | Contents |
 |---|---|
-| [Getting started](getting-started.md) | Install, the connect screen, the two run modes, the first message, exiting and exit codes |
-| [Interface](interface.md) | Every area from the bottom up, all key bindings, behaviour while busy, three overlays |
-| [Commands](commands.md) | 32 commands grouped by purpose; the three scopes; two command attributes |
-| [Configuration](configuration.md) | The configuration centre, three-level model resolution, thinking levels, the two thresholds, MCP, language |
-| [Pipeline and hooks](pipeline.md) | The output contract and exit codes of a one-shot call; the shell hook |
-| [Troubleshooting](troubleshooting.md) | Cannot connect, commands refused, capabilities not taking effect, keys ignored, logs, upgrades |
+| [Quick start](getting-started.md) | Installation, the connect screen, the run modes, the first conversation, exiting and exit codes |
+| [Interface](interface.md) | Layout of the interface areas, all keyboard shortcuts, behaviour while the Agent is running, overlays |
+| [Commands](commands.md) | Command groups and descriptions; the three scopes; command attributes |
+| [Configuration](configuration.md) | Configuration storage locations, the three-level model resolution, thinking effort, the handoff and guard thresholds, MCP servers, interface language |
+| [Pipeline and hooks](pipeline.md) | Output contract and exit codes of one-shot calls; the shell command-not-found hook |
+| [Troubleshooting](troubleshooting.md) | Cannot connect to a host, refused commands, capabilities not taking effect, unresponsive keys, logs and upgrades |
 
-The client does not call models and does not store sessions: sessions, history and model configuration all live on the host side. That part is documented with `@ai-zen/agents-host`.
+The client does not call models and does not store session data: sessions, history and model configuration are all kept on the host side. For those topics, please refer to the documentation for `@ai-zen/agents-host`.

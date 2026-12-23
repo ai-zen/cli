@@ -1,85 +1,85 @@
-# Getting started
+# Quick start
 
-`@ai-zen/cli` is the terminal client for an AI-Zen host. It does not call models itself and does not store sessions: sessions, history and model configuration live on the host. The client connects, renders and sends commands.
+`@ai-zen/cli` is the terminal client for an AI-Zen host. The client itself does not call models and does not store session data: sessions, history and model configuration are all kept on the host side, and the client is responsible for connecting, rendering the interface and sending commands.
 
 ## Requirements
 
 - Node.js 24 or newer
-- A reachable host (`@ai-zen/agents-host`), local or remote
-- An OpenAI-compatible endpoint key, configured on the host side
+- A reachable host (`@ai-zen/agents-host`), either on this machine or remote
+- A key for an OpenAI-compatible endpoint, configured on the host side
 
-## Install and start
+## Installation and startup
 
 ```bash
 npm i -g @ai-zen/cli
 ai
 ```
 
-Three equivalent names are registered in `bin`: `ai`, `aiz`, `zen`. To build from source: `cd cli && npm run build`, entry point `dist/index.js`.
+Three command names are equivalent: `ai`, `aiz` and `zen`. To build from source, run `npm run build` in the `cli` repository; the entry file is `dist/index.js`.
 
-Startup lands on the connect screen:
+Startup opens the connect screen first:
 
-| Item | What it does |
+| Option | Description |
 |---|---|
-| Local | Make sure a host is running on this machine and connect to it. If the host is not installed it is downloaded first, and started if necessary; the interface shows download and startup progress |
-| Remote | Enter a host address and an access token |
+| Local | Start the host on this machine and connect to it. If the host is not yet installed, it is downloaded first and started when necessary; the interface shows download and startup progress |
+| Remote | Enter the host address and access token |
 
-`↑↓` selects, `Enter` confirms, `Esc` exits. The address may be `wss://example.com/ai-zen` or `10.0.0.5:8790`; with no scheme it is treated as `ws://`. An empty token means the local host's token, which is generated when the host starts and written to `<data root>/v2/run/token`.
+Use `↑↓` to select, `Enter` to confirm and `Esc` to exit. The address may be entered as `wss://example.com/ai-zen` or `10.0.0.5:8790`; when no scheme is given, it is treated as `ws://`. Leaving the token empty means using the local host's token. That token is generated automatically when the host starts and is stored at `<data root>/v2/run/token`.
 
-The host it starts is a **background** process: `agents-host serve` only makes sure the app of this data root is running and then exits 0; the body is the internal `agents-host app` subcommand. The host therefore does not occupy this terminal, and its log lands in `<data root>/v2/logs/app.log`. One data root holds one app (`<data root>/v2/run/app.lock`); a second one refuses to start and names the pid that holds it.
+The host started this way runs as a **background** process: `agents-host serve` only ensures that the App for that data root is running and then exits with code 0; the service itself is provided by the internal `agents-host app` subcommand. The host therefore does not occupy the current terminal, and its log is written to `<data root>/v2/logs/app.log`. Each data root can run only one App (lock file: `<data root>/v2/run/app.lock`); a second instance is rejected immediately, and its message gives the process ID holding the lock.
 
-An explicit target skips this screen:
+When the connection target is already known, you can skip the connect screen:
 
 ```bash
 ai --server ws://192.168.1.10:8790
 ```
 
-## Two modes
+## Run modes
 
-One process takes exactly one of them:
+A single process is always in exactly one of the following modes:
 
-| Invocation | Mode |
+| Invocation | Run mode |
 |---|---|
-| With positional arguments, or stdin / stdout is not a TTY | Pure stdio: one call, only the final assistant text on stdout, logs and progress on stderr |
-| No arguments and both stdin and stdout are TTYs, or `--tui` | Interactive interface |
+| With positional arguments, or when stdin / stdout is not a TTY | Pure stdio mode: a one-shot call that writes only the final assistant text to stdout, with logs and progress on stderr |
+| With no arguments and both stdin / stdout as TTYs, or with `--tui` | Interactive interface mode |
 
 ```bash
-ai "which build scripts does this repo use"   # one call, nothing persisted
-ai --save "read src and summarise it"         # one call, written into a real session
-ai --new                                     # open the interface on a new session
+ai "which build scripts does this repository use"   # one-shot call, not written to the database
+ai --save "read src and write a summary"             # one-shot call, saved as a regular session
+ai --new                                             # open the interface with a new session, without resuming the last one in this directory
 ```
 
-`--tui` demands the interface; when the terminal cannot provide it the command fails instead of degrading to stdio.
+`--tui` explicitly requests the interactive interface. If the terminal does not support it, the command exits with an error instead of falling back to stdio mode.
 
-## Inside the interface
+## Entering the interface
 
-Type in the input row at the bottom. `Enter` sends, `Ctrl+J` inserts a newline, `/` opens the command menu, `@` opens file completion, `PgUp` looks back through history.
+Type directly in the input box at the bottom of the screen. Press `Enter` to send and `Ctrl+J` for a newline. Entering `/` opens the command menu, entering `@` opens file completion, and pressing `PgUp` reviews the history.
 
-A session works in a workspace directory. The first time you enter a directory the interface asks you to pick a workspace — that directory is where the agent works, and both `@` completion and tool paths are relative to it.
+A session corresponds to a workspace directory on the host. The first time you enter a directory, the interface asks you to select a workspace. The workspace is the directory in which the session performs its tasks; both `@` completion and tool relative paths are based on it.
 
 ## Exiting
 
 | Action | Result |
 |---|---|
-| `Ctrl+D` twice | Exit the program; the host keeps running |
-| `/exit` (alias `/quit`) | Same |
+| Press `Ctrl+D` twice | Exit the program; the host keeps running |
+| `/exit` (alias `/quit`) | Same as pressing `Ctrl+D` twice |
 | `/shutdown` | Shut the host down and return to the connect screen |
 
-Exiting does not affect sessions: the history is on the host, and returning to the same directory picks up the session that was last open.
+Exiting the program does not affect sessions: history is stored on the host, and the next time you enter the same directory, the session last opened there is resumed.
 
 ## Exit codes
 
-| Code | Meaning |
+| Exit code | Meaning |
 |---|---|
-| `0` | Success (including `--help`, `--version`, `hook` usage output, and `--server-status` when the host is running) |
-| `1` | Failure after the run has started: a model error, `--server-status` finding nothing running, an unknown `hook` sub-action |
-| `2` | The command itself was wrong: `--tui` without a TTY, a malformed `--server` address, no input in stdio mode |
+| `0` | Success (including `--help`, `--version`, the `hook` usage message, and `--server-status` when it detects that the host is running) |
+| `1` | A runtime failure: a model error, `--server-status` detecting that the host is not running, or an unrecognized `hook` subcommand |
+| `2` | An invocation error: `--tui` specified but the terminal is not a TTY, a malformed `--server` address, or no input in pure stdio mode |
 
-Scripts rely on this split: `1` is runtime failure, `2` is misuse.
+Scripts can rely on this distinction: `1` indicates a runtime failure and `2` an invocation error.
 
-## Next
+## Next steps
 
-- Areas of the interface and key bindings: [Interface](interface.md)
-- Every command: [Commands](commands.md)
-- Configuration centre, models and thinking levels: [Configuration](configuration.md)
+- Interface layout and keyboard shortcuts: [Interface](interface.md)
+- All commands: [Commands](commands.md)
+- Configuration storage, models and thinking effort: [Configuration](configuration.md)
 - Pipeline usage and the shell hook: [Pipeline and hooks](pipeline.md)

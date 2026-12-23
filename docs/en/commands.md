@@ -1,91 +1,94 @@
 # Commands
 
-Type `/` to open the candidate menu, `/help` to list everything. Commands are a client concept: the host has one method table and does not know names such as `/back` or `/pin`.
+Enter `/` to open the candidate menu and `/help` to list all commands. Commands are handled by the client: the host provides only a method table and does not recognize command names such as `/back` or `/pin`. `/mcp`, `/handoff`, `/migrate` and `/upgrade` appear in the command list only when the host provides the corresponding capability (`mcp` / `handoff` / `upgrades`).
 
 ## Sessions
 
 | Command | Effect |
 |---|---|
-| `/new` | Create a session |
+| `/new` | Create a new session |
 | `/load` | Open a saved session; `--all` spans workspaces |
-| `/sessions` (`/ps`) | List sessions and switch; `--all` spans workspaces |
-| `/ws` | Workspaces: list, switch, create, delete |
+| `/sessions` (`/ps`) | List sessions and switch between them; `--all` spans workspaces |
+| `/ws` | Workspaces: list, switch, create and delete |
 | `/pin` | Pin or unpin the current session |
 | `/rename <name>` (`/save`) | Rename the current session |
-| `/title` | Ask the model for a fresh name for this session |
-| `/back` (`/revert`) | Take back the last user message so it can be edited and resent |
-| `/kill` | Terminate this session's agent, keeping the history |
-| `/delete` | Delete this session, messages and assets included |
+| `/title` | Have the model give the session a new name |
+| `/back` (`/revert`) | Take back the last message so it can be edited and sent again |
+| `/kill` | Terminate the current session's Agent while keeping its history |
+| `/delete` | Delete the current session, including its messages and assets |
 
-`/new`, `/load`, `/sessions` and `/ws` do not interrupt a running session: switching changes the view while the previous session keeps running in the background.
+`/new`, `/load`, `/sessions` and `/ws` do not interrupt a running session: switching views does not interrupt the original session, which continues to run in the background.
 
-`/kill` and `/delete` differ in what they keep: the first only terminates the agent, leaving the session row and history to be woken again; the second removes the row, the messages and the assets, and cannot be undone.
+`/kill` and `/delete` differ in whether data is retained: `/kill` only terminates the Agent, keeping both the history and the session record available after the next wake; `/delete` removes the session record, messages and assets, and cannot be undone.
 
-`/rename` writes the name field of the session row; `/title` asks the model to read the conversation and propose one. Automatic naming happens only after the first answer, so a later name has to be requested.
+`/rename` modifies the name field in the session record; `/title` has the model read the current conversation and rename the session. Automatic naming runs only after the first answer finishes; to change the name afterwards, use `/title` or `/rename`.
 
 ## Runtime control
 
 | Command | Effect |
 |---|---|
-| `/clear` | Clear the screen (display only) |
+| `/clear` | Clear the screen (clears the display only) |
 | `/free` | Clear the inbox (messages not yet sent) |
-| `/low <text>` | Deliver the text at **low priority**: taken after the current round finishes, behind normal deliveries |
-| `/brief` | Toggle **brief / detailed** display (persisted as the host setting `viewMode`, so it survives restarts): the brief mode collapses thinking and tool calls into single echo lines and leaves one summary line when the round ends |
-| `/handoff` | Write a handoff document without swapping memory |
-| `/migrate` | Write a handoff document and swap memory (old memory archived) |
+| `/low <text>` | Send the text at **low priority**: it is taken only after the current answer finishes, behind normal messages |
+| `/brief` | Toggle the **brief / detailed** display modes (written to the host setting `viewMode`, retained across restarts): brief mode collapses thinking and tool calls into single echo lines and leaves one summary line when the round ends |
+| `/handoff` | Write the handoff document only, without switching context |
+| `/migrate` | Write the handoff document and switch to a new context |
 
-`/clear` and `/free` are two different things: one clears the display, the other clears the queue. They used to be one command and are now separate — "the screen lost something" and "the message I sent is still waiting" are different expectations.
+`/clear` and `/free` serve different purposes: the former clears the display, while the latter clears messages that have not yet been sent.
 
-`/handoff` and `/migrate` are the two kinds of handoff. The first treats the document as an export and leaves memory alone; the second swaps after writing, making the old memory a separate archived session.
+`/handoff` and `/migrate` correspond to two handoff methods: the former only exports the document and does not switch context; the latter switches context after writing the document and saves the original context separately as an archived session.
 
 ## Configuration and models
 
 | Command | Effect |
 |---|---|
-| `/config` | Configuration centre: endpoints, models, agent definitions |
-| `/model` | Switch model: this session / agent definition / global |
-| `/think` (`/effort`) | Switch thinking level |
-| `/agent` | Set the default agent definition (new sessions only) |
+| `/config` | Open the configuration centre: endpoints, models and agent definitions |
+| `/model` | Switch the model: this session / agent definition / global |
+| `/think` (`/effort`) | Switch thinking effort |
+| `/agent` | Set the default agent definition (affects new sessions only) |
 | `/key` | Set an endpoint's API key |
-| `/mcp` | Manage MCP servers: add, remove, edit, enable, disable |
+| `/mcp` | Manage MCP servers: add, remove, edit, enable and disable |
 | `/lang` | Switch the interface language |
 
-`/model` has three scopes, matching the runtime's three-level resolution:
+`/model` provides three scopes, corresponding to the three-level runtime resolution:
 
-| Scope | Written to | Affects |
+| Scope | Written to | Effect |
 |---|---|---|
-| This session | The session row's `modelId` | This session only |
-| Agent definition | The definition's `modelId` | Every future session of that agent |
-| Global | `defaultModel` in `settings.json` (the settings-domain field) | The fallback for agents with no bound model |
+| This session | The session record's `modelId` | This session only |
+| Agent definition | The agent definition's `modelId` | All future sessions of that Agent |
+| Global | `defaultModel` in `settings.json` (settings-domain field) | The fallback for Agents with no bound model |
 
-`/think` levels come from `reasoningLevels` on the effective model's row: whatever levels that row lists are the levels you can pick. Choosing "follow model default" clears `modelParams.reasoningLevel`; a row with no off level (some models always think) has no off level.
+`/think` changes the level for this session by default (written to the session record's `thinkingLevel`; choosing "follow model default" clears that field); with `-a` / `--agent` it changes `modelParams.reasoningLevel` on the agent definition instead. When resolving request parameters, the host reads the session's `thinkingLevel` together with the model's `defaultParams.reasoningLevel`; see "Context and models" in the host documentation for the exact rules.
 
-`/agent` and the "agent definition" scope of `/model` are not the same thing: the first changes which definition new sessions default to and leaves the current session alone; the second changes the model this session uses.
+The available levels come from the `reasoningLevels` field of the currently effective model: whichever levels that field lists are the levels you can choose. If that field contains no off level (for example, for some models that always think), there is no off level to choose.
+
+The `/agent` command and the "agent definition" scope of `/model` serve different purposes: `/agent` changes the default agent definition used by new sessions and does not affect the current session; `/model` changes the model used by the current session.
 
 ## Other
 
 | Command | Effect |
 |---|---|
 | `/reload` | Reload tools, skills and MCP servers |
-| `/upgrade` | Upgrade the host to the highest version among the release tags |
-| `/version` | Show host-side SDK / Core and the host version |
+| `/upgrade` | Select the highest version among the release tags and upgrade the host |
+| `/version` | Show the versions of the CLI, the host, and the host-side SDK and Core |
+| `/error` | Show the step, original message and category of the most recent failure |
 | `/help` | Show help |
-| `/form` | Debug: lay out one of every form field |
+| `/form` | Debugging: display every type of form field |
 | `/editor` | Compose a long message in an external editor |
 | `/shutdown` | Shut the host down and return to the connect screen |
 | `/exit` (`/quit`) | Exit the program without shutting the host down |
 
-`/upgrade` upgrades the host, not the client: it asks the release tags for the highest version, compares, confirms, then has the host record the version for its next start and exit because of the upgrade; installing and starting are up to whatever launched it. Other clients on this machine (including the desktop app) disconnect meanwhile. Sessions and history are in the database and survive the restart, but the request that was in flight is interrupted.
+`/upgrade` upgrades the host rather than the client. The command queries the highest version among the release tags; after confirmation, the host records the version for its next start and exits to perform the upgrade, while package installation and startup are handled by the launch method. During this period, other clients on this machine (including the desktop app) disconnect. Sessions and history are stored in the database and remain after the restart, but a request in progress is interrupted.
 
-`/reload` is what you use after adding files to a capability directory or editing `mcp.json`. Automatic refresh on the host side is governed by `autoRefreshTools`; when that is `off`, this command is the only way to make new capabilities take effect.
+After adding files to a capability directory or modifying `mcp.json`, run `/reload` to make them take effect. Automatic refresh on the host side is controlled by `autoRefreshTools`; when it is `off`, only this command can make new capabilities take effect.
 
-`/version` prints four cells on one line: CLI, host, and the host-side SDK and Core. The last three come from the host's handshake reply (`host.initialize`'s `versions`) and describe **what that machine is actually running** — a remote host runs different packages from the ones inlined into the client. When the host does not answer, those cells read "unknown" rather than the client's own numbers.
+`/version` prints the CLI, host, and host-side SDK and Core versions on one line. The last three come from the host's handshake reply (`versions` of `host.initialize`) and represent the **versions actually running on that machine**; a remote host may run packages different from those built into the client. When they cannot be obtained from the host, they are displayed as `unknown` rather than being replaced by the client's built-in versions.
 
-## Two command attributes
+## Command attributes
 
-Each command carries two attributes that change its behaviour:
+Each command in the command tables carries the following attributes, which control its behaviour:
 
-- **Needs idle** (`/model`, `/think`, `/back`, `/handoff`, `/migrate`): refused while the session is running, with "unavailable while processing". They change settings this session is using, and swapping them mid-run either breaks tool call formats or is rejected by the host immediately
-- **Blocks input** (`/title`, `/handoff`, `/migrate`): the host calls a model for tens of seconds during these. The input row is held for that period; otherwise you would assume nothing happened, keep typing, and the keys would be swallowed into a hidden buffer
+- **Needs idle** (`/model`, `/think`, `/back`, `/handoff`, `/migrate`): while the session is running, the command is refused directly and reported as "unavailable while busy". These commands modify settings that the session is currently using; changing them mid-run causes tool-call formats to become inconsistent or is rejected by the host immediately
+- **Blocks input** (`/title`, `/handoff`, `/migrate`): during execution the host needs to call a model, which may take tens of seconds. The input box is locked for this period; otherwise any further input would be written silently into a hidden buffer, with no interface feedback
 
-Both attributes belong to the command itself, not to a host-side whitelist.
+Both attributes belong to the commands themselves rather than to a host-side whitelist.

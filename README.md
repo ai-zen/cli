@@ -4,13 +4,15 @@
 [![unpacked size](https://img.shields.io/npm/unpacked-size/@ai-zen/cli)](https://www.npmjs.com/package/@ai-zen/cli)
 [![license](https://img.shields.io/npm/l/@ai-zen/cli)](https://github.com/ai-zen/cli/blob/main/LICENSE)
 
-The terminal client for AI-Zen agents. One executable takes either of two modes: an interactive interface for a person at a terminal, and pure stdio for scripts and pipes. The client connects to a host, renders the session and sends commands; sessions, history, model configuration and provider keys live on the host.
-
 English | [中文](README.zh.md)
 
-## Install
+## Overview
 
-Node.js 24 or newer, and a host to connect to — either one already running, or none, in which case the client starts a local one.
+`@ai-zen/cli` is the terminal client for an AI-Zen host. One executable serves either of two modes: an interactive interface for use at a terminal, and a pure stdio mode for scripts and pipes. The client connects to a host, renders the session and sends commands. Sessions, history, model configuration and endpoint keys are kept on the host side; the client itself does not call models or store session data.
+
+Node.js 24 or newer and a reachable host are required. The host may already be running on this machine, or the client can start a local one, downloading it first if necessary.
+
+## Installation
 
 ```bash
 npm i -g @ai-zen/cli
@@ -22,123 +24,124 @@ $ ai --version
 2.0.0-alpha.17
 ```
 
-`ai`, `aiz` and `zen` are three names for the same entry point. Without a global install there is a single command to run, which installs nothing permanently:
+`ai`, `aiz` and `zen` are three names for the same entry point. Without a global installation, run the package directly:
 
 ```bash
 npx -y @ai-zen/cli@alpha
 ```
 
-Startup lands on the connect screen. Choosing "local" makes sure a host is running on this machine, downloading it first if necessary, and connects to it; choosing "remote" asks for an address and a token. The address may be `wss://example.com/ai-zen` or `10.0.0.5:8790`, and a value with no scheme is treated as `ws://`. An empty token means the local host's token, which is written to `<data root>/v2/run/token` when that host starts.
+Startup opens the connect screen. Choosing "Local" ensures that a host is running on this machine (downloading it first if necessary) and connects to it; choosing "Remote" asks for an address and an access token. The address may be `wss://example.com/ai-zen` or `10.0.0.5:8790`; when no scheme is given, it is treated as `ws://`. Leaving the token empty means using the local host's token, which is generated when that host starts and written to `<data root>/v2/run/token`.
 
-An explicit target skips the screen, and scripts can pass the same two facts through the environment:
+An explicit target skips the connect screen, and scripts can supply the same two pieces of information through environment variables:
 
 ```bash
 ai --server ws://192.168.1.10:8790
 AI_ZEN_SERVER_URL=wss://example.com/ai-zen AI_ZEN_SERVER_TOKEN=<token> ai "summarise this log"
 ```
 
-The remote token goes in `AI_ZEN_SERVER_TOKEN` rather than on the command line, because argv appears in `ps` output and in shell history. `ai --server-status` prints the status of the running host as JSON, starts nothing, opens no interface, and exits 1 when no host is running. The host runs in the background: `agents-host serve` only ensures that it is up, starting it if needed, and then exits; the process that actually serves requests is started through the internal `app` subcommand, and its log is written to `<data root>/v2/logs/app.log`.
+The remote token is passed in `AI_ZEN_SERVER_TOKEN` rather than on the command line, because command-line arguments appear in `ps` output and shell history. `ai --server-status` prints the status of the running host as JSON, starts no host, opens no interface, and exits `1` when no host is running. The host runs as a background process: `agents-host serve` only ensures that the host is running (starting it when necessary) and then exits; the process that actually serves requests is started by the internal `app` subcommand, and its log is written to `<data root>/v2/logs/app.log`.
 
 ## Two modes
 
-One process takes exactly one of them:
+Each process uses exactly one of the following two modes:
 
 | Invocation | Mode |
 |---|---|
-| With positional arguments, or stdin / stdout not a TTY | Pure stdio: one call, stdout carries only the final assistant text, logs and progress go to stderr |
-| No arguments and both stdin and stdout TTYs, or `--tui` | Interactive interface |
+| With positional arguments, or when stdin / stdout is not a TTY | Pure stdio: a one-shot call; stdout carries only the final assistant text, while logs and progress go to stderr |
+| With no arguments and both stdin and stdout as TTYs, or with `--tui` | Interactive interface |
 
 ```bash
-ai "which build scripts does this repo use"   # one-shot, nothing persisted
-ai --save "read src and summarise it"         # one-shot, written into a real session
-ai --new                                      # open the interface on a new session
+ai "which build scripts does this repo use"   # one-shot call, not written to the database
+ai --save "read src and write a summary"      # one-shot call, saved as a regular session
+ai --new                                      # open the interface with a new session, without resuming the last one in this directory
 ```
 
-Exit codes come in three bands: `0` success; `1` failure after the run has started; `2` the command itself was wrong, such as `--tui` without a TTY, a malformed address, or no input. Scripts can rely on that split.
+Exit codes fall into three bands during normal use: `0` for success, `1` for a failure after the run has started, and `2` for an invocation error such as `--tui` without a TTY, a malformed address, or no input. Pipeline calls can additionally return `130` after `Ctrl+C` and `0` when a downstream reader closes the pipe early; see [Pipeline and hooks](docs/en/pipeline.md) for details.
 
-## Inside the interface
+## Interface
 
-From the bottom up: status bar, input area, inbox area, phase row, command and file candidate menu, attached images, notice bar, and the transcript filling the rest. Type to the input row and press `Enter`; `/` opens the command menu, `@` completes file paths, and `PgUp` / `PgDn` look back through history.
+From the bottom up, the interface contains the status bar, input area, inbox area, phase row, command and file candidate menu, attached-image bar and notice bar, with the session transcript occupying the remaining space. Type in the input area and press `Enter` to send; `/` opens the command menu, `@` completes file paths, and `PgUp` / `PgDn` review history.
 
 | Key | Effect |
 |---|---|
 | `Enter` / `Ctrl+J` | Send / newline |
-| `/` · `@` | Command menu · file completion |
-| `PgUp` `PgDn` | Look back through history |
-| `Ctrl+C` | Aborts while the agent generates, clears the input when there is a draft, exits on an empty input |
-| `Ctrl+D` twice | Exits the program and leaves the host running |
+| `/` · `@` | Open the command menu · complete file paths |
+| `PgUp` `PgDn` | Review history |
+| `Ctrl+C` | Abort the current request while generating; clear the input when there is a draft; exit when the input is empty |
+| `Ctrl+D` twice | Exit the program; the host keeps running |
 | `Ctrl+X` / `Ctrl+G` | Clear this session's notices / clear all notices |
 
-While the agent runs, typing is still possible, but only abort and looking back take effect: anything sent waits in the inbox and is taken when the current batch finishes. There are no `Alt` shortcuts, because they behave differently across terminals, shells, tmux and input methods; application-level actions live on `Ctrl` only. Every area and all key bindings are in [Interface](docs/en/interface.md).
+While the Agent is running, you can still type and send messages: content you send is not lost, but enters the inbox and is taken once the current answer finishes. Commands that require an idle session are refused during a run. The interface provides no `Alt` shortcuts, because `Alt` combinations behave differently across terminals, shells, tmux and input methods; application-level actions use `Ctrl` only. See [Interface](docs/en/interface.md) for the description of each area and all keyboard shortcuts.
 
 ## Commands
 
-Type `/` for candidates and `/help` for the whole list. The common ones:
+Enter `/` to open command candidates and `/help` to list every command. The common commands are:
 
 | Command | Effect |
 |---|---|
-| `/new` `/load` `/sessions` | Create, open, list and switch sessions |
-| `/low <text>` `/brief` | Send the text at low priority (taken up once the current round finishes); switch between the brief and detailed display |
-| `/ws` | Workspaces: list, switch, create, delete |
-| `/model` `/think` | Switch model (session, agent definition or global) and thinking level |
-| `/back` | Take back the last user message to edit and resend |
-| `/free` `/clear` | Empty the inbox · clear the screen |
-| `/handoff` `/migrate` | Write a handoff document; write it and swap memory |
-| `/config` | Configuration centre: endpoints, models, agent definitions |
+| `/new` · `/load` · `/sessions` | Create, open, list and switch sessions |
+| `/low <text>` · `/brief` | Send text at low priority (taken after the current answer finishes) · switch between the brief and detailed display modes |
+| `/ws` | Workspaces: list, switch, create and delete |
+| `/model` · `/think` | Switch the model (session / agent definition / global) · switch thinking effort |
+| `/back` | Take back the last message to edit and send again |
+| `/free` · `/clear` | Clear the inbox · clear the screen |
+| `/handoff` · `/migrate` | Write a handoff document · write a handoff document and switch memory (the old memory is archived) |
+| `/config` | Open the configuration centre: endpoints, models and agent definitions |
 | `/reload` | Reload tools, skills and MCP servers |
-| `/upgrade` | Upgrade the host to the highest release tag |
-| `/kill` `/delete` `/shutdown` `/exit` | Terminate the agent, delete the session, shut the host down, exit the program |
+| `/upgrade` | Upgrade the host to the highest version among the release tags |
+| `/version` · `/error` | Show host-side version information · show the step, original message and category of the most recent failure |
+| `/kill` · `/delete` · `/shutdown` · `/exit` | Terminate the Agent (history is retained) · delete the session · shut the host down · exit the program |
 
-`/model`, `/think`, `/back`, `/handoff` and `/migrate` are refused while the agent is busy: each changes settings the session is using at that moment, and swapping them mid-run makes tool call formats mismatch. The full list, its two scopes and its two attributes are in [Commands](docs/en/commands.md).
+`/model`, `/think`, `/back`, `/handoff` and `/migrate` are refused while the Agent is running: these commands modify settings that the session is using, and changing them mid-run would make tool-call formats inconsistent. The complete command list, the three scopes of `/model` and the two command attributes are documented in [Commands](docs/en/commands.md).
 
 ## Configuration
 
-Configuration is kept on the host side; the client stores only its own interface preferences. `<data root>/v2/settings.json` holds the preferences, including the global `defaultModel` (the workspace layer lives in `<workspace>/.ai-zen/settings.json`); endpoints, text models and image models live in the host's database and are managed through the `models.*` procedures; agent definitions are in `<data root>/v2/agents/*.json`; `<data root>/v2/cli/preferences.json` holds nothing but the interface language. `<data root>` comes from `AI_ZEN_DIR` and defaults to `~/.ai-zen`.
+Configuration is stored on the host side; the client keeps only its own interface preferences. `<data root>/v2/settings.json` holds preference items, including the global `defaultModel` (the workspace layer is at `<workspace>/.ai-zen/settings.json`); endpoints, text models and image models are stored in the host's database and managed through the `models.*` procedures; agent definitions are in `<data root>/v2/agents/*.json`; `<data root>/v2/cli/preferences.json` stores only the interface language. `<data root>` is specified by `AI_ZEN_DIR` and defaults to `~/.ai-zen`.
 
-The model is resolved in three levels: a session override, then the agent definition, then the global fallback (`defaultModel` in `settings.json`). When all three are empty the command fails and names the definition with no bound model, rather than quietly picking a factory model.
+The model is resolved through three levels in order: a session override, then the agent definition, then the global fallback (`defaultModel` in `settings.json`). When none of the three levels resolves a model, the command reports an error and identifies which definition has no bound model, rather than silently choosing a factory model.
 
-`/think` offers the levels the current model lists in its `reasoningLevels` record: whatever that record holds is what you can pick, and a model that must think has no off level.
+The levels offered by `/think` come from the `reasoningLevels` field in the current model record: whichever levels that field lists are available. A model that must think has no off level.
 
 ## Shell hook
 
-The hook turns a mistyped command into a question for the model:
+The shell hook forwards an unrecognized command to the AI:
 
 ```bash
-ai hook install      # writes a command_not_found_* hook into ~/.zshrc or ~/.bashrc
-ai hook uninstall
+ai hook install      # write a command_not_found_* hook into ~/.zshrc or ~/.bashrc
+ai hook uninstall    # remove the hook
 ```
 
-It runs `ai --tui --new -- "$@"`: the interface opens, a new session starts, and the mistyped command is sent as the first message. Shells other than `zsh` and `bash` are not supported.
+The hook runs `ai --tui --new -- "$@"`: it enters the interface, creates a new session, and sends the original command as the first message. The write target depends on `$SHELL`: when it contains `zsh`, the hook is written to `command_not_found_handler` in `~/.zshrc`; when it contains `bash`, to `command_not_found_handle` in `~/.bashrc`. Other shells are not supported, and the command reports a clear notice.
 
-## What it does not do
+## Scope and limits
 
-- It is not a host. There is no local inference and no local session store: without a reachable host the client has nothing to talk to. Start one on this machine with `npx -y @ai-zen/agents-host@alpha serve`, or connect to one that runs elsewhere.
-- It does not manage provider keys. Endpoints and their `apiKey` fields belong to the host's configuration, not to the client; the configuration centre edits them through the host. An installation that must keep keys off client machines points the CLI at a remote host.
-- It does not mint credentials. It uses the local token at `<data root>/v2/run/token` or the one given to it; minting is `agents-host token create` on the host side, documented in the [host README](https://github.com/ai-zen/agents/blob/main/packages/host/README.md).
-- It does not serve other shells. The command-not-found hook is installed for `zsh` and `bash` only; for anything else, define the equivalent yourself with `ai --tui --new --`.
+- **Host requirement**: The CLI is not a host. It performs no local inference and keeps no local session store; without a reachable host there is nothing for the client to connect to. To run a host on this machine, execute `npx -y @ai-zen/agents-host@alpha serve`, or connect to a host running elsewhere.
+- **Endpoint keys**: The CLI does not manage provider keys. Endpoints and their `apiKey` fields belong to the host's configuration, not to the client; the configuration centre edits them through the host. To keep keys off client machines, point the CLI at a remote host.
+- **Credential issuance**: The CLI does not issue credentials. It uses the local token at `<data root>/v2/run/token` or a token supplied to it; credential issuance is performed on the host side with `agents-host token create`, documented in the [host README](https://github.com/ai-zen/agents/blob/main/packages/host/README.md).
+- **Shell support**: The command-not-found hook is installed for `zsh` and `bash` only. Other shells require an equivalent `ai --tui --new --` invocation to be defined separately.
 
-## Build this repository
+## Building this repository
 
-Only for work on the CLI itself; the commands above are what end users run.
+This section is intended for contributors working on the CLI itself; end users run the commands described above.
 
 ```bash
 pnpm install
 pnpm build       # rolldown → dist/index.js
 pnpm test        # tsc --noEmit -p tsconfig.test.json, then vitest
-pnpm test:e2e    # needs real ports and a running host
-pnpm dev         # build the workspace host and this CLI, run the CLI against the local host
+pnpm test:e2e    # requires real ports and a running host
+pnpm dev         # build the workspace host and this CLI, then run the CLI against the local host
 ```
 
-`pnpm dev` uses the host already running on the data root, or starts one, and leaves it running when the CLI exits. Arguments after `--` go to the CLI (`pnpm dev -- --resume`). The workspace links the `@ai-zen/*` packages from `../agents/packages`, so that repository has to be checked out next to this one and built first.
+`pnpm dev` uses the host already running on the data root, or starts one, and leaves it running after the CLI exits. Arguments after `--` are passed to the CLI (`pnpm dev -- --resume`). The workspace links the `@ai-zen/*` packages from `../agents/packages`, so the `agents` repository must be checked out next to this one and built first.
 
 ## Documentation
 
-- [Getting started](docs/en/getting-started.md) — install, the connect screen, both modes, exit codes
-- [Interface](docs/en/interface.md) — every area, all key bindings, overlays
-- [Commands](docs/en/commands.md) — the full list, its scopes and attributes
-- [Configuration](docs/en/configuration.md) — the configuration centre, model resolution, thinking levels, thresholds
-- [Pipeline and hooks](docs/en/pipeline.md) — the output contract of a one-shot call, the shell hook
-- [Troubleshooting](docs/en/troubleshooting.md) — cannot connect, commands refused, diagnostics, logs, upgrades
+- [Quick start](docs/en/getting-started.md) — installation, the connect screen, the two run modes, the first conversation, exiting and exit codes
+- [Interface](docs/en/interface.md) — layout of the areas, all keyboard shortcuts, overlays
+- [Commands](docs/en/commands.md) — the complete command list, the scopes and command attributes
+- [Configuration](docs/en/configuration.md) — configuration storage, three-level model resolution, thinking effort, the two thresholds, MCP servers, interface language
+- [Pipeline and hooks](docs/en/pipeline.md) — the output contract and exit codes of one-shot calls, the shell hook
+- [Troubleshooting](docs/en/troubleshooting.md) — connection problems, refused commands, notices, capabilities not taking effect, key diagnostics, logs and upgrades
 - [Issues](https://github.com/ai-zen/cli/issues) — bug reports and feature requests
 
 ## License

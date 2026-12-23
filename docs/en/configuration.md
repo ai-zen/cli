@@ -1,83 +1,83 @@
 # Configuration
 
-Configuration is stored in two places, divided by who needs to read it:
+Configuration is stored in the following locations, grouped by who reads it:
 
-| Where it lives | Content | Written by |
+| Storage location | Content | Written by |
 |---|---|---|
-| `<data root>/v2/settings.json` (the workspace layer is in `<workspace>/.ai-zen/settings.json`) | Preferences: language, tool output limit, auto-title, the global `defaultModel`… every field is registered (key / type / default / value set) | The client, through the host's `settings.get` / `settings.set`; merged per field, workspace layer wins; only values the user changed are written |
-| Three entity groups in the database | Endpoints, text models, image models (`models.*`, 14 procedures: `list` / `create` / `update` / `delete`, plus `reset` for text and image models) | The client, through the host's `models.*` |
-| `<data root>/v2/agents/*.json` | Agent definitions | The client, through the host's procedures |
-| `<data root>/v2/cli/preferences.json` | Interface language | The CLI alone |
+| `<data root>/v2/settings.json` (the workspace layer is at `<workspace>/.ai-zen/settings.json`) | Preferences: language, tool output limit, automatic naming, global `defaultModel`, etc. Every field has registration information (key, type, default value, allowed range) | The client writes through the host's `settings.get` / `settings.set`, merged per field with the workspace layer taking precedence; only values the user has modified are written |
+| Entities in the database | Endpoints, text models and image models (the `models.*` group: `list` / `create` / `update` / `delete`; text and image models also have `reset`) | The client writes through `models.*` on the host |
+| `<data root>/v2/agents/*.json` | Agent definitions | The client writes through the host interface |
+| `<data root>/v2/cli/preferences.json` | Interface language | Written by the CLI only |
 
-The interface language does not go into `settings.json` — that file is shared across clients. The settings file is JSONC: an unknown key is named once but left alone, and a broken file runs on defaults and says so.
+The interface language is not written to `settings.json`: that file is shared by all clients, so the CLI's own preferences are not stored there. The settings file is in JSONC format: an unknown key is reported once but left unmodified; if the file is damaged, the program runs with defaults and shows a notice.
 
-## The configuration centre
+## Configuration centre
 
-`/config` opens the configuration center, where five kinds of settings are managed:
+Run `/config` to open the configuration centre, where the following groups are managed:
 
-| Group | Editable |
+| Group | Editable items |
 |---|---|
-| Endpoints | Name, base URL, API key, description |
-| Models | Endpoint, model name sent to the endpoint, reasoning preset, handoff threshold, guard threshold, vision support |
+| Endpoints | Name, Base URL, API key, description |
+| Models | Endpoint, model name sent to the endpoint, available reasoning levels, vision, description |
 | Image models | Endpoint, model name, default size, default quality |
-| Agent definitions | Name, description, system prompt, bound model, the three permission dimensions |
-| MCP servers | Transport, command and arguments, environment variables, headers, enabled state |
+| Agents | Name, description, bound model, thinking effort, handoff threshold, guard threshold, system prompt, permissions (`tools` / `skills` / `mcps`) |
+| MCP servers | Transport, command and arguments, environment variables, request headers, enabled state |
 
-Long text fields (system prompt, parameter schema) open an external editor on `Enter`. Validation happens before saving: the name cannot be empty, the base URL must start with `http://` or `https://`, the API key cannot be empty, and the parameter schema must be a JSON object.
+Long text fields (the system prompt) open in an external editor when `Enter` is pressed. Validation runs before saving: a name cannot be empty, the model name under an endpoint cannot be empty, the Base URL must start with `http://` or `https://`, the API key cannot be empty, and an MCP server name cannot be the same as an existing server.
 
-## Three-level model resolution
+## Model resolution
 
-Which model a session uses is resolved in three levels, first hit wins:
+The model used by a session is resolved in the following three levels, stopping at the first match:
 
-1. The session row's `modelId` ("this session" in `/model`)
-2. The agent definition's `modelId` ("agent definition")
-3. `defaultModel` in `settings.json` ("global", the settings-domain field)
+1. The session record's `modelId` ("this session" in `/model`)
+2. The agent definition's `modelId` ("agent definition" in `/model`)
+3. `defaultModel` in `settings.json` ("global" in `/model`, a settings-domain field)
 
-When all three are empty it fails, and the error names the definition that has no bound model. It does not quietly fall back to a factory model — that would show A in the interface while the request and the bill went to B.
+When none of the three levels resolves a model, an error is reported and the message identifies which definition has no bound model. The system does not silently fall back to a factory model, so what the interface displays cannot differ from the model actually used for requests and billing.
 
-Parameters follow the level the model came from: when the session overrides the model, the `modelParams` on the agent definition are not merged in. Parameters meant for the old model would be rejected by the endpoint.
+Request parameters come from the model's `defaultParams`; the session's `thinkingLevel` overrides `reasoningLevel` within them (a host-side rule, described in "Context and models" of the host documentation).
 
-## Thinking levels
+## Thinking effort
 
-The levels available to `/think` are not hard-coded; they come from `reasoningLevels` on the model row in the store. Whatever levels that row lists are the ones on offer:
+The levels available to `/think` are not fixed; they are read from the `reasoningLevels` field of the currently effective model (a model record in the database). Whichever levels that field lists are the levels you can choose:
 
-- Turning thinking off requires `off` (or `none`) in that list. A model that always thinks simply has no such level
-- Choosing "follow model default" clears `modelParams.reasoningLevel` and leaves the other parameters alone
-- What goes into the configuration is the chosen level, not each provider's parameters: the host translates `reasoning_effort` versus `thinking` for the model's own family, and the client does not touch it
+- Thinking can be turned off only when the record contains `off` (or `none`); some models always think, and their records have no such level
+- What is written to the configuration is the chosen level rather than each protocol's parameters: conversion between `reasoning_effort` and `thinking` is handled by the host according to the model's protocol family, and the client performs no conversion
+- The level for this session is written to the session record's `thinkingLevel`; choosing "follow model default" clears that field. The level for an agent definition is written to `modelParams.reasoningLevel`, leaving the other parameters unchanged
 
 ## Handoff thresholds
 
-Both thresholds can be written on the model definition or overridden per session (the configuration centre edits the former; session overrides are written by the handoff-related entry points):
+The thresholds can be configured on the agent definition's `tokenThresholds`, and can also be overridden by the session record (`/config` modifies the agent definition; session-level overrides are written by `session.updateThresholds` on the host side):
 
 | Threshold | Meaning |
 |---|---|
-| Handoff threshold (`handoff`) | Soft line. Crossed, the agent hands off when it is idle |
-| Guard threshold (`guard`) | Hard line. Compared before every request; crossing it rejects the request |
+| Handoff threshold (`handoff`) | Soft threshold. Once exceeded, the Agent performs a handoff when it becomes idle |
+| Guard threshold (`guard`) | Hard threshold. Compared before every request; a request that reaches or exceeds it is refused |
 
-The factory values are `400000` for the handoff line and `800000` for the guard line. Both are absolute token counts, not a share of the context window.
+The factory values are a handoff threshold of `400000` and a guard threshold of `800000` tokens (the `tokenThresholds` of the factory agent definition). Both are absolute counts and are not scaled by the context window.
 
-## API keys
+## API key
 
-`/key` sets one endpoint's key in place. The key is kept on the host side on the endpoint's own row (the data behind `models.endpoints.*`); it is not written into the interface preferences. It is not a credential in the sense of connecting to a host either — that one lives on the host side too, see `/upgrade` and the host documentation.
+`/key` sets the key for a specific endpoint directly. The key is stored in the endpoint's record (data managed on the host side by `models.endpoints.*`) and is not written to interface preferences; it is also distinct from the access token used to connect to a host, which is stored in the host's credential table and managed by the host command `agents-host token create / list / revoke`.
 
 ## MCP servers
 
-`/mcp` adds, removes, edits, enables and disables servers. Which file is written depends on the layer the server came from:
+`/mcp` adds, removes, edits, enables and disables MCP servers. The file written depends on the layer the server originally belongs to:
 
-| Layer | File | Editable from here |
+| Layer | File | Editable here |
 |---|---|---|
 | Workspace host directory | `<workspace>/.ai-zen/mcp.json` | Yes |
 | User level | `<data root>/v2/mcp.json` | Yes |
-| Workspace root, workspace shared directory, home shared directory | the respective `mcp.json` | Read-only: owned by other sources |
+| Workspace root, shared workspace directory, shared home directory | the respective `mcp.json` | Read-only: files owned by other sources |
 
-Renaming, changing the transport and disabling all happen here. Disabling writes `disabled` on that entry rather than removing it — removing it would let a farther definition of the same name come back to life, which is not what you asked for.
+Renaming, changing the transport and disabling are all performed at this layer. Disabling only writes the `disabled` field of that definition rather than deleting it — deleting it would allow a same-named definition at a farther layer to take effect again.
 
-No restart is needed after editing: use `/reload`, or wait for the host's `autoRefreshTools` refresh.
+No restart is required after modification: run `/reload`, or wait for the host to apply the change at the next refresh according to `autoRefreshTools`.
 
-## Language
+## Interface language
 
-`/lang` switches the interface language and writes `<data root>/v2/cli/preferences.json`. The host's language is a separate setting: it lives in `language` in `settings.json` and affects text the host produces (notices, forms, error messages). The client syncs its own language to the host once it connects, so the two normally agree.
+`/lang` switches the interface language and writes `<data root>/v2/cli/preferences.json`. The host language is a separate setting stored in the `language` field of `settings.json`; it affects text generated by the host (notices, forms, error messages). After connecting, the client synchronizes its own language to the host, so the two are normally the same.
 
 ## Default agent
 
-`/agent` sets which agent definition new sessions default to. It does not change the definition this session uses, and it does not change the model: the model bound in a definition is the second resolution level, which is a different thing from this session's model override.
+`/agent` sets the default agent definition used by new sessions. This command does not change the definition used by the current session, nor does it change the model: the model bound in a definition belongs to the second resolution level and is different from a session-level model override.
