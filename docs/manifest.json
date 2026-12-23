@@ -7,7 +7,10 @@
   },
   "version": "2.0.0-alpha.17",
   "docsRoot": "docs",
-  "locales": ["zh", "en"],
+  "locales": [
+    "zh",
+    "en"
+  ],
   "defaultLocale": "zh",
   "entry": {
     "zh": "zh/index.md",
@@ -16,41 +19,63 @@
   "sections": {
     "zh": [
       {
-        "title": "入门",
-        "items": [
-          { "title": "文档首页", "path": "zh/index.md" },
-          { "title": "快速开始", "path": "zh/getting-started.md" }
-        ]
+        "title": "文档首页",
+        "path": "zh/index.md"
       },
       {
-        "title": "使用指南",
-        "items": [
-          { "title": "界面", "path": "zh/interface.md" },
-          { "title": "命令", "path": "zh/commands.md" },
-          { "title": "配置", "path": "zh/configuration.md" },
-          { "title": "管道与钩子", "path": "zh/pipeline.md" }
-        ]
+        "title": "快速开始",
+        "path": "zh/getting-started.md"
       },
-      { "title": "故障排查", "path": "zh/troubleshooting.md" }
+      {
+        "title": "界面",
+        "path": "zh/interface.md"
+      },
+      {
+        "title": "配置",
+        "path": "zh/configuration.md"
+      },
+      {
+        "title": "管道与钩子",
+        "path": "zh/pipeline.md"
+      },
+      {
+        "title": "故障排查",
+        "path": "zh/troubleshooting.md"
+      },
+      {
+        "title": "命令参考",
+        "path": "zh/commands.md"
+      }
     ],
     "en": [
       {
-        "title": "Getting started",
-        "items": [
-          { "title": "Documentation home", "path": "en/index.md" },
-          { "title": "Quick start", "path": "en/getting-started.md" }
-        ]
+        "title": "Documentation home",
+        "path": "en/index.md"
       },
       {
-        "title": "Guides",
-        "items": [
-          { "title": "Interface", "path": "en/interface.md" },
-          { "title": "Commands", "path": "en/commands.md" },
-          { "title": "Configuration", "path": "en/configuration.md" },
-          { "title": "Pipeline and hooks", "path": "en/pipeline.md" }
-        ]
+        "title": "Getting started",
+        "path": "en/getting-started.md"
       },
-      { "title": "Troubleshooting", "path": "en/troubleshooting.md" }
+      {
+        "title": "Interface",
+        "path": "en/interface.md"
+      },
+      {
+        "title": "Configuration",
+        "path": "en/configuration.md"
+      },
+      {
+        "title": "Pipeline and hooks",
+        "path": "en/pipeline.md"
+      },
+      {
+        "title": "Troubleshooting",
+        "path": "en/troubleshooting.md"
+      },
+      {
+        "title": "Command reference",
+        "path": "en/commands.md"
+      }
     ]
   }
 }
