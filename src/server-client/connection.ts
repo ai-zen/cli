@@ -8,7 +8,7 @@ import { getLocale, t } from "../i18n/index.js";
 import { isLoopbackHost, normalizeAddress, remoteTokenReason } from "../server-address.js";
 import { AGENTS_HOST_RANGE } from "../version.js";
 
-const GONE_AFTER_MS = 5_000;
+const GONE_AFTER_MS = 15_000;
 
 export interface HostHandles {
   readonly mode: "local" | "remote";
@@ -108,7 +108,8 @@ interface Connected {
   close(): Promise<void>;
 }
 
-// tRPC 自己一直重连；这边要的是旧的「断了 goneAfterMs 就判死」：到点把 socket 关掉，这条连接作废。
+// tRPC 自己一直重连；这边要的是：连着 goneAfterMs 都没回来就判死——关掉 socket，挂着的调用当场收场。
+// 判死不是永久的：之后宿主回来（socket 又能 pending）就活过来，否则宿主只是卡了几秒时整条连接白白作废。
 async function connectedHostOf(
   url: string,
   token: string,
@@ -116,8 +117,8 @@ async function connectedHostOf(
 ): Promise<Connected> {
   const { client, socket } = await connectHost(url, { token, t: translatorFor(getLocale()) });
   let gone = false;
-  const stopWatching = watchGone(socket, goneAfterMs, () => {
-    gone = true;
+  const stopWatching = watchGone(socket, goneAfterMs, (value) => {
+    gone = value;
   });
   return {
     client,
@@ -132,44 +133,43 @@ async function connectedHostOf(
   };
 }
 
-function watchGone(
-  socket: TRPCWebSocketClient,
+export function watchGone(
+  socket: Pick<TRPCWebSocketClient, "connectionState" | "close">,
   goneAfterMs: number,
-  onGone: () => void,
+  onGone: (gone: boolean) => void,
 ): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let dead = false;
+  let gone = false;
   let stopped = false;
-  const stop = (): void => {
-    stopped = true;
+  const clearTimer = (): void => {
     if (timer !== undefined) clearTimeout(timer);
     timer = undefined;
   };
   const watch = socket.connectionState.subscribe({
     next: (state) => {
       if (stopped) return;
-      if (dead) {
-        // tRPC 的 close() 不是终态：下一次调用会重新开一条，连着重连循环。判死之后谁把它接回来就再掐掉，
-        // 那些调用当场以 TRPCClientError 收场，不再挂着等一台不会回来的宿主。
-        if (state.state !== "idle") void socket.close();
-        return;
-      }
       if (state.state === "pending") {
-        if (timer !== undefined) clearTimeout(timer);
-        timer = undefined;
+        clearTimer();
+        if (gone) {
+          gone = false;
+          onGone(false);
+        }
         return;
       }
+      // idle 是「没人要、没在连」（自己关掉 socket 之后停在这里），不算断了。
+      if (state.state === "idle") return;
       timer ??= setTimeout(() => {
         timer = undefined;
-        dead = true;
-        onGone();
+        gone = true;
+        onGone(true);
         void socket.close();
       }, goneAfterMs);
       timer.unref?.();
     },
   });
   return () => {
-    stop();
+    stopped = true;
+    clearTimer();
     watch.unsubscribe();
   };
 }
