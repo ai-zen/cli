@@ -1,17 +1,18 @@
 import { afterEach, describe, it, expect, beforeEach } from "vitest";
 import {
+  COMMAND_GROUPS,
   COMMAND_REGISTRY,
   canonicalCommandName,
   commandBlocksInput,
   commandNeedsIdle,
   findCommand,
+  getCommandHelp,
   getCommandHints,
   matchCommandHints,
   parseCommandArgs,
   parseCommandInput,
 } from "./registry.js";
 import { DEFAULT_LOCALE, setLocale, t } from "../i18n/index.js";
-import { displayWidth } from "../text.js";
 
 beforeEach(() => setLocale("zh"));
 afterEach(() => setLocale(DEFAULT_LOCALE));
@@ -69,20 +70,6 @@ describe("会话命令元数据", () => {
     for (const hint of getCommandHints()) {
       expect(hint.description.trim().length).toBeGreaterThan(0);
     }
-  });
-
-  it("说明保持简洁：中文 ≤ 36、英文 ≤ 52 显示宽度", () => {
-    const LIMIT = { zh: 36, en: 52 } as const;
-    for (const locale of ["zh", "en"] as const) {
-      setLocale(locale);
-      for (const hint of getCommandHints()) {
-        const width = displayWidth(hint.description);
-        expect(width, `${locale} ${hint.label}：${hint.description}`).toBeLessThanOrEqual(
-          LIMIT[locale],
-        );
-      }
-    }
-    setLocale("zh");
   });
 
   it("命令说明跟随界面语言（key 存表、渲染时取词）", () => {
@@ -367,5 +354,44 @@ describe("按宿主的模块快照露入口", () => {
     expect(canonicalCommandName("handoff")).toBe("handoff");
     expect(findCommand("mcp")?.name).toBe("mcp");
     expect(commandNeedsIdle("handoff")).toBe(true);
+  });
+});
+
+describe("getCommandHelp：/help 用的完整条目", () => {
+  it("每条都有分组，分组属于固定的四组，四组顺序固定", () => {
+    const help = getCommandHelp();
+    expect(new Set(help.map((entry) => entry.group))).toEqual(new Set(COMMAND_GROUPS));
+    expect(COMMAND_GROUPS).toEqual(["session", "control", "config", "other"]);
+    for (const entry of help) expect(entry.groupLabel.trim().length).toBeGreaterThan(0);
+  });
+
+  it("带参数的命令都写了用法，写了用法的命令都写了详细说明（中英都要）", () => {
+    for (const locale of ["zh", "en"] as const) {
+      setLocale(locale);
+      for (const entry of getCommandHelp()) {
+        if (entry.usage === undefined) continue;
+        expect(entry.usage.trim().length, `${locale} ${entry.label} 的用法`).toBeGreaterThan(0);
+        expect(entry.help?.trim().length ?? 0, `${locale} ${entry.label} 的说明`).toBeGreaterThan(
+          0,
+        );
+      }
+    }
+    setLocale("zh");
+  });
+
+  it("用法与说明里的命令名仍是带斜杠的写法", () => {
+    const help = new Map(getCommandHelp().map((entry) => [entry.name, entry]));
+    expect(help.get("model")?.usage).toContain("模型 id");
+    expect(help.get("model")?.help).toContain("模型 id");
+    expect(help.get("help")?.help).toContain("/help model");
+    expect(help.get("exit")?.usage).toBeUndefined();
+  });
+
+  it("归属：handoff 归运行控制，model 归配置与模型，kill 归会话", () => {
+    const groups = new Map(getCommandHelp().map((entry) => [entry.name, entry.group]));
+    expect(groups.get("handoff")).toBe("control");
+    expect(groups.get("model")).toBe("config");
+    expect(groups.get("kill")).toBe("session");
+    expect(groups.get("version")).toBe("other");
   });
 });

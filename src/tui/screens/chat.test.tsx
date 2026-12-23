@@ -1086,7 +1086,7 @@ describe("表单（宿主出表 → 面板 → 作答）", () => {
       createdAt: 1,
     }) as unknown as FakeFormRow;
 
-  it("一格枚举：打开就是展开的候选、一个都不预选，选一项回车就交卷", async () => {
+  it("一格枚举（无按钮）：按选择器画，选中一项回车就交卷", async () => {
     const rig = makeRig({
       reply: (procedure) => {
         if (procedure === "form.answer") return {};
@@ -1099,14 +1099,13 @@ describe("表单（宿主出表 → 面板 → 作答）", () => {
     rig.emit({ sessionUpdate: "_form", forms: [handoffForm()] });
     await waitFor(() => (lastFrame() ?? "").includes("上下文已用 92%，要交接吗？"));
     await waitUntilRenderFlush();
-    await waitFor(() => (lastFrame() ?? "").includes("( ) 原 agent 自交接"));
-    expect(lastFrame() ?? "").not.toContain("(o)");
+    await waitFor(() => (lastFrame() ?? "").includes("原 agent 自交接"));
+    expect(lastFrame() ?? "").not.toContain("( ) 原 agent 自交接");
+    expect(lastFrame() ?? "").toContain("❯ 原 agent 自交接");
 
     stdin.write("\u001b[B");
     await waitUntilRenderFlush();
-    stdin.write("\u001b[B");
-    await waitUntilRenderFlush();
-    await waitFor(() => (lastFrame() ?? "").includes("(o) 独立摘要"));
+    await waitFor(() => (lastFrame() ?? "").includes("❯ 独立摘要"));
     stdin.write("\r");
     await waitFor(() => rig.procedures().includes("form.answer"));
     expect(rig.lastParams("form.answer")).toEqual({
@@ -1126,7 +1125,7 @@ describe("表单（宿主出表 → 面板 → 作答）", () => {
     const { stdin, lastFrame, unmount } = mountChat({ rig });
     await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     rig.emit({ sessionUpdate: "_form", forms: [handoffForm()] });
-    await waitFor(() => (lastFrame() ?? "").includes("( ) 原 agent 自交接"));
+    await waitFor(() => (lastFrame() ?? "").includes("原 agent 自交接"));
     await waitUntilRenderFlush();
 
     stdin.write("\u001b");
@@ -1145,7 +1144,7 @@ describe("表单（宿主出表 → 面板 → 作答）", () => {
     const { stdin, lastFrame, unmount } = mountChat({ rig });
     await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     rig.emit({ sessionUpdate: "_form", forms: [handoffForm()] });
-    await waitFor(() => (lastFrame() ?? "").includes("( ) 原 agent 自交接"));
+    await waitFor(() => (lastFrame() ?? "").includes("原 agent 自交接"));
     await waitUntilRenderFlush();
 
     stdin.write("\u001b");

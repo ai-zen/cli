@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import type { FormActionView, FormAnswerView, FormSchemaView } from "../../types/index.js";
 import type { SelectItem } from "../components.js";
 import type { PickOptions } from "../../commands/types.js";
+import { singleEnumChoice } from "./form-fields.js";
 
 interface AskedForm {
   message: string;
@@ -70,13 +71,33 @@ export function useChatOverlays(): ChatOverlays {
 
   const pushForm = useCallback(
     (request: AskedForm) =>
-      push<FormAnswerView>((resolve) => ({
-        kind: "form",
-        title: request.message,
-        schema: request.requestedSchema,
-        ...(request.buttons === undefined ? {} : { buttons: request.buttons }),
-        resolve,
-      })),
+      push<FormAnswerView>((resolve) => {
+        const choice =
+          request.buttons !== undefined && request.buttons.length === 0
+            ? singleEnumChoice(request.requestedSchema)
+            : undefined;
+        if (choice !== undefined) {
+          return {
+            kind: "picker",
+            title: request.message,
+            items: choice.items,
+            ...(choice.initialValue === undefined ? {} : { initialValue: choice.initialValue }),
+            resolve: (value) =>
+              resolve(
+                value === null
+                  ? { action: "cancel" }
+                  : { action: "accept", content: { [choice.name]: value } },
+              ),
+          };
+        }
+        return {
+          kind: "form",
+          title: request.message,
+          schema: request.requestedSchema,
+          ...(request.buttons === undefined ? {} : { buttons: request.buttons }),
+          resolve,
+        };
+      }),
     [push],
   );
 

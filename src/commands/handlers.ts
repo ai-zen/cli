@@ -26,14 +26,15 @@ import {
 import type { ChatSession, WorkspaceReload } from "../session.js";
 import { openInSystemEditor, systemEditorCommand } from "../system-editor.js";
 import { readConfig, preferencesOf } from "../settings.js";
-import { truncate } from "../text.js";
+import { displayWidth, truncate } from "../text.js";
 import type { FormAnswerView, FormSchemaView, NoticeTone, ThinkingState } from "../types/index.js";
 import { compareVersions, pickNewest } from "../version-compare.js";
 import { CLI_VERSION } from "../version.js";
 import {
+  COMMAND_GROUPS,
   canonicalCommandName,
   commandNeedsIdle,
-  getCommandHints,
+  getCommandHelp,
   parseCommandArgs,
   type CommandName,
 } from "./registry.js";
@@ -1115,8 +1116,8 @@ type HandoffMode = "self" | "summary";
 
 async function pickHandoffMode(pick: ChatCommandHost["pick"]): Promise<HandoffMode | null> {
   const picked = await pick(t("cmd.handoff.modeTitle"), [
-    { label: t("cmd.handoff.modeSelf"), value: "self", hint: "self" },
-    { label: t("cmd.handoff.modeSummary"), value: "summary", hint: "summary" },
+    { label: t("cmd.handoff.modeSelf"), value: "self" },
+    { label: t("cmd.handoff.modeSummary"), value: "summary" },
   ]);
   return picked === "self" || picked === "summary" ? picked : null;
 }
@@ -1188,11 +1189,57 @@ const cmdError: CommandHandler = async ({ push, args, showDetail }) => {
   await showDetail(t("cmd.error.title", { index, total: failures.length }), failureLines(failure));
 };
 
-const cmdHelp: CommandHandler = async ({ push, modules }) => {
-  const lines = [t("cmd.help.title")];
-  for (const hint of getCommandHints(modules)) {
-    lines.push(`  ${hint.label}  ${hint.description}`);
+function commandLine(label: string, usage: string | undefined): string {
+  return usage === undefined ? label : `${label} ${usage}`;
+}
+
+function helpDetail(entry: ReturnType<typeof getCommandHelp>[number]): string {
+  const lines = [
+    t("cmd.help.usage", { usage: commandLine(entry.label, entry.usage) }),
+    `  ${entry.description}`,
+  ];
+  if (entry.aliases.length > 0) {
+    lines.push(
+      t("cmd.help.aliases", { list: entry.aliases.map((name) => `/${name}`).join(" / ") }),
+    );
   }
+  if (entry.help !== undefined) {
+    for (const line of entry.help.split("\n")) lines.push(`  ${line}`);
+  }
+  if (entry.needsIdle === true) lines.push(`  ${t("cmd.help.needsIdle")}`);
+  if (entry.blocksInput === true) lines.push(`  ${t("cmd.help.blocksInput")}`);
+  return lines.join("\n");
+}
+
+const cmdHelp: CommandHandler = async ({ push, modules, args }) => {
+  const help = getCommandHelp(modules);
+  const wanted = args[0];
+  if (wanted !== undefined) {
+    const canonical = canonicalCommandName(wanted.replace(/^\//, ""));
+    const one =
+      canonical === undefined ? undefined : help.find((entry) => entry.name === canonical);
+    if (one === undefined) {
+      push(t("cmd.unknown", { cmd: wanted }), "error");
+      return;
+    }
+    push(helpDetail(one));
+    return;
+  }
+
+  const rows = help.map((entry) => commandLine(entry.label, entry.usage));
+  const width = rows.reduce((max, row) => Math.max(max, displayWidth(row)), 0);
+  const lines = [t("cmd.help.title")];
+  for (const group of COMMAND_GROUPS) {
+    const entries = help.filter((entry) => entry.group === group);
+    if (entries.length === 0) continue;
+    lines.push("", entries[0]!.groupLabel);
+    for (const entry of entries) {
+      const row = commandLine(entry.label, entry.usage);
+      const pad = " ".repeat(width - displayWidth(row) + 2);
+      lines.push(`  ${row}${pad}${entry.description}`);
+    }
+  }
+  lines.push("", t("cmd.help.footer"));
   push(lines.join("\n"));
 };
 

@@ -2091,7 +2091,7 @@ describe("/handoff 与 /migrate：同一条过程，两种后续，不写 mode �
 });
 
 describe("/help：说明就是命令表里的本地词条", () => {
-  it("一次宿主调用都不发，逐条印本地说明", async () => {
+  it("一次宿主调用都不发，按分组逐条印用法与说明", async () => {
     const { host, notices, calls } = createHost();
 
     await runCommand("help", "/help", host);
@@ -2100,8 +2100,36 @@ describe("/help：说明就是命令表里的本地词条", () => {
     const text = texts(notices);
     expect(text).toContain(t("cmd.help.title"));
     expect(text).toContain(t("cmd.new.desc"));
-    expect(text).toContain(t("cmd.new.desc"));
     expect(text).toMatch(/\/back \/revert/);
+    expect(text).toContain(t("cmd.group.session"));
+    expect(text).toContain(t("cmd.group.other"));
+    expect(text).toContain(t("cmd.help.footer"));
+    expect(text).toContain(t("cmd.model.syntax"));
+  });
+
+  it("`/help <命令>` 印这一条的用法、说明、别名与属性；别名也认", async () => {
+    const { host, notices, calls } = createHost();
+
+    await runCommand("help", "/help model", host);
+
+    expect(calls).toEqual([]);
+    const text = texts(notices);
+    expect(text).toContain(t("cmd.help.usage", { usage: `/model ${t("cmd.model.syntax")}` }));
+    expect(text).toContain(t("cmd.model.desc"));
+    expect(text).toContain(t("cmd.model.help").split("\n")[0]!);
+    expect(text).toContain(t("cmd.help.needsIdle"));
+    expect(text).not.toContain(t("cmd.help.footer"));
+
+    await runCommand("help", "/help effort", host);
+    expect(texts(notices)).toContain(t("cmd.help.aliases", { list: "/effort" }));
+  });
+
+  it("`/help <未知>` 报未知命令（错误调）", async () => {
+    const { host, notices } = createHost();
+
+    await runCommand("help", "/help zzz", host);
+
+    expect(notices.at(-1)).toEqual({ text: t("cmd.unknown", { cmd: "zzz" }), tone: "error" });
   });
 
   it("按宿主的模块快照印：没装 handoff 那一颗时不印 /handoff，/mcp 照样在", async () => {

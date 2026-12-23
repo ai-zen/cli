@@ -282,6 +282,30 @@ function labelsOf(field: FormFieldView): readonly string[] {
 type SubmitResult =
   { ok: true; content: Record<string, unknown> } | { ok: false; focus: number; reason: string };
 
+export interface EnumChoice {
+  readonly name: string;
+  readonly items: { readonly label: string; readonly value: string }[];
+  readonly initialValue?: string;
+}
+
+// 只有一个必填单选字段的表单就是一道选择题：无按钮的那种按选择器画，别画成表单（自动交接的询问就是这样一张表）
+export function singleEnumChoice(schema: FormSchemaView): EnumChoice | undefined {
+  const single = singleEnumOf(schema);
+  if (single === undefined || single.field.type !== "string" || single.field.enum === undefined) {
+    return undefined;
+  }
+  if (!(schema.required ?? []).includes(single.name)) return undefined;
+  const options = single.field.enum;
+  if (options.length === 0) return undefined;
+  const labels = labelsOf(single.field);
+  const initial = single.field.default;
+  return {
+    name: single.name,
+    items: options.map((value, index) => ({ label: labels[index] ?? value, value })),
+    ...(initial !== undefined && options.includes(initial) ? { initialValue: initial } : {}),
+  };
+}
+
 export function answerOf(schema: FormSchemaView, values: FormValues): SubmitResult {
   const names = fieldNames(schema);
   const required = new Set(schema.required ?? []);

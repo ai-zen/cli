@@ -219,6 +219,62 @@ export const en: Record<string, string> = {
   "cmd.think.cancelled": "Reasoning effort change cancelled",
   "cmd.think.unchanged": "Reasoning effort unchanged",
   "cmd.help.title": "Available commands:",
+  "cmd.help.footer": "Run /help <command> for the usage and details of one command",
+  "cmd.help.usage": "Usage: {usage}",
+  "cmd.help.aliases": "Aliases: {list}",
+  "cmd.help.needsIdle": "Needs an idle session: unavailable while a response is in progress",
+  "cmd.help.blocksInput": "Blocks input: the input box is locked while it runs",
+  "cmd.group.session": "Session",
+  "cmd.group.control": "Run control",
+  "cmd.group.config": "Configuration and models",
+  "cmd.group.other": "Other",
+  "cmd.load.syntax": "[--all]",
+  "cmd.load.help":
+    "--all lists and picks across all workspaces; without it only the current workspace's sessions are listed.",
+  "cmd.sessions.syntax": "[--all]",
+  "cmd.sessions.help":
+    "--all lists and switches across all workspaces; without it only the current workspace's sessions are listed.",
+  "cmd.ws.syntax": "[new [path] | delete <name or ID>]",
+  "cmd.ws.help":
+    "Without arguments: open the workspace picker.\n/ws new [path]: create a workspace for that directory and switch to it (the current directory when no path is given).\n/ws delete <name or ID>: delete the workspace and the sessions under it; the directory contents are untouched.",
+  "cmd.pin.syntax": "[on|off]",
+  "cmd.pin.help":
+    "Without arguments: toggle whether the current session is pinned; on pins it, off unpins it.",
+  "cmd.rename.syntax": "<name>",
+  "cmd.rename.help":
+    "Renames the current session to the text given; without text it shows the current name and usage.",
+  "cmd.low.syntax": "<text>",
+  "cmd.low.help":
+    "The text is delivered at low priority: it is taken only after the current answer finishes, behind normal messages.",
+  "cmd.model.syntax": "[-a|-g|-r] [model id]",
+  "cmd.model.help":
+    "Without a model id a picker opens (endpoint first, then model); with a model id it switches directly.\n-a: writes to the agent definition and applies to sessions created from that agent afterwards.\n-g: writes the global default model used as the fallback for agents without a model.\n-r: switches every session on the host whose model equals this session's; sessions that are running are left alone.",
+  "cmd.think.syntax": "[-a] [level]",
+  "cmd.think.help":
+    "Without a level a picker opens; Follow the model default clears the level on this session or on the agent definition.\nBy default the level is written to this session; -a writes it to the agent definition for sessions created afterwards.\nThe available levels come from the current model's reasoningLevels.",
+  "cmd.agent.syntax": "[agent id]",
+  "cmd.agent.help":
+    "Without an id a picker opens; this changes the default agent definition and applies only to sessions created afterwards.",
+  "cmd.mcp.syntax": "[user|workspace]",
+  "cmd.mcp.help":
+    "user or workspace picks the scope to open (the older global / project spellings are still accepted); without an argument the wizard opens and asks for the scope.",
+  "cmd.lang.syntax": "[zh|en]",
+  "cmd.lang.help": "zh or en; without an argument it toggles between Chinese and English.",
+  "cmd.handoff.syntax": "[self|summary]",
+  "cmd.handoff.help":
+    "self: continue writing the handoff document in this session; summary: write it in a separate call.\nWithout a mode a picker opens first. Only the document is produced; the context is not switched.",
+  "cmd.migrate.syntax": "[self|summary]",
+  "cmd.migrate.help":
+    "Same modes as /handoff. After the document is written the session switches to a new context and the old context is kept as an archived session.",
+  "cmd.error.syntax": "[index]",
+  "cmd.error.help":
+    "Without an index the latest failure is shown; with an index you can read the other failures that are kept. Details include the step, the original text, the class and the original error.",
+  "cmd.help.syntax": "[command]",
+  "cmd.help.help":
+    "Without arguments every command is listed; with a command name (e.g. /help model) the usage, description and attributes of that command are shown.",
+  "cmd.kill.syntax": "[session name or ID]",
+  "cmd.kill.help":
+    "Without arguments the agent of the current session is killed; a session name or ID prefix targets another session. It asks for confirmation first, and messages still in the inbox are dropped.",
   "cmd.version.line": "cli {cli} · host {host} · sdk {sdk} (host side) · core {core} (host side)",
   "cmd.version.hostUnknown": "unknown",
   "cmd.new.started": "Started a new session",
@@ -321,7 +377,7 @@ export const en: Record<string, string> = {
   "cmd.think.titleAgent":
     "Reasoning effort · this agent definition (affects sessions created later; current: {level})",
   "cmd.handoff.unknownMode": "Unknown handoff mode: {who} (use self / summary)",
-  "cmd.handoff.modeTitle": "Choose a handoff mode",
+  "cmd.handoff.modeTitle": "Choose a handoff method",
   "cmd.handoff.modeSelf": "Self handoff: continue writing the handoff document in this session",
   "cmd.handoff.modeSummary": "Separate handoff: write the handoff document in a separate call",
   "cmd.handoff.cancelled": "Handoff cancelled",

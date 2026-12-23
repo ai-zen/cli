@@ -6,6 +6,18 @@ import { until } from "../../test-support/clock.js";
 
 const emptySchema = { type: "object", properties: {} } as const;
 
+const enumSchema = {
+  type: "object",
+  properties: {
+    mode: {
+      type: "string",
+      enum: ["self", "summary"],
+      enumNames: ["自交接", "独立交接"],
+    },
+  },
+  required: ["mode"],
+} as const;
+
 function Probe({ log }: { log: string[] }) {
   const o = useChatOverlays();
   useInput((char) => {
@@ -25,8 +37,21 @@ function Probe({ log }: { log: string[] }) {
       return;
     }
     if (char === "1") return o.answerPicker("a");
+    if (char === "2") return o.answerPicker("summary");
     if (char === "x") return o.answerPicker(null);
     if (char === "y") return o.answerForm({ action: "accept" });
+    if (char === "e") {
+      void o
+        .pushForm({ message: "选交接方式", requestedSchema: enumSchema, buttons: [] })
+        .then((answer) => log.push(`enum:${answer.action}:${String(answer.content?.mode ?? "")}`));
+      return;
+    }
+    if (char === "m") {
+      void o
+        .pushForm({ message: "带按钮的单枚举", requestedSchema: enumSchema })
+        .then((answer) => log.push(`form-enum:${answer.action}`));
+      return;
+    }
   });
   const top = o.top;
   return <Text>{top === null ? "top=null" : `top=${top.kind}:${top.title}`}</Text>;
@@ -121,6 +146,31 @@ describe("useChatOverlays", () => {
     await p.press("x");
     await until(() => p.log.length > 1, "选择器被结算");
     expect(p.log).toEqual(["form:accept", "picker:null"]);
+    p.unmount();
+  });
+
+  it("无按钮的单枚举表单按选择器弹：选中回 accept + content，Esc 回 cancel", async () => {
+    const p = await probe();
+    await p.press("e");
+    expect(p.frame()).toBe("top=picker:选交接方式");
+    await p.press("2");
+    await until(() => p.log.length > 0, "选中被结算");
+    expect(p.log).toEqual(["enum:accept:summary"]);
+
+    await p.press("e");
+    await p.press("x");
+    await until(() => p.log.length > 1, "取消被结算");
+    expect(p.log).toEqual(["enum:accept:summary", "enum:cancel:"]);
+    p.unmount();
+  });
+
+  it("带按钮（未显式给空数组）的单枚举表单仍走表单面板", async () => {
+    const p = await probe();
+    await p.press("m");
+    expect(p.frame()).toBe("top=form:带按钮的单枚举");
+    await p.press("y");
+    await until(() => p.log.length > 0, "表单被结算");
+    expect(p.log).toEqual(["form-enum:accept"]);
     p.unmount();
   });
 });

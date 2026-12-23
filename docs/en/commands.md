@@ -1,6 +1,6 @@
 # Commands
 
-Enter `/` to open the candidate menu and `/help` to list all commands. Commands are handled by the client: the host provides only a method table and does not recognize command names such as `/back` or `/pin`. `/mcp`, `/handoff`, `/migrate` and `/upgrade` appear in the command list only when the host provides the corresponding capability (`mcp` / `handoff` / `upgrades`).
+Enter `/` to open the candidate menu and `/help` to list all commands (grouped into session, run control, configuration and models, and other, each with its usage); `/help <command>` shows the usage, description and attributes of one command. Commands are handled by the client: the host provides only a method table and does not recognize command names such as `/back` or `/pin`. `/mcp`, `/handoff`, `/migrate` and `/upgrade` appear in the command list only when the host provides the corresponding capability (`mcp` / `handoff` / `upgrades`).
 
 ## Sessions
 
@@ -75,7 +75,7 @@ The `/agent` command and the "agent definition" scope of `/model` serve differen
 | `/upgrade` | Select the highest version among the release tags and upgrade the host |
 | `/version` | Show the versions of the CLI, the host, and the host-side SDK and Core |
 | `/error` | Show the step, original message and category of the most recent failure |
-| `/help` | Show help |
+| `/help [command]` | Show help: all commands, or the usage and description of one command |
 | `/form` | Debugging: display every type of form field |
 | `/editor` | Compose a long message in an external editor |
 | `/shutdown` | Shut the host down and return to the connect screen |
