@@ -35,7 +35,7 @@ The model used by a session is resolved in the following three levels, stopping 
 
 When none of the three levels resolves a model, an error is reported and the message identifies which definition has no bound model. The system does not silently fall back to a factory model, so what the interface displays cannot differ from the model actually used for requests and billing.
 
-Request parameters come from the model's `defaultParams`; the session's `thinkingLevel` overrides `reasoningLevel` within them (a host-side rule, described in "Context and models" of the host documentation).
+Request parameters come from the model's `defaultParams`; the thinking level is taken from the session's `thinkingLevel`, then the agent definition's `modelParams.reasoningLevel`, then the model's `defaultParams.reasoningLevel` (a host-side rule, described in "Context and models" of the host documentation).
 
 ## Thinking effort
 
@@ -43,7 +43,7 @@ The levels available to `/think` are not fixed; they are read from the `reasonin
 
 - Thinking can be turned off only when the record contains `off` (or `none`); some models always think, and their records have no such level
 - What is written to the configuration is the chosen level rather than each protocol's parameters: conversion between `reasoning_effort` and `thinking` is handled by the host according to the model's protocol family, and the client performs no conversion
-- The level for this session is written to the session record's `thinkingLevel`; choosing "follow model default" clears that field. The level for an agent definition is written to `modelParams.reasoningLevel`, leaving the other parameters unchanged
+- The level for this session is written to the session record's `thinkingLevel`; choosing "follow model default" clears that field (the agent definition's `modelParams.reasoningLevel` and then the model's `defaultParams.reasoningLevel` apply after that). The level for an agent definition is written to `modelParams.reasoningLevel`, leaving the other parameters unchanged
 
 ## Handoff thresholds
 

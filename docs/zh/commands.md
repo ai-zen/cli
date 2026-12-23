@@ -58,7 +58,7 @@
 | 助手定义 | 助手定义的 `modelId` | 该 Agent 之后的所有会话 |
 | 全局 | `settings.json` 的 `defaultModel`（设置域字段） | 未绑定模型的 Agent 的回退项 |
 
-`/think` 默认修改本会话的档位（写入会话记录的 `thinkingLevel`，选择「跟随模型默认」即清除该字段）；加 `-a` / `--agent` 时修改助手定义上的 `modelParams.reasoningLevel`。宿主解析请求参数时读取会话的 `thinkingLevel` 与模型的 `defaultParams.reasoningLevel`，具体规则见宿主文档的「上下文与模型」。
+`/think` 默认修改本会话的档位（写入会话记录的 `thinkingLevel`，选择「跟随模型默认」即清除该字段，之后按助手定义与模型默认值依次回退）；加 `-a` / `--agent` 时修改助手定义上的 `modelParams.reasoningLevel`。宿主解析请求参数时的取值顺序为：会话的 `thinkingLevel`、助手定义的 `modelParams.reasoningLevel`、模型的 `defaultParams.reasoningLevel`，具体规则见宿主文档的「上下文与模型」。
 
 可选档位来自当前生效模型的 `reasoningLevels` 字段：该字段列出哪些档位，即可选择哪些档位。若该字段不含关闭项（例如某些强制思考的模型），则没有关闭档位。
 

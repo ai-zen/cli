@@ -58,7 +58,7 @@ Enter `/` to open the candidate menu and `/help` to list all commands. Commands 
 | Agent definition | The agent definition's `modelId` | All future sessions of that Agent |
 | Global | `defaultModel` in `settings.json` (settings-domain field) | The fallback for Agents with no bound model |
 
-`/think` changes the level for this session by default (written to the session record's `thinkingLevel`; choosing "follow model default" clears that field); with `-a` / `--agent` it changes `modelParams.reasoningLevel` on the agent definition instead. When resolving request parameters, the host reads the session's `thinkingLevel` together with the model's `defaultParams.reasoningLevel`; see "Context and models" in the host documentation for the exact rules.
+`/think` changes the level for this session by default (written to the session record's `thinkingLevel`; choosing "follow model default" clears that field, after which the agent definition's level and then the model's default apply); with `-a` / `--agent` it changes `modelParams.reasoningLevel` on the agent definition instead. When resolving request parameters, the host takes the session's `thinkingLevel` first, then the agent definition's `modelParams.reasoningLevel`, then the model's `defaultParams.reasoningLevel`; see "Context and models" in the host documentation for the exact rules.
 
 The available levels come from the `reasoningLevels` field of the currently effective model: whichever levels that field lists are the levels you can choose. If that field contains no off level (for example, for some models that always think), there is no off level to choose.
 

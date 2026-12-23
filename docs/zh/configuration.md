@@ -35,7 +35,7 @@
 
 三级均未取到时报错，并在提示中指明哪份定义没有绑定模型。系统不会静默选用出厂模型，以免界面显示与请求、计费实际使用的模型不一致。
 
-请求参数来自模型的 `defaultParams`，会话的 `thinkingLevel` 覆盖其中的 `reasoningLevel`（宿主侧规则，见宿主文档的「上下文与模型」）。
+请求参数来自模型的 `defaultParams`；思考档位按「会话的 `thinkingLevel` > 助手定义的 `modelParams.reasoningLevel` > 模型的 `defaultParams.reasoningLevel`」取值（宿主侧规则，见宿主文档的「上下文与模型」）。
 
 ## 思考强度
 
@@ -43,7 +43,7 @@
 
 - 记录中包含 `off`（或 `none`）时才可关闭思考；某些模型强制思考，记录中就没有该档位
 - 写入配置的是所选档位，而非各协议的参数：`reasoning_effort` 与 `thinking` 之间的转换由宿主按模型所属协议族处理，客户端不做转换
-- 本会话的档位写入会话记录的 `thinkingLevel`，选「跟随模型默认」即清除该字段；助手定义的档位写入 `modelParams.reasoningLevel`，其余参数保持不变
+- 本会话的档位写入会话记录的 `thinkingLevel`，选「跟随模型默认」即清除该字段（此后按助手定义的 `modelParams.reasoningLevel` 与模型的 `defaultParams.reasoningLevel` 依次回退）；助手定义的档位写入 `modelParams.reasoningLevel`，其余参数保持不变
 
 ## 交接阈值
 
