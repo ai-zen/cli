@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { Box, measureElement, Text, type DOMElement } from "ink";
 import { clipCells, clipCellsStart, displayWidth } from "../text.js";
 import { readableTextOn, theme } from "../theme.js";
@@ -100,6 +101,34 @@ export function CursorInputRow({
           {fitted.after}
         </Text>
       </Box>
+    </Box>
+  );
+}
+
+// 空草稿时显示的是占位符而不是 CursorInputRow：不把光标量在占位符行首，输入法就没有锚点（macOS 会掉到左下角）。
+export function CursorAnchor({
+  children,
+  onMeasure,
+}: {
+  children: ReactNode;
+  onMeasure: (position: CursorPosition) => void;
+}) {
+  const anchorRef = useRef<DOMElement | null>(null);
+  const lastKeyRef = useRef<string | null>(null);
+
+  useLayoutEffect(() => {
+    const node = anchorRef.current;
+    if (!node) return;
+    const { x, y } = measureElement(node);
+    const key = `${x}:${y}`;
+    if (key === lastKeyRef.current) return;
+    lastKeyRef.current = key;
+    onMeasure({ x, y });
+  });
+
+  return (
+    <Box ref={anchorRef} flexShrink={0}>
+      {children}
     </Box>
   );
 }

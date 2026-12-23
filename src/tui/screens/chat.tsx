@@ -71,7 +71,7 @@ import {
 } from "./messages-view.js";
 import { welcomeLines } from "./welcome.js";
 import { DetailOverlay, FormOverlay, PickerOverlay, detailWindow } from "./overlays.js";
-import { CursorInputRow, type CursorPosition } from "./input-row.js";
+import { CursorAnchor, CursorInputRow, type CursorPosition } from "./input-row.js";
 import { NoticeChannel, noticeBarContent, type Notice } from "./notice.js";
 import { NoticeBar } from "./notice-bar.js";
 import { useChatViewport } from "./use-chat-viewport.js";
@@ -1283,12 +1283,21 @@ export function Chat(props: ChatScreenProps) {
                 >
                   {shownLines.map((line, i) => {
                     if (isPlaceholder) {
-                      return (
-                        <Text key={i} dimColor={overlayOpen}>
+                      const placeholderRow = (
+                        <Text dimColor={overlayOpen}>
                           <Text color={theme.dim} dimColor={overlayOpen}>
                             {clipCells(line, inputWidth)}
                           </Text>
                         </Text>
+                      );
+                      return i === cursorRowIndex ? (
+                        <CursorAnchor key={i} onMeasure={onCursorMeasure}>
+                          {placeholderRow}
+                        </CursorAnchor>
+                      ) : (
+                        <Box key={i} flexShrink={0}>
+                          {placeholderRow}
+                        </Box>
                       );
                     }
                     if (i === cursorRowIndex) {

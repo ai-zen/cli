@@ -5,7 +5,7 @@ import { Box, Text } from "ink";
 import { render, waitUntilRenderFlush } from "../../test-support/ink.js";
 import { displayWidth } from "../text.js";
 import { contrastRatio, readableTextOn, theme, toHex } from "../theme.js";
-import { CursorInputRow, type CursorPosition } from "./input-row.js";
+import { CursorAnchor, CursorInputRow, type CursorPosition } from "./input-row.js";
 
 const requireFromInk = createRequire(import.meta.resolve("ink"));
 const chalkUrl = pathToFileURL(requireFromInk.resolve("chalk")).href;
@@ -240,6 +240,25 @@ describe("CursorInputRow（渲染器实测的光标坐标）", () => {
     frame.rerender(view("abcd"));
     await waitUntilRenderFlush();
     expect(measured.length).toBe(2);
+    frame.unmount();
+  });
+});
+
+describe("CursorAnchor（空草稿占位符那一行的光标坐标）", () => {
+  it("x = 容器左侧 padding，y = 占位符那一行：空输入框也能给输入法一个锚点", async () => {
+    const measured: CursorPosition[] = [];
+    const frame = render(
+      <Box flexDirection="column" width={40}>
+        <Text>L0</Text>
+        <Box paddingX={1}>
+          <CursorAnchor onMeasure={(position) => measured.push(position)}>
+            <Text>占位文字</Text>
+          </CursorAnchor>
+        </Box>
+      </Box>,
+    );
+    await waitUntilRenderFlush();
+    expect(measured.at(-1)).toEqual({ x: 1, y: 1 });
     frame.unmount();
   });
 });
