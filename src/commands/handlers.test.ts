@@ -109,8 +109,7 @@ function PREFERENCES() {
     language: "en",
     autoTitle: true,
     maxToolOutput: 32768,
-    abortedMessageStrategy: "keep",
-    abortedToolRoundStrategy: "fill",
+    abortedStrategy: "keep",
     defaultAgent: "default",
     defaultModel: null,
     defaultImageModel: null,
@@ -1484,6 +1483,98 @@ describe("/model：供应商没配密钥时先配，配不成就不切", () => {
     await runCommand("model", "/model m2", host);
 
     expect(host.ensureKey).not.toHaveBeenCalled();
+    expect(session.setModel).toHaveBeenCalledWith({ modelId: "m2" });
+  });
+});
+
+describe("/model -r：把所有与当前会话同模型的会话一并换掉", () => {
+  const routesWith = (sessions: SessionView[]): Routes => ({
+    "session.list": () => ({ sessions }),
+    "session.setModel": (params) => ({
+      session: sessionView({
+        id: params.sessionId as string,
+        modelId: params.modelId as string,
+      }),
+    }),
+  });
+
+  it("只换 modelId 与当前会话相同的那几段，当前会话走会话自己的那一条", async () => {
+    const { host, session, calls, notices } = createHost({
+      routes: routesWith([
+        sessionView({ id: "sess-1", modelId: "m1", alive: true, state: "idle" }),
+        sessionView({ id: "sess-2", modelId: "m1", alive: true, state: "idle" }),
+        sessionView({ id: "sess-3", modelId: "m2", alive: true, state: "idle" }),
+      ]),
+    });
+
+    await runCommand("model", "/model -r m2", host);
+
+    expect(session.setModel).toHaveBeenCalledWith({ modelId: "m2" });
+    expect(
+      calls.filter((call) => call.method === "session.setModel").map((call) => call.params),
+    ).toEqual([{ sessionId: "sess-2", modelId: "m2" }]);
+    expect(notices.at(-1)).toEqual({
+      text: t("cmd.model.replaced", { n: 2, name: "模型二", id: "m2" }),
+      tone: "info",
+    });
+  });
+
+  it("正在运行的那些不切，回执里说清跳过了几个", async () => {
+    const { host, session, calls, notices } = createHost({
+      routes: routesWith([
+        sessionView({ id: "sess-1", modelId: "m1", alive: true, state: "working" }),
+        sessionView({ id: "sess-2", modelId: "m1", alive: true, state: "idle" }),
+        sessionView({ id: "sess-3", modelId: "m1", alive: false }),
+      ]),
+    });
+
+    await runCommand("model", "/model -r m2", host);
+
+    expect(session.setModel).not.toHaveBeenCalled();
+    expect(
+      calls.filter((call) => call.method === "session.setModel").map((call) => call.params),
+    ).toEqual([
+      { sessionId: "sess-2", modelId: "m2" },
+      { sessionId: "sess-3", modelId: "m2" },
+    ]);
+    expect(notices.at(-1)).toEqual({
+      text: t("cmd.model.replacedSkipped", {
+        n: 2,
+        skipped: 1,
+        name: "模型二",
+        id: "m2",
+      }),
+      tone: "info",
+    });
+  });
+
+  it("目标就是当前模型：一个字节都不写", async () => {
+    const { host, session, calls, notices } = createHost({
+      routes: routesWith([sessionView({ id: "sess-1", modelId: "m1", alive: true })]),
+    });
+
+    await runCommand("model", "/model -r m1", host);
+
+    expect(session.setModel).not.toHaveBeenCalled();
+    expect(calls.some((call) => call.verb === "mutate")).toBe(false);
+    expect(notices.at(-1)).toEqual({
+      text: t("cmd.model.allAlready", { name: "模型一", id: "m1" }),
+      tone: "info",
+    });
+  });
+
+  it("不带模型 id：选择器的标题标明这是同模型会话那一档，选完才批量落地", async () => {
+    const { host, session } = createHost({
+      routes: routesWith([
+        sessionView({ id: "sess-1", modelId: "m1", alive: true, state: "idle" }),
+        sessionView({ id: "sess-2", modelId: "m1", alive: true, state: "idle" }),
+      ]),
+    });
+    const seen = capturePicks(host, ["ep-main", "m2"]);
+
+    await runCommand("model", "/model -r", host);
+
+    expect(seen[0]!.title).toContain(t("cmd.model.scope.matching"));
     expect(session.setModel).toHaveBeenCalledWith({ modelId: "m2" });
   });
 });

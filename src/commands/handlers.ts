@@ -608,16 +608,20 @@ const cmdConfig: CommandHandler = async ({ openWizard }) => {
 
 type ModelScope = "session" | "agent" | "global";
 
+type ModelTarget = ModelScope | "matching";
+
 interface ModelSelection {
-  scope: ModelScope;
+  scope: ModelTarget;
   modelId: string | undefined;
 }
 
-const MODEL_SCOPE_FLAGS: Record<string, ModelScope> = {
+const MODEL_SCOPE_FLAGS: Record<string, ModelTarget> = {
   "-a": "agent",
   "--agent": "agent",
   "-g": "global",
   "--global": "global",
+  "-r": "matching",
+  "--replace": "matching",
 };
 
 // endpointId 缺了照宿主折成空串：不折的话这些模型各落一个 undefined 键，分组成谁也对不上的散条目
@@ -717,44 +721,74 @@ const cmdModel: CommandHandler = async ({ session, client, push, args, pick, ens
     chosen = picked;
   }
 
+  const scope = selection.scope;
+  const target = models.find((model) => model.id === chosen)!;
+  const targetName = target.name || target.id;
+  const ensureTargetKey = async (): Promise<boolean> => {
+    const credential = resolveCredential(config, target.id);
+    if (credential === undefined || credential.configured) return true;
+    push(t("cmd.model.keyMissing", { endpoint: credential.endpointName }));
+    const ready = await ensureKey(credential.endpointId);
+    if (ready) return true;
+    push(
+      t("cmd.model.keyCancelled", {
+        model: targetName,
+        endpoint: credential.endpointName,
+      }),
+      "error",
+    );
+    return false;
+  };
+
   const currentOfScope = async (): Promise<string | null | undefined> => {
-    if (selection.scope === "session") return session.modelId;
-    if (selection.scope === "global") return config.defaultModel;
+    if (scope === "session") return session.modelId;
+    if (scope === "global") return config.defaultModel;
     const { definition } = await client.config.agents.get.query({ agentId: view.agentId });
     return toDefinition(definition).modelId;
   };
+  if (scope === "matching") {
+    const sourceModelId = view.modelId;
+    if (chosen === sourceModelId) {
+      push(t("cmd.model.allAlready", { name: targetName, id: chosen }));
+      return;
+    }
+    const { sessions } = await client.session.list.query({});
+    const matches = sessions.filter((one) => one.modelId === sourceModelId);
+    if (!(await ensureTargetKey())) return;
+    let updated = 0;
+    let skipped = 0;
+    for (const one of matches) {
+      if (one.alive && one.state !== "idle") {
+        skipped += 1;
+        continue;
+      }
+      if (one.id === session.sessionId) await session.setModel({ modelId: chosen });
+      else await client.session.setModel.mutate({ sessionId: one.id, modelId: chosen });
+      updated += 1;
+    }
+    push(
+      skipped > 0
+        ? t("cmd.model.replacedSkipped", { n: updated, skipped, name: targetName, id: chosen })
+        : t("cmd.model.replaced", { n: updated, name: targetName, id: chosen }),
+    );
+    return;
+  }
   if (chosen === (await currentOfScope())) {
     const alreadyScope =
-      selection.scope === "session"
+      scope === "session"
         ? t(`cmd.model.scope.${await modelSourceOf(client, session)}`)
         : scopeName;
     push(t("cmd.model.already", { scope: alreadyScope, id: chosen }));
     return;
   }
 
-  const target = models.find((model) => model.id === chosen)!;
-  const credential = resolveCredential(config, target.id);
-  if (credential && !credential.configured) {
-    push(t("cmd.model.keyMissing", { endpoint: credential.endpointName }));
-    const ready = await ensureKey(credential.endpointId);
-    if (!ready) {
-      push(
-        t("cmd.model.keyCancelled", {
-          model: target.name || target.id,
-          endpoint: credential.endpointName,
-        }),
-        "error",
-      );
-      return;
-    }
-  }
-  const targetName = target.name || target.id;
-  if (selection.scope === "session") {
+  if (!(await ensureTargetKey())) return;
+  if (scope === "session") {
     await session.setModel({ modelId: chosen });
     push(t("cmd.model.done", { scope: scopeName, name: targetName, id: chosen }));
     return;
   }
-  if (selection.scope === "agent") {
+  if (scope === "agent") {
     await client.config.agents.update.mutate({
       agentId: view.agentId,
       change: { modelId: chosen },

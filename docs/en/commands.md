@@ -43,22 +43,25 @@ Enter `/` to open the candidate menu and `/help` to list all commands. Commands 
 | Command | Effect |
 |---|---|
 | `/config` | Open the configuration centre: endpoints, models and agent definitions |
-| `/model` | Switch the model: this session / agent definition / global |
+| `/model` | Switch the model (this session by default; `-a` agent definition; `-g` global; `-r` same-model sessions) |
 | `/think` (`/effort`) | Switch thinking effort |
 | `/agent` | Set the default agent definition (affects new sessions only) |
 | `/key` | Set an endpoint's API key |
 | `/mcp` | Manage MCP servers: add, remove, edit, enable and disable |
 | `/lang` | Switch the interface language |
 
-`/model` provides three scopes, corresponding to the three-level runtime resolution:
+`/model` provides three scopes, selected by its arguments:
 
-| Scope | Written to | Effect |
-|---|---|---|
-| This session | The session record's `modelId` | This session only |
-| Agent definition | The agent definition's `modelId` | All future sessions of that Agent |
-| Global | `defaultModel` in `settings.json` (settings-domain field) | The fallback for Agents with no bound model |
+| Form | Scope | Written to | Effect |
+|---|---|---|---|
+| `/model`, `/model <model id>` | This session | The session record's `modelId` | This session only |
+| `/model -a [model id]` (`--agent`) | Agent definition | The agent definition's `modelId` | All future sessions of that Agent |
+| `/model -g [model id]` (`--global`) | Global | `defaultModel` in `settings.json` (settings-domain field) | The fallback for Agents with no bound model |
+| `/model -r [model id]` (`--replace`) | Same-model sessions | Each session record's `modelId` | Every session on the host whose current model equals this session's (running sessions are skipped and reported) |
 
-`/think` changes the level for this session by default (written to the session record's `thinkingLevel`; choosing "follow model default" clears that field, after which the agent definition's level and then the model's default apply); with `-a` / `--agent` it changes `modelParams.reasoningLevel` on the agent definition instead. When resolving request parameters, the host takes the session's `thinkingLevel` first, then the agent definition's `modelParams.reasoningLevel`, then the model's `defaultParams.reasoningLevel`; see "Context and models" in the host documentation for the exact rules.
+Without a model id the command opens a picker (choose an endpoint, then a model under it); with a model id it switches directly. A session resolves and records its model when it is created, so changing the agent definition or the global default affects only sessions created afterwards; to move several existing sessions to the same model, use `/model -r` (rewrites every session on the current session's model) or run `/model` in each session.
+
+`/think` changes the level for this session by default (written to the session record's `thinkingLevel`; choosing "follow model default" clears that field, after which the agent definition's level and then the model's default apply); with `-a` / `--agent` it changes `modelParams.reasoningLevel` on the agent definition instead, for example `/think -a high`. When resolving request parameters, the host takes the session's `thinkingLevel` first, then the agent definition's `modelParams.reasoningLevel`, then the model's `defaultParams.reasoningLevel`; see "Context and models" in the host documentation for the exact rules.
 
 The available levels come from the `reasoningLevels` field of the currently effective model: whichever levels that field lists are the levels you can choose. If that field contains no off level (for example, for some models that always think), there is no off level to choose.
 

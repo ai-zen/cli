@@ -24,7 +24,7 @@ const NON_LEVEL_EFFORT_KEYS = new Set([
 
 const DYNAMIC_KEY_FAMILIES: Array<{ prefix: string; values: readonly string[] }> = [
   { prefix: "effort.", values: KNOWN_EFFORT_LEVELS },
-  { prefix: "cmd.model.scope.", values: ["session", "agent", "global"] },
+  { prefix: "cmd.model.scope.", values: ["session", "agent", "global", "matching"] },
 ];
 
 const DYNAMIC_KEYS = new Set(

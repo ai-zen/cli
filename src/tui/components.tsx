@@ -103,7 +103,9 @@ export function SelectList<T>({
     { isActive },
   );
 
-  const { from, to } = viewport(items.length, safeIndex, Math.max(1, maxRows ?? items.length));
+  const heights = items.map((item) => (item.description ? 2 : 1));
+  const totalLines = heights.reduce((sum, one) => sum + one, 0);
+  const { from, to } = lineViewport(heights, safeIndex, Math.max(1, maxRows ?? totalLines));
   const rows = alignColumns(items.slice(from, to), Math.max(8, (columns ?? 0) - 4), 2, 4);
   return (
     <Box flexDirection="column">
@@ -119,21 +121,29 @@ export function SelectList<T>({
               ? "↓ "
               : "  ";
         return (
-          <Box key={`${i}-${raw.label}`}>
-            <Text color={selected ? theme.brand[0] : theme.faint} wrap="truncate">
-              {marker}
-            </Text>
-            <Text
-              bold={selected}
-              color={selected ? theme.highlight : theme.assistant}
-              wrap="truncate"
-            >
-              {item.label}
-            </Text>
-            {item.hint ? (
+          <Box key={`${i}-${raw.label}`} flexDirection="column">
+            <Box>
+              <Text color={selected ? theme.brand[0] : theme.faint} wrap="truncate">
+                {marker}
+              </Text>
+              <Text
+                bold={selected}
+                color={selected ? theme.highlight : theme.assistant}
+                wrap="truncate"
+              >
+                {item.label}
+              </Text>
+              {item.hint ? (
+                <Text color={theme.dim} wrap="truncate">
+                  {"  "}
+                  {item.hint}
+                </Text>
+              ) : null}
+            </Box>
+            {raw.description ? (
               <Text color={theme.dim} wrap="truncate">
                 {"  "}
-                {item.hint}
+                {raw.description}
               </Text>
             ) : null}
           </Box>
@@ -300,6 +310,29 @@ export interface MenuItem {
   key: string;
   label: string;
   hint?: string;
+}
+
+function lineViewport(
+  heights: readonly number[],
+  selected: number,
+  maxLines: number,
+): { from: number; to: number } {
+  const total = heights.length;
+  if (total === 0) return { from: 0, to: 0 };
+  const active = Math.max(0, Math.min(selected, total - 1));
+  const limit = Math.max(heights[active]!, maxLines);
+  let from = active;
+  let lines = heights[active]!;
+  while (from > 0 && lines + heights[from - 1]! <= limit) {
+    from -= 1;
+    lines += heights[from]!;
+  }
+  let to = active + 1;
+  while (to < total && lines + heights[to]! <= limit) {
+    lines += heights[to]!;
+    to += 1;
+  }
+  return { from, to };
 }
 
 function viewport(total: number, selected: number, maxRows: number): { from: number; to: number } {

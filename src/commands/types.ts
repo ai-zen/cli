@@ -7,6 +7,7 @@ export interface SelectItem<T> {
   value: T;
   hint?: string;
   icon?: string;
+  description?: string;
 }
 
 export interface PickOptions {

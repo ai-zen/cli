@@ -82,8 +82,7 @@ export interface Preferences {
   language: string;
   autoTitle: boolean;
   maxToolOutput: number;
-  abortedMessageStrategy: string;
-  abortedToolRoundStrategy: string;
+  abortedStrategy: string;
   defaultAgent: string | null;
   defaultModel: string | null;
   defaultImageModel: string | null;

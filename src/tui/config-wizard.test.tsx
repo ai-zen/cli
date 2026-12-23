@@ -123,8 +123,7 @@ const makeConfig = (): AppConfig => ({
   language: "en",
   autoTitle: true,
   maxToolOutput: 32768,
-  abortedMessageStrategy: "keep",
-  abortedToolRoundStrategy: "fill",
+  abortedStrategy: "keep",
   viewMode: "detailed",
 });
 

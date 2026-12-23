@@ -3,15 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SettingRowWithLayer } from "@ai-zen/agents-sdk";
 
 import { DEFAULT_LOCALE, setLocale, t } from "../../i18n/index.js";
-import { SettingsScreen } from "./settings.js";
-import type { SelectItem } from "../components.js";
+import { SettingsScreen, type SettingChoiceLists } from "./settings.js";
 import { until } from "../../test-support/clock.js";
 import { settingRows } from "../../test-support/settings.js";
 
 beforeEach(() => setLocale("zh"));
 afterEach(() => setLocale(DEFAULT_LOCALE));
 
-const SIZE = { columns: 100, rows: 24 };
+const SIZE = { columns: 100, rows: 40 };
 const DOWN = "\u001B[B";
 const ENTER = "\r";
 const ESC = "\u001B";
@@ -19,9 +18,7 @@ const ESC = "\u001B";
 function mount(
   options: {
     settings?: readonly SettingRowWithLayer[];
-    choiceLists?: Partial<
-      Record<NonNullable<SettingRowWithLayer["choices"]>, readonly SelectItem<string>[]>
-    >;
+    choiceLists?: SettingChoiceLists;
     onSet?: (key: string, value: unknown) => Promise<string | null>;
   } = {},
 ) {
@@ -46,12 +43,26 @@ function mount(
   return { ...view, written, onBack };
 }
 
-describe("设置那一屏：一行一格，照登记表长出来", () => {
-  it("十一格逐行都在，那一句人话就是行上那个 label", async () => {
+describe("设置那一屏：一格两行，短名在上、说明在下", () => {
+  it("十一格都在屏上：每一格都有短名与说明", async () => {
     const { lastFrame, unmount } = mount();
     await waitUntilRenderFlush();
     const frame = lastFrame() ?? "";
-    for (const row of settingRows()) expect(frame).toContain(row.label);
+    for (const row of settingRows()) {
+      expect(frame).toContain(row.title!);
+      expect(frame).toContain(row.label);
+    }
+    unmount();
+  });
+
+  it("短名那一行也摆着现在的值，说明落在下一行", async () => {
+    const { lastFrame, unmount } = mount({ settings: [row("autoTitle")] });
+    await waitUntilRenderFlush();
+    const lines = (lastFrame() ?? "").split("\n");
+    const at = lines.findIndex((line) => line.includes("自动命名"));
+    expect(lines[at]).toContain(t("settings.on"));
+    expect(lines[at]).not.toContain("新会话首次回复后是否自动生成会话名称");
+    expect(lines[at + 1]).toContain("新会话首次回复后是否自动生成会话名称");
     unmount();
   });
 
@@ -61,6 +72,7 @@ describe("设置那一屏：一行一格，照登记表长出来", () => {
       type: "string",
       values: ["low", "high"],
       default: "low",
+      title: "例子开关",
       label: "某个新加的那一格（用例里编的）",
       value: "low",
       layer: "default",
@@ -68,15 +80,29 @@ describe("设置那一屏：一行一格，照登记表长出来", () => {
     const { lastFrame, unmount } = mount({ settings: [...settingRows(), extra] });
     await waitUntilRenderFlush();
     const frame = lastFrame() ?? "";
+    expect(frame).toContain("例子开关");
     expect(frame).toContain("某个新加的那一格（用例里编的）");
     expect(frame).toContain("low");
     unmount();
   });
 
+  it("旧宿主没给短名：那一句说明就当行首摆着", async () => {
+    const legacy: SettingRowWithLayer = {
+      key: "acmeOld",
+      type: "boolean",
+      default: false,
+      label: "旧宿主只有这一句",
+      value: true,
+      layer: "default",
+    };
+    const { lastFrame, unmount } = mount({ settings: [legacy] });
+    await waitUntilRenderFlush();
+    expect(lastFrame() ?? "").toContain("旧宿主只有这一句");
+    unmount();
+  });
+
   it("开关：一下就是另一档（不必再进一层屏）", async () => {
-    const { stdin, written, unmount } = mount({
-      settings: [settingRows().find((row) => row.key === "autoTitle")!],
-    });
+    const { stdin, written, unmount } = mount({ settings: [row("autoTitle")] });
     await waitUntilRenderFlush();
     stdin.write(ENTER);
     await until(() => written.length > 0, "写那一格落地");
@@ -86,7 +112,7 @@ describe("设置那一屏：一行一格，照登记表长出来", () => {
 
   it("一列里挑一个：候选就是那一行的 values，末尾还有「恢复默认」", async () => {
     const { stdin, written, lastFrame, unmount } = mount({
-      settings: [settingRows().find((row) => row.key === "abortedMessageStrategy")!],
+      settings: [row("abortedStrategy")],
     });
     await waitUntilRenderFlush();
     stdin.write(ENTER);
@@ -95,13 +121,13 @@ describe("设置那一屏：一行一格，照登记表长出来", () => {
     await waitUntilRenderFlush();
     stdin.write(ENTER);
     await until(() => written.length > 0, "写那一格落地");
-    expect(written[0]).toEqual({ key: "abortedMessageStrategy", value: "drop" });
+    expect(written[0]).toEqual({ key: "abortedStrategy", value: "drop" });
     unmount();
   });
 
   it("「恢复默认」送 null（那一格从文件里删掉），不是写一个默认值", async () => {
     const { stdin, written, lastFrame, unmount } = mount({
-      settings: [settingRows({ language: "zh" }).find((row) => row.key === "language")!],
+      settings: [row("language", { language: "zh" })],
     });
     await waitUntilRenderFlush();
     stdin.write(ENTER);
@@ -117,9 +143,7 @@ describe("设置那一屏：一行一格，照登记表长出来", () => {
   });
 
   it("数：输入框里那一串是数就交数上去（值域由宿主判，这一层不判）", async () => {
-    const { stdin, written, unmount } = mount({
-      settings: [settingRows().find((row) => row.key === "maxToolOutput")!],
-    });
+    const { stdin, written, unmount } = mount({ settings: [row("maxToolOutput")] });
     await waitUntilRenderFlush();
     stdin.write(ENTER);
     await waitUntilRenderFlush();
@@ -134,9 +158,7 @@ describe("设置那一屏：一行一格，照登记表长出来", () => {
   });
 
   it("数：填的不是数就不发（那一句在屏上），一个往返都不发", async () => {
-    const { stdin, written, lastFrame, unmount } = mount({
-      settings: [settingRows().find((row) => row.key === "maxToolOutput")!],
-    });
+    const { stdin, written, lastFrame, unmount } = mount({ settings: [row("maxToolOutput")] });
     await waitUntilRenderFlush();
     stdin.write(ENTER);
     await waitUntilRenderFlush();
@@ -153,10 +175,17 @@ describe("设置那一屏：一行一格，照登记表长出来", () => {
     unmount();
   });
 
-  it("文本（没有 values 的那几行）：把那一串字交上去", async () => {
-    const { stdin, written, lastFrame, unmount } = mount({
-      settings: [settingRows({ defaultModel: null }).find((row) => row.key === "defaultModel")!],
-    });
+  it("文本（既没有 values 也没有 choices 的那几行）：把那一串字交上去", async () => {
+    const textRow: SettingRowWithLayer = {
+      key: "acmeText",
+      type: "string",
+      default: null,
+      title: "文本格",
+      label: "某个纯文本格（用例里编的）",
+      value: null,
+      layer: "default",
+    };
+    const { stdin, written, lastFrame, unmount } = mount({ settings: [textRow] });
     await waitUntilRenderFlush();
     expect(lastFrame() ?? "").toContain(t("settings.unset"));
     stdin.write(ENTER);
@@ -165,13 +194,13 @@ describe("设置那一屏：一行一格，照登记表长出来", () => {
     await waitUntilRenderFlush();
     stdin.write(ENTER);
     await until(() => written.length > 0, "写那一格落地");
-    expect(written[0]).toEqual({ key: "defaultModel", value: "m-1" });
+    expect(written[0]).toEqual({ key: "acmeText", value: "m-1" });
     unmount();
   });
 
   it("宿主拒了：那一句原话留在屏上，不换屏、也不假装写成了", async () => {
     const { stdin, lastFrame, unmount } = mount({
-      settings: [settingRows().find((row) => row.key === "autoTitle")!],
+      settings: [row("autoTitle")],
       onSet: async () => "设置「autoTitle」收不下：它只能收 true 或 false",
     });
     await waitUntilRenderFlush();
@@ -189,72 +218,137 @@ describe("设置那一屏：一行一格，照登记表长出来", () => {
   });
 });
 
-describe("choices：那一行有候选清单时画成一列", () => {
-  const models: SelectItem<string>[] = [
+function row(key: string, overrides: Record<string, unknown> = {}): SettingRowWithLayer {
+  return settingRows(overrides).find((one) => one.key === key)!;
+}
+
+describe("choices：先选分组再选候选", () => {
+  const deepseekModels = [
     { label: "DeepSeek-V4-Flash", value: "deepseek-v4-flash" },
-    { label: "GPT-6.1 Sol", value: "gpt-6.1-sol" },
+    { label: "DeepSeek-V4-Pro", value: "deepseek-v4-pro" },
   ];
+  const openaiModels = [{ label: "GPT-6.1 Sol", value: "gpt-6.1-sol" }];
+  const modelGroups: SettingChoiceLists = {
+    models: [
+      { label: "DeepSeek", items: deepseekModels },
+      { label: "OpenAI", items: openaiModels },
+    ],
+  };
 
-  const pickRow = (over: Partial<SettingRowWithLayer> = {}): SettingRowWithLayer => ({
-    key: "acmePick",
-    type: "string",
-    choices: "models",
-    default: null,
-    label: "挑一台（用例里编的那一格）",
-    value: null,
-    layer: "default",
-    ...over,
-  });
-
-  it("有 choices：进去那一屏就是一列候选（名字 + id），不是打字框", async () => {
+  it("模型：进去先问分组（端点），分组行带候选数；还没到模型那一列", async () => {
     const { stdin, lastFrame, unmount } = mount({
-      settings: [pickRow()],
-      choiceLists: { models },
+      settings: [row("defaultModel")],
+      choiceLists: modelGroups,
     });
     await waitUntilRenderFlush();
     stdin.write(ENTER);
-    await until(() => (lastFrame() ?? "").includes("DeepSeek-V4-Flash"), "那一列候选画出来了");
+    await until(() => (lastFrame() ?? "").includes("DeepSeek"), "分组那一列画出来了");
     const frame = lastFrame() ?? "";
-    expect(frame).toContain("GPT-6.1 Sol");
+    expect(frame).toContain("OpenAI");
+    expect(frame).toContain(t("settings.groupCount", { n: 2 }));
+    expect(frame).toContain(t("settings.groupCount", { n: 1 }));
+    expect(frame).not.toContain("DeepSeek-V4-Flash");
+    unmount();
+  });
+
+  it("挑完分组：模型那一屏只列该分组下的模型，标题带上分组名", async () => {
+    const { stdin, lastFrame, unmount } = mount({
+      settings: [row("defaultModel")],
+      choiceLists: modelGroups,
+    });
+    await waitUntilRenderFlush();
+    stdin.write(ENTER);
+    await until(() => (lastFrame() ?? "").includes("DeepSeek"), "分组那一列画出来了");
+    stdin.write(DOWN);
+    await waitUntilRenderFlush();
+    stdin.write(ENTER);
+    await until(() => (lastFrame() ?? "").includes("GPT-6.1 Sol"), "OpenAI 那一组画出来了");
+    const frame = lastFrame() ?? "";
+    expect(frame).toContain("默认模型 · OpenAI");
+    expect(frame).not.toContain("DeepSeek-V4-Flash");
     expect(frame).toContain(t("settings.reset"));
     unmount();
   });
 
-  it("挑一个：交的是那一项的 id，不是它的名字", async () => {
-    const { stdin, written, lastFrame, unmount } = mount({
-      settings: [pickRow()],
-      choiceLists: { models },
+  it("挑中模型：交的是那一项的 id", async () => {
+    const { stdin, lastFrame, written, unmount } = mount({
+      settings: [row("defaultModel")],
+      choiceLists: modelGroups,
     });
     await waitUntilRenderFlush();
     stdin.write(ENTER);
-    await until(() => (lastFrame() ?? "").includes("DeepSeek-V4-Flash"), "那一列候选画出来了");
+    await until(() => (lastFrame() ?? "").includes("DeepSeek"), "分组那一列画出来了");
     stdin.write(DOWN);
     await waitUntilRenderFlush();
     stdin.write(ENTER);
+    await until(() => (lastFrame() ?? "").includes("GPT-6.1 Sol"), "OpenAI 那一组画出来了");
+    stdin.write(ENTER);
     await until(() => written.length > 0, "写那一格落地");
-    expect(written[0]).toEqual({ key: "acmePick", value: "gpt-6.1-sol" });
+    expect(written[0]).toEqual({ key: "defaultModel", value: "gpt-6.1-sol" });
     unmount();
   });
 
-  it("那一格这回指的是另一张清单（agents）：就换那一张的候选 —— 与键名无关", async () => {
+  it("从模型那一屏往回退：回到刚才那一列分组，不是一步跳回总表", async () => {
     const { stdin, lastFrame, unmount } = mount({
-      settings: [pickRow({ choices: "agents" })],
+      settings: [row("defaultModel")],
+      choiceLists: modelGroups,
+    });
+    await waitUntilRenderFlush();
+    stdin.write(ENTER);
+    await until(() => (lastFrame() ?? "").includes("DeepSeek"), "分组那一列画出来了");
+    stdin.write(ENTER);
+    await until(() => (lastFrame() ?? "").includes("DeepSeek-V4-Flash"), "DeepSeek 那一组画出来了");
+    stdin.write(ESC);
+    await until(
+      () => (lastFrame() ?? "").includes(t("settings.groupCount", { n: 2 })),
+      "退回到分组那一列",
+    );
+    expect(lastFrame() ?? "").not.toContain("DeepSeek-V4-Flash");
+    unmount();
+  });
+
+  it("图片模型同样先分组再挑（choices 决定用哪张清单）", async () => {
+    const { stdin, lastFrame, written, unmount } = mount({
+      settings: [row("defaultImageModel")],
       choiceLists: {
-        agents: [{ label: "默认助手定义", value: "default" }],
-        models,
+        imageModels: [
+          { label: "BigModelCN", items: [{ label: "CogView-4", value: "cogview-4" }] },
+          { label: "OpenAI", items: [{ label: "gpt-image-2", value: "gpt-image-2" }] },
+        ],
       },
     });
     await waitUntilRenderFlush();
     stdin.write(ENTER);
-    await until(() => (lastFrame() ?? "").includes("默认助手定义"), "那一列问的是 agents 那一张");
-    expect(lastFrame() ?? "").not.toContain("DeepSeek-V4-Flash");
+    await until(() => (lastFrame() ?? "").includes("OpenAI"), "分组那一列画出来了");
+    expect(lastFrame() ?? "").not.toContain("CogView-4");
+    stdin.write(DOWN);
+    await waitUntilRenderFlush();
+    stdin.write(ENTER);
+    await until(() => (lastFrame() ?? "").includes("gpt-image-2"), "OpenAI 那一组画出来了");
+    stdin.write(ENTER);
+    await until(() => written.length > 0, "写那一格落地");
+    expect(written[0]).toEqual({ key: "defaultImageModel", value: "gpt-image-2" });
+    unmount();
+  });
+
+  it("只有一组（助手定义那张清单）：不问分组，直接列候选", async () => {
+    const { stdin, lastFrame, unmount } = mount({
+      settings: [row("defaultAgent")],
+      choiceLists: {
+        agents: [{ items: [{ label: "默认助手定义", value: "default" }] }],
+      },
+    });
+    await waitUntilRenderFlush();
+    stdin.write(ENTER);
+    await until(() => (lastFrame() ?? "").includes("默认助手定义"), "那一列候选直接画出来了");
+    expect(lastFrame() ?? "").toContain(t("settings.reset"));
     unmount();
   });
 
   it("没给那一张清单（宿主那条读不回来）：一列空着，不糊一份候选上去", async () => {
     const { stdin, lastFrame, unmount } = mount({
-      settings: [pickRow()],
-      choiceLists: { agents: [] },
+      settings: [row("defaultModel")],
+      choiceLists: { agents: [{ items: [] }] },
     });
     await waitUntilRenderFlush();
     stdin.write(ENTER);
@@ -278,22 +372,24 @@ describe("设置那一屏：只有 workspace 的行带那句「来自项目那�
     type: "string",
     values: ["low", "high"],
     default: "low",
+    title: label,
     label,
     value: "low",
     layer,
   });
 
-  it("混在一张表里：那一句只跟着 workspace 那一行，摆在值右边", async () => {
+  it("混在一张表里：那一句只跟着 workspace 那一行，摆在值下面", async () => {
     const { lastFrame, unmount } = mount({
       settings: [rowAt("workspace", "acmeA", "甲格"), rowAt("user", "acmeB", "乙格")],
     });
     await waitUntilRenderFlush();
     const lines = (lastFrame() ?? "").split("\n");
-    const a = lines.find((line) => line.includes("甲格")) ?? "";
+    const at = lines.findIndex((line) => line.includes("甲格"));
+    const a = lines[at] ?? "";
     const b = lines.find((line) => line.includes("乙格")) ?? "";
     const note = t("settings.fromWorkspace");
-    expect(a).toContain(note);
-    expect(a.indexOf("low")).toBeLessThan(a.indexOf(note));
+    expect(a).toContain("low");
+    expect(lines[at + 1]).toContain(note);
     expect(b).not.toContain(note);
     unmount();
   });

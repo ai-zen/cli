@@ -43,22 +43,25 @@
 | 命令 | 作用 |
 |---|---|
 | `/config` | 打开配置中心：端点、模型、助手定义 |
-| `/model` | 切换模型：本会话 / 助手定义 / 全局 |
+| `/model` | 切换模型（默认本会话；`-a` 助手定义；`-g` 全局；`-r` 同模型会话） |
 | `/think`（`/effort`） | 切换思考强度 |
 | `/agent` | 设置默认助手定义（仅影响新会话） |
 | `/key` | 设置端点的 API Key |
 | `/mcp` | 管理 MCP 服务器：新增、删除、编辑、启停 |
 | `/lang` | 切换界面语言 |
 
-`/model` 提供三档作用域，与运行时的三级解析一一对应：
+`/model` 提供三档作用域，用参数区分：
 
-| 作用域 | 写入位置 | 影响范围 |
-|---|---|---|
-| 本会话 | 会话记录的 `modelId` | 仅该会话 |
-| 助手定义 | 助手定义的 `modelId` | 该 Agent 之后的所有会话 |
-| 全局 | `settings.json` 的 `defaultModel`（设置域字段） | 未绑定模型的 Agent 的回退项 |
+| 写法 | 作用域 | 写入位置 | 影响范围 |
+|---|---|---|---|
+| `/model`、`/model <模型 id>` | 本会话 | 会话记录的 `modelId` | 仅该会话 |
+| `/model -a [模型 id]`（`--agent`） | 助手定义 | 助手定义的 `modelId` | 该 Agent 之后的所有会话 |
+| `/model -g [模型 id]`（`--global`） | 全局 | `settings.json` 的 `defaultModel`（设置域字段） | 未绑定模型的 Agent 的回退项 |
+| `/model -r [模型 id]`（`--replace`） | 同模型会话 | 各会话记录的 `modelId` | 宿主中所有当前模型与当前会话相同的会话（正在运行的不切，回执里会说明） |
 
-`/think` 默认修改本会话的档位（写入会话记录的 `thinkingLevel`，选择「跟随模型默认」即清除该字段，之后按助手定义与模型默认值依次回退）；加 `-a` / `--agent` 时修改助手定义上的 `modelParams.reasoningLevel`。宿主解析请求参数时的取值顺序为：会话的 `thinkingLevel`、助手定义的 `modelParams.reasoningLevel`、模型的 `defaultParams.reasoningLevel`，具体规则见宿主文档的「上下文与模型」。
+不带模型 id 时打开选择器（先选端点，再选该端点下的模型）；带上模型 id 则直接切换。会话创建时会解析出当时的模型并写进会话记录，因此修改助手定义或全局默认只影响之后新建的会话；要把已有多个会话统一换成同一个模型，用 `/model -r`（批量改所有与当前会话模型一致的会话）或逐个会话执行 `/model`。
+
+`/think` 默认修改本会话的档位（写入会话记录的 `thinkingLevel`，选择「跟随模型默认」即清除该字段，之后按助手定义与模型默认值依次回退）；加 `-a` / `--agent` 时修改助手定义上的 `modelParams.reasoningLevel`，例如 `/think -a high`。宿主解析请求参数时的取值顺序为：会话的 `thinkingLevel`、助手定义的 `modelParams.reasoningLevel`、模型的 `defaultParams.reasoningLevel`，具体规则见宿主文档的「上下文与模型」。
 
 可选档位来自当前生效模型的 `reasoningLevels` 字段：该字段列出哪些档位，即可选择哪些档位。若该字段不含关闭项（例如某些强制思考的模型），则没有关闭档位。
 

@@ -21,7 +21,7 @@ ai
 
 ```console
 $ ai --version
-2.0.0-alpha.17
+2.0.0-alpha.18
 ```
 
 `ai`, `aiz` and `zen` are three names for the same entry point. Without a global installation, run the package directly:
@@ -82,7 +82,7 @@ Enter `/` to open command candidates and `/help` to list every command. The comm
 | `/new` · `/load` · `/sessions` | Create, open, list and switch sessions |
 | `/low <text>` · `/brief` | Send text at low priority (taken after the current answer finishes) · switch between the brief and detailed display modes |
 | `/ws` | Workspaces: list, switch, create and delete |
-| `/model` · `/think` | Switch the model (session / agent definition / global) · switch thinking effort |
+| `/model` · `/think` | Switch the model (this session / `-a` agent definition / `-g` global / `-r` same-model sessions) · switch thinking effort |
 | `/back` | Take back the last message to edit and send again |
 | `/free` · `/clear` | Clear the inbox · clear the screen |
 | `/handoff` · `/migrate` | Write a handoff document · write a handoff document and switch memory (the old memory is archived) |

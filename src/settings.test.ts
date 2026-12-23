@@ -5,13 +5,12 @@ import { appliedRows, settingRows } from "./test-support/settings.js";
 const ROWS = settingRows();
 
 describe("preferencesOf：settings.get 那张表 → 十一格", () => {
-  it("读得出一整份十一格：每一格取的是那一行的 value", () => {
+  it("读得出一整份十格：每一格取的是那一行的 value", () => {
     const rows = settingRows({
       language: "zh",
       autoTitle: false,
       maxToolOutput: 4096,
-      abortedMessageStrategy: "drop",
-      abortedToolRoundStrategy: "drop",
+      abortedStrategy: "drop",
       defaultAgent: "writer",
       defaultModel: "m1",
       defaultImageModel: "img-1",
@@ -24,8 +23,7 @@ describe("preferencesOf：settings.get 那张表 → 十一格", () => {
       language: "zh",
       autoTitle: false,
       maxToolOutput: 4096,
-      abortedMessageStrategy: "drop",
-      abortedToolRoundStrategy: "drop",
+      abortedStrategy: "drop",
       defaultAgent: "writer",
       defaultModel: "m1",
       defaultImageModel: "img-1",

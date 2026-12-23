@@ -23,20 +23,53 @@ import type {
 } from "./types.js";
 import { createFieldBuilders, type FieldBuilders, type FieldWriters } from "./fields.js";
 import type { SelectItem } from "../components.js";
+import type { SettingChoiceGroup, SettingChoiceLists } from "../screens/settings.js";
 import { primaryModelOf } from "../../config-editor.js";
 import { readConfig as readSettingsConfig, preferencesOf } from "../../settings.js";
 import type { PluginsListing } from "../../plugins.js";
 import { t } from "../../i18n/index.js";
-
-type SettingChoiceLists = Partial<
-  Record<NonNullable<SettingCellWithLayer["choices"]>, readonly SelectItem<string>[]>
->;
 
 function choiceOf(row: unknown): SelectItem<string> {
   const one = row as { id?: unknown; name?: unknown };
   const id = typeof one.id === "string" ? one.id : "";
   const name = typeof one.name === "string" && one.name !== "" ? one.name : id;
   return { label: name, value: id };
+}
+
+function modelChoiceOf(row: unknown): SelectItem<string> {
+  const choice = choiceOf(row);
+  return choice.label === choice.value ? choice : { ...choice, hint: choice.value };
+}
+
+function groupedModels(
+  endpoints: readonly { id: string; name: string }[],
+  rows: readonly unknown[],
+): SettingChoiceGroup[] {
+  const buckets = new Map<string, SelectItem<string>[]>();
+  for (const row of rows) {
+    const one = row as { endpointId?: unknown };
+    const key = typeof one.endpointId === "string" ? one.endpointId : "";
+    const bucket = buckets.get(key);
+    const item = modelChoiceOf(row);
+    if (bucket === undefined) buckets.set(key, [item]);
+    else bucket.push(item);
+  }
+  const names = new Map(endpoints.map((endpoint) => [endpoint.id, endpoint.name] as const));
+  const ids = [
+    ...endpoints.map((endpoint) => endpoint.id).filter((id) => buckets.has(id)),
+    ...[...buckets.keys()].filter((id) => !names.has(id)),
+  ];
+  return ids.map((id) => ({
+    label: names.get(id) ?? (id === "" ? t("common.unsetPlain") : id),
+    items: buckets.get(id) ?? [],
+  }));
+}
+
+function endpointOf(row: unknown): { id: string; name: string } {
+  const one = row as { id?: unknown; name?: unknown };
+  const id = typeof one.id === "string" ? one.id : "";
+  const name = typeof one.name === "string" && one.name !== "" ? one.name : id;
+  return { id, name };
 }
 
 interface WizardWriters extends FieldWriters {
@@ -187,21 +220,25 @@ export function useWizardEngine(props: ConfigWizardProps): WizardEngine {
   };
 
   const readSettings = async (): Promise<readonly SettingCellWithLayer[]> => {
-    const [rows, agents, models, imageModels] = await Promise.all([
+    const [rows, agents, models, imageModels, endpoints] = await Promise.all([
       attempt(() => client.settings.get.query()),
       attempt(async () => (await client.config.agents.list.query()).definitions),
       attempt(() => client.models.text.list.query()),
       attempt(() => client.models.image.list.query()),
+      attempt(() => client.models.endpoints.list.query()),
     ]);
     if (!rows.ok) {
       setError(rows.message);
       return [];
     }
     setSettings(rows.result.settings);
+    const endpointRows = endpoints.ok ? endpoints.result.endpoints.map(endpointOf) : [];
     setSettingChoiceLists({
-      agents: agents.ok ? agents.result.map(choiceOf) : [],
-      models: models.ok ? models.result.models.map(choiceOf) : [],
-      imageModels: imageModels.ok ? imageModels.result.imageModels.map(choiceOf) : [],
+      agents: [{ items: agents.ok ? agents.result.map(choiceOf) : [] }],
+      models: models.ok ? groupedModels(endpointRows, models.result.models) : [],
+      imageModels: imageModels.ok
+        ? groupedModels(endpointRows, imageModels.result.imageModels)
+        : [],
     });
     return rows.result.settings;
   };

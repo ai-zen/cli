@@ -7,9 +7,11 @@ function rowOf(
   type: SettingType,
   value: unknown,
   extra: {
-    values?: readonly string[];
-    default?: unknown;
+    title?: string;
     label?: string;
+    values?: readonly string[];
+    choices?: SettingRowWithLayer["choices"];
+    default?: unknown;
     layer?: SettingRowWithLayer["layer"];
   } = {},
 ): SettingRowWithLayer {
@@ -17,7 +19,9 @@ function rowOf(
     key,
     type,
     ...(extra.values === undefined ? {} : { values: [...extra.values] }),
+    ...(extra.choices === undefined ? {} : { choices: extra.choices }),
     default: extra.default === undefined ? value : extra.default,
+    ...(extra.title === undefined ? {} : { title: extra.title }),
     label: extra.label ?? key,
     value,
     layer: extra.layer ?? "default",
@@ -28,21 +32,54 @@ export function settingRows(overrides: Record<string, unknown> = {}): SettingRow
   const value = (key: string, fallback: unknown): unknown =>
     key in overrides ? overrides[key] : fallback;
   return [
-    rowOf("language", "string", value("language", "en"), { values: ["en", "zh"] }),
-    rowOf("autoTitle", "boolean", value("autoTitle", true)),
-    rowOf("maxToolOutput", "number", value("maxToolOutput", 32768)),
-    rowOf("abortedMessageStrategy", "string", value("abortedMessageStrategy", "keep"), {
+    rowOf("language", "string", value("language", "en"), {
+      title: "语言",
+      label: "宿主输出内容使用的语言",
+      values: ["en", "zh"],
+    }),
+    rowOf("autoTitle", "boolean", value("autoTitle", true), {
+      title: "自动命名",
+      label: "新会话首次回复后是否自动生成会话名称",
+    }),
+    rowOf("maxToolOutput", "number", value("maxToolOutput", 32768), {
+      title: "工具输出上限",
+      label: "单次工具调用输出提供给模型的最大字符数",
+    }),
+    rowOf("abortedStrategy", "string", value("abortedStrategy", "keep"), {
+      title: "中断的那一轮",
+      label: "被中断的那一轮是保留进下一轮请求（工具结果按理由补全），还是整块丢掉",
       values: ["keep", "drop"],
     }),
-    rowOf("abortedToolRoundStrategy", "string", value("abortedToolRoundStrategy", "fill"), {
-      values: ["fill", "drop"],
+    rowOf("defaultAgent", "string", value("defaultAgent", "default"), {
+      title: "默认助手定义",
+      label: "未指定助手时使用的助手定义",
+      choices: "agents",
     }),
-    rowOf("defaultAgent", "string", value("defaultAgent", "default")),
-    rowOf("defaultModel", "string", value("defaultModel", null)),
-    rowOf("defaultImageModel", "string", value("defaultImageModel", null)),
-    rowOf("defaultMigrationModel", "string", value("defaultMigrationModel", null)),
-    rowOf("namingModel", "string", value("namingModel", null)),
-    rowOf("viewMode", "string", value("viewMode", "detailed"), { values: ["detailed", "brief"] }),
+    rowOf("defaultModel", "string", value("defaultModel", null), {
+      title: "默认模型",
+      label: "会话与助手定义均未指定时使用的模型",
+      choices: "models",
+    }),
+    rowOf("defaultImageModel", "string", value("defaultImageModel", null), {
+      title: "默认图片模型",
+      label: "未指定图片模型时使用的图片模型",
+      choices: "imageModels",
+    }),
+    rowOf("defaultMigrationModel", "string", value("defaultMigrationModel", null), {
+      title: "迁移模型",
+      label: "迁移使用的模型",
+      choices: "models",
+    }),
+    rowOf("namingModel", "string", value("namingModel", null), {
+      title: "命名模型",
+      label: "新会话命名使用的模型",
+      choices: "models",
+    }),
+    rowOf("viewMode", "string", value("viewMode", "detailed"), {
+      title: "显示级别",
+      label: "终端回复的显示级别（详细 / 简洁）",
+      values: ["detailed", "brief"],
+    }),
   ];
 }
 
