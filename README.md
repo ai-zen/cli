@@ -19,7 +19,7 @@ ai
 
 ```console
 $ ai --version
-2.0.0-alpha.16
+2.0.0-alpha.17
 ```
 
 `ai`, `aiz` and `zen` are three names for the same entry point. Without a global install there is a single command to run, which installs nothing permanently:
