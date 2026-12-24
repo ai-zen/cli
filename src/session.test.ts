@@ -281,7 +281,7 @@ describe("会话动作层", () => {
       expect((await chat.handoffStatus()).handingOff).toBe(false);
       expect(chat.handoffSince).toBeNull();
       const started = await chat.handoffStart({ kind: "document", mode: "summary" });
-      expect(started.sessionId).toBe(sessionId);
+      expect(started.id).toBe(sessionId);
 
       const seen: boolean[] = [];
       const since: (number | null)[] = [];

@@ -378,7 +378,9 @@ describe("ChatSession：动作各自落到哪一条过程上", () => {
   it("那几格「不给就不发」与「给了 `null` 照发」：`handoffStart()` / `pin()` / `setModel`", async () => {
     const host = fakeHost({
       reply: (procedure) => {
-        if (procedure === "handoff.start") return { sessionId: SESSION };
+        if (procedure === "handoff.start") {
+          return { session: sessionRow(SESSION, { handingOff: true }) };
+        }
         if (procedure === "session.pin" || procedure === "session.setModel") {
           return { session: sessionRow(SESSION) };
         }

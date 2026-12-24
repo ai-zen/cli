@@ -167,6 +167,51 @@ const makeServers = (): McpEntry[] => [
 
 const noop = () => undefined;
 
+function endpointResult(params: unknown): { endpoint: unknown } {
+  const { endpointId, change, endpoint } = (params ?? {}) as {
+    endpointId?: string;
+    change?: Record<string, unknown>;
+    endpoint?: Record<string, unknown>;
+  };
+  if (endpoint !== undefined) return { endpoint: { ...endpoint } };
+  const base = makeConfig().endpoints.find((one) => one.id === endpointId) ?? makeConfig().endpoints[0]!;
+  return { endpoint: { ...base, ...(change ?? {}) } };
+}
+
+function textModelResult(params: unknown): { textModel: unknown } {
+  const { textModelId, change, textModel } = (params ?? {}) as {
+    textModelId?: string;
+    change?: Record<string, unknown>;
+    textModel?: Record<string, unknown>;
+  };
+  if (textModel !== undefined) return { textModel: { ...textModel } };
+  const base = makeConfig().models.find((one) => one.id === textModelId) ?? {
+    id: textModelId ?? "",
+    endpointId: "",
+  };
+  return { textModel: { ...base, ...(change ?? {}) } };
+}
+
+function imageModelResult(params: unknown): { imageModel: unknown } {
+  const { imageModelId, change, imageModel } = (params ?? {}) as {
+    imageModelId?: string;
+    change?: Record<string, unknown>;
+    imageModel?: Record<string, unknown>;
+  };
+  if (imageModel !== undefined) return { imageModel: { ...imageModel } };
+  const base = makeConfig().imageModels.find((one) => one.id === imageModelId) ?? {
+    id: imageModelId ?? "",
+    endpointId: "",
+    modelName: "",
+  };
+  return { imageModel: { ...base, ...(change ?? {}) } };
+}
+
+function serverResult(params: unknown): { server: unknown } {
+  const { server } = (params ?? {}) as { server?: unknown };
+  return { server };
+}
+
 const fakeEditor = (content: string) => (_editor: string, file: string) => {
   writeFileSync(file, content, "utf-8");
 };
@@ -421,7 +466,7 @@ describe("端点", () => {
     const { stdin, calls, lastFrame, unmount } = mount({
       initialStep: { kind: "endpoint", endpointId: "deepseek" },
       handlers: {
-        "models.endpoints.update": () => ({ config: makeConfig() }),
+        "models.endpoints.update": (params) => endpointResult(params),
       },
     });
     await waitUntilRenderFlush();
@@ -441,7 +486,7 @@ describe("端点", () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]).toEqual({
       method: "models.endpoints.update",
-      params: { id: "deepseek", change: { apiKey: "sk-new-key" } },
+      params: { endpointId: "deepseek", change: { apiKey: "sk-new-key" } },
     });
     unmount();
   });
@@ -450,7 +495,7 @@ describe("端点", () => {
     const { stdin, calls, unmount } = mount({
       initialStep: { kind: "endpoint", endpointId: "deepseek" },
       handlers: {
-        "models.endpoints.update": () => ({ config: makeConfig() }),
+        "models.endpoints.update": (params) => endpointResult(params),
       },
     });
     await waitUntilRenderFlush();
@@ -579,7 +624,7 @@ describe("端点", () => {
         draft: { name: "", baseUrl: "", apiKey: "" },
       },
       handlers: {
-        "models.endpoints.create": () => ({ config: makeConfig() }),
+        "models.endpoints.create": (params) => endpointResult(params),
       },
     });
     await waitUntilRenderFlush();
@@ -628,7 +673,7 @@ describe("模型", () => {
   it("目录端点上的模型只读：Enter 不进编辑，一次写请求都没有", async () => {
     const { stdin, calls, lastFrame, unmount } = mount({
       initialStep: { kind: "model", modelId: "deepseek-v4-flash" },
-      handlers: { "models.textModels.update": () => ({ config: makeConfig() }) },
+      handlers: { "models.textModels.update": (params) => textModelResult(params) },
     });
     await waitUntilRenderFlush();
     expect(lastFrame() ?? "").toContain(t("wiz.models.detailCatalogNote"));
@@ -647,7 +692,7 @@ describe("模型", () => {
     const { stdin, calls, lastFrame, unmount } = mount({
       config,
       initialStep: { kind: "models-of-endpoint", endpointId: "gw-mine" },
-      handlers: { "models.textModels.create": () => ({ config }) },
+      handlers: { "models.textModels.create": (params) => textModelResult(params) },
     });
     await waitUntilRenderFlush();
     expect(lastFrame() ?? "").toContain(t("wiz.models.newItem"));
@@ -747,7 +792,7 @@ describe("模型", () => {
     const { stdin, calls, unmount } = mount({
       initialStep: { kind: "model", modelId: "mine-model" },
       handlers: {
-        "models.textModels.reset": () => ({ config: makeConfig() }),
+        "models.textModels.reset": (params) => textModelResult(params),
       },
     });
     await waitUntilRenderFlush();
@@ -762,7 +807,7 @@ describe("模型", () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]).toEqual({
       method: "models.textModels.reset",
-      params: { id: "mine-model" },
+      params: { textModelId: "mine-model" },
     });
     unmount();
   });
@@ -838,7 +883,7 @@ describe("模型", () => {
     const { stdin, calls, unmount } = mount({
       initialStep: { kind: "new-model", endpointId: "deepseek" },
       handlers: {
-        "models.textModels.create": () => ({ config: makeConfig() }),
+        "models.textModels.create": (params) => textModelResult(params),
       },
     });
     await waitUntilRenderFlush();
@@ -871,7 +916,7 @@ describe("模型", () => {
       config: empty,
       initialStep: { kind: "new-model", endpointId: "deepseek" },
       handlers: {
-        "models.textModels.create": () => ({ config: makeConfig() }),
+        "models.textModels.create": (params) => textModelResult(params),
       },
     });
     await waitUntilRenderFlush();
@@ -896,7 +941,7 @@ describe("图片模型", () => {
     const { stdin, calls, lastFrame, unmount } = mount({
       initialStep: { kind: "image-model", modelId: "cogview-4" },
       handlers: {
-        "models.imageModels.update": () => ({ config: makeConfig() }),
+        "models.imageModels.update": (params) => imageModelResult(params),
       },
     });
     await waitUntilRenderFlush();
@@ -915,7 +960,7 @@ describe("图片模型", () => {
     await until(() => calls.length > 0, "图片模型的那次写入落地");
     expect(calls[0]).toEqual({
       method: "models.imageModels.update",
-      params: { id: "cogview-4", change: { defaultSize: "1024x1024" } },
+      params: { imageModelId: "cogview-4", change: { defaultSize: "1024x1024" } },
     });
     unmount();
   });
@@ -994,9 +1039,7 @@ describe("MCP", () => {
     const { stdin, calls, unmount } = mount({
       initialStep: { kind: "mcp", scope: "workspace" },
       handlers: {
-        "mcp.servers.update": () => ({
-          servers: [{ scope: "workspaceAiZen", server: { id: "github", transport: "stdio" } }],
-        }),
+        "mcp.servers.update": (params) => serverResult(params),
       },
     });
     await waitUntilRenderFlush();
@@ -1025,7 +1068,7 @@ describe("MCP", () => {
     const { stdin, calls, unmount } = mount({
       initialStep: { kind: "mcp-server", scope: "user", serverName: "socket-pty" },
       handlers: {
-        "mcp.servers.update": () => ({ servers: makeServers() }),
+        "mcp.servers.update": (params) => serverResult(params),
       },
     });
     await waitUntilRenderFlush();
@@ -1065,7 +1108,7 @@ describe("MCP", () => {
     const { stdin, calls, unmount } = mount({
       initialStep: { kind: "mcp-server", scope: "user", serverName: "socket-pty" },
       handlers: {
-        "mcp.servers.update": () => ({ servers: makeServers() }),
+        "mcp.servers.update": (params) => serverResult(params),
       },
     });
     await waitUntilRenderFlush();
@@ -1120,7 +1163,7 @@ describe("MCP", () => {
       servers: serversWithOauth(),
       initialStep: { kind: "mcp-server", scope: "user", serverName: "remote-oauth" },
       handlers: {
-        "mcp.servers.update": () => ({ servers: serversWithOauth() }),
+        "mcp.servers.update": (params) => serverResult(params),
       },
     });
     await waitUntilRenderFlush();
@@ -1164,7 +1207,7 @@ describe("MCP", () => {
     const { stdin, calls, unmount } = mount({
       initialStep: { kind: "mcp-server", scope: "user", serverName: "socket-pty" },
       handlers: {
-        "mcp.servers.delete": () => ({ servers: [] }),
+        "mcp.servers.delete": () => ({ changed: true }),
       },
     });
     await waitUntilRenderFlush();
@@ -1180,7 +1223,7 @@ describe("MCP", () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]).toEqual({
       method: "mcp.servers.delete",
-      params: { workspaceId: "ws-1", scope: "user", name: "socket-pty" },
+      params: { workspaceId: "ws-1", scope: "user", serverId: "socket-pty" },
     });
     unmount();
   });
@@ -1189,8 +1232,8 @@ describe("MCP", () => {
     const { stdin, calls, unmount } = mount({
       initialStep: { kind: "mcp-server", scope: "user", serverName: "socket-pty" },
       handlers: {
-        "mcp.servers.update": () => ({ servers: makeServers() }),
-        "mcp.servers.delete": () => ({ servers: makeServers() }),
+        "mcp.servers.update": (params) => serverResult(params),
+        "mcp.servers.delete": () => ({ changed: true }),
       },
     });
     await waitUntilRenderFlush();
@@ -1208,7 +1251,7 @@ describe("MCP", () => {
     expect(calls[1]!.params).toEqual({
       workspaceId: "ws-1",
       scope: "user",
-      name: "socket-pty",
+      serverId: "socket-pty",
     });
     unmount();
   });
@@ -1510,7 +1553,7 @@ describe("首启引导 / `/key`", () => {
       initialStep: { kind: "edit", field: "apiKey", endpointId: "deepseek" },
       closeOnSave: true,
       handlers: {
-        "models.endpoints.update": () => ({ config: makeConfig() }),
+        "models.endpoints.update": (params) => endpointResult(params),
       },
     });
     await waitUntilRenderFlush();
@@ -1522,7 +1565,7 @@ describe("首启引导 / `/key`", () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]).toEqual({
       method: "models.endpoints.update",
-      params: { id: "deepseek", change: { apiKey: "sk-boot" } },
+      params: { endpointId: "deepseek", change: { apiKey: "sk-boot" } },
     });
     await until(() => onClose.mock.calls.length > 0, "写成功后自动关闭");
     expect(onClose).toHaveBeenCalledTimes(1);
@@ -1569,7 +1612,7 @@ describe("首启引导：选服务商 → 填密钥 → 定首要模型", () => 
       initialStep: { kind: "onboarding" },
       closeOnSave: true,
       handlers: {
-        "models.endpoints.update": () => ({ config: bootConfig() }),
+        "models.endpoints.update": (params) => endpointResult(params),
       },
     });
     await waitUntilRenderFlush();
@@ -1588,7 +1631,7 @@ describe("首启引导：选服务商 → 填密钥 → 定首要模型", () => 
     expect(calls).toEqual([
       {
         method: "models.endpoints.update",
-        params: { id: "openai", change: { apiKey: "sk-openai" } },
+        params: { endpointId: "openai", change: { apiKey: "sk-openai" } },
       },
     ]);
     const closed = onClose.mock.calls[0]![0];
@@ -1637,7 +1680,7 @@ describe("首启引导：选服务商 → 填密钥 → 定首要模型", () => 
       initialStep: { kind: "onboarding" },
       closeOnSave: true,
       handlers: {
-        "models.endpoints.update": () => ({ config }),
+        "models.endpoints.update": (params) => endpointResult(params),
       },
     });
     await waitUntilRenderFlush();
@@ -1717,7 +1760,7 @@ describe("插件那一屏（经配置向导）", () => {
     ];
     const { stdin, calls, lastFrame, unmount } = await openPlugins({
       "userPlugins.list": () => pluginsListing(initial),
-      "userPlugins.setEnabled": () => pluginsListing(receipt),
+      "userPlugins.setEnabled": () => ({ plugin: receipt[1]! }),
     });
     stdin.write(DOWN);
     await waitUntilRenderFlush();
@@ -1727,9 +1770,12 @@ describe("插件那一屏（经配置向导）", () => {
       "开关那条调用落地",
     );
     expect(calls.filter((call) => call.method === "userPlugins.setEnabled")).toEqual([
-      { method: "userPlugins.setEnabled", params: { id: "smoke", enabled: false } },
+      { method: "userPlugins.setEnabled", params: { pluginId: "smoke", enabled: false } },
     ]);
-    await until(() => (lastFrame() ?? "").includes("other"), "回执那一整份换掉屏上那一份");
+    await until(
+      () => (lastFrame() ?? "").includes(t("plugins.pending.disable")),
+      "插件那一行换成停用后的状态",
+    );
     expect(lastFrame() ?? "").toContain("smoke");
     expect(lastFrame() ?? "").toContain(t("plugins.pending.disable"));
     unmount();

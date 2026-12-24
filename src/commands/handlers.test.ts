@@ -322,7 +322,9 @@ function baseRoutes(): Routes {
       ],
     }),
     "session.open": () => ({ session: sessionView(), messages: [], inbox: [] }),
-    "session.close": (params) => ({ sessionId: params.sessionId }),
+    "session.close": (params) => ({
+      session: sessionView({ id: (params as { sessionId: string }).sessionId }),
+    }),
     "workspace.list": () => ({ workspaces: [workspaceRow("ws-1", "/tmp/one", "项目一")] }),
     "workspace.ensure": () => ({ workspace: workspaceRow("ws-9", "/tmp/new", "新项目") }),
     "workspace.remove": () => ({ sessions: [], messages: 0, inbox: 0 }),

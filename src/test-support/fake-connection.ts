@@ -166,17 +166,19 @@ export function fakeHost(options: FakeHostOptions = {}): FakeHost {
       case "session.wake": {
         const { sessionId } = params as { sessionId: string };
         const row = rows.get(sessionId);
-        if (row !== undefined) {
-          rows.set(sessionId, {
-            ...row,
-            alive: true,
-            state: "idle",
-            queued: 0,
-            inputPaused: false,
-            outputPaused: false,
-          });
+        if (row === undefined) {
+          throw hostError(`会话「${sessionId}」不在库里`, "session-missing", "not-found");
         }
-        return { sessionId, alive: true };
+        const next: FakeSessionRow = {
+          ...row,
+          alive: true,
+          state: "idle",
+          queued: 0,
+          inputPaused: false,
+          outputPaused: false,
+        };
+        rows.set(sessionId, next);
+        return { session: next };
       }
       case "session.push": {
         const { sessionId } = params as { sessionId: string };
@@ -189,7 +191,7 @@ export function fakeHost(options: FakeHostOptions = {}): FakeHost {
       case "notice.delete":
         return { changed: true };
       case "notice.clear":
-        return {};
+        return { cleared: 0 };
       case "workspace.list":
         return { workspaces: [] };
       default:

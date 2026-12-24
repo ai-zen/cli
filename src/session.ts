@@ -4,7 +4,6 @@ import type {
   FormAnswer,
   SessionUpdateFrame,
   SessionView,
-  SessionWireRow,
   TitleOutcome,
 } from "@ai-zen/agents-sdk";
 import { isTRPCClientError } from "@ai-zen/agents-sdk/server-client";
@@ -273,11 +272,13 @@ export class ChatSession {
   }
 
   async abort(): Promise<void> {
-    await this.client.session.cancel.mutate({ sessionId: this.sessionId });
+    const { session } = await this.client.session.cancel.mutate({ sessionId: this.sessionId });
+    this.applyView(session);
   }
 
   async close(): Promise<void> {
-    await this.client.session.close.mutate({ sessionId: this.sessionId });
+    const { session } = await this.client.session.close.mutate({ sessionId: this.sessionId });
+    this.applyView(session);
   }
 
   async wake(): Promise<void> {
@@ -310,7 +311,7 @@ export class ChatSession {
       ...(request.modelId === undefined ? {} : { modelId: request.modelId }),
       ...(request.thinkingLevel === undefined ? {} : { thinkingLevel: request.thinkingLevel }),
     });
-    this.foldRow(session);
+    this.applyView(session);
   }
 
   async rename(name: string): Promise<void> {
@@ -318,7 +319,7 @@ export class ChatSession {
       sessionId: this.sessionId,
       name,
     });
-    this.foldRow(session);
+    this.applyView(session);
   }
 
   async pin(pinned?: boolean): Promise<void> {
@@ -326,15 +327,17 @@ export class ChatSession {
       sessionId: this.sessionId,
       ...(pinned === undefined ? {} : { pinned }),
     });
-    this.foldRow(session);
+    this.applyView(session);
   }
 
   async retitle(): Promise<TitleOutcome> {
-    const outcome = await this.client.session.retitle.mutate({ sessionId: this.sessionId });
-    if (outcome.name !== null) {
-      this.foldRow({ name: outcome.name, nameSource: outcome.nameSource });
-    }
-    return outcome;
+    const { session, why } = await this.client.session.retitle.mutate({
+      sessionId: this.sessionId,
+    });
+    this.applyView(session);
+    return why === undefined
+      ? { name: session.name, nameSource: "auto" }
+      : { name: null, why };
   }
 
   async rewind(
@@ -355,20 +358,26 @@ export class ChatSession {
     return await this.client.session.delete.mutate({ sessionId: this.sessionId });
   }
 
-  async handoffStart(request: HandoffOptions = {}): Promise<{ sessionId: string }> {
-    return await this.client.handoff.start.mutate({
+  async handoffStart(request: HandoffOptions = {}): Promise<SessionView> {
+    const { session } = await this.client.handoff.start.mutate({
       sessionId: this.sessionId,
       ...(request.kind === undefined ? {} : { kind: request.kind }),
       ...(request.mode === undefined ? {} : { mode: request.mode }),
     });
+    this.applyView(session);
+    return session;
   }
 
-  async handoffCancel(): Promise<{ sessionId: string; cancelled: boolean }> {
-    return await this.client.handoff.cancel.mutate({ sessionId: this.sessionId });
+  async handoffCancel(): Promise<SessionView> {
+    const { session } = await this.client.handoff.cancel.mutate({ sessionId: this.sessionId });
+    this.applyView(session);
+    return session;
   }
 
-  async handoffStatus(): Promise<{ sessionId: string; handingOff: boolean }> {
-    return await this.client.handoff.status.query({ sessionId: this.sessionId });
+  async handoffStatus(): Promise<SessionView> {
+    const { session } = await this.client.handoff.status.query({ sessionId: this.sessionId });
+    this.applyView(session);
+    return session;
   }
 
   async clearInbox(): Promise<number> {
@@ -555,12 +564,6 @@ export class ChatSession {
       update: { sessionUpdate: "_session", session: view },
     });
     this.notify();
-  }
-
-  private foldRow(cells: Partial<SessionWireRow>): void {
-    const view = this.mirror.session;
-    if (view === null) return;
-    this.applyView({ ...view, ...cells });
   }
 
   private applyForms(forms: readonly FormRow[]): void {

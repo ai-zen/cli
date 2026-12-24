@@ -192,11 +192,11 @@ describe("ensureBootCredential：开会话之前那一趟", () => {
           ...doc,
           endpoints: [...(doc.endpoints as unknown[]), params["endpoint"]],
         };
-        return { endpoints: doc["endpoints"] };
+        return { endpoint: params["endpoint"] };
       },
       "models.textModels.create": (params) => {
         doc = { ...doc, models: [...(doc.models as unknown[]), params["textModel"]] };
-        return { textModels: doc["models"] };
+        return { textModel: params["textModel"] };
       },
     });
     const { mount, screens } = harness();
@@ -274,7 +274,9 @@ describe("ensureBootCredential：开会话之前那一趟", () => {
       }),
       "agents.list": () => ({ agents: [definition()] }),
       "mcp.servers.list": () => ({ servers: [] }),
-      "models.endpoints.update": () => ({ endpoints: after.endpoints }),
+      "models.endpoints.update": () => ({
+        endpoint: after.endpoints.find((endpoint) => endpoint.id === "deepseek"),
+      }),
     });
     const { mount, screens } = harness();
 
@@ -308,7 +310,7 @@ describe("ensureBootCredential：开会话之前那一趟", () => {
 
     expect(calls.find((call) => call.method === "models.endpoints.update")).toEqual({
       method: "models.endpoints.update",
-      params: { id: "deepseek", change: { apiKey: "sk-live" } },
+      params: { endpointId: "deepseek", change: { apiKey: "sk-live" } },
     });
     expect(calls.some((call) => call.method === "settings.set")).toBe(false);
     await expect(pending).resolves.toEqual({ kind: "onboarded", modelId: "deepseek-flash" });
