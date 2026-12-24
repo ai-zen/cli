@@ -174,7 +174,8 @@ function endpointResult(params: unknown): { endpoint: unknown } {
     endpoint?: Record<string, unknown>;
   };
   if (endpoint !== undefined) return { endpoint: { ...endpoint } };
-  const base = makeConfig().endpoints.find((one) => one.id === endpointId) ?? makeConfig().endpoints[0]!;
+  const base =
+    makeConfig().endpoints.find((one) => one.id === endpointId) ?? makeConfig().endpoints[0]!;
   return { endpoint: { ...base, ...(change ?? {}) } };
 }
 

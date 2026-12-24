@@ -15,8 +15,12 @@ export type SettingCellWithLayer = SettingCell & { readonly layer: SettingRowWit
 export interface ConfigClient {
   readonly models: {
     readonly endpoints: { readonly list: { query(): Promise<{ endpoints: readonly unknown[] }> } };
-    readonly textModels: { readonly list: { query(): Promise<{ textModels: readonly unknown[] }> } };
-    readonly imageModels: { readonly list: { query(): Promise<{ imageModels: readonly unknown[] }> } };
+    readonly textModels: {
+      readonly list: { query(): Promise<{ textModels: readonly unknown[] }> };
+    };
+    readonly imageModels: {
+      readonly list: { query(): Promise<{ imageModels: readonly unknown[] }> };
+    };
   };
   readonly settings: {
     readonly get: { query(): Promise<{ settings: readonly SettingCell[] }> };

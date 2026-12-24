@@ -834,9 +834,7 @@ const cmdThink: CommandHandler = async ({ session, client, push, args, pick }) =
   const direct = scope === "agent" ? args[1] : args[0];
 
   const config = await readConfig(client);
-  const definition = toDefinition(
-    (await client.agents.get.query({ agentId: view.agentId })).agent,
-  );
+  const definition = toDefinition((await client.agents.get.query({ agentId: view.agentId })).agent);
   const thinking =
     scope === "agent"
       ? agentThinkingOf(definition, config)
@@ -1005,9 +1003,7 @@ const cmdLang: CommandHandler = async ({ push, args, refreshLocale, client, logg
   }
   const target = picked ?? (getLocale() === "zh" ? "en" : "zh");
   const { setting } = await client.settings.set.mutate({ key: "language", value: target });
-  const applied = normalizeLocale(
-    typeof setting.value === "string" ? setting.value : undefined,
-  );
+  const applied = normalizeLocale(typeof setting.value === "string" ? setting.value : undefined);
   if (!applied) return;
   await persistLocale(applied, logger);
   refreshLocale();

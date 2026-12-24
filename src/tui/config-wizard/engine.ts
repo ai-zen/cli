@@ -187,10 +187,7 @@ export function useWizardEngine(props: ConfigWizardProps): WizardEngine {
     setConfig(outcome.result);
   };
 
-  const mergeRow = (
-    group: "endpoints" | "models" | "imageModels",
-    row: unknown,
-  ) => {
+  const mergeRow = (group: "endpoints" | "models" | "imageModels", row: unknown) => {
     setConfig((prev) => {
       const rows = upsert(prev[group] as readonly { id: string }[], row as { id: string });
       return { ...prev, ...parseConfigDocument({ ...prev, [group]: rows }) };
@@ -225,9 +222,7 @@ export function useWizardEngine(props: ConfigWizardProps): WizardEngine {
   };
 
   const deleteEndpoint: WizardWriters["deleteEndpoint"] = async (endpointId, message) => {
-    const outcome = await attempt(() =>
-      client.models.endpoints.delete.mutate({ endpointId }),
-    );
+    const outcome = await attempt(() => client.models.endpoints.delete.mutate({ endpointId }));
     if (!outcome.ok) return outcome.message;
     removeRow("endpoints", endpointId);
     record(message);
@@ -288,15 +283,15 @@ export function useWizardEngine(props: ConfigWizardProps): WizardEngine {
     );
     if (!outcome.ok) return outcome.message;
     setPlugins((prev) =>
-      prev === null
-        ? prev
-        : { ...prev, plugins: upsert(prev.plugins, outcome.result.plugin) },
+      prev === null ? prev : { ...prev, plugins: upsert(prev.plugins, outcome.result.plugin) },
     );
     return null;
   };
 
   const createModel: WizardWriters["createModel"] = async (model, message) => {
-    const outcome = await attempt(() => client.models.textModels.create.mutate({ textModel: { ...model } }));
+    const outcome = await attempt(() =>
+      client.models.textModels.create.mutate({ textModel: { ...model } }),
+    );
     if (!outcome.ok) return outcome.message;
     mergeRow("models", outcome.result.textModel);
     record(message);
@@ -344,7 +339,9 @@ export function useWizardEngine(props: ConfigWizardProps): WizardEngine {
   };
 
   const createImageModel: WizardWriters["createImageModel"] = async (model, message) => {
-    const outcome = await attempt(() => client.models.imageModels.create.mutate({ imageModel: { ...model } }));
+    const outcome = await attempt(() =>
+      client.models.imageModels.create.mutate({ imageModel: { ...model } }),
+    );
     if (!outcome.ok) return outcome.message;
     mergeRow("imageModels", outcome.result.imageModel);
     record(message);
@@ -377,9 +374,7 @@ export function useWizardEngine(props: ConfigWizardProps): WizardEngine {
   };
 
   const createAgent: WizardWriters["createAgent"] = async (definition, message) => {
-    const outcome = await attempt(() =>
-      client.agents.create.mutate({ agent: { ...definition } }),
-    );
+    const outcome = await attempt(() => client.agents.create.mutate({ agent: { ...definition } }));
     if (!outcome.ok) return outcome.message;
     putDefinition(outcome.result.agent);
     record(message);

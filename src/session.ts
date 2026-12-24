@@ -335,9 +335,7 @@ export class ChatSession {
       sessionId: this.sessionId,
     });
     this.applyView(session);
-    return why === undefined
-      ? { name: session.name, nameSource: "auto" }
-      : { name: null, why };
+    return why === undefined ? { name: session.name, nameSource: "auto" } : { name: null, why };
   }
 
   async rewind(

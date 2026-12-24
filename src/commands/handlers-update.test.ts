@@ -181,7 +181,9 @@ describe("/upgrade：有新版本 → 告诉宿主 → 回连接屏", () => {
     expect(view.args).toContain("--json");
     expect(view.args).toContain("--prefer-online");
 
-    expect(calls).toEqual([{ method: "upgrades.upgrade", verb: "mutate", params: { version: NEWER } }]);
+    expect(calls).toEqual([
+      { method: "upgrades.upgrade", verb: "mutate", params: { version: NEWER } },
+    ]);
 
     expect(host.exit).toHaveBeenCalledWith({
       backToConnect: t("cmd.upgrade.backToConnect", { version: NEWER }),
@@ -275,7 +277,9 @@ describe("/upgrade：调宿主之前先问一句", () => {
     await runCommand("upgrade", "/upgrade", host);
 
     expect(seen.times).toBe(1);
-    expect(calls).toEqual([{ method: "upgrades.upgrade", verb: "mutate", params: { version: NEWER } }]);
+    expect(calls).toEqual([
+      { method: "upgrades.upgrade", verb: "mutate", params: { version: NEWER } },
+    ]);
     expect(host.exit).toHaveBeenCalledWith({
       backToConnect: t("cmd.upgrade.backToConnect", { version: NEWER }),
     });
@@ -367,7 +371,9 @@ describe("/upgrade：远端有启动方式 → 走完一趟真升级", () => {
 
     await runCommand("upgrade", "/upgrade", host);
 
-    expect(calls).toEqual([{ method: "upgrades.upgrade", verb: "mutate", params: { version: NEWER } }]);
+    expect(calls).toEqual([
+      { method: "upgrades.upgrade", verb: "mutate", params: { version: NEWER } },
+    ]);
     expect(waited).toEqual([NEWER]);
     expect(notices.map((notice) => notice.text)).toEqual([
       t("download.stage.resolving"),
@@ -413,7 +419,9 @@ describe("/upgrade：远端有启动方式 → 走完一趟真升级", () => {
 
     await runCommand("upgrade", "/upgrade", host);
 
-    expect(calls).toEqual([{ method: "upgrades.upgrade", verb: "mutate", params: { version: NEWER } }]);
+    expect(calls).toEqual([
+      { method: "upgrades.upgrade", verb: "mutate", params: { version: NEWER } },
+    ]);
     expect(host.exit).toHaveBeenCalledWith({
       backToConnect: t("cmd.upgrade.remoteNotBack", { version: NEWER, seconds: 6 }),
     });
@@ -428,7 +436,9 @@ describe("/upgrade：远端有启动方式 → 走完一趟真升级", () => {
 
     await runCommand("upgrade", "/upgrade", host);
 
-    expect(calls).toEqual([{ method: "upgrades.upgrade", verb: "mutate", params: { version: NEWER } }]);
+    expect(calls).toEqual([
+      { method: "upgrades.upgrade", verb: "mutate", params: { version: NEWER } },
+    ]);
     expect(host.exit).toHaveBeenCalledWith({
       backToConnect: t("cmd.upgrade.remoteWrongVersion", { version: NEWER, actual: OLDER }),
     });
@@ -449,7 +459,9 @@ describe("/upgrade：远端有启动方式 → 走完一趟真升级", () => {
 
     await runCommand("upgrade", "/upgrade", host);
 
-    expect(calls).toEqual([{ method: "upgrades.upgrade", verb: "mutate", params: { version: NEWER } }]);
+    expect(calls).toEqual([
+      { method: "upgrades.upgrade", verb: "mutate", params: { version: NEWER } },
+    ]);
     expect(waited).toEqual([]);
     expect(errors()).toEqual([
       {
