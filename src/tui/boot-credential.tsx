@@ -60,8 +60,8 @@ interface BootCredentialInput {
 
 export async function ensureBootCredential(input: BootCredentialInput): Promise<BootCredential> {
   const { host, workspaceId, agentId, mount } = input;
-  const [{ definitions }, parsed] = await Promise.all([
-    host.client.config.agents.list.query(),
+  const [{ agents: definitions }, parsed] = await Promise.all([
+    host.client.agents.list.query(),
     readSettingsConfig(host.client),
   ]);
   const agents = definitions.map(toDefinition);
@@ -69,7 +69,7 @@ export async function ensureBootCredential(input: BootCredentialInput): Promise<
   if (missingCredential(parsed, agent?.modelId) === null) return { kind: "ready" };
 
   const servers = host.modules.includes("mcp")
-    ? (await host.client.config.mcp.list.query({ workspaceId })).servers
+    ? (await host.client.mcp.servers.list.query({ workspaceId })).servers
     : [];
 
   const result = (await mount(

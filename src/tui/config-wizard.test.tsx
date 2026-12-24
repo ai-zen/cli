@@ -628,7 +628,7 @@ describe("模型", () => {
   it("目录端点上的模型只读：Enter 不进编辑，一次写请求都没有", async () => {
     const { stdin, calls, lastFrame, unmount } = mount({
       initialStep: { kind: "model", modelId: "deepseek-v4-flash" },
-      handlers: { "models.text.update": () => ({ config: makeConfig() }) },
+      handlers: { "models.textModels.update": () => ({ config: makeConfig() }) },
     });
     await waitUntilRenderFlush();
     expect(lastFrame() ?? "").toContain(t("wiz.models.detailCatalogNote"));
@@ -647,7 +647,7 @@ describe("模型", () => {
     const { stdin, calls, lastFrame, unmount } = mount({
       config,
       initialStep: { kind: "models-of-endpoint", endpointId: "gw-mine" },
-      handlers: { "models.text.create": () => ({ config }) },
+      handlers: { "models.textModels.create": () => ({ config }) },
     });
     await waitUntilRenderFlush();
     expect(lastFrame() ?? "").toContain(t("wiz.models.newItem"));
@@ -665,9 +665,9 @@ describe("模型", () => {
     await until(() => calls.length > 0, "新建模型的那次写入落地");
 
     expect(calls[0]).toEqual({
-      method: "models.text.create",
+      method: "models.textModels.create",
       params: {
-        model: {
+        textModel: {
           id: "my-model",
           name: "My Model",
           endpointId: "gw-mine",
@@ -678,11 +678,11 @@ describe("模型", () => {
     unmount();
   });
 
-  it("改交接阈值：一次 agentDefinition.update，两条阈值一起给（阈值是 agent 的策略）", async () => {
+  it("改交接阈值：一次 agents.update，两条阈值一起给（阈值是 agent 的策略）", async () => {
     const { stdin, calls, unmount } = mount({
       initialStep: { kind: "agent", agentId: "default" },
       handlers: {
-        "config.agents.update": () => ({ definition: makeAgents()[0]! }),
+        "agents.update": () => ({ agent: makeAgents()[0]! }),
       },
     });
     await waitUntilRenderFlush();
@@ -701,7 +701,7 @@ describe("模型", () => {
 
     expect(calls).toHaveLength(1);
     expect(calls[0]).toEqual({
-      method: "config.agents.update",
+      method: "agents.update",
       params: {
         agentId: "default",
         change: { tokenThresholds: { handoff: 120_000, guard: 200_000 } },
@@ -714,7 +714,7 @@ describe("模型", () => {
     const { stdin, lastFrame, unmount } = mount({
       initialStep: { kind: "agent", agentId: "default" },
       handlers: {
-        "config.agents.update": () => {
+        "agents.update": () => {
           throw Object.assign(new Error("bad"), {
             code: "invalid_params",
             message: "交接阈值必须小于阻断阈值",
@@ -747,7 +747,7 @@ describe("模型", () => {
     const { stdin, calls, unmount } = mount({
       initialStep: { kind: "model", modelId: "mine-model" },
       handlers: {
-        "models.text.reset": () => ({ config: makeConfig() }),
+        "models.textModels.reset": () => ({ config: makeConfig() }),
       },
     });
     await waitUntilRenderFlush();
@@ -761,7 +761,7 @@ describe("模型", () => {
     await until(() => calls.length > 0, "恢复出厂的那次写入落地");
     expect(calls).toHaveLength(1);
     expect(calls[0]).toEqual({
-      method: "models.text.reset",
+      method: "models.textModels.reset",
       params: { id: "mine-model" },
     });
     unmount();
@@ -838,7 +838,7 @@ describe("模型", () => {
     const { stdin, calls, unmount } = mount({
       initialStep: { kind: "new-model", endpointId: "deepseek" },
       handlers: {
-        "models.text.create": () => ({ config: makeConfig() }),
+        "models.textModels.create": () => ({ config: makeConfig() }),
       },
     });
     await waitUntilRenderFlush();
@@ -852,9 +852,9 @@ describe("模型", () => {
     await until(() => calls.length > 0, "新建模型的那次写入落地");
     expect(calls).toHaveLength(1);
     expect(calls[0]).toEqual({
-      method: "models.text.create",
+      method: "models.textModels.create",
       params: {
-        model: {
+        textModel: {
           id: "my-gpt",
           name: "My GPT",
           endpointId: "deepseek",
@@ -871,7 +871,7 @@ describe("模型", () => {
       config: empty,
       initialStep: { kind: "new-model", endpointId: "deepseek" },
       handlers: {
-        "models.text.create": () => ({ config: makeConfig() }),
+        "models.textModels.create": () => ({ config: makeConfig() }),
       },
     });
     await waitUntilRenderFlush();
@@ -885,8 +885,8 @@ describe("模型", () => {
     stdin.write(ENTER);
     await waitUntilRenderFlush();
     await until(() => calls.length > 0, "新建模型的那次写入落地");
-    expect(calls.map((call) => call.method)).toEqual(["models.text.create"]);
-    expect((calls[0]!.params as { model: { id: string } }).model.id).toBe("first");
+    expect(calls.map((call) => call.method)).toEqual(["models.textModels.create"]);
+    expect((calls[0]!.params as { textModel: { id: string } }).textModel.id).toBe("first");
     unmount();
   });
 });
@@ -896,7 +896,7 @@ describe("图片模型", () => {
     const { stdin, calls, lastFrame, unmount } = mount({
       initialStep: { kind: "image-model", modelId: "cogview-4" },
       handlers: {
-        "models.image.update": () => ({ config: makeConfig() }),
+        "models.imageModels.update": () => ({ config: makeConfig() }),
       },
     });
     await waitUntilRenderFlush();
@@ -914,7 +914,7 @@ describe("图片模型", () => {
     stdin.write(ENTER);
     await until(() => calls.length > 0, "图片模型的那次写入落地");
     expect(calls[0]).toEqual({
-      method: "models.image.update",
+      method: "models.imageModels.update",
       params: { id: "cogview-4", change: { defaultSize: "1024x1024" } },
     });
     unmount();
@@ -939,7 +939,7 @@ describe("图片模型", () => {
       config,
       initialStep: { kind: "image-model", modelId: "img-mine" },
       handlers: {
-        "models.image.delete": () => {
+        "models.imageModels.delete": () => {
           throw referencedError();
         },
       },
@@ -994,7 +994,7 @@ describe("MCP", () => {
     const { stdin, calls, unmount } = mount({
       initialStep: { kind: "mcp", scope: "workspace" },
       handlers: {
-        "config.mcp.update": () => ({
+        "mcp.servers.update": () => ({
           servers: [{ scope: "workspaceAiZen", server: { id: "github", transport: "stdio" } }],
         }),
       },
@@ -1011,7 +1011,7 @@ describe("MCP", () => {
 
     expect(calls).toHaveLength(1);
     expect(calls[0]).toEqual({
-      method: "config.mcp.update",
+      method: "mcp.servers.update",
       params: {
         workspaceId: "ws-1",
         scope: "workspaceAiZen",
@@ -1025,7 +1025,7 @@ describe("MCP", () => {
     const { stdin, calls, unmount } = mount({
       initialStep: { kind: "mcp-server", scope: "user", serverName: "socket-pty" },
       handlers: {
-        "config.mcp.update": () => ({ servers: makeServers() }),
+        "mcp.servers.update": () => ({ servers: makeServers() }),
       },
     });
     await waitUntilRenderFlush();
@@ -1044,7 +1044,7 @@ describe("MCP", () => {
 
     expect(calls).toHaveLength(1);
     expect(calls[0]).toEqual({
-      method: "config.mcp.update",
+      method: "mcp.servers.update",
       params: {
         workspaceId: "ws-1",
         scope: "user",
@@ -1065,7 +1065,7 @@ describe("MCP", () => {
     const { stdin, calls, unmount } = mount({
       initialStep: { kind: "mcp-server", scope: "user", serverName: "socket-pty" },
       handlers: {
-        "config.mcp.update": () => ({ servers: makeServers() }),
+        "mcp.servers.update": () => ({ servers: makeServers() }),
       },
     });
     await waitUntilRenderFlush();
@@ -1120,7 +1120,7 @@ describe("MCP", () => {
       servers: serversWithOauth(),
       initialStep: { kind: "mcp-server", scope: "user", serverName: "remote-oauth" },
       handlers: {
-        "config.mcp.update": () => ({ servers: serversWithOauth() }),
+        "mcp.servers.update": () => ({ servers: serversWithOauth() }),
       },
     });
     await waitUntilRenderFlush();
@@ -1139,7 +1139,7 @@ describe("MCP", () => {
 
     expect(calls).toHaveLength(1);
     expect(calls[0]).toEqual({
-      method: "config.mcp.update",
+      method: "mcp.servers.update",
       params: {
         workspaceId: "ws-1",
         scope: "user",
@@ -1164,7 +1164,7 @@ describe("MCP", () => {
     const { stdin, calls, unmount } = mount({
       initialStep: { kind: "mcp-server", scope: "user", serverName: "socket-pty" },
       handlers: {
-        "config.mcp.delete": () => ({ servers: [] }),
+        "mcp.servers.delete": () => ({ servers: [] }),
       },
     });
     await waitUntilRenderFlush();
@@ -1179,7 +1179,7 @@ describe("MCP", () => {
 
     expect(calls).toHaveLength(1);
     expect(calls[0]).toEqual({
-      method: "config.mcp.delete",
+      method: "mcp.servers.delete",
       params: { workspaceId: "ws-1", scope: "user", name: "socket-pty" },
     });
     unmount();
@@ -1189,8 +1189,8 @@ describe("MCP", () => {
     const { stdin, calls, unmount } = mount({
       initialStep: { kind: "mcp-server", scope: "user", serverName: "socket-pty" },
       handlers: {
-        "config.mcp.update": () => ({ servers: makeServers() }),
-        "config.mcp.delete": () => ({ servers: makeServers() }),
+        "mcp.servers.update": () => ({ servers: makeServers() }),
+        "mcp.servers.delete": () => ({ servers: makeServers() }),
       },
     });
     await waitUntilRenderFlush();
@@ -1203,7 +1203,7 @@ describe("MCP", () => {
     stdin.write(ENTER);
     await until(() => calls.length === 2, "改名的一对写入（save + remove）落地");
 
-    expect(calls.map((one) => one.method)).toEqual(["config.mcp.update", "config.mcp.delete"]);
+    expect(calls.map((one) => one.method)).toEqual(["mcp.servers.update", "mcp.servers.delete"]);
     expect((calls[0]!.params as { server: { id: string } }).server.id).toBe("pty");
     expect(calls[1]!.params).toEqual({
       workspaceId: "ws-1",
@@ -1243,7 +1243,7 @@ describe("Agent", () => {
     const { stdin, calls, lastFrame, unmount } = mount({
       initialStep: { kind: "agent", agentId: "default" },
       openEditor: fakeEditor("新的系统提示词\n 第二行"),
-      handlers: { "config.agents.update": () => ({ definition: makeAgents()[0]! }) },
+      handlers: { "agents.update": () => ({ agent: makeAgents()[0]! }) },
     });
     await waitUntilRenderFlush();
     for (let i = 0; i < 6; i += 1) {
@@ -1261,7 +1261,7 @@ describe("Agent", () => {
     await until(() => calls.length > 0, "改提示词的那次写入落地");
 
     expect(calls).toHaveLength(1);
-    expect(calls[0]!.method).toBe("config.agents.update");
+    expect(calls[0]!.method).toBe("agents.update");
     const params = calls[0]!.params as {
       agentId: string;
       change: { messages: { role: string; content?: unknown }[] };
@@ -1278,7 +1278,7 @@ describe("Agent", () => {
     const { stdin, calls, lastFrame, unmount } = mount({
       initialStep: { kind: "agent", agentId: "default" },
       openEditor: fakeEditor(""),
-      handlers: { "config.agents.update": () => ({ definition: makeAgents()[0]! }) },
+      handlers: { "agents.update": () => ({ agent: makeAgents()[0]! }) },
     });
     await waitUntilRenderFlush();
     for (let i = 0; i < 6; i += 1) {
@@ -1319,11 +1319,11 @@ describe("Agent", () => {
     unmount();
   });
 
-  it("改模型走 agentDefinition.update 的 modelId（改「以后的会话」用哪个模型）", async () => {
+  it("改模型走 agents.update 的 modelId（改「以后的会话」用哪个模型）", async () => {
     const { stdin, calls, unmount } = mount({
       initialStep: { kind: "agent", agentId: "reviewer" },
       handlers: {
-        "config.agents.update": () => ({ definition: makeAgents()[1]! }),
+        "agents.update": () => ({ agent: makeAgents()[1]! }),
       },
     });
     await waitUntilRenderFlush();
@@ -1339,17 +1339,17 @@ describe("Agent", () => {
     await until(() => calls.length > 0, "设置模型的那次写入落地");
     expect(calls).toHaveLength(1);
     expect(calls[0]).toEqual({
-      method: "config.agents.update",
+      method: "agents.update",
       params: { agentId: "reviewer", change: { modelId: "deepseek-v4-flash" } },
     });
     unmount();
   });
 
-  it("改思考档位走 agentDefinition.update 的 modelParams（档位展开成参数）", async () => {
+  it("改思考档位走 agents.update 的 modelParams（档位展开成参数）", async () => {
     const { stdin, calls, unmount } = mount({
       initialStep: { kind: "agent", agentId: "default" },
       handlers: {
-        "config.agents.update": () => ({ definition: makeAgents()[0]! }),
+        "agents.update": () => ({ agent: makeAgents()[0]! }),
       },
     });
     await waitUntilRenderFlush();
@@ -1364,7 +1364,7 @@ describe("Agent", () => {
     stdin.write(ENTER);
     await until(() => calls.length > 0, "改思考档位的那次写入落地");
     expect(calls[0]).toEqual({
-      method: "config.agents.update",
+      method: "agents.update",
       params: {
         agentId: "default",
         change: { modelParams: { reasoningLevel: "high" } },
@@ -1373,11 +1373,11 @@ describe("Agent", () => {
     unmount();
   });
 
-  it("权限四维走 agentDefinition.update 的 permissions 补丁", async () => {
+  it("权限四维走 agents.update 的 permissions 补丁", async () => {
     const { stdin, calls, lastFrame, unmount } = mount({
       initialStep: { kind: "agent-perms", agentId: "reviewer" },
       handlers: {
-        "config.agents.update": () => ({ definition: makeAgents()[1]! }),
+        "agents.update": () => ({ agent: makeAgents()[1]! }),
       },
     });
     await waitUntilRenderFlush();
@@ -1391,16 +1391,16 @@ describe("Agent", () => {
     stdin.write(ENTER);
     await until(() => calls.length > 0, "改权限的那次写入落地");
     expect(calls[0]).toEqual({
-      method: "config.agents.update",
+      method: "agents.update",
       params: { agentId: "reviewer", change: { permissions: { tools: { allow: ["*"] } } } },
     });
     unmount();
   });
 
-  it("新建 Agent：agentDefinition.create 收整条定义（提示词至少一条 system）", async () => {
+  it("新建 Agent：agents.create 收整条定义（提示词至少一条 system）", async () => {
     const { stdin, calls, unmount } = mount({
       initialStep: { kind: "agent-new" },
-      handlers: { "config.agents.create": () => ({ definition: makeAgents()[0]! }) },
+      handlers: { "agents.create": () => ({ agent: makeAgents()[0]! }) },
     });
     await waitUntilRenderFlush();
     stdin.write("Coder");
@@ -1408,21 +1408,21 @@ describe("Agent", () => {
     stdin.write(ENTER);
     await until(() => calls.length > 0, "新建助手定义的那次写入落地");
     expect(calls).toHaveLength(1);
-    expect(calls[0]!.method).toBe("config.agents.create");
+    expect(calls[0]!.method).toBe("agents.create");
     const params = calls[0]!.params as {
-      definition: { id: string; name: string; messages: { role: string }[] };
+      agent: { id: string; name: string; messages: { role: string }[] };
     };
-    expect(params.definition.id).toBe("coder");
-    expect(params.definition.name).toBe("Coder");
-    expect(params.definition.messages[0]!.role).toBe("system");
+    expect(params.agent.id).toBe("coder");
+    expect(params.agent.name).toBe("Coder");
+    expect(params.agent.messages[0]!.role).toBe("system");
     unmount();
   });
 
-  it("删助手定义走 agentDefinition.remove；删完重读配置（默认助手定义可能被清）", async () => {
+  it("删助手定义走 agents.delete；删完重读配置（默认助手定义可能被清）", async () => {
     const { stdin, calls, unmount } = mount({
       initialStep: { kind: "agent", agentId: "reviewer" },
       handlers: {
-        "config.agents.delete": () => ({ agentId: "reviewer" }),
+        "agents.delete": () => ({ changed: true }),
         "config.get": () => ({ config: makeConfig() }),
         "settings.get": () => ({ settings: settingRows() }),
       },
@@ -1437,10 +1437,10 @@ describe("Agent", () => {
     stdin.write(ENTER);
     await until(() => calls.length === 5, "删助手定义之后的那几次调用都落地了");
     expect(calls.map((call) => call.method).sort()).toEqual([
-      "config.agents.delete",
+      "agents.delete",
       "models.endpoints.list",
-      "models.image.list",
-      "models.text.list",
+      "models.imageModels.list",
+      "models.textModels.list",
       "settings.get",
     ]);
     expect(calls[0]!.params).toEqual({ agentId: "reviewer" });
@@ -1693,7 +1693,7 @@ describe("插件那一屏（经配置向导）", () => {
     const message = "连接断开了：读不到这一台宿主的插件";
     const view = mount({
       handlers: {
-        "plugins.list": () => {
+        "userPlugins.list": () => {
           throw new Error(message);
         },
       },
@@ -1716,18 +1716,18 @@ describe("插件那一屏（经配置向导）", () => {
       { id: "other", origin: "user" as const, enabled: true, state: "installed" as const },
     ];
     const { stdin, calls, lastFrame, unmount } = await openPlugins({
-      "plugins.list": () => pluginsListing(initial),
-      "plugins.setEnabled": () => pluginsListing(receipt),
+      "userPlugins.list": () => pluginsListing(initial),
+      "userPlugins.setEnabled": () => pluginsListing(receipt),
     });
     stdin.write(DOWN);
     await waitUntilRenderFlush();
     stdin.write(ENTER);
     await until(
-      () => calls.some((call) => call.method === "plugins.setEnabled"),
+      () => calls.some((call) => call.method === "userPlugins.setEnabled"),
       "开关那条调用落地",
     );
-    expect(calls.filter((call) => call.method === "plugins.setEnabled")).toEqual([
-      { method: "plugins.setEnabled", params: { id: "smoke", enabled: false } },
+    expect(calls.filter((call) => call.method === "userPlugins.setEnabled")).toEqual([
+      { method: "userPlugins.setEnabled", params: { id: "smoke", enabled: false } },
     ]);
     await until(() => (lastFrame() ?? "").includes("other"), "回执那一整份换掉屏上那一份");
     expect(lastFrame() ?? "").toContain("smoke");
@@ -1738,7 +1738,7 @@ describe("插件那一屏（经配置向导）", () => {
   it("状态表读不出来（顶层 stateError）：那一句原样上屏，行照样在", async () => {
     const stateError = "插件状态表 plugins.json 读不出来：它不是合法 JSON，未改动它";
     const { lastFrame, unmount } = await openPlugins({
-      "plugins.list": () =>
+      "userPlugins.list": () =>
         pluginsListing(pluginRows({ smoke: { state: "failed", enabled: false } }), stateError),
     });
     await until(() => (lastFrame() ?? "").includes(stateError), "stateError 上屏");
@@ -1754,8 +1754,8 @@ describe("插件那一屏（经配置向导）", () => {
     ];
     for (const failure of failures) {
       const { stdin, lastFrame, unmount } = await openPlugins({
-        "plugins.list": () => pluginsListing(pluginRows()),
-        "plugins.setEnabled": () => {
+        "userPlugins.list": () => pluginsListing(pluginRows()),
+        "userPlugins.setEnabled": () => {
           throw new Error(failure.message);
         },
       });

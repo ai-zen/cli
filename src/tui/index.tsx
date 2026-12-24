@@ -83,9 +83,9 @@ interface ChatTarget {
 }
 
 async function resolveTarget(host: HostHandles, workspaceId: string): Promise<ChatTarget> {
-  const [config, { definitions: agents }] = await Promise.all([
+  const [config, { agents }] = await Promise.all([
     readSettingsConfig(host.client),
-    host.client.config.agents.list.query(),
+    host.client.agents.list.query(),
   ]);
   const list = agentListOf(agents, config);
   const agentId = list.defaultAgentId;

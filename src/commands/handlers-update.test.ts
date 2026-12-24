@@ -93,7 +93,7 @@ function createHost(scenario: Scenario = {}) {
     const params = (input ?? {}) as Record<string, unknown>;
     calls.push({ method: procedure, verb: verb === "query" ? "query" : "mutate", params });
     if (verb === "query") throw new Error(`/upgrade 不该查 ${procedure}`);
-    if (procedure !== "host.upgrade") throw new Error(`/upgrade 不该改 ${procedure}`);
+    if (procedure !== "upgrades.upgrade") throw new Error(`/upgrade 不该改 ${procedure}`);
     if (scenario.upgradeError !== undefined) throw new Error(scenario.upgradeError);
     return {
       version: scenario.upgradedVersion ?? (params.version as string),
@@ -181,7 +181,7 @@ describe("/upgrade：有新版本 → 告诉宿主 → 回连接屏", () => {
     expect(view.args).toContain("--json");
     expect(view.args).toContain("--prefer-online");
 
-    expect(calls).toEqual([{ method: "host.upgrade", verb: "mutate", params: { version: NEWER } }]);
+    expect(calls).toEqual([{ method: "upgrades.upgrade", verb: "mutate", params: { version: NEWER } }]);
 
     expect(host.exit).toHaveBeenCalledWith({
       backToConnect: t("cmd.upgrade.backToConnect", { version: NEWER }),
@@ -244,7 +244,7 @@ describe("/upgrade：调宿主之前先问一句", () => {
     expect(seen.title).toContain("其他客户端");
   });
 
-  it("选「否」：一次 `host.upgrade` 都没有，不回连接屏，只说一句没有升级", async () => {
+  it("选「否」：一次 `upgrades.upgrade` 都没有，不回连接屏，只说一句没有升级", async () => {
     const { host, calls, notices } = createHost();
     capturePick(host, "no");
 
@@ -258,7 +258,7 @@ describe("/upgrade：调宿主之前先问一句", () => {
     });
   });
 
-  it("Esc / 覆盖层被关掉（回 null）：与选「否」同一支，`host.upgrade` 一次都没调", async () => {
+  it("Esc / 覆盖层被关掉（回 null）：与选「否」同一支，`upgrades.upgrade` 一次都没调", async () => {
     const { host, calls } = createHost();
     capturePick(host, null);
 
@@ -268,14 +268,14 @@ describe("/upgrade：调宿主之前先问一句", () => {
     expect(host.exit).not.toHaveBeenCalled();
   });
 
-  it("选「是」之后才调 `host.upgrade`（顺序：先问、后交）", async () => {
+  it("选「是」之后才调 `upgrades.upgrade`（顺序：先问、后交）", async () => {
     const { host, calls } = createHost();
     const seen = capturePick(host, "yes");
 
     await runCommand("upgrade", "/upgrade", host);
 
     expect(seen.times).toBe(1);
-    expect(calls).toEqual([{ method: "host.upgrade", verb: "mutate", params: { version: NEWER } }]);
+    expect(calls).toEqual([{ method: "upgrades.upgrade", verb: "mutate", params: { version: NEWER } }]);
     expect(host.exit).toHaveBeenCalledWith({
       backToConnect: t("cmd.upgrade.backToConnect", { version: NEWER }),
     });
@@ -302,7 +302,7 @@ describe("/upgrade：两个失败各有各的人话（不静默、不假装成�
 
     await runCommand("upgrade", "/upgrade", host);
 
-    expect(calls.filter((call) => call.method === "host.upgrade")).toHaveLength(1);
+    expect(calls.filter((call) => call.method === "upgrades.upgrade")).toHaveLength(1);
     expect(errors()).toEqual([
       {
         text: t("cmd.upgrade.rejected", {
@@ -318,7 +318,7 @@ describe("/upgrade：两个失败各有各的人话（不静默、不假装成�
 });
 
 describe("/upgrade：远端没有启动方式：明说做不了", () => {
-  it("旧宿主没报这一格（不知道）：一句明说（不是静默、不是转圈），一次 npm 都不问、一次 `host.upgrade` 都不发", async () => {
+  it("旧宿主没报这一格（不知道）：一句明说（不是静默、不是转圈），一次 npm 都不问、一次 `upgrades.upgrade` 都不发", async () => {
     const { host, notices, calls, npmCalls, text } = createHost({ hostMode: "remote" });
 
     await runCommand("upgrade", "/upgrade", host);
@@ -332,7 +332,7 @@ describe("/upgrade：远端没有启动方式：明说做不了", () => {
     expect(host.exit).not.toHaveBeenCalled();
   });
 
-  it("宿主自报没有（launcher: false）：同一句照旧，`host.upgrade` 一次都没发", async () => {
+  it("宿主自报没有（launcher: false）：同一句照旧，`upgrades.upgrade` 一次都没发", async () => {
     const { host, notices, calls, npmCalls, text } = createHost({
       hostMode: "remote",
       hostLauncher: false,
@@ -367,7 +367,7 @@ describe("/upgrade：远端有启动方式 → 走完一趟真升级", () => {
 
     await runCommand("upgrade", "/upgrade", host);
 
-    expect(calls).toEqual([{ method: "host.upgrade", verb: "mutate", params: { version: NEWER } }]);
+    expect(calls).toEqual([{ method: "upgrades.upgrade", verb: "mutate", params: { version: NEWER } }]);
     expect(waited).toEqual([NEWER]);
     expect(notices.map((notice) => notice.text)).toEqual([
       t("download.stage.resolving"),
@@ -413,7 +413,7 @@ describe("/upgrade：远端有启动方式 → 走完一趟真升级", () => {
 
     await runCommand("upgrade", "/upgrade", host);
 
-    expect(calls).toEqual([{ method: "host.upgrade", verb: "mutate", params: { version: NEWER } }]);
+    expect(calls).toEqual([{ method: "upgrades.upgrade", verb: "mutate", params: { version: NEWER } }]);
     expect(host.exit).toHaveBeenCalledWith({
       backToConnect: t("cmd.upgrade.remoteNotBack", { version: NEWER, seconds: 6 }),
     });
@@ -428,7 +428,7 @@ describe("/upgrade：远端有启动方式 → 走完一趟真升级", () => {
 
     await runCommand("upgrade", "/upgrade", host);
 
-    expect(calls).toEqual([{ method: "host.upgrade", verb: "mutate", params: { version: NEWER } }]);
+    expect(calls).toEqual([{ method: "upgrades.upgrade", verb: "mutate", params: { version: NEWER } }]);
     expect(host.exit).toHaveBeenCalledWith({
       backToConnect: t("cmd.upgrade.remoteWrongVersion", { version: NEWER, actual: OLDER }),
     });
@@ -449,7 +449,7 @@ describe("/upgrade：远端有启动方式 → 走完一趟真升级", () => {
 
     await runCommand("upgrade", "/upgrade", host);
 
-    expect(calls).toEqual([{ method: "host.upgrade", verb: "mutate", params: { version: NEWER } }]);
+    expect(calls).toEqual([{ method: "upgrades.upgrade", verb: "mutate", params: { version: NEWER } }]);
     expect(waited).toEqual([]);
     expect(errors()).toEqual([
       {

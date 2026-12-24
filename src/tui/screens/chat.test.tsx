@@ -162,19 +162,19 @@ function makeRig(options: RigOptions = {}): Rig {
       switch (procedure) {
         case "models.endpoints.list":
           return { endpoints: config.endpoints };
-        case "models.text.list":
-          return { models: config.models };
-        case "models.image.list":
+        case "models.textModels.list":
+          return { textModels: config.models };
+        case "models.imageModels.list":
           return { imageModels: config.imageModels };
         case "settings.get":
           return { settings: settingRows(settings) };
-        case "config.agents.get":
+        case "agents.get":
           return {
-            definition: definitionDoc((params as { agentId?: string }).agentId ?? "default"),
+            agent: definitionDoc((params as { agentId?: string }).agentId ?? "default"),
           };
-        case "config.agents.list":
-          return { definitions: [definitionDoc()] };
-        case "config.mcp.list":
+        case "agents.list":
+          return { agents: [definitionDoc()] };
+        case "mcp.servers.list":
           return { servers: [] };
         case "session.list":
           return { sessions: [] };
@@ -353,8 +353,8 @@ describe("就绪与渲染", () => {
     await waitUntilRenderFlush();
     stdin.write("k");
     await waitUntilRenderFlush();
-    await waitFor(() => rig.procedures().includes("models.text.list"), 4000);
-    expect(rig.procedures()).toContain("config.agents.list");
+    await waitFor(() => rig.procedures().includes("models.textModels.list"), 4000);
+    expect(rig.procedures()).toContain("agents.list");
     expect(lastFrame() ?? "").not.toContain("无法启动会话");
     unmount();
   });
@@ -424,7 +424,7 @@ describe("就绪与渲染", () => {
   it("取不到那两样配置时说一句（不拿一个猜出来的值把状态栏填满）", async () => {
     const rig = makeRig({
       reply: (procedure) => {
-        if (procedure === "models.text.list") throw new Error("宿主没给配置");
+        if (procedure === "models.textModels.list") throw new Error("宿主没给配置");
         return undefined;
       },
     });
@@ -795,11 +795,11 @@ describe("命令层：接到会话那一面与宿主的过程表上", () => {
     stdin.write("/config");
     await waitUntilRenderFlush();
     stdin.write("\r");
-    await waitFor(() => rig.procedures().includes("config.mcp.list"), 6000);
+    await waitFor(() => rig.procedures().includes("mcp.servers.list"), 6000);
     expect(rig.procedures()).toContain("models.endpoints.list");
-    expect(rig.procedures()).toContain("models.text.list");
-    expect(rig.procedures()).toContain("models.image.list");
-    expect(rig.procedures()).toContain("config.agents.list");
+    expect(rig.procedures()).toContain("models.textModels.list");
+    expect(rig.procedures()).toContain("models.imageModels.list");
+    expect(rig.procedures()).toContain("agents.list");
     unmount();
   }, 20_000);
 });

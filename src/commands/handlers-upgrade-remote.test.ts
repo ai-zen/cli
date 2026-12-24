@@ -218,7 +218,7 @@ describe("/upgrade：真远端 + 会按 pin 重拉它的启动方式", () => {
     }
   }, 60_000);
 
-  it("反证：宿主自报没有启动方式 → 一句明说、一个 `host.upgrade` 都不发，那一台照旧是原来那一版", async () => {
+  it("反证：宿主自报没有启动方式 → 一句明说、一个 `upgrades.upgrade` 都不发，那一台照旧是原来那一版", async () => {
     const root = await mkdtemp(join(tmpdir(), "ai-zen-cli-remote-no-launcher-"));
     roots.push(root);
     const paths = pathsFor(join(root, "data"));

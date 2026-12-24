@@ -44,20 +44,20 @@ function stubClient(routes: Routes, calls: CallRecord[]): CommandClient {
   const listRouteOf = (
     method: string,
   ): ((params: Record<string, unknown>) => unknown) | undefined => {
-    const key =
+    const keys =
       method === "models.endpoints.list"
-        ? "endpoints"
-        : method === "models.text.list"
-          ? "models"
-          : method === "models.image.list"
-            ? "imageModels"
+        ? (["endpoints", "endpoints"] as const)
+        : method === "models.textModels.list"
+          ? (["textModels", "models"] as const)
+          : method === "models.imageModels.list"
+            ? (["imageModels", "imageModels"] as const)
             : undefined;
-    if (key === undefined) return undefined;
+    if (keys === undefined) return undefined;
     const document = routes["config.get"];
     if (document === undefined) return undefined;
     return () => {
       const doc = document({}) as { config?: Record<string, unknown> };
-      return { [key]: doc.config?.[key] ?? [] };
+      return { [keys[0]]: doc.config?.[keys[1]] ?? [] };
     };
   };
   const send = async (method: string, verb: "query" | "mutate", input: unknown) => {
@@ -178,7 +178,7 @@ function reloadReport(overrides: Partial<WorkspaceReload> = {}): WorkspaceReload
     workspaceId: "ws-1",
     cwd: "/tmp/one",
     live: true,
-    reread: { config: true, definitions: true },
+    reread: { config: true, agents: true },
     errors: [],
     sources: [],
     available: { tools: 0, skills: 1, mcps: 2 },
@@ -311,10 +311,10 @@ function baseRoutes(): Routes {
       const { key, value } = params as { key: string; value: unknown };
       return { settings: appliedRows(rows, key, value) };
     },
-    "config.agents.get": () => ({ definition: agentDoc() }),
-    "config.agents.list": () => ({ definitions: [agentDoc()] }),
-    "config.agents.update": () => ({ definition: agentDoc() }),
-    "config.mcp.list": () => discoveryDoc(),
+    "agents.get": () => ({ agent: agentDoc() }),
+    "agents.list": () => ({ agents: [agentDoc()] }),
+    "agents.update": () => ({ agent: agentDoc() }),
+    "mcp.servers.list": () => discoveryDoc(),
     "session.list": () => ({
       sessions: [
         sessionView({ id: "sess-1", name: "会话一" }),
@@ -1282,8 +1282,8 @@ function effortRoutes(definition: AgentDefinition) {
   });
   return {
     "config.get": () => ({ config }),
-    "config.agents.get": () => ({ definition }),
-    "config.agents.update": () => ({ definition }),
+    "agents.get": () => ({ agent: definition }),
+    "agents.update": () => ({ agent: definition }),
   };
 }
 
@@ -1296,8 +1296,8 @@ describe("/model：三档作用级别各写各的那一层", () => {
     expect(session.setModel).toHaveBeenCalledWith({ modelId: "m2" });
     expect(methods(calls).sort()).toEqual([
       "models.endpoints.list",
-      "models.image.list",
-      "models.text.list",
+      "models.imageModels.list",
+      "models.textModels.list",
       "settings.get",
     ]);
     expect(notices.at(-1)).toEqual({
@@ -1315,9 +1315,9 @@ describe("/model：三档作用级别各写各的那一层", () => {
 
     await runCommand("model", "/model -a m2", host);
 
-    expect(calls.filter((call) => call.method === "config.agents.update")).toEqual([
+    expect(calls.filter((call) => call.method === "agents.update")).toEqual([
       {
-        method: "config.agents.update",
+        method: "agents.update",
         verb: "mutate",
         params: { agentId: "default", change: { modelId: "m2" } },
       },
@@ -1350,8 +1350,8 @@ describe("/model：三档作用级别各写各的那一层", () => {
     expect(session.setModel).not.toHaveBeenCalled();
     expect(methods(calls).sort()).toEqual([
       "models.endpoints.list",
-      "models.image.list",
-      "models.text.list",
+      "models.imageModels.list",
+      "models.textModels.list",
       "settings.get",
     ]);
     expect(notices.at(-1)).toEqual({
@@ -1586,7 +1586,7 @@ describe("/think：会话行与助手定义两个作用级别", () => {
     await runCommand("think", "/think high", host);
 
     expect(session.setModel).toHaveBeenCalledWith({ thinkingLevel: "high" });
-    expect(calls.some((call) => call.method === "config.agents.update")).toBe(false);
+    expect(calls.some((call) => call.method === "agents.update")).toBe(false);
   });
 
   it("`/think default`：会话行写 null（回到助手定义上那份）", async () => {
@@ -1605,9 +1605,9 @@ describe("/think：会话行与助手定义两个作用级别", () => {
 
     await runCommand("think", "/think -a high", host);
 
-    expect(calls.filter((call) => call.method === "config.agents.update")).toEqual([
+    expect(calls.filter((call) => call.method === "agents.update")).toEqual([
       {
-        method: "config.agents.update",
+        method: "agents.update",
         verb: "mutate",
         params: { agentId: "default", change: { modelParams: { reasoningLevel: "high" } } },
       },
@@ -1704,9 +1704,9 @@ describe("/think：会话行与助手定义两个作用级别", () => {
 
     await runCommand("think", "/think -a", host);
 
-    expect(calls.filter((call) => call.method === "config.agents.update")).toEqual([
+    expect(calls.filter((call) => call.method === "agents.update")).toEqual([
       {
-        method: "config.agents.update",
+        method: "agents.update",
         verb: "mutate",
         params: { agentId: "default", change: { modelParams: {} } },
       },
@@ -1721,7 +1721,7 @@ describe("/think：会话行与助手定义两个作用级别", () => {
 
     await runCommand("think", "/think -a", host);
 
-    expect(calls.some((call) => call.method === "config.agents.update")).toBe(true);
+    expect(calls.some((call) => call.method === "agents.update")).toBe(true);
   });
 
   it("这一段在忙：整条 `/think` 不可用，不弹选择器、不写会话行", async () => {
@@ -1753,8 +1753,8 @@ describe("/agent：选「以后的会话用哪个助手定义」（写默认助�
   it("选中之后仅生成 defaultAgent 这一个字段", async () => {
     const { host, calls } = createHost({
       routes: {
-        "config.agents.list": () => ({
-          definitions: [
+        "agents.list": () => ({
+          agents: [
             agentDoc({ id: "default", name: "默认 Agent" }),
             agentDoc({ id: "writer", name: "写作 Agent" }),
           ],
@@ -1780,7 +1780,7 @@ describe("/agent：选「以后的会话用哪个助手定义」（写默认助�
 
   it("没有主助手定义：报错并指路 /config", async () => {
     const { host, notices } = createHost({
-      routes: { "config.agents.list": () => ({ definitions: [] }) },
+      routes: { "agents.list": () => ({ agents: [] }) },
     });
 
     await runCommand("agent", "/agent", host);
@@ -1796,7 +1796,7 @@ describe("/mcp：入口作用域看 mcp.list 的 scope", () => {
     await runCommand("mcp", "/mcp", host);
 
     expect(calls).toEqual([
-      { method: "config.mcp.list", verb: "query", params: { workspaceId: "ws-1" } },
+      { method: "mcp.servers.list", verb: "query", params: { workspaceId: "ws-1" } },
     ]);
     expect(host.openWizard).toHaveBeenCalledWith({ kind: "mcp", scope: "workspace" });
   });
@@ -1804,7 +1804,7 @@ describe("/mcp：入口作用域看 mcp.list 的 scope", () => {
   it("项目层为空时默认进用户层（user）", async () => {
     const { host } = createHost({
       routes: {
-        "config.mcp.list": () => ({
+        "mcp.servers.list": () => ({
           servers: [mcpEntry("user", { id: "pty", transport: "stdio", command: "npx" })],
         }),
       },
@@ -1855,9 +1855,9 @@ describe("/mcp：入口作用域看 mcp.list 的 scope", () => {
   it("宿主没有这一条过程（没装 mcp 那一颗）：那句话说上屏，向导不弹", async () => {
     const { host, notices } = createHost({
       routes: {
-        "config.mcp.list": () => {
+        "mcp.servers.list": () => {
           throw hostError(
-            "这台宿主上没有「config.mcp.list」这一条过程：宿主那一侧没装 mcp 那一颗插件",
+            "这台宿主上没有「mcp.servers.list」这一条过程：宿主那一侧没装 mcp 那一颗插件",
             "procedure-missing",
             "not-found",
           );
@@ -1873,7 +1873,7 @@ describe("/mcp：入口作用域看 mcp.list 的 scope", () => {
         text: t("cmd.failed", {
           name: "mcp",
           error:
-            "[procedure-missing]：这台宿主上没有「config.mcp.list」这一条过程：宿主那一侧没装 mcp 那一颗插件",
+            "[procedure-missing]：这台宿主上没有「mcp.servers.list」这一条过程：宿主那一侧没装 mcp 那一颗插件",
         }),
         tone: "error",
       },
@@ -2208,7 +2208,7 @@ describe("/reload：让宿主重新读这个项目，再把回执说给人听", 
     const reason = "config.json 解不开：Unexpected token";
     session.reload = vi.fn(async () =>
       reloadReport({
-        reread: { config: false, definitions: true },
+        reread: { config: false, agents: true },
         errors: [{ stage: "config" as const, reason }],
       }),
     );
@@ -2226,10 +2226,10 @@ describe("/reload：让宿主重新读这个项目，再把回执说给人听", 
     const reasons = ["config.json 解不开：Unexpected token", "agents 目录读不了：EACCES"];
     session.reload = vi.fn(async () =>
       reloadReport({
-        reread: { config: false, definitions: false },
+        reread: { config: false, agents: false },
         errors: [
           { stage: "config" as const, reason: reasons[0]! },
-          { stage: "definitions" as const, reason: reasons[1]! },
+          { stage: "agents" as const, reason: reasons[1]! },
         ],
       }),
     );

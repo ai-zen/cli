@@ -15,8 +15,8 @@ export type SettingCellWithLayer = SettingCell & { readonly layer: SettingRowWit
 export interface ConfigClient {
   readonly models: {
     readonly endpoints: { readonly list: { query(): Promise<{ endpoints: readonly unknown[] }> } };
-    readonly text: { readonly list: { query(): Promise<{ models: readonly unknown[] }> } };
-    readonly image: { readonly list: { query(): Promise<{ imageModels: readonly unknown[] }> } };
+    readonly textModels: { readonly list: { query(): Promise<{ textModels: readonly unknown[] }> } };
+    readonly imageModels: { readonly list: { query(): Promise<{ imageModels: readonly unknown[] }> } };
   };
   readonly settings: {
     readonly get: { query(): Promise<{ settings: readonly SettingCell[] }> };
@@ -24,16 +24,16 @@ export interface ConfigClient {
 }
 
 export async function readConfig(client: ConfigClient): Promise<AppConfig> {
-  const [endpoints, models, imageModels, { settings }] = await Promise.all([
+  const [endpoints, textModels, imageModels, { settings }] = await Promise.all([
     client.models.endpoints.list.query(),
-    client.models.text.list.query(),
-    client.models.image.list.query(),
+    client.models.textModels.list.query(),
+    client.models.imageModels.list.query(),
     client.settings.get.query(),
   ]);
   return {
     ...parseConfigDocument({
       endpoints: endpoints.endpoints,
-      models: models.models,
+      models: textModels.textModels,
       imageModels: imageModels.imageModels,
     }),
     ...preferencesOf(settings),

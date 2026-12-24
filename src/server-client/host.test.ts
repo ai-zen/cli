@@ -91,8 +91,8 @@ describe("连接层", () => {
     const host = await openOn(bench);
     expect(typeof host.client.handoff.start.mutate).toBe("function");
     expect(typeof host.client.session.updateThresholds.mutate).toBe("function");
-    expect(typeof host.client.config.mcp.list.query).toBe("function");
-    expect(typeof host.client.host.upgrade.mutate).toBe("function");
+    expect(typeof host.client.mcp.servers.list.query).toBe("function");
+    expect(typeof host.client.upgrades.upgrade.mutate).toBe("function");
   });
 
   it("握手快照留在交回的那两格上：这一台装了哪几颗、认得哪些名字（传了全集就得看快照）", async () => {
@@ -103,8 +103,8 @@ describe("连接层", () => {
     }
     expect(host.procedures).toContain("handoff.start");
     expect(host.procedures).toContain("session.updateThresholds");
-    expect(host.procedures).toContain("config.mcp.list");
-    expect(host.procedures).toContain("host.upgrade");
+    expect(host.procedures).toContain("mcp.servers.list");
+    expect(host.procedures).toContain("upgrades.upgrade");
     expect(host.procedures).toContain("session.list");
   });
 
@@ -112,7 +112,7 @@ describe("连接层", () => {
     const bench = await makeBench();
     const host = await openOn(bench);
     const error = await getUntypedClient(host.client)
-      .query("config.mcp.没这一条", {})
+      .query("mcp.servers.没这一条", {})
       .then(
         () => undefined,
         (cause: unknown) => cause,

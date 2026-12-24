@@ -47,8 +47,8 @@ function fakeHost(
   const calls: RecordedCall[] = [];
   const routes: Record<string, (params: Record<string, unknown>) => unknown> = {
     "models.endpoints.list": () => ({ endpoints: (docOf(routes) ?? {}).endpoints ?? [] }),
-    "models.text.list": () => ({ models: (docOf(routes) ?? {}).models ?? [] }),
-    "models.image.list": () => ({ imageModels: (docOf(routes) ?? {}).imageModels ?? [] }),
+    "models.textModels.list": () => ({ textModels: (docOf(routes) ?? {}).models ?? [] }),
+    "models.imageModels.list": () => ({ imageModels: (docOf(routes) ?? {}).imageModels ?? [] }),
     "settings.get": () => ({ settings: rows }),
     "settings.set": (params) => ({
       settings: appliedRows(rows, String(params["key"]), params["value"]),
@@ -162,8 +162,8 @@ describe("ensureBootCredential：开会话之前那一趟", () => {
     const config = DOC();
     const { host } = fakeHost({
       "config.get": () => ({ config }),
-      "config.agents.list": () => ({ definitions: [definition()] }),
-      "config.mcp.list": () => ({ servers: [] }),
+      "agents.list": () => ({ agents: [definition()] }),
+      "mcp.servers.list": () => ({ servers: [] }),
     });
     const { mount, screens } = harness();
 
@@ -185,8 +185,8 @@ describe("ensureBootCredential：开会话之前那一趟", () => {
     let doc: Record<string, unknown> = DOC();
     const { host, calls } = fakeHost({
       "config.get": () => ({ config: doc }),
-      "config.agents.list": () => ({ definitions: [definition()] }),
-      "config.mcp.list": () => ({ servers: [] }),
+      "agents.list": () => ({ agents: [definition()] }),
+      "mcp.servers.list": () => ({ servers: [] }),
       "models.endpoints.create": (params) => {
         doc = {
           ...doc,
@@ -194,9 +194,9 @@ describe("ensureBootCredential：开会话之前那一趟", () => {
         };
         return { endpoints: doc["endpoints"] };
       },
-      "models.text.create": (params) => {
-        doc = { ...doc, models: [...(doc.models as unknown[]), params["model"]] };
-        return { models: doc["models"] };
+      "models.textModels.create": (params) => {
+        doc = { ...doc, models: [...(doc.models as unknown[]), params["textModel"]] };
+        return { textModels: doc["models"] };
       },
     });
     const { mount, screens } = harness();
@@ -243,12 +243,12 @@ describe("ensureBootCredential：开会话之前那一趟", () => {
     await waitUntilRenderFlush();
     screen.stdin.write(ENTER);
     await until(
-      () => calls.some((call) => call.method === "models.text.create"),
+      () => calls.some((call) => call.method === "models.textModels.create"),
       "建模型那一笔落地",
     );
 
-    expect(calls.find((call) => call.method === "models.text.create")?.params).toMatchObject({
-      model: { id: "model", endpointId: "endpoint", primary: true },
+    expect(calls.find((call) => call.method === "models.textModels.create")?.params).toMatchObject({
+      textModel: { id: "model", endpointId: "endpoint", primary: true },
     });
 
     await until(
@@ -272,8 +272,8 @@ describe("ensureBootCredential：开会话之前那一趟", () => {
       "config.get": () => ({
         config: calls.some((call) => call.method === "models.endpoints.update") ? after : before,
       }),
-      "config.agents.list": () => ({ definitions: [definition()] }),
-      "config.mcp.list": () => ({ servers: [] }),
+      "agents.list": () => ({ agents: [definition()] }),
+      "mcp.servers.list": () => ({ servers: [] }),
       "models.endpoints.update": () => ({ endpoints: after.endpoints }),
     });
     const { mount, screens } = harness();
@@ -319,7 +319,7 @@ describe("ensureBootCredential：开会话之前那一趟", () => {
       "config.get": () => {
         throw new Error("宿主：config.get 这一条被拒了");
       },
-      "config.agents.list": () => ({ definitions: [definition()] }),
+      "agents.list": () => ({ agents: [definition()] }),
     });
     const { mount, screens } = harness();
 
@@ -329,12 +329,12 @@ describe("ensureBootCredential：开会话之前那一趟", () => {
     expect(screens).toHaveLength(0);
   });
 
-  it("宿主没装 mcp 那一颗：不去问 `config.mcp.list`（那一问会拿到 procedure-missing）", async () => {
+  it("宿主没装 mcp 那一颗：不去问 `mcp.servers.list`（那一问会拿到 procedure-missing）", async () => {
     const config = factoryConfig();
     const { host, calls } = fakeHost(
       {
         "config.get": () => ({ config }),
-        "config.agents.list": () => ({ definitions: [definition()] }),
+        "agents.list": () => ({ agents: [definition()] }),
       },
       ["handoff", "guard"],
     );
@@ -342,7 +342,7 @@ describe("ensureBootCredential：开会话之前那一趟", () => {
 
     const pending = ensureBootCredential({ host, workspaceId: "ws-1", agentId: "default", mount });
     await until(() => screens.length === 1, "上手那一屏挂上来");
-    expect(calls.map((call) => call.method)).not.toContain("config.mcp.list");
+    expect(calls.map((call) => call.method)).not.toContain("mcp.servers.list");
 
     screens[0]!.stdin.write(ESC);
     await expect(pending).resolves.toEqual({ kind: "cancelled" });
@@ -365,7 +365,7 @@ describe("ensureBootCredential：开会话之前那一趟", () => {
     const { host, calls } = fakeHost(
       {
         "config.get": () => ({ config: documentOf(config) }),
-        "config.agents.list": () => ({ definitions: [definition()] }),
+        "agents.list": () => ({ agents: [definition()] }),
       },
       ["handoff", "guard", "mcp", "upgrades"],
       settingRows({ defaultModel: "deepseek-flash" }),
@@ -377,10 +377,10 @@ describe("ensureBootCredential：开会话之前那一趟", () => {
     ).resolves.toEqual({ kind: "ready" });
     expect(screens).toHaveLength(0);
     expect(calls.map((call) => call.method).sort()).toEqual([
-      "config.agents.list",
+      "agents.list",
       "models.endpoints.list",
-      "models.image.list",
-      "models.text.list",
+      "models.imageModels.list",
+      "models.textModels.list",
       "settings.get",
     ]);
   });

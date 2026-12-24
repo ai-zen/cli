@@ -56,13 +56,13 @@ export function useWizardHost({
   };
 
   const readSnapshots = async () => {
-    const { definitions } = await client.config.agents.list.query();
+    const { agents } = await client.agents.list.query();
     const servers =
       modules.includes("mcp") && workspaceId !== ""
-        ? (await client.config.mcp.list.query({ workspaceId })).servers
+        ? (await client.mcp.servers.list.query({ workspaceId })).servers
         : [];
     const parsed = await readSettingsConfig(client);
-    return { config: parsed, agents: agentListOf(definitions, parsed), servers };
+    return { config: parsed, agents: agentListOf(agents, parsed), servers };
   };
 
   const countSessionsByAgent = async (): Promise<Record<string, number> | null> => {

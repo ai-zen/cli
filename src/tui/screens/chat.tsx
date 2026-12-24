@@ -264,8 +264,8 @@ export function Chat(props: ChatScreenProps) {
     setAppConfig(parsed);
     if (agentId !== null) {
       try {
-        const read = await deps.connection.client.config.agents.get.query({ agentId });
-        setAgentDefinition(toDefinition(read.definition));
+        const read = await deps.connection.client.agents.get.query({ agentId });
+        setAgentDefinition(toDefinition(read.agent));
       } catch {
         setAgentDefinition(undefined);
       }

@@ -74,19 +74,19 @@ function make(path: string[]): unknown {
               const doc = (await configImpl()) as { config?: Record<string, unknown> };
               return { endpoints: doc.config?.["endpoints"] ?? [] };
             }
-            case "models.text.list": {
+            case "models.textModels.list": {
               const doc = (await configImpl()) as { config?: Record<string, unknown> };
-              return { models: doc.config?.["models"] ?? [] };
+              return { textModels: doc.config?.["models"] ?? [] };
             }
-            case "models.image.list": {
+            case "models.imageModels.list": {
               const doc = (await configImpl()) as { config?: Record<string, unknown> };
               return { imageModels: doc.config?.["imageModels"] ?? [] };
             }
             case "settings.get":
               return { settings: settingRows() };
-            case "config.agents.list":
-              return { definitions: fakeDefinitions() };
-            case "config.mcp.list":
+            case "agents.list":
+              return { agents: fakeDefinitions() };
+            case "mcp.servers.list":
               return { servers: fakeServers() };
             case "workspace.list":
               return { workspaces: await workspacesImpl() };
@@ -182,11 +182,11 @@ describe("useWizardHost", () => {
     await p.press("o");
     await until(() => p.frame() === MENU, "向导接管（三份快照读齐）");
     expect(calls.methods.map((item) => item.method).sort()).toEqual([
-      "config.agents.list",
-      "config.mcp.list",
+      "agents.list",
+      "mcp.servers.list",
       "models.endpoints.list",
-      "models.image.list",
-      "models.text.list",
+      "models.imageModels.list",
+      "models.textModels.list",
       "session.list",
       "settings.get",
       "workspace.list",
@@ -198,7 +198,7 @@ describe("useWizardHost", () => {
     const p = await probe();
     await p.press("o");
     await until(() => p.frame() === MENU, "向导接管（三份快照读齐）");
-    const list = calls.methods.find((item) => item.method === "config.mcp.list");
+    const list = calls.methods.find((item) => item.method === "mcp.servers.list");
     expect(list?.params).toEqual({ workspaceId: "ws-1" });
     p.unmount();
   });
@@ -210,7 +210,7 @@ describe("useWizardHost", () => {
       () => p.frame() === "step=menu config=loaded agents=1 servers=0 counts={}",
       "向导照常接管，MCP 那一格是空",
     );
-    expect(calls.methods.map((item) => item.method)).not.toContain("config.mcp.list");
+    expect(calls.methods.map((item) => item.method)).not.toContain("mcp.servers.list");
     p.unmount();
   });
 
@@ -286,11 +286,11 @@ describe("useWizardHost", () => {
     await until(() => p.frame().includes("step=edit"), "直达密钥编辑步骤");
     expect(p.frame()).toContain("config=loaded");
     expect(calls.methods.map((item) => item.method).sort()).toEqual([
-      "config.agents.list",
-      "config.mcp.list",
+      "agents.list",
+      "mcp.servers.list",
       "models.endpoints.list",
-      "models.image.list",
-      "models.text.list",
+      "models.imageModels.list",
+      "models.textModels.list",
       "settings.get",
     ]);
     p.unmount();

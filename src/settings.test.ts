@@ -92,18 +92,18 @@ describe("readConfig：三条清单各问一条、偏好问 settings.get，拼�
             },
           },
         },
-        text: {
+        textModels: {
           list: {
             query: async () => {
-              asked.push("models.text.list");
-              return { models: [{ id: "m1" }] };
+              asked.push("models.textModels.list");
+              return { textModels: [{ id: "m1" }] };
             },
           },
         },
-        image: {
+        imageModels: {
           list: {
             query: async () => {
-              asked.push("models.image.list");
+              asked.push("models.imageModels.list");
               return { imageModels: [] };
             },
           },
@@ -128,8 +128,8 @@ describe("readConfig：三条清单各问一条、偏好问 settings.get，拼�
 
     expect(asked.sort()).toEqual([
       "models.endpoints.list",
-      "models.image.list",
-      "models.text.list",
+      "models.imageModels.list",
+      "models.textModels.list",
       "settings.get",
     ]);
     expect(config.models.map((model) => model.id)).toEqual(["m1"]);

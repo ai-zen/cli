@@ -639,8 +639,8 @@ function parseModelSelection(args: readonly string[]): ModelSelection {
 
 async function modelSourceOf(client: CommandClient, session: ChatSession): Promise<ModelScope> {
   const view = rowOf(session);
-  const { definition } = await client.config.agents.get.query({ agentId: view.agentId });
-  const definitionModelId = toDefinition(definition).modelId ?? null;
+  const { agent } = await client.agents.get.query({ agentId: view.agentId });
+  const definitionModelId = toDefinition(agent).modelId ?? null;
   return session.modelId !== null && session.modelId === definitionModelId ? "agent" : "session";
 }
 
@@ -744,8 +744,8 @@ const cmdModel: CommandHandler = async ({ session, client, push, args, pick, ens
   const currentOfScope = async (): Promise<string | null | undefined> => {
     if (scope === "session") return session.modelId;
     if (scope === "global") return config.defaultModel;
-    const { definition } = await client.config.agents.get.query({ agentId: view.agentId });
-    return toDefinition(definition).modelId;
+    const { agent } = await client.agents.get.query({ agentId: view.agentId });
+    return toDefinition(agent).modelId;
   };
   if (scope === "matching") {
     const sourceModelId = view.modelId;
@@ -790,7 +790,7 @@ const cmdModel: CommandHandler = async ({ session, client, push, args, pick, ens
     return;
   }
   if (scope === "agent") {
-    await client.config.agents.update.mutate({
+    await client.agents.update.mutate({
       agentId: view.agentId,
       change: { modelId: chosen },
     });
@@ -835,7 +835,7 @@ const cmdThink: CommandHandler = async ({ session, client, push, args, pick }) =
 
   const config = await readConfig(client);
   const definition = toDefinition(
-    (await client.config.agents.get.query({ agentId: view.agentId })).definition,
+    (await client.agents.get.query({ agentId: view.agentId })).agent,
   );
   const thinking =
     scope === "agent"
@@ -901,7 +901,7 @@ const cmdThink: CommandHandler = async ({ session, client, push, args, pick }) =
     push(t("effort.summarySession", { label: effortLabelText(next), model: modelLabel }));
     return;
   }
-  await client.config.agents.update.mutate({
+  await client.agents.update.mutate({
     agentId: view.agentId,
     change: { modelParams: modelParamsWithLevel(definition.modelParams, next) },
   });
@@ -910,8 +910,8 @@ const cmdThink: CommandHandler = async ({ session, client, push, args, pick }) =
 
 const cmdAgent: CommandHandler = async ({ session, client, push, args, pick }) => {
   const config = await readConfig(client);
-  const { definitions } = await client.config.agents.list.query();
-  const list = agentListOf(definitions, config);
+  const { agents } = await client.agents.list.query();
+  const list = agentListOf(agents, config);
   const choices = listAgentChoices(config, list);
   if (choices.length === 0) {
     push(t("cmd.agent.noAgents"), "error");
@@ -988,7 +988,7 @@ const cmdMcp: CommandHandler = async ({ session, client, push, args, openWizard 
   }
   let scope = explicit;
   if (scope === null) {
-    const { servers } = await client.config.mcp.list.query({
+    const { servers } = await client.mcp.servers.list.query({
       workspaceId: rowOf(session).workspaceId,
     });
     scope = pickStartScope(servers);
@@ -1072,7 +1072,7 @@ const cmdUpgrade: CommandHandler = async ({
   push(t("cmd.upgrade.handoff", { version: target }));
   let accepted: { version: string };
   try {
-    accepted = await client.host.upgrade.mutate({ version: target });
+    accepted = await client.upgrades.upgrade.mutate({ version: target });
   } catch (error: unknown) {
     push(
       t("cmd.upgrade.rejected", { version: target, error: failureText(error), current }),

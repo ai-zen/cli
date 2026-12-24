@@ -10,11 +10,11 @@ export function toDefinition(value: unknown): AgentDefinition {
 }
 
 export function agentListOf(
-  definitions: readonly unknown[],
+  rows: readonly unknown[],
   config: Pick<AppConfig, "defaultAgent">,
 ): AgentList {
   return {
-    agents: definitions.map(toDefinition),
+    agents: rows.map(toDefinition),
     defaultAgentId: config.defaultAgent ?? null,
   };
 }
