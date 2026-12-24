@@ -5,8 +5,14 @@ import type { Instance } from "ink";
 import type { ReactElement } from "react";
 
 class Stdout extends EventEmitter {
+  constructor(private readonly size: { columns?: number; rows?: number } = {}) {
+    super();
+  }
   get columns(): number {
-    return 100;
+    return this.size.columns ?? 100;
+  }
+  get rows(): number | undefined {
+    return this.size.rows;
   }
   readonly frames: string[] = [];
   private last: string | undefined;
@@ -71,8 +77,11 @@ export async function waitUntilRenderFlush(): Promise<void> {
   await Promise.all([...mounted].map((one) => one()));
 }
 
-export function render(tree: ReactElement): Rendered {
-  const stdout = new Stdout();
+export function render(
+  tree: ReactElement,
+  options: { columns?: number; rows?: number } = {},
+): Rendered {
+  const stdout = new Stdout(options);
   const stderr = new Stderr();
   const stdin = new Stdin();
   const instance = inkRender(tree, {

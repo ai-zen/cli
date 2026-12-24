@@ -372,6 +372,7 @@ export const zh: Record<string, string> = {
   "msg.inlineFile": "内联文件",
   "msg.userHeader": "你",
   "msg.aiHeader": "AI",
+  "msg.pendingReply": "正在回复…",
   "msg.briefThought": "思考 {seconds} 秒",
   "msg.briefTools": "调用了 {tools} 个工具",
 

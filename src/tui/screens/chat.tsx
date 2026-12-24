@@ -210,6 +210,8 @@ export function Chat(props: ChatScreenProps) {
   const state = session?.state ?? null;
   const handoffSince = session?.handoffSince ?? null;
   const handingOff = handoffSince !== null;
+  const messages = session?.messages ?? [];
+  const assistantCount = messages.filter((m) => m.role === AgentNS.Role.Assistant).length;
   const [bootError, setBootError] = useState<string | null>(props.bootError ?? null);
   const [ready, setReady] = useState(false);
   const { viewTop, layoutRef, scrollByPage, scrollByLine, scrollByWheel, scrollToBottom } =
@@ -228,6 +230,24 @@ export function Chat(props: ChatScreenProps) {
     base: number;
     images?: readonly ClipboardImage[];
   } | null>(null);
+  const [pendingAssistant, setPendingAssistant] = useState<{
+    base: number;
+    armed: boolean;
+  } | null>(null);
+  useEffect(() => {
+    if (pendingAssistant === null) return;
+    if (handingOff || state === null || assistantCount > pendingAssistant.base) {
+      setPendingAssistant(null);
+      return;
+    }
+    if (!pendingAssistant.armed && (state === "working" || state === "pending")) {
+      setPendingAssistant((prev) =>
+        prev === null || prev.armed ? prev : { ...prev, armed: true },
+      );
+      return;
+    }
+    if (pendingAssistant.armed && state === "idle") setPendingAssistant(null);
+  }, [pendingAssistant, handingOff, state, assistantCount]);
   const [pastedImages, setPastedImages] = useState<readonly ClipboardImage[]>([]);
   const [restoredAssetIds, setRestoredAssetIds] = useState<readonly string[]>(
     () => props.initialAssetIds ?? [],
@@ -602,7 +622,10 @@ export function Chat(props: ChatScreenProps) {
     const restored = restoredAssetIds;
     setPastedImages([]);
     setRestoredAssetIds([]);
-    if (ownsWorking) setPendingUser({ text: trimmed, base, images });
+    if (ownsWorking) {
+      setPendingUser({ text: trimmed, base, images });
+      setPendingAssistant({ base: assistantCount, armed: false });
+    }
     const current = sessionRef.current!;
     const paused = current.outputPaused === true;
     try {
@@ -619,7 +642,10 @@ export function Chat(props: ChatScreenProps) {
     } catch (error) {
       noticeChannel.push(failureText(error), "error");
     } finally {
-      if (ownsWorking) setPendingUser(null);
+      if (ownsWorking) {
+        setPendingUser(null);
+        setPendingAssistant(null);
+      }
     }
   };
   const doExit = () => {
@@ -1072,7 +1098,6 @@ export function Chat(props: ChatScreenProps) {
   const detailLines = detailState ? detailWindow(detailState.lines, cols) : [];
   const overlayOpen = pickerState !== null || formState !== null || detailState !== null;
 
-  const messages = session?.messages ?? [];
   const generating = state === "working";
   const working = generating || blockingCommand !== null;
   const phaseFacts: PhaseFacts = {
@@ -1083,6 +1108,11 @@ export function Chat(props: ChatScreenProps) {
   };
   const userCount = messages.filter((m) => m.role === AgentNS.Role.User).length;
   const showPending = pendingUser != null && userCount <= pendingUser.base;
+  const showPendingAssistant =
+    pendingAssistant != null &&
+    assistantCount <= pendingAssistant.base &&
+    !handingOff &&
+    !(pendingAssistant.armed && (state === "idle" || state === null));
 
   const transcriptStart = transcriptFrom > messages.length ? 0 : transcriptFrom;
   const streamOf = session === null ? undefined : (id: string) => session.streamOf(id);
@@ -1097,7 +1127,7 @@ export function Chat(props: ChatScreenProps) {
     working,
     reasoningSecondsOf: (id) => reasoningClockRef.current!.secondsOf(id),
   });
-  const showWelcome = !showPending && transcript.length === 0;
+  const showWelcome = !showPending && !showPendingAssistant && transcript.length === 0;
   if (showWelcome) transcript.unshift(...welcomeLines({ columns: cols }));
   if (showPending) {
     const images = pendingUser!.images ?? [];
@@ -1116,6 +1146,21 @@ export function Chat(props: ChatScreenProps) {
               : pendingUser!.text,
         },
         cols,
+      ),
+    );
+  }
+  if (showPendingAssistant) {
+    transcript.push(
+      ...messageToLines(
+        {
+          id: "__pending_assistant",
+          createdAt: Date.now(),
+          role: AgentNS.Role.Assistant,
+          status: AgentNS.MessageStatus.Pending,
+        },
+        cols,
+        undefined,
+        { mode: viewMode },
       ),
     );
   }

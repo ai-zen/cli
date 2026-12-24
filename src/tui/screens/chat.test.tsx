@@ -239,6 +239,7 @@ interface MountOptions {
   rig?: Rig;
   props?: Partial<ChatScreenProps>;
   deps?: Partial<ChatDeps>;
+  size?: { columns?: number; rows?: number };
 }
 
 function mountChat(options: MountOptions = {}) {
@@ -263,6 +264,7 @@ function mountChat(options: MountOptions = {}) {
       deps={deps}
       {...options.props}
     />,
+    options.size ?? {},
   );
   return { ...view, rig };
 }
@@ -2055,6 +2057,253 @@ describe("转录：滚动态与显示起点", () => {
     stdin.write("\u001b[A");
     await waitUntilRenderFlush();
     expect(highlightedCommand(lastFrame() ?? "")).toBe(name(0));
+    unmount();
+  });
+});
+
+describe("AI 占位：发送即出现，真实消息接上", () => {
+  const pendingReply = () => t("msg.pendingReply");
+
+  it("回车发送那一刻就出现 AI 占位（不等宿主推回消息）", async () => {
+    let releasePush: (() => void) | undefined;
+    const rig = makeRig({
+      reply: (procedure) => {
+        if (procedure !== "session.push") return undefined;
+        return new Promise((resolve) => {
+          releasePush = () => resolve({ sessionId: "sess-1", messageId: "sess-1-u-new" });
+        });
+      },
+    });
+    const { stdin, lastFrame, unmount } = mountChat({ rig });
+    await waitReady(lastFrame);
+    stdin.write("你好");
+    await waitUntilRenderFlush();
+    stdin.write("\r");
+    await waitFor(() => (lastFrame() ?? "").includes(pendingReply()));
+    const frame = lastFrame() ?? "";
+    expect(countOf(frame, t("msg.aiHeader"))).toBe(1);
+    expect(countOf(frame, pendingReply())).toBe(1);
+    expect(frame).toContain("你好");
+    releasePush?.();
+    unmount();
+  });
+
+  it("真实 assistant 到达后占位让位：不重复、不闪", async () => {
+    const rig = makeRig();
+    const { stdin, lastFrame, unmount } = mountChat({ rig });
+    await waitReady(lastFrame);
+    await submit(stdin, lastFrame, "你好");
+    await waitFor(() => (lastFrame() ?? "").includes(pendingReply()));
+
+    rig.emit({ sessionUpdate: "state_update", state: "running" });
+    rig.emit({
+      sessionUpdate: "user_message",
+      message: { id: "u1", createdAt: 1, role: AgentNS.Role.User, content: "你好" },
+    });
+    await waitUntilRenderFlush();
+    expect(countOf(lastFrame() ?? "", t("msg.aiHeader"))).toBe(1);
+    expect(countOf(lastFrame() ?? "", pendingReply())).toBe(1);
+
+    rig.emit({
+      sessionUpdate: "agent_message",
+      message: {
+        id: "a1",
+        createdAt: 2,
+        role: AgentNS.Role.Assistant,
+        status: AgentNS.MessageStatus.Pending,
+      },
+    });
+    await waitUntilRenderFlush();
+    let frame = lastFrame() ?? "";
+    expect(countOf(frame, t("msg.aiHeader"))).toBe(1);
+    expect(countOf(frame, pendingReply())).toBe(1);
+
+    rig.emit({
+      sessionUpdate: "agent_message_chunk",
+      messageId: "a1",
+      content: { type: "text", text: "第一句" },
+    });
+    await waitFor(() => (lastFrame() ?? "").includes("第一句"));
+    frame = lastFrame() ?? "";
+    expect(countOf(frame, pendingReply())).toBe(0);
+    expect(countOf(frame, t("msg.aiHeader"))).toBe(1);
+    expect(countOf(frame, "第一句")).toBe(1);
+
+    rig.emit({
+      sessionUpdate: "agent_message",
+      message: {
+        id: "a1",
+        createdAt: 2,
+        role: AgentNS.Role.Assistant,
+        status: AgentNS.MessageStatus.Completed,
+        content: "第一句说完了",
+      },
+    });
+    rig.emit({ sessionUpdate: "state_update", state: "idle" });
+    await waitFor(() => (lastFrame() ?? "").includes("第一句说完了"));
+    frame = lastFrame() ?? "";
+    expect(countOf(frame, t("msg.aiHeader"))).toBe(1);
+    expect(countOf(frame, pendingReply())).toBe(0);
+    expect(countOf(frame, "第一句说完了")).toBe(1);
+    unmount();
+  });
+
+  it("投递被拒：AI 占位当场撤下，不留僵尸", async () => {
+    const rig = makeRig({
+      reply: (procedure) => {
+        if (procedure === "session.push") throw new Error("被拒了");
+        return undefined;
+      },
+    });
+    const { stdin, lastFrame, unmount } = mountChat({ rig });
+    await waitReady(lastFrame);
+    stdin.write("发不出去");
+    await waitUntilRenderFlush();
+    stdin.write("\r");
+    await waitFor(() => (lastFrame() ?? "").includes("被拒了"));
+    const frame = lastFrame() ?? "";
+    expect(countOf(frame, pendingReply())).toBe(0);
+    expect(frame.split("\n").some((row) => row.trim() === t("msg.aiHeader"))).toBe(false);
+    unmount();
+  });
+
+  it("取消后回到 idle：占位撤下", async () => {
+    const rig = makeRig({
+      reply: (procedure, params) => {
+        if (procedure === "session.cancel") {
+          return {
+            session: sessionRow((params as { sessionId: string }).sessionId, {
+              state: "idle",
+            }),
+          };
+        }
+        return undefined;
+      },
+    });
+    const { stdin, lastFrame, unmount } = mountChat({ rig });
+    await waitReady(lastFrame);
+    await submit(stdin, lastFrame, "停下");
+    await waitFor(() => (lastFrame() ?? "").includes(pendingReply()));
+    rig.emit({ sessionUpdate: "state_update", state: "running" });
+    await waitFor(() => (lastFrame() ?? "").includes(t("input.hint.working")));
+    stdin.write("\u001b");
+    await waitFor(() => rig.procedures().includes("session.cancel"));
+    rig.emit({ sessionUpdate: "state_update", state: "idle" });
+    await waitFor(() => !(lastFrame() ?? "").includes(pendingReply()));
+    const frame = lastFrame() ?? "";
+    expect(countOf(frame, t("msg.aiHeader"))).toBe(0);
+    unmount();
+  });
+
+  it("交接开始：占位立即撤下", async () => {
+    const rig = makeRig();
+    const { stdin, lastFrame, unmount } = mountChat({ rig });
+    await waitReady(lastFrame);
+    await submit(stdin, lastFrame, "交接前");
+    await waitFor(() => (lastFrame() ?? "").includes(pendingReply()));
+    rig.emit({ sessionUpdate: "_handoff", handingOff: true });
+    await waitFor(() => !(lastFrame() ?? "").includes(pendingReply()));
+    expect(countOf(lastFrame() ?? "", t("msg.aiHeader"))).toBe(0);
+    unmount();
+  });
+
+  it("已经在忙时再发一条：不叠第二个 AI 占位", async () => {
+    const rig = makeRig();
+    const { stdin, lastFrame, unmount } = mountChat({ rig });
+    await waitReady(lastFrame);
+    rig.emit({ sessionUpdate: "state_update", state: "running" });
+    rig.emit({
+      sessionUpdate: "agent_message",
+      message: {
+        id: "a1",
+        createdAt: 1,
+        role: AgentNS.Role.Assistant,
+        status: AgentNS.MessageStatus.Pending,
+      },
+    });
+    rig.emit({
+      sessionUpdate: "agent_message_chunk",
+      messageId: "a1",
+      content: { type: "text", text: "正在说" },
+    });
+    await waitFor(() => (lastFrame() ?? "").includes("正在说"));
+    stdin.write("排队的话");
+    await waitUntilRenderFlush();
+    stdin.write("\r");
+    await waitFor(() => rig.procedures().filter((one) => one === "session.push").length === 1);
+    await waitUntilRenderFlush();
+    const frame = lastFrame() ?? "";
+    expect(countOf(frame, t("msg.aiHeader"))).toBe(1);
+    expect(countOf(frame, pendingReply())).toBe(0);
+    expect(countOf(frame, "正在说")).toBe(1);
+    unmount();
+  });
+
+  it("简洁模式：发送后仍显示 AI 占位，内容到了再换", async () => {
+    const rig = makeRig();
+    const { stdin, lastFrame, unmount } = mountChat({
+      rig,
+      props: { initialViewMode: "brief" },
+    });
+    await waitReady(lastFrame);
+    await submit(stdin, lastFrame, "简洁档问一句");
+    await waitFor(() => (lastFrame() ?? "").includes(pendingReply()));
+    expect(countOf(lastFrame() ?? "", t("msg.aiHeader"))).toBe(1);
+    rig.emit({
+      sessionUpdate: "agent_message",
+      message: {
+        id: "a-brief",
+        createdAt: 1,
+        role: AgentNS.Role.Assistant,
+        status: AgentNS.MessageStatus.Pending,
+      },
+    });
+    rig.emit({
+      sessionUpdate: "agent_message_chunk",
+      messageId: "a-brief",
+      content: { type: "text", text: "简洁回答" },
+    });
+    await waitFor(() => (lastFrame() ?? "").includes("简洁回答"));
+    const frame = lastFrame() ?? "";
+    expect(countOf(frame, pendingReply())).toBe(0);
+    expect(countOf(frame, t("msg.aiHeader"))).toBe(1);
+    unmount();
+  });
+
+  it("滚上看历史时发送：回到底部并看到 AI 占位", async () => {
+    const rig = makeRig();
+    const { stdin, lastFrame, unmount } = mountChat({ rig });
+    await waitReady(lastFrame);
+    for (let i = 0; i < 40; i += 1) {
+      rig.emit({
+        sessionUpdate: "user_message",
+        message: { id: `h${i}`, createdAt: i, role: AgentNS.Role.User, content: `历史 ${i}` },
+      });
+    }
+    await waitFor(() => (lastFrame() ?? "").includes("历史 39"));
+    stdin.write("\u001b[5~");
+    await waitFor(() => (lastFrame() ?? "").includes(t("input.hint.scrolling")));
+    await submit(stdin, lastFrame, "滚着发");
+    await waitFor(() => (lastFrame() ?? "").includes(pendingReply()));
+    const frame = lastFrame() ?? "";
+    expect(frame).toContain(t("input.hint.ready"));
+    expect(countOf(frame, t("msg.aiHeader"))).toBe(1);
+    unmount();
+  });
+
+  it("小终端（40×12）：发送后占位仍看得见、界面不崩", async () => {
+    const rig = makeRig();
+    const { stdin, lastFrame, unmount } = mountChat({
+      rig,
+      size: { columns: 40, rows: 12 },
+    });
+    await waitFor(() => (lastFrame() ?? "").includes("Enter"));
+    stdin.write("小屏");
+    await waitUntilRenderFlush();
+    stdin.write("\r");
+    await waitFor(() => (lastFrame() ?? "").includes(pendingReply()));
+    const frame = lastFrame() ?? "";
+    expect(countOf(frame, pendingReply())).toBe(1);
     unmount();
   });
 });

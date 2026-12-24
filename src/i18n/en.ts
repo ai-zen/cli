@@ -407,6 +407,7 @@ export const en: Record<string, string> = {
   "msg.inlineFile": "inline file",
   "msg.userHeader": "You",
   "msg.aiHeader": "AI",
+  "msg.pendingReply": "Replying…",
   "msg.briefThought": "Thought for {seconds}s",
   "msg.briefTools": "Called {tools} tools",
 

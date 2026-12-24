@@ -121,7 +121,18 @@ function renderMessageLines(
       ? laneText(messageText(message.content), delta.text)
       : messageText(message.content).trim();
     const tools = (message.tool_calls ?? []).filter((t) => t?.function?.name);
-    if (!reasoning && !content && tools.length === 0) return [];
+    if (!reasoning && !content && tools.length === 0) {
+      if (!isInFlight(message)) return [];
+      return [
+        { key: `${key}-gap`, kind: "gap", text: " " },
+        { key: `${key}-h`, kind: "ai-header", text: t("msg.aiHeader") },
+        {
+          key: `${key}-p`,
+          kind: "brief",
+          text: clipCells(t("msg.pendingReply"), width),
+        },
+      ];
+    }
 
     const lines: RLine[] = [
       { key: `${key}-gap`, kind: "gap", text: " " },
