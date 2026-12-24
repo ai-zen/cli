@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { phaseLine } from "./session-phase.js";
+import { messagePhaseLine, phaseLine } from "./session-phase.js";
 import type { PhaseFacts } from "./session-phase.js";
 import { DEFAULT_LOCALE, setLocale } from "./i18n/index.js";
 import { AgentNS } from "@ai-zen/agents-core";
@@ -36,17 +36,21 @@ const toolResult = (callId: string): AgentNS.Message => ({
   content: "ok",
 });
 
+const NO_STREAM = { text: "", reasoning: "" };
+const streamSource = (text: string, reasoning: string) => () => ({ text, reasoning });
+
 const inline = (messages: AgentNS.Message[]) => ({
   status: "working" as const,
   messages,
 });
 
 const line = (
-  facts: Omit<PhaseFacts, "handingOff" | "openedMessageId"> & {
+  facts: Omit<PhaseFacts, "handingOff" | "openedMessageId" | "streamOf"> & {
     handingOff?: boolean;
     openedMessageId?: string | null;
+    streamOf?: PhaseFacts["streamOf"];
   },
-) => phaseLine({ handingOff: false, openedMessageId: null, ...facts });
+) => phaseLine({ handingOff: false, openedMessageId: null, streamOf: () => NO_STREAM, ...facts });
 
 describe("phaseLine（契约事实 → 阶段那一句话）", () => {
   it("手上没活 → `null`（不占行）", () => {
@@ -160,6 +164,52 @@ describe("phaseLine（契约事实 → 阶段那一句话）", () => {
     expect(new Set(lines).size).toBe(5);
   });
 
+  it("正文在流里、message.content 还空着 → 输出中…（不误报等待首字）", () => {
+    setLocale("zh");
+    expect(
+      line({
+        ...inline([user(), assistant()]),
+        openedMessageId: "m1",
+        streamOf: streamSource("正在输出", ""),
+      }),
+    ).toBe("输出中…");
+  });
+
+  it("推理在流里 → 思考中…；文本流盖过推理流；工具盖过两者", () => {
+    setLocale("zh");
+    expect(
+      line({
+        ...inline([user(), assistant()]),
+        openedMessageId: "m1",
+        streamOf: streamSource("", "想一想"),
+      }),
+    ).toBe("思考中…");
+    expect(
+      line({
+        ...inline([user(), assistant()]),
+        streamOf: streamSource("答案", "想一想"),
+      }),
+    ).toBe("输出中…");
+    expect(
+      line({
+        ...inline([user(), assistant({ tool_calls: [toolCall("grep")] })]),
+        streamOf: streamSource("答案", "想一想"),
+      }),
+    ).toBe("调用工具…");
+    expect(
+      line({
+        ...inline([
+          user(),
+          assistant({
+            tool_calls: [toolCall("grep")],
+            finish_reason: AgentNS.FinishReason.ToolCalls,
+          }),
+        ]),
+        streamOf: streamSource("答案", "想一想"),
+      }),
+    ).toBe("等待工具返回…");
+  });
+
   it("英文界面同一套事实换一种说法", () => {
     setLocale("en");
     expect(line(inline([user(), assistant({ reasoning: { text: "x" } })]))).toBe("Thinking…");
@@ -189,5 +239,34 @@ describe("phaseLine（契约事实 → 阶段那一句话）", () => {
     expect(line({ status: null, messages: [], handingOff: true })).toBe("正在交接…");
     setLocale("en");
     expect(line({ status: "idle", messages: [], handingOff: true })).toBe("Handing off…");
+  });
+});
+
+describe("messagePhaseLine（进行中消息自己的状态行，读流）", () => {
+  it("空占位 → 等待首字；推理流 → 思考中；正文流 → 输出中", () => {
+    setLocale("zh");
+    const pending = assistant({ content: undefined });
+    expect(messagePhaseLine(pending, NO_STREAM)).toBe("等待首字…");
+    expect(messagePhaseLine(pending, { text: "", reasoning: "先想" })).toBe("思考中…");
+    expect(messagePhaseLine(pending, { text: "在说", reasoning: "先想" })).toBe("输出中…");
+  });
+
+  it("工具调用 / 等工具返回优先于流内容", () => {
+    setLocale("zh");
+    const calling = assistant({ tool_calls: [toolCall("grep")] });
+    const waiting = assistant({
+      tool_calls: [toolCall("grep")],
+      finish_reason: AgentNS.FinishReason.ToolCalls,
+    });
+    expect(messagePhaseLine(calling, { text: "x", reasoning: "y" })).toBe("调用工具…");
+    expect(messagePhaseLine(waiting, { text: "x", reasoning: "y" })).toBe("等待工具返回…");
+  });
+
+  it("已定稿或不是 assistant → null（不冒充进行中）", () => {
+    setLocale("zh");
+    expect(
+      messagePhaseLine(assistant({ status: AgentNS.MessageStatus.Completed, content: "完" })),
+    ).toBeNull();
+    expect(messagePhaseLine(user())).toBeNull();
   });
 });

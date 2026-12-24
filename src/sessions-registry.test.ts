@@ -214,6 +214,26 @@ describe("SessionRegistry：活跃会话清单", () => {
     registry.disposeAll();
   });
 
+  it("正文在流里、message.content 还空着：清单的阶段读 streamOf（不误报等待首字）", async () => {
+    const host = hostOf();
+    const registry = new SessionRegistry(host.handles, warn);
+    await registry.enter({ sessionId: "sess-1" }, screen().sink);
+
+    host.emit("sess-1", {
+      sessionUpdate: "agent_message",
+      message: assistantMessage("a-stream", { content: "" }),
+    });
+    host.emit("sess-1", { sessionUpdate: "state_update", state: "running" });
+    host.emit("sess-1", {
+      sessionUpdate: "agent_message_chunk",
+      messageId: "a-stream",
+      content: { type: "text", text: "正在输出" },
+    });
+
+    expect(registry.list()[0]?.phaseText).toContain("输出中");
+    registry.disposeAll();
+  });
+
   it("流收了场（`unknown`）：`state` 是 `null`，不是「闲」", async () => {
     const host = hostOf();
     const registry = new SessionRegistry(host.handles, warn);

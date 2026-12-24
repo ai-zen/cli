@@ -1100,11 +1100,13 @@ export function Chat(props: ChatScreenProps) {
 
   const generating = state === "working";
   const working = generating || blockingCommand !== null;
+  const streamOf = (id: string) => (session === null ? EMPTY_MESSAGE_STREAM : session.streamOf(id));
   const phaseFacts: PhaseFacts = {
     status: state,
     messages,
     openedMessageId: session?.openedMessageId ?? null,
     handingOff,
+    streamOf,
   };
   const userCount = messages.filter((m) => m.role === AgentNS.Role.User).length;
   const showPending = pendingUser != null && userCount <= pendingUser.base;
@@ -1115,13 +1117,7 @@ export function Chat(props: ChatScreenProps) {
     !(pendingAssistant.armed && (state === "idle" || state === null));
 
   const transcriptStart = transcriptFrom > messages.length ? 0 : transcriptFrom;
-  const streamOf = session === null ? undefined : (id: string) => session.streamOf(id);
-  reasoningClockRef.current!.observe(
-    messages,
-    (id) => (session === null ? EMPTY_MESSAGE_STREAM : session.streamOf(id)),
-    generating,
-    Date.now(),
-  );
+  reasoningClockRef.current!.observe(messages, streamOf, generating, Date.now());
   const transcript = transcriptLines([...messages.slice(transcriptStart)], cols, streamOf, {
     mode: viewMode,
     working,

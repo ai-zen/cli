@@ -1,4 +1,5 @@
 import { AgentNS } from "@ai-zen/agents-core";
+import type { MessageStream } from "./server-client/index.js";
 import { t } from "./i18n/index.js";
 
 export interface PhaseFacts {
@@ -6,6 +7,34 @@ export interface PhaseFacts {
   messages: readonly AgentNS.Message[];
   openedMessageId: string | null;
   handingOff: boolean;
+  streamOf(messageId: string): MessageStream;
+}
+
+const EMPTY_STREAM: MessageStream = { text: "", reasoning: "" };
+
+function formatPhaseOf(message: AgentNS.Message, stream: MessageStream | undefined): string | null {
+  const calls = message.tool_calls ?? [];
+  if (calls.length > 0) {
+    return message.finish_reason === AgentNS.FinishReason.ToolCalls
+      ? t("phase.toolWaiting")
+      : t("phase.toolCalling");
+  }
+  if (hasText(message.content) || (stream?.text.length ?? 0) > 0) return t("phase.streaming");
+  if ((message.reasoning?.text ?? "").length > 0 || (stream?.reasoning.length ?? 0) > 0) {
+    return t("phase.thinking");
+  }
+  return null;
+}
+
+// 占位/进行中消息自己的阶段行：真实正文与思考可能在 streamOf 的增量里，不等到定稿
+// 拿不到任何阶段信号时给中性文案，不冒充「等待首字」
+export function messagePhaseLine(message: AgentNS.Message, stream?: MessageStream): string | null {
+  if (message.role !== AgentNS.Role.Assistant) return null;
+  const status = message.status;
+  if (status !== AgentNS.MessageStatus.Pending && status !== AgentNS.MessageStatus.Writing) {
+    return null;
+  }
+  return formatPhaseOf(message, stream) ?? t("phase.waitingFirstToken");
 }
 
 export function phaseLine(facts: PhaseFacts): string | null {
@@ -20,15 +49,9 @@ export function phaseLine(facts: PhaseFacts): string | null {
 
   if (last.role !== AgentNS.Role.Assistant) return t("phase.connecting");
 
-  const calls = last.tool_calls ?? [];
-  if (calls.length > 0) {
-    return last.finish_reason === AgentNS.FinishReason.ToolCalls
-      ? t("phase.toolWaiting")
-      : t("phase.toolCalling");
-  }
-
-  if (hasText(last.content)) return t("phase.streaming");
-  if ((last.reasoning?.text ?? "").length > 0) return t("phase.thinking");
+  const stream = last.id === undefined ? EMPTY_STREAM : facts.streamOf(last.id);
+  const phase = formatPhaseOf(last, stream);
+  if (phase !== null) return phase;
   return last.id !== undefined && last.id === facts.openedMessageId
     ? t("phase.waitingFirstToken")
     : t("phase.connecting");

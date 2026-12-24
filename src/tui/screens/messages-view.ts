@@ -5,6 +5,7 @@ import { t } from "../../i18n/index.js";
 import { imagePlaceholderLines, type ImageSection } from "./message-images.js";
 import type { MessageStream } from "../../server-client/index.js";
 import type { ViewMode } from "../../config.js";
+import { messagePhaseLine } from "../../session-phase.js";
 
 export type MessageViewMode = ViewMode;
 
@@ -121,23 +122,18 @@ function renderMessageLines(
       ? laneText(messageText(message.content), delta.text)
       : messageText(message.content).trim();
     const tools = (message.tool_calls ?? []).filter((t) => t?.function?.name);
-    if (!reasoning && !content && tools.length === 0) {
-      if (!isInFlight(message)) return [];
-      return [
-        { key: `${key}-gap`, kind: "gap", text: " " },
-        { key: `${key}-h`, kind: "ai-header", text: t("msg.aiHeader") },
-        {
-          key: `${key}-p`,
-          kind: "brief",
-          text: clipCells(t("msg.pendingReply"), width),
-        },
-      ];
-    }
+    const empty = !reasoning && !content && tools.length === 0;
+    if (empty && !isInFlight(message)) return [];
 
     const lines: RLine[] = [
       { key: `${key}-gap`, kind: "gap", text: " " },
       { key: `${key}-h`, kind: "ai-header", text: t("msg.aiHeader") },
     ];
+    if (isInFlight(message)) {
+      const statusText = messagePhaseLine(message, stream) ?? t("msg.pendingReply");
+      lines.push({ key: `${key}-s`, kind: "status", text: clipCells(statusText, width) });
+    }
+    if (empty) return lines;
     if ((options.mode ?? "detailed") === "brief") {
       if (reasoning || tools.length > 0) {
         const closed = options.closed ?? !isInFlight(message);
@@ -240,7 +236,8 @@ function signature(
   const mode = options.mode ?? "detailed";
   const closed = options.closed === undefined ? "" : options.closed ? "1" : "0";
   const seconds = typeof options.reasoningSeconds === "number" ? options.reasoningSeconds : "";
-  return `${reasoning}:${content}:${tools}:${message.status ?? ""}:${message.omit ? "omit" : ""}:${delta}:${mode}:${closed}:${seconds}`;
+  const finish = message.finish_reason ?? "";
+  return `${reasoning}:${content}:${tools}:${message.status ?? ""}:${finish}:${message.omit ? "omit" : ""}:${delta}:${mode}:${closed}:${seconds}`;
 }
 
 const messageLineCache = new WeakMap<

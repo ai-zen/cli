@@ -103,6 +103,7 @@ export class SessionRegistry {
           messages: chat.messages,
           openedMessageId: chat.openedMessageId,
           handingOff: chat.handingOff,
+          streamOf: (messageId) => chat.streamOf(messageId),
         }),
         inboxPending: chat.inboxPending,
         createdAt: chat.createdAt,

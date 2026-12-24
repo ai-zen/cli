@@ -8,6 +8,8 @@ function baseColor(kind: LineKind): string | undefined {
       return theme.user;
     case "ai-header":
       return theme.brand[2];
+    case "status":
+      return theme.dim;
     case "reasoning":
       return theme.reasoning;
     case "tool":
@@ -69,6 +71,12 @@ export function LineView({ line, dim }: { line: RLine; dim?: boolean }) {
     case "ai-header":
       return (
         <Text color={theme.brand[2]} bold strikethrough={struck} dimColor={dim}>
+          {text}
+        </Text>
+      );
+    case "status":
+      return (
+        <Text color={theme.dim} strikethrough={struck} dimColor={dim} wrap="truncate">
           {text}
         </Text>
       );

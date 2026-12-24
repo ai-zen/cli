@@ -2062,7 +2062,7 @@ describe("转录：滚动态与显示起点", () => {
 });
 
 describe("AI 占位：发送即出现，真实消息接上", () => {
-  const pendingReply = () => t("msg.pendingReply");
+  const pendingPhase = () => t("phase.waitingFirstToken");
 
   it("回车发送那一刻就出现 AI 占位（不等宿主推回消息）", async () => {
     let releasePush: (() => void) | undefined;
@@ -2079,10 +2079,11 @@ describe("AI 占位：发送即出现，真实消息接上", () => {
     stdin.write("你好");
     await waitUntilRenderFlush();
     stdin.write("\r");
-    await waitFor(() => (lastFrame() ?? "").includes(pendingReply()));
+    await waitFor(() => (lastFrame() ?? "").includes(pendingPhase()));
     const frame = lastFrame() ?? "";
     expect(countOf(frame, t("msg.aiHeader"))).toBe(1);
-    expect(countOf(frame, pendingReply())).toBe(1);
+    expect(countOf(frame, pendingPhase())).toBe(1);
+    expect(countOf(frame, t("msg.pendingReply"))).toBe(0);
     expect(frame).toContain("你好");
     releasePush?.();
     unmount();
@@ -2093,7 +2094,7 @@ describe("AI 占位：发送即出现，真实消息接上", () => {
     const { stdin, lastFrame, unmount } = mountChat({ rig });
     await waitReady(lastFrame);
     await submit(stdin, lastFrame, "你好");
-    await waitFor(() => (lastFrame() ?? "").includes(pendingReply()));
+    await waitFor(() => (lastFrame() ?? "").includes(pendingPhase()));
 
     rig.emit({ sessionUpdate: "state_update", state: "running" });
     rig.emit({
@@ -2102,7 +2103,7 @@ describe("AI 占位：发送即出现，真实消息接上", () => {
     });
     await waitUntilRenderFlush();
     expect(countOf(lastFrame() ?? "", t("msg.aiHeader"))).toBe(1);
-    expect(countOf(lastFrame() ?? "", pendingReply())).toBe(1);
+    expect(countOf(lastFrame() ?? "", pendingPhase())).toBe(1);
 
     rig.emit({
       sessionUpdate: "agent_message",
@@ -2113,10 +2114,22 @@ describe("AI 占位：发送即出现，真实消息接上", () => {
         status: AgentNS.MessageStatus.Pending,
       },
     });
+    rig.emit({ sessionUpdate: "_request_open", messageId: "a1" });
     await waitUntilRenderFlush();
     let frame = lastFrame() ?? "";
     expect(countOf(frame, t("msg.aiHeader"))).toBe(1);
-    expect(countOf(frame, pendingReply())).toBe(1);
+    expect(countOf(frame, pendingPhase())).toBe(2);
+
+    rig.emit({
+      sessionUpdate: "agent_thought_chunk",
+      messageId: "a1",
+      content: { type: "text", text: "先想" },
+    });
+    await waitFor(() => (lastFrame() ?? "").includes("先想"));
+    frame = lastFrame() ?? "";
+    expect(countOf(frame, pendingPhase())).toBe(0);
+    expect(countOf(frame, t("phase.thinking"))).toBe(2);
+    expect(countOf(frame, t("msg.aiHeader"))).toBe(1);
 
     rig.emit({
       sessionUpdate: "agent_message_chunk",
@@ -2125,7 +2138,9 @@ describe("AI 占位：发送即出现，真实消息接上", () => {
     });
     await waitFor(() => (lastFrame() ?? "").includes("第一句"));
     frame = lastFrame() ?? "";
-    expect(countOf(frame, pendingReply())).toBe(0);
+    expect(countOf(frame, pendingPhase())).toBe(0);
+    expect(countOf(frame, t("phase.thinking"))).toBe(0);
+    expect(countOf(frame, t("phase.streaming"))).toBe(2);
     expect(countOf(frame, t("msg.aiHeader"))).toBe(1);
     expect(countOf(frame, "第一句")).toBe(1);
 
@@ -2143,7 +2158,8 @@ describe("AI 占位：发送即出现，真实消息接上", () => {
     await waitFor(() => (lastFrame() ?? "").includes("第一句说完了"));
     frame = lastFrame() ?? "";
     expect(countOf(frame, t("msg.aiHeader"))).toBe(1);
-    expect(countOf(frame, pendingReply())).toBe(0);
+    expect(countOf(frame, pendingPhase())).toBe(0);
+    expect(countOf(frame, t("phase.streaming"))).toBe(0);
     expect(countOf(frame, "第一句说完了")).toBe(1);
     unmount();
   });
@@ -2162,7 +2178,7 @@ describe("AI 占位：发送即出现，真实消息接上", () => {
     stdin.write("\r");
     await waitFor(() => (lastFrame() ?? "").includes("被拒了"));
     const frame = lastFrame() ?? "";
-    expect(countOf(frame, pendingReply())).toBe(0);
+    expect(countOf(frame, pendingPhase())).toBe(0);
     expect(frame.split("\n").some((row) => row.trim() === t("msg.aiHeader"))).toBe(false);
     unmount();
   });
@@ -2183,13 +2199,13 @@ describe("AI 占位：发送即出现，真实消息接上", () => {
     const { stdin, lastFrame, unmount } = mountChat({ rig });
     await waitReady(lastFrame);
     await submit(stdin, lastFrame, "停下");
-    await waitFor(() => (lastFrame() ?? "").includes(pendingReply()));
+    await waitFor(() => (lastFrame() ?? "").includes(pendingPhase()));
     rig.emit({ sessionUpdate: "state_update", state: "running" });
     await waitFor(() => (lastFrame() ?? "").includes(t("input.hint.working")));
     stdin.write("\u001b");
     await waitFor(() => rig.procedures().includes("session.cancel"));
     rig.emit({ sessionUpdate: "state_update", state: "idle" });
-    await waitFor(() => !(lastFrame() ?? "").includes(pendingReply()));
+    await waitFor(() => !(lastFrame() ?? "").includes(pendingPhase()));
     const frame = lastFrame() ?? "";
     expect(countOf(frame, t("msg.aiHeader"))).toBe(0);
     unmount();
@@ -2200,9 +2216,9 @@ describe("AI 占位：发送即出现，真实消息接上", () => {
     const { stdin, lastFrame, unmount } = mountChat({ rig });
     await waitReady(lastFrame);
     await submit(stdin, lastFrame, "交接前");
-    await waitFor(() => (lastFrame() ?? "").includes(pendingReply()));
+    await waitFor(() => (lastFrame() ?? "").includes(pendingPhase()));
     rig.emit({ sessionUpdate: "_handoff", handingOff: true });
-    await waitFor(() => !(lastFrame() ?? "").includes(pendingReply()));
+    await waitFor(() => !(lastFrame() ?? "").includes(pendingPhase()));
     expect(countOf(lastFrame() ?? "", t("msg.aiHeader"))).toBe(0);
     unmount();
   });
@@ -2234,7 +2250,7 @@ describe("AI 占位：发送即出现，真实消息接上", () => {
     await waitUntilRenderFlush();
     const frame = lastFrame() ?? "";
     expect(countOf(frame, t("msg.aiHeader"))).toBe(1);
-    expect(countOf(frame, pendingReply())).toBe(0);
+    expect(countOf(frame, pendingPhase())).toBe(0);
     expect(countOf(frame, "正在说")).toBe(1);
     unmount();
   });
@@ -2247,7 +2263,7 @@ describe("AI 占位：发送即出现，真实消息接上", () => {
     });
     await waitReady(lastFrame);
     await submit(stdin, lastFrame, "简洁档问一句");
-    await waitFor(() => (lastFrame() ?? "").includes(pendingReply()));
+    await waitFor(() => (lastFrame() ?? "").includes(pendingPhase()));
     expect(countOf(lastFrame() ?? "", t("msg.aiHeader"))).toBe(1);
     rig.emit({
       sessionUpdate: "agent_message",
@@ -2265,7 +2281,8 @@ describe("AI 占位：发送即出现，真实消息接上", () => {
     });
     await waitFor(() => (lastFrame() ?? "").includes("简洁回答"));
     const frame = lastFrame() ?? "";
-    expect(countOf(frame, pendingReply())).toBe(0);
+    expect(countOf(frame, pendingPhase())).toBe(0);
+    expect(countOf(frame, t("phase.streaming"))).toBe(1);
     expect(countOf(frame, t("msg.aiHeader"))).toBe(1);
     unmount();
   });
@@ -2284,7 +2301,7 @@ describe("AI 占位：发送即出现，真实消息接上", () => {
     stdin.write("\u001b[5~");
     await waitFor(() => (lastFrame() ?? "").includes(t("input.hint.scrolling")));
     await submit(stdin, lastFrame, "滚着发");
-    await waitFor(() => (lastFrame() ?? "").includes(pendingReply()));
+    await waitFor(() => (lastFrame() ?? "").includes(pendingPhase()));
     const frame = lastFrame() ?? "";
     expect(frame).toContain(t("input.hint.ready"));
     expect(countOf(frame, t("msg.aiHeader"))).toBe(1);
@@ -2301,9 +2318,9 @@ describe("AI 占位：发送即出现，真实消息接上", () => {
     stdin.write("小屏");
     await waitUntilRenderFlush();
     stdin.write("\r");
-    await waitFor(() => (lastFrame() ?? "").includes(pendingReply()));
+    await waitFor(() => (lastFrame() ?? "").includes(pendingPhase()));
     const frame = lastFrame() ?? "";
-    expect(countOf(frame, pendingReply())).toBe(1);
+    expect(countOf(frame, pendingPhase())).toBe(1);
     unmount();
   });
 });

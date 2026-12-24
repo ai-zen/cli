@@ -914,6 +914,40 @@ describe("messageToLines（直接按 messages 渲染）", () => {
     expect(kinds.indexOf("tool")).toBe(2);
   });
 
+  it("进行中的 assistant 状态行读流：等待首字 / 思考 / 输出 / 工具调用 / 等工具", () => {
+    const pending = msg({ role: AgentNS.Role.Assistant, status: AgentNS.MessageStatus.Pending });
+    const statusOf = (lines: readonly RLine[]) => lines.find((line) => line.kind === "status");
+
+    expect(statusOf(messageToLines(pending, 80))?.text).toBe(t("phase.waitingFirstToken"));
+    expect(statusOf(messageToLines(pending, 80, { text: "", reasoning: "先想" }))?.text).toBe(
+      t("phase.thinking"),
+    );
+    expect(statusOf(messageToLines(pending, 80, { text: "在说", reasoning: "先想" }))?.text).toBe(
+      t("phase.streaming"),
+    );
+
+    const calling = msg({
+      role: AgentNS.Role.Assistant,
+      status: AgentNS.MessageStatus.Writing,
+      tool_calls: [{ index: 0, id: "t1", function: { name: "grep" } }],
+    });
+    expect(statusOf(messageToLines(calling, 80, { text: "x", reasoning: "y" }))?.text).toBe(
+      t("phase.toolCalling"),
+    );
+    const waiting = {
+      ...calling,
+      finish_reason: AgentNS.FinishReason.ToolCalls,
+    } as AgentNS.Message;
+    expect(statusOf(messageToLines(waiting, 80))?.text).toBe(t("phase.toolWaiting"));
+
+    const done = msg({
+      role: AgentNS.Role.Assistant,
+      status: AgentNS.MessageStatus.Completed,
+      content: "完",
+    });
+    expect(statusOf(messageToLines(done, 80))).toBeUndefined();
+  });
+
   it("空 assistant / system / tool 不渲染", () => {
     expect(messageToLines(msg({ role: AgentNS.Role.Assistant }), 80)).toEqual([]);
     expect(messageToLines(msg({ role: AgentNS.Role.System, content: "s" }), 80)).toEqual([]);
@@ -1592,6 +1626,7 @@ describe("workingSpinnerLabel（忙碌期 spinner 文案）", () => {
           messages: [userTurn({ reasoning: { text: "x" } })],
           handingOff: false,
           openedMessageId: null,
+          streamOf: () => ({ text: "", reasoning: "" }),
         },
         null,
       ),
@@ -1603,6 +1638,7 @@ describe("workingSpinnerLabel（忙碌期 spinner 文案）", () => {
           messages: [userTurn({ content: "答案" })],
           handingOff: false,
           openedMessageId: null,
+          streamOf: () => ({ text: "", reasoning: "" }),
         },
         "upgrade",
       ),
@@ -1619,15 +1655,49 @@ describe("workingSpinnerLabel（忙碌期 spinner 文案）", () => {
           ],
           handingOff: false,
           openedMessageId: null,
+          streamOf: () => ({ text: "", reasoning: "" }),
         },
         null,
       ),
     ).toBe(t("phase.toolWaiting"));
   });
 
+  it("内容在流里、消息字段还空着：阶段按流说输出 / 思考", () => {
+    expect(
+      workingSpinnerLabel(
+        {
+          status: "working",
+          messages: [userTurn()],
+          handingOff: false,
+          openedMessageId: "m1",
+          streamOf: () => ({ text: "正在输出", reasoning: "" }),
+        },
+        null,
+      ),
+    ).toBe(t("phase.streaming"));
+    expect(
+      workingSpinnerLabel(
+        {
+          status: "working",
+          messages: [userTurn()],
+          handingOff: false,
+          openedMessageId: "m1",
+          streamOf: () => ({ text: "", reasoning: "想一想" }),
+        },
+        null,
+      ),
+    ).toBe(t("phase.thinking"));
+  });
+
   it("阻塞命令执行中（没有「在忙」那一格）：显示命令名，不是笼统的「处理中」", () => {
     const label = workingSpinnerLabel(
-      { status: "idle", messages: [], handingOff: false, openedMessageId: null },
+      {
+        status: "idle",
+        messages: [],
+        handingOff: false,
+        openedMessageId: null,
+        streamOf: () => ({ text: "", reasoning: "" }),
+      },
       "update",
     );
     expect(label).toBe(t("cmd.running", { name: "update" }));

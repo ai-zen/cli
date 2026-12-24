@@ -7,6 +7,7 @@ export type LineKind =
   | "user-header"
   | "user-text"
   | "ai-header"
+  | "status"
   | "reasoning"
   | "tool"
   | "content"
