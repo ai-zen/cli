@@ -1122,6 +1122,7 @@ export function Chat(props: ChatScreenProps) {
     mode: viewMode,
     working,
     reasoningSecondsOf: (id) => reasoningClockRef.current!.secondsOf(id),
+    openedMessageId: phaseFacts.openedMessageId,
   });
   const showWelcome = !showPending && !showPendingAssistant && transcript.length === 0;
   if (showWelcome) transcript.unshift(...welcomeLines({ columns: cols }));
@@ -1156,7 +1157,7 @@ export function Chat(props: ChatScreenProps) {
         },
         cols,
         undefined,
-        { mode: viewMode },
+        { mode: viewMode, openedMessageId: phaseFacts.openedMessageId },
       ),
     );
   }

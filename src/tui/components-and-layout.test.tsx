@@ -918,7 +918,14 @@ describe("messageToLines（直接按 messages 渲染）", () => {
     const pending = msg({ role: AgentNS.Role.Assistant, status: AgentNS.MessageStatus.Pending });
     const statusOf = (lines: readonly RLine[]) => lines.find((line) => line.kind === "status");
 
-    expect(statusOf(messageToLines(pending, 80))?.text).toBe(t("phase.waitingFirstToken"));
+    expect(statusOf(messageToLines(pending, 80))?.text).toBe(t("phase.connecting"));
+    expect(
+      statusOf(messageToLines(pending, 80, undefined, { openedMessageId: pending.id }))?.text,
+    ).toBe(t("phase.waitingFirstToken"));
+    expect(statusOf(cachedMessageToLines(pending, 80))?.text).toBe(t("phase.connecting"));
+    expect(
+      statusOf(cachedMessageToLines(pending, 80, undefined, { openedMessageId: pending.id }))?.text,
+    ).toBe(t("phase.waitingFirstToken"));
     expect(statusOf(messageToLines(pending, 80, { text: "", reasoning: "先想" }))?.text).toBe(
       t("phase.thinking"),
     );

@@ -243,30 +243,35 @@ describe("phaseLine（契约事实 → 阶段那一句话）", () => {
 });
 
 describe("messagePhaseLine（进行中消息自己的状态行，读流）", () => {
-  it("空占位 → 等待首字；推理流 → 思考中；正文流 → 输出中", () => {
+  it("请求未开 → 连接中；已 open → 等待首字；推理/正文流照旧优先", () => {
     setLocale("zh");
     const pending = assistant({ content: undefined });
-    expect(messagePhaseLine(pending, NO_STREAM)).toBe("等待首字…");
-    expect(messagePhaseLine(pending, { text: "", reasoning: "先想" })).toBe("思考中…");
-    expect(messagePhaseLine(pending, { text: "在说", reasoning: "先想" })).toBe("输出中…");
+    expect(messagePhaseLine(pending, NO_STREAM, false)).toBe("连接中…");
+    expect(messagePhaseLine(pending, NO_STREAM, true)).toBe("等待首字…");
+    expect(messagePhaseLine(pending, { text: "", reasoning: "先想" }, false)).toBe("思考中…");
+    expect(messagePhaseLine(pending, { text: "在说", reasoning: "先想" }, false)).toBe("输出中…");
   });
 
-  it("工具调用 / 等工具返回优先于流内容", () => {
+  it("工具调用 / 等工具返回优先于流内容与开关状态", () => {
     setLocale("zh");
     const calling = assistant({ tool_calls: [toolCall("grep")] });
     const waiting = assistant({
       tool_calls: [toolCall("grep")],
       finish_reason: AgentNS.FinishReason.ToolCalls,
     });
-    expect(messagePhaseLine(calling, { text: "x", reasoning: "y" })).toBe("调用工具…");
-    expect(messagePhaseLine(waiting, { text: "x", reasoning: "y" })).toBe("等待工具返回…");
+    expect(messagePhaseLine(calling, { text: "x", reasoning: "y" }, false)).toBe("调用工具…");
+    expect(messagePhaseLine(waiting, { text: "x", reasoning: "y" }, true)).toBe("等待工具返回…");
   });
 
   it("已定稿或不是 assistant → null（不冒充进行中）", () => {
     setLocale("zh");
     expect(
-      messagePhaseLine(assistant({ status: AgentNS.MessageStatus.Completed, content: "完" })),
+      messagePhaseLine(
+        assistant({ status: AgentNS.MessageStatus.Completed, content: "完" }),
+        NO_STREAM,
+        true,
+      ),
     ).toBeNull();
-    expect(messagePhaseLine(user())).toBeNull();
+    expect(messagePhaseLine(user(), NO_STREAM, true)).toBeNull();
   });
 });

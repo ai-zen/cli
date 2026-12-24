@@ -5,7 +5,7 @@ import { t } from "../../i18n/index.js";
 import { imagePlaceholderLines, type ImageSection } from "./message-images.js";
 import type { MessageStream } from "../../server-client/index.js";
 import type { ViewMode } from "../../config.js";
-import { messagePhaseLine } from "../../session-phase.js";
+import { isRequestOpened, messagePhaseLine } from "../../session-phase.js";
 
 export type MessageViewMode = ViewMode;
 
@@ -13,12 +13,14 @@ export interface MessageRenderOptions {
   mode?: MessageViewMode;
   reasoningSeconds?: number | null;
   closed?: boolean;
+  openedMessageId?: string | null;
 }
 
 export interface TranscriptRenderOptions {
   mode?: MessageViewMode;
   reasoningSecondsOf?: (messageId: string) => number | null | undefined;
   working?: boolean;
+  openedMessageId?: string | null;
 }
 
 function messageOptionsOf(
@@ -130,7 +132,8 @@ function renderMessageLines(
       { key: `${key}-h`, kind: "ai-header", text: t("msg.aiHeader") },
     ];
     if (isInFlight(message)) {
-      const statusText = messagePhaseLine(message, stream) ?? t("msg.pendingReply");
+      const opened = isRequestOpened(message, options.openedMessageId ?? null);
+      const statusText = messagePhaseLine(message, stream, opened) ?? t("msg.pendingReply");
       lines.push({ key: `${key}-s`, kind: "status", text: clipCells(statusText, width) });
     }
     if (empty) return lines;
@@ -237,7 +240,8 @@ function signature(
   const closed = options.closed === undefined ? "" : options.closed ? "1" : "0";
   const seconds = typeof options.reasoningSeconds === "number" ? options.reasoningSeconds : "";
   const finish = message.finish_reason ?? "";
-  return `${reasoning}:${content}:${tools}:${message.status ?? ""}:${finish}:${message.omit ? "omit" : ""}:${delta}:${mode}:${closed}:${seconds}`;
+  const opened = isRequestOpened(message, options.openedMessageId ?? null) ? "open" : "closed";
+  return `${reasoning}:${content}:${tools}:${message.status ?? ""}:${finish}:${message.omit ? "omit" : ""}:${delta}:${mode}:${closed}:${seconds}:${opened}`;
 }
 
 const messageLineCache = new WeakMap<
@@ -308,6 +312,7 @@ export function transcriptLines(
   const out: RLine[] = [];
   const resolved = transcriptOptionsOf(options);
   const mode = resolved.mode ?? "detailed";
+  const openedMessageId = resolved.openedMessageId ?? null;
   for (let index = 0; index < messages.length; index += 1) {
     const message = messages[index]!;
     const stream = message.id === undefined ? undefined : streamOf?.(message.id);
@@ -318,8 +323,9 @@ export function transcriptLines(
             closed: isClosedInTranscript(message, messages, index, resolved.working === true),
             reasoningSeconds:
               message.id === undefined ? null : (resolved.reasoningSecondsOf?.(message.id) ?? null),
+            openedMessageId,
           }
-        : { mode };
+        : { mode, openedMessageId };
     out.push(...cachedMessageToLines(message, columns, stream, renderOptions));
   }
   return out;

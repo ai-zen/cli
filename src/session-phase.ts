@@ -26,15 +26,25 @@ function formatPhaseOf(message: AgentNS.Message, stream: MessageStream | undefin
   return null;
 }
 
+export function isRequestOpened(message: AgentNS.Message, openedMessageId: string | null): boolean {
+  return message.id !== undefined && openedMessageId !== null && message.id === openedMessageId;
+}
+
 // 占位/进行中消息自己的阶段行：真实正文与思考可能在 streamOf 的增量里，不等到定稿
-// 拿不到任何阶段信号时给中性文案，不冒充「等待首字」
-export function messagePhaseLine(message: AgentNS.Message, stream?: MessageStream): string | null {
+export function messagePhaseLine(
+  message: AgentNS.Message,
+  stream: MessageStream | undefined,
+  opened: boolean,
+): string | null {
   if (message.role !== AgentNS.Role.Assistant) return null;
   const status = message.status;
   if (status !== AgentNS.MessageStatus.Pending && status !== AgentNS.MessageStatus.Writing) {
     return null;
   }
-  return formatPhaseOf(message, stream) ?? t("phase.waitingFirstToken");
+  return (
+    formatPhaseOf(message, stream) ??
+    (opened ? t("phase.waitingFirstToken") : t("phase.connecting"))
+  );
 }
 
 export function phaseLine(facts: PhaseFacts): string | null {
@@ -52,7 +62,7 @@ export function phaseLine(facts: PhaseFacts): string | null {
   const stream = last.id === undefined ? EMPTY_STREAM : facts.streamOf(last.id);
   const phase = formatPhaseOf(last, stream);
   if (phase !== null) return phase;
-  return last.id !== undefined && last.id === facts.openedMessageId
+  return isRequestOpened(last, facts.openedMessageId)
     ? t("phase.waitingFirstToken")
     : t("phase.connecting");
 }
