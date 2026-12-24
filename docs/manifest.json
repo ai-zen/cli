@@ -5,7 +5,7 @@
     "zh": "AI-Zen 宿主的终端客户端：连接本机或远端的 @ai-zen/agents-host，提供交互界面与纯 stdio 两种用法；文档涵盖命令、配置、界面与宿主关系",
     "en": "The terminal client for an AI-Zen host: connects to a local or remote @ai-zen/agents-host over one WebSocket, with an interactive interface and a pure stdio mode; covers the commands, the configuration centre, the interface, and the relationship with the host"
   },
-  "version": "2.0.0-alpha.19",
+  "version": "2.0.0-alpha.20",
   "docsRoot": "docs",
   "locales": [
     "zh",
