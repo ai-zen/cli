@@ -15,7 +15,7 @@ Node.js 24 or newer and a reachable host are required. The host may already be r
 ## Installation
 
 ```bash
-npm i -g @ai-zen/cli
+npm i -g @ai-zen/cli@alpha
 ai
 ```
 

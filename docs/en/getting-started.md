@@ -11,7 +11,7 @@
 ## Installation and startup
 
 ```bash
-npm i -g @ai-zen/cli
+npm i -g @ai-zen/cli@alpha
 ai
 ```
 

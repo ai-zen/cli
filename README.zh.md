@@ -15,7 +15,7 @@
 ## 安装
 
 ```bash
-npm i -g @ai-zen/cli
+npm i -g @ai-zen/cli@alpha
 ai
 ```
 

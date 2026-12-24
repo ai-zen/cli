@@ -11,7 +11,7 @@
 ## 安装与启动
 
 ```bash
-npm i -g @ai-zen/cli
+npm i -g @ai-zen/cli@alpha
 ai
 ```
 
