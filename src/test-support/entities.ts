@@ -1,4 +1,5 @@
-import { SqliteStore } from "@ai-zen/agents-sdk";
+import { mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 
 interface EntitiesSeed {
   readonly endpoints?: readonly Record<string, unknown>[];
@@ -7,13 +8,21 @@ interface EntitiesSeed {
 }
 
 export function seedEntities(databaseFile: string, entities: EntitiesSeed): void {
-  const store = new SqliteStore(databaseFile);
-  try {
-    for (const row of entities.endpoints ?? []) store.endpoints.put(row as { readonly id: string });
-    for (const row of entities.models ?? []) store.models.put(row as { readonly id: string });
-    for (const row of entities.imageModels ?? [])
-      store.imageModels.put(row as { readonly id: string });
-  } finally {
-    store.close();
-  }
+  const modelsFile = join(dirname(databaseFile), "models.json");
+  mkdirSync(dirname(modelsFile), { recursive: true });
+  const temporary = `${modelsFile}.${process.pid}.tmp`;
+  writeFileSync(
+    temporary,
+    `${JSON.stringify(
+      {
+        endpoints: entities.endpoints ?? [],
+        textModels: entities.models ?? [],
+        imageModels: entities.imageModels ?? [],
+      },
+      null,
+      2,
+    )}\n`,
+    { encoding: "utf-8", mode: 0o600 },
+  );
+  renameSync(temporary, modelsFile);
 }

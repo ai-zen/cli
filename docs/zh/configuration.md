@@ -5,7 +5,7 @@
 | 存储位置 | 内容 | 写入方 |
 |---|---|---|
 | `<数据根>/v2/settings.json`（工作区层位于 `<工作区>/.ai-zen/settings.json`） | 偏好项：语言、工具输出上限、自动命名、全局 `defaultModel` 等。每个字段都有登记信息（键、类型、默认值、取值范围） | 客户端通过宿主的 `settings.get` / `settings.set` 写入，按字段合并，工作区层优先；仅写入用户修改过的值 |
-| 数据库中的实体 | 端点、文本模型、图片模型（`models.*` 组：`list` / `create` / `update` / `delete`，文本与图片另有 `reset`） | 客户端通过宿主中的 `models.*` 写入 |
+| `<数据根>/v2/models.json`（JSONC） | 端点、文本模型、图片模型（`models.*` 组：`list` / `create` / `update` / `delete`，文本与图片另有 `reset`） | 客户端通过宿主中的 `models.*` 写入 |
 | `<数据根>/v2/agents/*.json` | 助手定义 | 客户端通过宿主的接口写入 |
 | `<数据根>/v2/cli/preferences.json` | 界面语言 | 仅由 CLI 写入 |
 
@@ -39,7 +39,7 @@
 
 ## 思考强度
 
-`/think` 的档位不是固定的，而是读取当前生效模型的 `reasoningLevels` 字段（数据库中的模型记录）。该字段列出哪些档位，即可选择哪些档位：
+`/think` 的档位不是固定的，而是读取当前生效模型的 `reasoningLevels` 字段（`<数据根>/v2/models.json` 中的模型记录）。该字段列出哪些档位，即可选择哪些档位：
 
 - 记录中包含 `off`（或 `none`）时才可关闭思考；某些模型强制思考，记录中就没有该档位
 - 写入配置的是所选档位，而非各协议的参数：`reasoning_effort` 与 `thinking` 之间的转换由宿主按模型所属协议族处理，客户端不做转换
@@ -58,7 +58,7 @@
 
 ## API Key
 
-`/key` 用于直接设置某个端点的密钥。密钥保存在端点的记录中（宿主侧由 `models.endpoints.*` 管理的数据），不写入界面偏好；它与连接宿主所用的访问令牌不同，后者保存在宿主的凭据表中，由宿主命令 `agents-host token create / list / revoke` 管理。
+`/key` 用于直接设置某个端点的密钥。密钥保存在 `<数据根>/v2/models.json` 中端点记录的 `apiKey`（宿主侧由 `models.endpoints.*` 管理，文件权限 `0600`），不写入界面偏好；它与连接宿主所用的访问令牌不同，后者保存在宿主的凭据表中，由宿主命令 `agents-host token create / list / revoke` 管理。
 
 ## MCP 服务器
 

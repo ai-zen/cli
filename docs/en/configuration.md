@@ -5,7 +5,7 @@ Configuration is stored in the following locations, grouped by who reads it:
 | Storage location | Content | Written by |
 |---|---|---|
 | `<data root>/v2/settings.json` (the workspace layer is at `<workspace>/.ai-zen/settings.json`) | Preferences: language, tool output limit, automatic naming, global `defaultModel`, etc. Every field has registration information (key, type, default value, allowed range) | The client writes through the host's `settings.get` / `settings.set`, merged per field with the workspace layer taking precedence; only values the user has modified are written |
-| Entities in the database | Endpoints, text models and image models (the `models.*` group: `list` / `create` / `update` / `delete`; text and image models also have `reset`) | The client writes through `models.*` on the host |
+| `<data root>/v2/models.json` (JSONC) | Endpoints, text models and image models (the `models.*` group: `list` / `create` / `update` / `delete`; text and image models also have `reset`) | The client writes through `models.*` on the host |
 | `<data root>/v2/agents/*.json` | Agent definitions | The client writes through the host interface |
 | `<data root>/v2/cli/preferences.json` | Interface language | Written by the CLI only |
 
@@ -39,7 +39,7 @@ Request parameters come from the model's `defaultParams`; the thinking level is 
 
 ## Thinking effort
 
-The levels available to `/think` are not fixed; they are read from the `reasoningLevels` field of the currently effective model (a model record in the database). Whichever levels that field lists are the levels you can choose:
+The levels available to `/think` are not fixed; they are read from the `reasoningLevels` field of the currently effective model (a model record in `<data root>/v2/models.json`). Whichever levels that field lists are the levels you can choose:
 
 - Thinking can be turned off only when the record contains `off` (or `none`); some models always think, and their records have no such level
 - What is written to the configuration is the chosen level rather than each protocol's parameters: conversion between `reasoning_effort` and `thinking` is handled by the host according to the model's protocol family, and the client performs no conversion
@@ -58,7 +58,7 @@ The factory values are a handoff threshold of `400000` and a guard threshold of 
 
 ## API key
 
-`/key` sets the key for a specific endpoint directly. The key is stored in the endpoint's record (data managed on the host side by `models.endpoints.*`) and is not written to interface preferences; it is also distinct from the access token used to connect to a host, which is stored in the host's credential table and managed by the host command `agents-host token create / list / revoke`.
+`/key` sets the key for a specific endpoint directly. The key is stored on the endpoint record in `<data root>/v2/models.json` (managed on the host side by `models.endpoints.*`, file mode `0600`) and is not written to interface preferences; it is also distinct from the access token used to connect to a host, which is stored in the host's credential table and managed by the host command `agents-host token create / list / revoke`.
 
 ## MCP servers
 

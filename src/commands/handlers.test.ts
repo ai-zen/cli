@@ -178,7 +178,7 @@ function reloadReport(overrides: Partial<WorkspaceReload> = {}): WorkspaceReload
     workspaceId: "ws-1",
     cwd: "/tmp/one",
     live: true,
-    reread: { config: true, agents: true },
+    reread: { models: true, agents: true },
     errors: [],
     sources: [],
     available: { tools: 0, skills: 1, mcps: 2 },
@@ -2208,8 +2208,8 @@ describe("/reload：让宿主重新读这个项目，再把回执说给人听", 
     const reason = "config.json 解不开：Unexpected token";
     session.reload = vi.fn(async () =>
       reloadReport({
-        reread: { config: false, agents: true },
-        errors: [{ stage: "config" as const, reason }],
+        reread: { models: false, agents: true },
+        errors: [{ stage: "models" as const, reason }],
       }),
     );
 
@@ -2226,9 +2226,9 @@ describe("/reload：让宿主重新读这个项目，再把回执说给人听", 
     const reasons = ["config.json 解不开：Unexpected token", "agents 目录读不了：EACCES"];
     session.reload = vi.fn(async () =>
       reloadReport({
-        reread: { config: false, agents: false },
+        reread: { models: false, agents: false },
         errors: [
-          { stage: "config" as const, reason: reasons[0]! },
+          { stage: "models" as const, reason: reasons[0]! },
           { stage: "agents" as const, reason: reasons[1]! },
         ],
       }),

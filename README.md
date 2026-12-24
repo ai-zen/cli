@@ -96,7 +96,7 @@ Enter `/` to open command candidates and `/help` to list every command. The comm
 
 ## Configuration
 
-Configuration is stored on the host side; the client keeps only its own interface preferences. `<data root>/v2/settings.json` holds preference items, including the global `defaultModel` (the workspace layer is at `<workspace>/.ai-zen/settings.json`); endpoints, text models and image models are stored in the host's database and managed through the `models.*` procedures; agent definitions are in `<data root>/v2/agents/*.json`; `<data root>/v2/cli/preferences.json` stores only the interface language. `<data root>` is specified by `AI_ZEN_DIR` and defaults to `~/.ai-zen`.
+Configuration is stored on the host side; the client keeps only its own interface preferences. `<data root>/v2/settings.json` holds preference items, including the global `defaultModel` (the workspace layer is at `<workspace>/.ai-zen/settings.json`); endpoints, text models and image models live in `<data root>/v2/models.json` (JSONC, mode `0600`) and are managed through the `models.*` procedures; agent definitions are in `<data root>/v2/agents/*.json`; `<data root>/v2/cli/preferences.json` stores only the interface language. `<data root>` is specified by `AI_ZEN_DIR` and defaults to `~/.ai-zen`.
 
 The model is resolved through three levels in order: a session override, then the agent definition, then the global fallback (`defaultModel` in `settings.json`). When none of the three levels resolves a model, the command reports an error and identifies which definition has no bound model, rather than silently choosing a factory model.
 

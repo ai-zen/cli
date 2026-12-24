@@ -96,7 +96,7 @@ Agent 运行期间仍可继续输入并发送消息：已发送的内容不会�
 
 ## 配置
 
-配置保存在宿主侧，客户端仅保存自身的界面偏好。`<数据根>/v2/settings.json` 存放各项偏好，包括全局 `defaultModel`（工作区层位于 `<工作区>/.ai-zen/settings.json`）；端点、文本模型与图片模型保存在宿主的数据库中，通过宿主提供的 `models.*` 过程管理；助手定义位于 `<数据根>/v2/agents/*.json`；`<数据根>/v2/cli/preferences.json` 仅保存界面语言。`<数据根>` 由 `AI_ZEN_DIR` 指定，缺省为 `~/.ai-zen`。
+配置保存在宿主侧，客户端仅保存自身的界面偏好。`<数据根>/v2/settings.json` 存放各项偏好，包括全局 `defaultModel`（工作区层位于 `<工作区>/.ai-zen/settings.json`）；端点、文本模型与图片模型保存在 `<数据根>/v2/models.json`（JSONC，权限 `0600`），通过宿主提供的 `models.*` 过程管理；助手定义位于 `<数据根>/v2/agents/*.json`；`<数据根>/v2/cli/preferences.json` 仅保存界面语言。`<数据根>` 由 `AI_ZEN_DIR` 指定，缺省为 `~/.ai-zen`。
 
 模型按三个层级依次解析：会话覆盖、助手定义、全局回退（`settings.json` 中的 `defaultModel`）。三个层级均未取到时将报错，并指明哪份定义没有绑定模型，不会静默选用出厂模型。
 

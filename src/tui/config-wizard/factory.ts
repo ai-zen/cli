@@ -1,6 +1,6 @@
 import { factoryDocuments } from "@ai-zen/agents-sdk";
 
-const FACTORY = factoryDocuments().config;
+const FACTORY = factoryDocuments().models;
 
 export function isCatalogEndpoint(endpointId: string | undefined): boolean {
   if (endpointId === undefined) return false;

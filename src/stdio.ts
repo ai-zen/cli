@@ -136,7 +136,7 @@ export async function runStdio(instruction: string, deps: StdioDeps = {}): Promi
       return await runSaved({ host, prompt, agentId, cwd, io, stopCode, stoppedAt });
     }
 
-    const { messages } = await host.client.agents.runOnce.mutate({
+    const { messages } = await host.client.session.runOnce.mutate({
       cwd,
       agentId,
       content: prompt,
