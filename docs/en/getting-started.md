@@ -1,11 +1,11 @@
 # Quick start
 
-`@ai-zen/cli` is the terminal client for an AI-Zen host. The client itself does not call models and does not store session data: sessions, history and model configuration are all kept on the host side, and the client is responsible for connecting, rendering the interface and sending commands.
+`@ai-zen/cli` is the terminal client for an AI-Zen host. The client itself does not call models and does not store session data: sessions, history and model configuration are all kept on the host side, and the client is responsible for connecting, rendering the interface and sending commands. You do not have to provide a host yourself: pick Local on the connect screen and the client downloads the local host, starts it in the background and connects to it. To use a remote host, just enter its address.
 
 ## Requirements
 
 - Node.js 24 or newer
-- A reachable host (`@ai-zen/agents-host`), either on this machine or remote
+- A host (`@ai-zen/agents-host`): **the local one needs no preparation on your side** — picking Local on the connect screen makes the client download it and start it in the background. Only a remote host has to be provided by you, on that machine (for example by running `agents-host serve` there)
 - A key for an OpenAI-compatible endpoint, configured on the host side
 
 ## Installation and startup
@@ -26,7 +26,9 @@ Startup opens the connect screen first:
 
 Use `↑↓` to select, `Enter` to confirm and `Esc` to exit. The address may be entered as `wss://example.com/ai-zen` or `10.0.0.5:8790`; when no scheme is given, it is treated as `ws://`. Leaving the token empty means using the local host's token. That token is generated automatically when the host starts and is stored at `<data root>/v2/run/token`.
 
-The host started this way runs as a **background** process: `agents-host serve` only ensures that the App for that data root is running and then exits with code 0; the service itself is provided by the internal `agents-host app` subcommand. The host therefore does not occupy the current terminal, and its log is written to `<data root>/v2/logs/app.log`. Each data root can run only one App (lock file: `<data root>/v2/run/app.lock`); a second instance is rejected immediately, and its message gives the process ID holding the lock.
+On first use you only have to pick Local: the client looks up which version to download, downloads the host (slow the first time; the progress is shown on the connect screen), starts it and connects. No host command has to be run in another terminal.
+
+A host started by the client runs as a **background** process, along the same path as running `agents-host serve` by hand: `agents-host serve` only ensures that the App for that data root is running and then exits with code 0; the service itself is provided by the internal `agents-host app` subcommand. Running `agents-host serve` directly is therefore only needed when you deploy a host yourself (for remote clients, or one host machine shared by several clients). The host does not occupy the current terminal, and its log is written to `<data root>/v2/logs/app.log`. Each data root can run only one App (lock file: `<data root>/v2/run/app.lock`); a second instance is rejected immediately, and its message gives the process ID holding the lock.
 
 When the connection target is already known, you can skip the connect screen:
 

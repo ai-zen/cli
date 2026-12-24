@@ -10,7 +10,7 @@ The client looks for a host in a fixed order. You can use the following steps to
 2. The `AI_ZEN_SERVER_URL` environment variable
 3. The host recorded last time: `<data root>/v2/cli/connection.json` (written by the connect screen: choosing "Local" records `local`; choosing a remote host and "remember" records the address and the token)
 4. The local host's address: `<data root>/v2/run/host.json`, with the credential at `<data root>/v2/run/token`
-5. The local host not running: start a host (local instance) and wait for it to begin listening
+5. The local host not running: the client starts a host (local instance) and waits for it to begin listening
 
 When item 1 or 2 names a host, the client contacts only that host (it does not read the local discovery file and starts no process); steps 4 and 5 run only when items 1 to 4 are all absent or point to the local host.
 
