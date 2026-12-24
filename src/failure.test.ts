@@ -79,6 +79,30 @@ describe("failureText：一句能上屏、同时带着原文的失败", () => {
     expect(failureOf(undefined).message).toBe("undefined");
   });
 
+  it("tRPC 把 ws 关闭事件当 cause：拿事件里的字说事，不写 Unknown error ← [object Object]", () => {
+    const error = Object.assign(new Error("Unknown error"), {
+      name: "TRPCClientError",
+      cause: { type: "close", code: 1006, reason: Buffer.from("abnormal"), wasClean: false },
+    });
+
+    const text = failureText(error);
+
+    expect(text).not.toContain("Unknown error");
+    expect(text).not.toContain("[object Object]");
+    expect(text).toContain("close");
+    expect(text).toContain("1006");
+    expect(text).toContain("abnormal");
+  });
+
+  it("普通对象 cause 也挑得出字段；真没字段就给 JSON，不落成 [object Object]", () => {
+    expect(failureOf(withCause("坏了", { code: "E_ICS", message: "冰面崩了" })).causes).toEqual([
+      "冰面崩了 E_ICS",
+    ]);
+    const bare = failureOf(withCause("坏了", { foo: 1 }));
+    expect(bare.causes).toEqual(['{"foo":1}']);
+    expect(bare.text).not.toContain("[object Object]");
+  });
+
   it("上屏那一句打码，日志那一份留原文", () => {
     const error = hostFrame("401：sk-abcd1234efgh 不被接受", {
       hostCode: "downstream",

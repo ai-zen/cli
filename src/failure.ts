@@ -106,8 +106,15 @@ function frameOf(error: unknown): FailureFacts | null {
 
 function plainFacts(error: unknown): FailureFacts {
   const record = recordOf(error);
+  const raw = record === null ? null : textOf(record["message"]);
+  const cause = record?.["cause"];
+  const uninformative = raw === null || raw === "Unknown error";
+  const message =
+    uninformative && cause !== undefined && cause !== null
+      ? describeUnknown(cause)
+      : (raw ?? describeUnknown(error));
   return {
-    message: (record === null ? null : textOf(record["message"])) ?? String(error),
+    message,
     hostCode: null,
     hostCategory: null,
     path: null,
@@ -118,14 +125,39 @@ function plainFacts(error: unknown): FailureFacts {
   };
 }
 
+// tRPC 拿非 Error 当 cause（比如 ws 的 close 事件）时只会造一句「Unknown error」；把那个对象里有用的字段挑出来，别让它落成 [object Object]
+function describeUnknown(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (value instanceof Error) return value.message !== "" ? value.message : value.name;
+  const record = recordOf(value);
+  if (record === null) return String(value);
+  const parts = ["message", "description", "type", "name", "code", "reason"]
+    .map((key) => scalarOf(record[key]))
+    .filter((part): part is string => part !== null);
+  if (parts.length > 0) return parts.join(" ");
+  try {
+    const json = JSON.stringify(value);
+    return json === undefined || json === "{}" ? String(value) : json;
+  } catch {
+    return String(value);
+  }
+}
+
+function scalarOf(value: unknown): string | null {
+  if (typeof value === "string") return value.trim() === "" ? null : value;
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  if (value instanceof Uint8Array)
+    return value.length === 0 ? null : Buffer.from(value).toString("utf8");
+  return null;
+}
+
 function causesOf(error: unknown): string[] {
   const out: string[] = [];
   let current = recordOf(error)?.["cause"];
   while (current !== undefined && current !== null && out.length < MAX_CAUSES) {
-    const record = recordOf(current);
-    const message = (record === null ? null : textOf(record["message"])) ?? String(current);
+    const message = describeUnknown(current);
     if (message !== "") out.push(message);
-    current = record?.["cause"];
+    current = recordOf(current)?.["cause"];
   }
   return out;
 }
