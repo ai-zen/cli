@@ -1239,7 +1239,8 @@ export function Chat(props: ChatScreenProps) {
 
   if (!pickerState && !formState && !detailState) {
     const measured = imePosition && imePosition.key === cursorKey ? imePosition.position : null;
-    setCursorPosition(measured ?? undefined);
+    // 帧占满终端行时 ink 不补尾随换行，buildCursorSuffix 仍从「最后一行之下」算 moveUp，量出来的 y 会落高一行
+    setCursorPosition(measured === null ? undefined : { x: measured.x, y: measured.y + 1 });
   } else {
     setCursorPosition(undefined);
   }
