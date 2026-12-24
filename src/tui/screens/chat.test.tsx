@@ -211,7 +211,7 @@ function makeRig(options: RigOptions = {}): Rig {
     {
       "session.list": () => ({ sessions: [] }),
       "workspace.list": () => ({ workspaces: [] }),
-      "settings.set": () => ({ settings: [] }),
+      "settings.set": () => ({ setting: settingRows().find((row) => row.key === "viewMode")! }),
     },
     commandCalls,
   );

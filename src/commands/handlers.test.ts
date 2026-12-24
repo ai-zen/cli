@@ -309,7 +309,8 @@ function baseRoutes(): Routes {
     "settings.get": () => ({ settings: rows }),
     "settings.set": (params) => {
       const { key, value } = params as { key: string; value: unknown };
-      return { settings: appliedRows(rows, key, value) };
+      const settings = appliedRows(rows, key, value);
+      return { setting: settings.find((row) => row.key === key)! };
     },
     "agents.get": () => ({ agent: agentDoc() }),
     "agents.list": () => ({ agents: [agentDoc()] }),
@@ -1922,7 +1923,11 @@ describe("/lang：语言是用户的属性，不是连接的属性", () => {
 
   it("回执里那一格是本版认不出的语言：不拿打算写的那个值顶上", async () => {
     const { host, notices } = createHost({
-      routes: { "settings.set": () => ({ settings: settingRows({ language: "fr" }) }) },
+      routes: {
+        "settings.set": () => ({
+          setting: settingRows({ language: "fr" }).find((row) => row.key === "language")!,
+        }),
+      },
     });
 
     await runCommand("lang", "/lang en", host);

@@ -50,9 +50,11 @@ function fakeHost(
     "models.textModels.list": () => ({ textModels: (docOf(routes) ?? {}).models ?? [] }),
     "models.imageModels.list": () => ({ imageModels: (docOf(routes) ?? {}).imageModels ?? [] }),
     "settings.get": () => ({ settings: rows }),
-    "settings.set": (params) => ({
-      settings: appliedRows(rows, String(params["key"]), params["value"]),
-    }),
+    "settings.set": (params) => {
+      const key = String(params["key"]);
+      const settings = appliedRows(rows, key, params["value"]);
+      return { setting: settings.find((row) => row.key === key)! };
+    },
     ...handlers,
   };
   const make = (path: string[]): unknown =>

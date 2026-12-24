@@ -25,7 +25,7 @@ import {
 } from "../reasoning-effort.js";
 import type { ChatSession, WorkspaceReload } from "../session.js";
 import { openInSystemEditor, systemEditorCommand } from "../system-editor.js";
-import { readConfig, preferencesOf } from "../settings.js";
+import { readConfig } from "../settings.js";
 import { displayWidth, truncate } from "../text.js";
 import type { FormAnswerView, FormSchemaView, NoticeTone, ThinkingState } from "../types/index.js";
 import { compareVersions, pickNewest } from "../version-compare.js";
@@ -1004,8 +1004,10 @@ const cmdLang: CommandHandler = async ({ push, args, refreshLocale, client, logg
     return;
   }
   const target = picked ?? (getLocale() === "zh" ? "en" : "zh");
-  const { settings } = await client.settings.set.mutate({ key: "language", value: target });
-  const applied = normalizeLocale(preferencesOf(settings).language);
+  const { setting } = await client.settings.set.mutate({ key: "language", value: target });
+  const applied = normalizeLocale(
+    typeof setting.value === "string" ? setting.value : undefined,
+  );
   if (!applied) return;
   await persistLocale(applied, logger);
   refreshLocale();

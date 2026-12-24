@@ -1652,7 +1652,11 @@ describe("首启引导：选服务商 → 填密钥 → 定首要模型", () => 
       initialStep: { kind: "onboarding" },
       closeOnSave: true,
       handlers: {
-        "settings.set": () => ({ settings: settingRows({ defaultModel: "deepseek-v4-flash" }) }),
+        "settings.set": () => ({
+          setting: settingRows({ defaultModel: "deepseek-v4-flash" }).find(
+            (row) => row.key === "defaultModel",
+          )!,
+        }),
       },
     });
     await waitUntilRenderFlush();

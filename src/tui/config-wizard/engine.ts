@@ -262,8 +262,11 @@ export function useWizardEngine(props: ConfigWizardProps): WizardEngine {
     const value2 = value as object | null;
     const outcome = await attempt(() => client.settings.set.mutate({ key, value: value2 }));
     if (!outcome.ok) return outcome.message;
-    setSettings(outcome.result.settings);
-    setConfig((prev) => ({ ...prev, ...preferencesOf(outcome.result.settings) }));
+    const written = outcome.result.setting;
+    setSettings((prev) =>
+      prev === null ? [written] : prev.map((row) => (row.key === written.key ? written : row)),
+    );
+    setConfig((prev) => ({ ...prev, ...preferencesOf([written]) }));
     acc.current.dirty = true;
     return null;
   };
