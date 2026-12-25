@@ -995,6 +995,65 @@ describe("messageToLines（直接按 messages 渲染）", () => {
     }
   });
 
+  it("保留策略为 keep：手动中断的半截 assistant 不划删除线（下一轮会带上它）", () => {
+    const aborted = (extra: Partial<AgentNS.Message> & { role: AgentNS.Role.Assistant }) =>
+      msg({ ...extra, status: AgentNS.MessageStatus.Aborted });
+    const withText = aborted({ role: AgentNS.Role.Assistant, content: "说到一半" });
+    expect(
+      messageToLines(withText, 80, undefined, { abortedStrategy: "keep" }).some((l) => l.struck),
+    ).toBe(false);
+    expect(
+      messageToLines(withText, 80, undefined, { abortedStrategy: "drop" }).some((l) => l.struck),
+    ).toBe(true);
+    const reasoningOnly = aborted({
+      role: AgentNS.Role.Assistant,
+      reasoning: { text: "先想一想" },
+    });
+    expect(
+      messageToLines(reasoningOnly, 80, undefined, { abortedStrategy: "keep" }).some(
+        (l) => l.struck,
+      ),
+    ).toBe(false);
+    const called = aborted({
+      role: AgentNS.Role.Assistant,
+      tool_calls: [
+        { index: 0, id: "t1", type: "function", function: { name: "read", arguments: "{}" } },
+      ],
+    });
+    expect(
+      messageToLines(called, 80, undefined, { abortedStrategy: "keep" }).some((l) => l.struck),
+    ).toBe(false);
+    expect(
+      messageToLines(withText, 80, undefined, { abortedStrategy: "keep" }).length,
+    ).toBeGreaterThan(0);
+    expect(
+      messageToLines(
+        msg({
+          role: AgentNS.Role.Assistant,
+          content: "出错了",
+          status: AgentNS.MessageStatus.Error,
+        }),
+        80,
+        undefined,
+        { abortedStrategy: "keep" },
+      ).some((l) => l.struck),
+    ).toBe(true);
+  });
+
+  it("保留策略变化后缓存必须失效（删除线不能沿用旧结果）", () => {
+    const aborted = msg({
+      role: AgentNS.Role.Assistant,
+      content: "一半",
+      status: AgentNS.MessageStatus.Aborted,
+    });
+    expect(cachedMessageToLines(aborted, 80).some((l) => l.struck)).toBe(true);
+    expect(
+      cachedMessageToLines(aborted, 80, undefined, { abortedStrategy: "keep" }).some(
+        (l) => l.struck,
+      ),
+    ).toBe(false);
+  });
+
   it("状态翻转后缓存必须失效（删除线不能沿用旧结果）", () => {
     const message = msg({ role: AgentNS.Role.User, content: "x" });
     expect(cachedMessageToLines(message, 80).some((l) => l.struck)).toBe(false);

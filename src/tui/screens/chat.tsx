@@ -1123,6 +1123,7 @@ export function Chat(props: ChatScreenProps) {
     working,
     reasoningSecondsOf: (id) => reasoningClockRef.current!.secondsOf(id),
     openedMessageId: phaseFacts.openedMessageId,
+    abortedStrategy: appConfig?.abortedStrategy ?? "keep",
   });
   const showWelcome = !showPending && !showPendingAssistant && transcript.length === 0;
   if (showWelcome) transcript.unshift(...welcomeLines({ columns: cols }));

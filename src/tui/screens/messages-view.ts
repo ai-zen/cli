@@ -14,6 +14,7 @@ export interface MessageRenderOptions {
   reasoningSeconds?: number | null;
   closed?: boolean;
   openedMessageId?: string | null;
+  abortedStrategy?: string;
 }
 
 export interface TranscriptRenderOptions {
@@ -21,6 +22,7 @@ export interface TranscriptRenderOptions {
   reasoningSecondsOf?: (messageId: string) => number | null | undefined;
   working?: boolean;
   openedMessageId?: string | null;
+  abortedStrategy?: string;
 }
 
 function messageOptionsOf(
@@ -64,9 +66,32 @@ export function messageText(content: AgentNS.MessageContent | undefined): string
   return out;
 }
 
-export function entersContext(message: AgentNS.Message): boolean {
+function keepsAborted(message: AgentNS.Message): boolean {
+  if (message.role !== AgentNS.Role.Assistant) return false;
+  if (message.omit === true) return false;
+  const content = message.content;
+  const hasContent =
+    typeof content === "string"
+      ? content.trim() !== ""
+      : Array.isArray(content) && content.length > 0;
+  if (hasContent || (message.reasoning?.text ?? "").trim() !== "") return true;
+  return (message.tool_calls ?? []).some(
+    (call) =>
+      call?.type === "function" &&
+      typeof call.id === "string" &&
+      call.id !== "" &&
+      typeof call.function?.name === "string" &&
+      call.function.name !== "",
+  );
+}
+
+export function entersContext(message: AgentNS.Message, abortedStrategy = "drop"): boolean {
   const status = message.status;
-  return (status == null || status === AgentNS.MessageStatus.Completed) && !message.omit;
+  if (status == null || status === AgentNS.MessageStatus.Completed) return !message.omit;
+  if (status === AgentNS.MessageStatus.Aborted && abortedStrategy === "keep") {
+    return keepsAborted(message);
+  }
+  return false;
 }
 
 function isInFlight(message: AgentNS.Message): boolean {
@@ -91,8 +116,9 @@ export function messageToLines(
   options: MessageRenderOptions | MessageViewMode = {},
 ): RLine[] {
   if (message.hidden) return [];
-  const lines = renderMessageLines(message, columns, stream, messageOptionsOf(options));
-  if (entersContext(message) || isInFlight(message)) return lines;
+  const normalized = messageOptionsOf(options);
+  const lines = renderMessageLines(message, columns, stream, normalized);
+  if (entersContext(message, normalized.abortedStrategy) || isInFlight(message)) return lines;
   return lines.map((line) => (line.kind === "gap" ? line : { ...line, struck: true }));
 }
 
@@ -241,7 +267,8 @@ function signature(
   const seconds = typeof options.reasoningSeconds === "number" ? options.reasoningSeconds : "";
   const finish = message.finish_reason ?? "";
   const opened = isRequestOpened(message, options.openedMessageId ?? null) ? "open" : "closed";
-  return `${reasoning}:${content}:${tools}:${message.status ?? ""}:${finish}:${message.omit ? "omit" : ""}:${delta}:${mode}:${closed}:${seconds}:${opened}`;
+  const strategy = options.abortedStrategy ?? "drop";
+  return `${reasoning}:${content}:${tools}:${message.status ?? ""}:${finish}:${message.omit ? "omit" : ""}:${delta}:${mode}:${closed}:${seconds}:${opened}:${strategy}`;
 }
 
 const messageLineCache = new WeakMap<
@@ -313,6 +340,7 @@ export function transcriptLines(
   const resolved = transcriptOptionsOf(options);
   const mode = resolved.mode ?? "detailed";
   const openedMessageId = resolved.openedMessageId ?? null;
+  const abortedStrategy = resolved.abortedStrategy;
   for (let index = 0; index < messages.length; index += 1) {
     const message = messages[index]!;
     const stream = message.id === undefined ? undefined : streamOf?.(message.id);
@@ -324,8 +352,9 @@ export function transcriptLines(
             reasoningSeconds:
               message.id === undefined ? null : (resolved.reasoningSecondsOf?.(message.id) ?? null),
             openedMessageId,
+            abortedStrategy,
           }
-        : { mode, openedMessageId };
+        : { mode, openedMessageId, abortedStrategy };
     out.push(...cachedMessageToLines(message, columns, stream, renderOptions));
   }
   return out;
