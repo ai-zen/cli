@@ -1,6 +1,12 @@
 import { pathsFor, resolveDataRoot, translatorFor } from "@ai-zen/agents-sdk";
 import type { HostRouter, Paths } from "@ai-zen/agents-sdk";
-import { connectHost, ensureHost, localToken } from "@ai-zen/agents-sdk/server-client";
+import {
+  connectHost,
+  ensureHost,
+  isProcessAlive,
+  localToken,
+  readHostFile,
+} from "@ai-zen/agents-sdk/server-client";
 import type { HostLaunchStage } from "@ai-zen/agents-sdk/server-client";
 import type { TRPCClient, TRPCWebSocketClient } from "@ai-zen/agents-sdk/server-client";
 
@@ -9,6 +15,14 @@ import { isLoopbackHost, normalizeAddress, remoteTokenReason } from "../server-a
 import { AGENTS_HOST_RANGE } from "../version.js";
 
 const GONE_AFTER_MS = 15_000;
+const HOST_FILE_POLL_MS = 2_000;
+
+export type HostLostReason = "gone" | "changed";
+
+export interface HostWatchOptions {
+  readonly pollMs?: number;
+  readonly isAlive?: (pid: number) => boolean;
+}
 
 export interface HostHandles {
   readonly mode: "local" | "remote";
@@ -21,6 +35,11 @@ export interface HostHandles {
   readonly procedures: readonly string[];
   // 断线判死/已关：这条连接不再作数
   readonly gone: boolean;
+  // 本地宿主进程没了或发现文件换了地址/pid：交给上层重新 ensureHost 并重连。远端模式不提供。
+  readonly watchLost?: (
+    listener: (reason: HostLostReason) => void,
+    options?: HostWatchOptions,
+  ) => () => void;
   close(): Promise<void>;
 }
 
@@ -106,6 +125,7 @@ interface Connected {
   readonly client: TRPCClient<HostRouter>;
   readonly gone: boolean;
   close(): Promise<void>;
+  watchLoss(listener: () => void): () => void;
 }
 
 // tRPC 自己一直重连；这边要的是：连着 goneAfterMs 都没回来就判死——关掉 socket，挂着的调用当场收场。
@@ -117,8 +137,13 @@ async function connectedHostOf(
 ): Promise<Connected> {
   const { client, socket } = await connectHost(url, { token, t: translatorFor(getLocale()) });
   let gone = false;
+  let announced = false;
+  const lossListeners = new Set<() => void>();
   const stopWatching = watchGone(socket, goneAfterMs, (value) => {
     gone = value;
+    if (!value || announced) return;
+    announced = true;
+    for (const listener of [...lossListeners]) listener();
   });
   return {
     client,
@@ -127,8 +152,19 @@ async function connectedHostOf(
     },
     close: async () => {
       gone = true;
+      announced = true;
       stopWatching();
       await socket.close();
+    },
+    watchLoss: (listener) => {
+      if (gone) {
+        listener();
+        return () => {};
+      }
+      lossListeners.add(listener);
+      return () => {
+        lossListeners.delete(listener);
+      };
     },
   };
 }
@@ -208,6 +244,25 @@ function handlesOf(input: {
   paths: Paths;
   mode: "local" | "remote";
 }): HostHandles {
+  const watchLost =
+    input.mode === "local"
+      ? (listener: (reason: HostLostReason) => void, options?: HostWatchOptions): (() => void) => {
+          let stopped = false;
+          let fired = false;
+          const fire = (reason: HostLostReason): void => {
+            if (stopped || fired) return;
+            fired = true;
+            listener(reason);
+          };
+          const offGone = input.connected.watchLoss(() => fire("gone"));
+          const offFile = watchLocalHostFile(input.paths, input.url, fire, options);
+          return () => {
+            stopped = true;
+            offGone();
+            offFile();
+          };
+        }
+      : undefined;
   return {
     mode: input.mode,
     client: input.connected.client,
@@ -220,6 +275,48 @@ function handlesOf(input: {
     get gone(): boolean {
       return input.connected.gone;
     },
+    ...(watchLost === undefined ? {} : { watchLost }),
     close: () => input.connected.close(),
+  };
+}
+
+// 本地宿主换了地址或换了 pid（被重启），或者发现文件里的 pid 已经没了：只报一次，交给上层重连。
+export function watchLocalHostFile(
+  paths: Paths,
+  url: string,
+  onLost: (reason: HostLostReason) => void,
+  options: HostWatchOptions = {},
+): () => void {
+  const pollMs = options.pollMs ?? HOST_FILE_POLL_MS;
+  const isAlive = options.isAlive ?? isProcessAlive;
+  const read = () => {
+    try {
+      return readHostFile(paths.hostFile);
+    } catch {
+      return undefined;
+    }
+  };
+  const baseline = read();
+  let stopped = false;
+  let fired = false;
+  const check = (): void => {
+    if (stopped || fired) return;
+    const info = read();
+    if (info === undefined) return;
+    if (info.url !== url || (baseline !== undefined && info.pid !== baseline.pid)) {
+      fired = true;
+      onLost("changed");
+      return;
+    }
+    if (!isAlive(info.pid)) {
+      fired = true;
+      onLost("gone");
+    }
+  };
+  const timer = setInterval(check, pollMs);
+  timer.unref?.();
+  return () => {
+    stopped = true;
+    clearInterval(timer);
   };
 }

@@ -12,7 +12,7 @@ import type { WorkspaceHost, WorkspaceSnapshot } from "../workspace.js";
 import type { HostHandles } from "../server-client/index.js";
 import type { AgentNS } from "@ai-zen/agents-core";
 import { ensureBootCredential, type BootCredential } from "./boot-credential.js";
-import { settleConnection } from "./connection-gate.js";
+import { reconnectLocalHost, settleConnection } from "./connection-gate.js";
 import { keyDebugStart } from "./key-debug.js";
 import { disableMouseTracking, enableMouseTracking } from "./mouse.js";
 import { quietCursor } from "./cursor-quiet.js";
@@ -113,9 +113,13 @@ async function openTargetSession(
 
 type ChatRunOptions = Pick<RunTuiOptions, "initialPrompt"> & {
   readonly initialViewMode?: MessageViewMode;
+  readonly initialNotice?: string;
 };
 
-type ChatOutcome = { kind: "done" } | { kind: "host-closed"; reason: string };
+type ChatOutcome =
+  | { kind: "done" }
+  | { kind: "host-closed"; reason: string }
+  | { kind: "host-lost"; sessionId?: string; viewMode?: MessageViewMode };
 
 async function runChat(
   host: HostHandles,
@@ -130,7 +134,7 @@ async function runChat(
   let messages = target.messages;
   let initialInput: string | undefined;
   let initialAssetIds: string[] | undefined;
-  let initialNotice: string | undefined;
+  let initialNotice: string | undefined = options.initialNotice;
   let initialPrompt = options.initialPrompt;
   let resume = target.resume;
   let initialViewMode: MessageViewMode = options.initialViewMode ?? "detailed";
@@ -159,6 +163,13 @@ async function runChat(
     const value = (result ?? null) as ChatExitValue | "done" | null;
     if (value === null || value === "done" || typeof value !== "object") {
       return { kind: "done" };
+    }
+    if (value.reconnectHost !== undefined) {
+      return {
+        kind: "host-lost",
+        ...(value.sessionId === undefined ? {} : { sessionId: value.sessionId }),
+        ...(value.viewMode === undefined ? {} : { viewMode: value.viewMode }),
+      };
     }
     if (value.backToConnect !== undefined)
       return { kind: "host-closed", reason: value.backToConnect };
@@ -239,7 +250,7 @@ export async function runTui(options: RunTuiOptions): Promise<number> {
       process.stderr.write(`ai: ${gate.reason}\n`);
       return 1;
     }
-    const host = gate.host;
+    let host = gate.host;
     closeConnection = () => void host.close();
 
     await syncLocaleToHost(
@@ -253,7 +264,7 @@ export async function runTui(options: RunTuiOptions): Promise<number> {
     );
     const initialViewMode = await readViewMode(host.client, warn);
 
-    const sessions = new SessionRegistry(host, warn);
+    let sessions = new SessionRegistry(host, warn);
     try {
       const hostKey = workspaceHost(host);
       let workspace: WorkspaceSnapshot | null = null;
@@ -319,18 +330,42 @@ export async function runTui(options: RunTuiOptions): Promise<number> {
         target = { ...target, sessionId: opened.session.sessionId, resume: undefined };
       }
 
-      const outcome = await runChat(
-        host,
-        host.client,
-        sessions,
-        target,
-        {
-          ...(options.initialPrompt === undefined ? {} : { initialPrompt: options.initialPrompt }),
-          initialViewMode,
-        },
-        warn,
-        bootError,
-      );
+      let initialPrompt = options.initialPrompt;
+      let viewModeNow = initialViewMode;
+      let initialNotice: string | undefined;
+      let outcome: ChatOutcome;
+      for (;;) {
+        outcome = await runChat(
+          host,
+          host.client,
+          sessions,
+          target,
+          {
+            ...(initialPrompt === undefined ? {} : { initialPrompt }),
+            ...(initialNotice === undefined ? {} : { initialNotice }),
+            initialViewMode: viewModeNow,
+          },
+          warn,
+          bootError,
+        );
+        initialPrompt = undefined;
+        initialNotice = undefined;
+        bootError = undefined;
+        if (outcome.kind !== "host-lost") break;
+
+        sessions.disposeAll();
+        await host.close().catch(() => {});
+        try {
+          host = await reconnectLocalHost({ env: options.env, host });
+        } catch (error) {
+          process.stderr.write(`\n${t("host.reconnect.failed", { error: failureText(error) })}\n`);
+          return 1;
+        }
+        sessions = new SessionRegistry(host, warn);
+        if (outcome.sessionId !== undefined) target = { ...target, sessionId: outcome.sessionId };
+        if (outcome.viewMode !== undefined) viewModeNow = outcome.viewMode;
+        initialNotice = t("host.reconnected");
+      }
       if (outcome.kind === "host-closed") {
         process.stderr.write(`\n${outcome.reason}\n`);
       }

@@ -702,6 +702,7 @@ describe("忙闲：阶段行、排队区与状态栏", () => {
     const { lastFrame, unmount } = mountChat({ rig });
     await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     rig.emit({ sessionUpdate: "state_update", state: "unknown" });
+    rig.host.setGone(true);
     rig.host.endStream(rig.sessionId, "lost", new Error("连接断了"));
     await waitUntilRenderFlush();
     const frame = normalised(lastFrame() ?? "");
@@ -2540,6 +2541,30 @@ describe("输入块：不画分隔线，靠左竖线与底色划开", () => {
     const frame = lastFrame() ?? "";
     expect(frame).not.toContain("───");
     expect(frame.split("\n")[inputRowOf(frame) - 1] ?? "").toMatch(/^\s*$/);
+    unmount();
+  });
+});
+
+describe("本机宿主断了：请上级重新 ensureHost 并重连", () => {
+  it("收到断连通知就退出，并把当前会话与视图模式交回去", async () => {
+    const rig = makeRig();
+    let fire: (() => void) | undefined;
+    (rig.handles as { watchLost?: (listener: () => void) => () => void }).watchLost = (
+      listener,
+    ) => {
+      fire = listener;
+      return () => {};
+    };
+    const { lastFrame, waitUntilExit, unmount } = mountChat({ rig });
+    await waitReady(lastFrame);
+
+    fire?.();
+
+    await expect(waitUntilExit()).resolves.toMatchObject({
+      reconnectHost: "lost",
+      sessionId: rig.sessionId,
+      viewMode: "detailed",
+    });
     unmount();
   });
 });

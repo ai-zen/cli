@@ -241,6 +241,7 @@ describe("SessionRegistry：活跃会话清单", () => {
     host.emit("sess-1", { sessionUpdate: "state_update", state: "running" });
     expect(registry.list()[0]?.state).toBe("working");
 
+    host.setGone(true);
     host.endStream("sess-1", "lost", new Error("路了"));
 
     expect(chat.status).toEqual({ state: "unknown" });

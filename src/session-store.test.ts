@@ -4,6 +4,7 @@ import { AgentNS } from "@ai-zen/agents-core";
 
 import { ChatSession } from "./session.js";
 import type { SessionMirrorSnapshot } from "./server-client/index.js";
+import { until } from "./test-support/clock.js";
 import { fakeHost, formRow, noticeRow, sessionRow } from "./test-support/fake-connection.js";
 import type { FakeHost } from "./test-support/fake-connection.js";
 
@@ -40,6 +41,7 @@ async function open(
 }
 
 const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 describe("ChatSession.open：三步里的补读与那一格 `state`", () => {
   it("起手那两份补读读不到就抛：打不开的镜像不该假装打得开", async () => {
@@ -142,12 +144,13 @@ describe("ChatSession：流上的片进镜像逐格", () => {
     chat.dispose();
   });
 
-  it("流收了场：`status` 是 `unknown`、`alive` 是 false，而 `state` 是 `null`（不是「闲」）", async () => {
+  it("流收了场（host 已判死）：`status` 是 `unknown`、`alive` 是 false，而 `state` 是 `null`（不是「闲」）", async () => {
     const host = fakeHost();
     const chat = await open(host);
     host.emit(SESSION, { sessionUpdate: "state_update", state: "running" });
     expect(chat.state).toBe("working");
 
+    host.setGone(true);
     host.endStream(SESSION, "lost", new Error("路了"));
     await flush();
 
@@ -155,6 +158,83 @@ describe("ChatSession：流上的片进镜像逐格", () => {
     expect(chat.alive).toBe(false);
     expect(chat.snapshot.end).toMatchObject({ kind: "lost" });
     expect(chat.state).toBeNull();
+    chat.dispose();
+  });
+
+  it("订阅短暂出错（host 未判死）：不标 lost，自动重订并把漏掉的快照补回来", async () => {
+    let openMessages: readonly AgentNS.Message[] = [];
+    const host = fakeHost({
+      reply: (procedure) => {
+        if (procedure !== "session.open") return undefined;
+        return { session: sessionRow(SESSION), messages: openMessages, inbox: [] };
+      },
+    });
+    const chat = await open(host);
+    host.emit(SESSION, { sessionUpdate: "state_update", state: "running" });
+    expect(chat.state).toBe("working");
+
+    openMessages = [userMessage("u-lost", "断线时漏掉的那句")];
+    host.endStream(SESSION, "lost", new Error("连接抖了一下"));
+    await flush();
+    expect(chat.snapshot.end).toBeNull();
+
+    await until(
+      () => host.streams().includes(SESSION) && chat.messages.some((m) => m.id === "u-lost"),
+      "等不到自动重订与快照补齐",
+      4_000,
+    );
+    expect(chat.snapshot.end).toBeNull();
+    expect(chat.status?.state).not.toBe("unknown");
+
+    host.emit(SESSION, {
+      sessionUpdate: "agent_message",
+      message: assistantMessage("a-after"),
+    });
+    await flush();
+    expect(chat.messages.some((m) => m.id === "a-after")).toBe(true);
+    expect(chat.snapshot.end).toBeNull();
+    chat.dispose();
+  });
+
+  it("重订时会话没在跑（session-missing）：先 wake 再订上，不标 lost", async () => {
+    const host = fakeHost();
+    const chat = await open(host);
+    host.putRow(
+      sessionRow(SESSION, {
+        alive: false,
+        state: undefined,
+        queued: 0,
+        inputPaused: undefined,
+        outputPaused: undefined,
+      }),
+    );
+
+    host.endStream(SESSION, "lost", new Error("连接抖了一下"));
+
+    await until(
+      () =>
+        host.streams().includes(SESSION) &&
+        host.calls.some((call) => call.procedure === "session.wake"),
+      "等不到唤醒后重订",
+      4_000,
+    );
+    expect(chat.snapshot.end).toBeNull();
+    expect(chat.alive).toBe(true);
+    chat.dispose();
+  });
+
+  it("host 判死之后才收场成 lost，也不再重订", async () => {
+    const host = fakeHost();
+    const chat = await open(host);
+    host.setGone(true);
+    host.endStream(SESSION, "lost", new Error("宿主没了"));
+    await flush();
+
+    expect(chat.snapshot.end).toMatchObject({ kind: "lost" });
+    await sleep(400);
+    expect(
+      host.calls.filter((call) => call.procedure === "session.update" && call.verb === "subscribe"),
+    ).toHaveLength(1);
     chat.dispose();
   });
 

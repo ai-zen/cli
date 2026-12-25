@@ -34,6 +34,36 @@ type ConnectionGateResult =
   | { readonly kind: "failed"; readonly reason: string }
   | { readonly kind: "exited" };
 
+const RECONNECT_DELAYS_MS = [0, 500, 1_000, 2_000, 4_000] as const;
+
+export interface ReconnectLocalDeps {
+  readonly env: CliEnv;
+  readonly host: HostHandles;
+  readonly open?: (options: OpenHostOptions) => Promise<HostHandles>;
+  readonly delaysMs?: readonly number[];
+  readonly sleep?: (ms: number) => Promise<void>;
+}
+
+// 本地宿主被重启或换了地址：重新走 ensureHost，拿到新 url/token 再连。远端模式不适用。
+export async function reconnectLocalHost(deps: ReconnectLocalDeps): Promise<HostHandles> {
+  if (deps.host.mode !== "local") throw new Error(t("host.reconnect.localOnly"));
+  const open = deps.open ?? openHost;
+  const delays = deps.delaysMs ?? RECONNECT_DELAYS_MS;
+  const sleep =
+    deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  let last: unknown;
+  for (let index = 0; index < delays.length; index += 1) {
+    const delay = delays[index]!;
+    if (delay > 0) await sleep(delay);
+    try {
+      return await open(openOptionsOf(deps.env, { mode: "local" }));
+    } catch (cause) {
+      last = cause;
+    }
+  }
+  throw last instanceof Error ? last : new Error(String(last));
+}
+
 export async function settleConnection(deps: ConnectionGateDeps): Promise<ConnectionGateResult> {
   const open = deps.open ?? openHost;
 

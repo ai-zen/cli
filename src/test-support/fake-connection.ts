@@ -28,6 +28,7 @@ export interface FakeHost {
   procedures(): string[];
   emit(sessionId: string, update: SessionUpdate): void;
   endStream(sessionId: string, kind: "lost" | "completed", cause?: unknown): void;
+  setGone(gone: boolean): void;
   streams(): string[];
   row(sessionId: string): FakeSessionRow | undefined;
   putRow(row: FakeSessionRow): void;
@@ -277,8 +278,14 @@ export function fakeHost(options: FakeHostOptions = {}): FakeHost {
       : { mutate: (params?: unknown) => answer(procedure, "mutate", params) };
   };
 
+  let gone = false;
   return {
-    handles: { client: nodeOf([]), gone: false } as unknown as HostHandles,
+    handles: {
+      client: nodeOf([]),
+      get gone(): boolean {
+        return gone;
+      },
+    } as unknown as HostHandles,
     calls,
     procedures: () => calls.map((call) => call.procedure),
     emit: (sessionId, update) => {
@@ -292,6 +299,9 @@ export function fakeHost(options: FakeHostOptions = {}): FakeHost {
       stream.stopped = true;
       streams.delete(sessionId);
       stream.end(kind, cause);
+    },
+    setGone: (value) => {
+      gone = value;
     },
     streams: () => [...streams.keys()],
     row: (sessionId) => rows.get(sessionId),

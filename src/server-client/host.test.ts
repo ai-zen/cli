@@ -242,6 +242,49 @@ describe("连接层", () => {
     );
     expect(isTRPCClientError(failed)).toBe(true);
   }, 30_000);
+
+  it("宿主被杀后换了地址：旧连接报丢，重新 openHost 连上新宿主，同一段会话又能打开", async () => {
+    const bench = await makeBench();
+    const host = await openOn(bench, 200);
+    const { sessionId } = await createSession(host.client, bench.project);
+    const chat = await ChatSession.open(host, sessionId, () => {});
+    expect(chat.alive).toBe(true);
+    chat.dispose();
+
+    let stop: (() => void) | undefined;
+    const lost = new Promise<string>((resolve) => {
+      stop = host.watchLost?.((reason) => resolve(reason), { pollMs: 30 });
+    });
+    const recorded = JSON.parse(await readFile(pathsFor(bench.dataRoot).hostFile, "utf8")) as {
+      pid: number;
+    };
+    process.kill(recorded.pid, "SIGKILL");
+
+    const reason = await Promise.race([
+      lost,
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error("等不到旧连接报宿主丢失")), 5_000),
+      ),
+    ]);
+    stop?.();
+    expect(["gone", "changed"]).toContain(reason);
+    const dead = (): boolean => {
+      try {
+        process.kill(recorded.pid, 0);
+        return false;
+      } catch {
+        return true;
+      }
+    };
+    await until(dead, "等不到旧宿主进程退出", 5_000);
+
+    const revived = await openOn(bench);
+
+    const reopened = await ChatSession.open(revived, sessionId, () => {});
+    expect(reopened.alive).toBe(true);
+    expect(reopened.snapshot.end).toBeNull();
+    reopened.dispose();
+  }, 30_000);
 });
 
 describe("镜像", () => {

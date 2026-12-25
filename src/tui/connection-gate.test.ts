@@ -9,7 +9,11 @@ import type { ConnectPlan } from "../connect-plan.js";
 import type { CliEnv } from "../env.js";
 import { DEFAULT_LOCALE, setLocale } from "../i18n/index.js";
 import type { HostHandles, OpenHostOptions } from "../server-client/index.js";
-import { settleConnection, type ConnectionGateDeps } from "./connection-gate.js";
+import {
+  reconnectLocalHost,
+  settleConnection,
+  type ConnectionGateDeps,
+} from "./connection-gate.js";
 import type { ConnectAttempt, ConnectScreenResult } from "./screens/connect.js";
 import type { HostDownloadScreenResult } from "./screens/host-download.js";
 
@@ -374,3 +378,59 @@ function readMemory(): Record<string, string> | null {
     return null;
   }
 }
+
+describe("本机宿主断了：重新 ensureHost 再连（远端不适用）", () => {
+  it("第一次失败就退避重试，成了交回新那台；带的是本机那一格（不传地址与令牌）", async () => {
+    let calls = 0;
+    const { open, seen } = fakeOpen(async () => {
+      calls += 1;
+      if (calls === 1) throw new Error("宿主还没回来");
+      return fakeHost;
+    });
+    const delays: number[] = [];
+
+    const result = await reconnectLocalHost({
+      env,
+      host: fakeHost,
+      open,
+      delaysMs: [0, 10],
+      sleep: async (ms) => void delays.push(ms),
+    });
+
+    expect(result).toBe(fakeHost);
+    expect(calls).toBe(2);
+    expect(delays).toEqual([10]);
+    expect(seen[0]!.dataRoot).toBe(env.aiZenDir);
+    expect(seen[0]!.entry).toContain(join("packages", "host"));
+    expect("url" in seen[0]!).toBe(false);
+    expect("token" in seen[0]!).toBe(false);
+  });
+
+  it("一直连不上：试完给定次数后把最后一次的原话抛出来", async () => {
+    let calls = 0;
+    const { open } = fakeOpen(async () => {
+      calls += 1;
+      throw new Error("宿主没起来");
+    });
+
+    await expect(
+      reconnectLocalHost({
+        env,
+        host: fakeHost,
+        open,
+        delaysMs: [0, 0, 0],
+        sleep: async () => {},
+      }),
+    ).rejects.toThrow("宿主没起来");
+    expect(calls).toBe(3);
+  });
+
+  it("远端连接不走本机重连：一次 `open` 都不发", async () => {
+    const { open, seen } = fakeOpen(async () => fakeHost);
+
+    await expect(
+      reconnectLocalHost({ env, host: remoteHost, open, delaysMs: [0] }),
+    ).rejects.toThrow("只有本机宿主支持自动重连");
+    expect(seen).toHaveLength(0);
+  });
+});

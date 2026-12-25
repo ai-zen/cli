@@ -1,7 +1,11 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { pathsFor } from "@ai-zen/agents-sdk";
 import type { TRPCWebSocketClient } from "@ai-zen/agents-sdk/server-client";
 import { describe, expect, it } from "vitest";
 
-import { watchGone } from "./connection.js";
+import { watchGone, watchLocalHostFile } from "./connection.js";
 
 type StateName = "idle" | "connecting" | "pending";
 
@@ -109,5 +113,121 @@ describe("watchGone：断了多久才判死", () => {
 
     expect(seen).toEqual([]);
     expect(socket.closes).toBe(0);
+  });
+});
+
+function writeHostFileAt(file: string, pid: number, url: string): void {
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(
+    file,
+    JSON.stringify({
+      pid,
+      url,
+      version: "0.0.0-test",
+      dataRoot: dirname(file),
+      startedAt: new Date().toISOString(),
+    }),
+    "utf8",
+  );
+}
+
+const sleepUntil = async (check: () => boolean, timeoutMs = 1_000): Promise<void> => {
+  const deadline = Date.now() + timeoutMs;
+  while (!check()) {
+    if (Date.now() > deadline) throw new Error("timed out");
+    await sleep(10);
+  }
+};
+
+describe("watchLocalHostFile：本地宿主换了地址或 pid 就报一声", () => {
+  it("文件没变：不报", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "aiz-host-watch-"));
+    try {
+      const paths = pathsFor(dir);
+      writeHostFileAt(paths.hostFile, process.pid, "ws://127.0.0.1:1111");
+      const seen: string[] = [];
+      const stop = watchLocalHostFile(
+        paths,
+        "ws://127.0.0.1:1111",
+        (reason) => {
+          seen.push(reason);
+        },
+        { pollMs: 10 },
+      );
+      await sleep(60);
+      stop();
+      expect(seen).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("地址变了（换了端口重启）：报 changed，且只报一次", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "aiz-host-watch-"));
+    try {
+      const paths = pathsFor(dir);
+      writeHostFileAt(paths.hostFile, process.pid, "ws://127.0.0.1:1111");
+      const seen: string[] = [];
+      const stop = watchLocalHostFile(
+        paths,
+        "ws://127.0.0.1:1111",
+        (reason) => {
+          seen.push(reason);
+        },
+        { pollMs: 10 },
+      );
+      writeHostFileAt(paths.hostFile, process.pid, "ws://127.0.0.1:2222");
+      await sleepUntil(() => seen.length > 0);
+      await sleep(50);
+      stop();
+      expect(seen).toEqual(["changed"]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("地址没变但 pid 换了（同端口重启）：也报 changed", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "aiz-host-watch-"));
+    try {
+      const paths = pathsFor(dir);
+      writeHostFileAt(paths.hostFile, process.pid, "ws://127.0.0.1:1111");
+      const seen: string[] = [];
+      const stop = watchLocalHostFile(
+        paths,
+        "ws://127.0.0.1:1111",
+        (reason) => {
+          seen.push(reason);
+        },
+        { pollMs: 10 },
+      );
+      writeHostFileAt(paths.hostFile, process.pid + 1, "ws://127.0.0.1:1111");
+      await sleepUntil(() => seen.length > 0);
+      stop();
+      expect(seen).toEqual(["changed"]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("宿主进程没了（pid 不在了）：报 gone", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "aiz-host-watch-"));
+    try {
+      const paths = pathsFor(dir);
+      writeHostFileAt(paths.hostFile, process.pid, "ws://127.0.0.1:1111");
+      const seen: string[] = [];
+      const stop = watchLocalHostFile(
+        paths,
+        "ws://127.0.0.1:1111",
+        (reason) => {
+          seen.push(reason);
+        },
+        { pollMs: 10, isAlive: () => false },
+      );
+      await sleepUntil(() => seen.length > 0);
+      stop();
+      expect(seen).toEqual(["gone"]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

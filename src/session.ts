@@ -86,6 +86,10 @@ export class ChatSession {
   private stream: { unsubscribe(): void } | undefined;
   private readonly client: HostHandles["client"];
   private disposed = false;
+  private generation = 0;
+  private reattachingGen: number | undefined;
+  private retryTimer: ReturnType<typeof setTimeout> | undefined;
+  private retryWake: (() => void) | undefined;
   private baseline: ReadonlySet<string> | null = null;
   private readonly waiters = new Set<() => void>();
   private handoffSinceValue: number | null = null;
@@ -283,6 +287,8 @@ export class ChatSession {
 
   async wake(): Promise<void> {
     await this.client.session.wake.mutate({ sessionId: this.sessionId });
+    this.generation += 1;
+    this.cancelRetry();
     this.stream?.unsubscribe();
     this.stream = undefined;
     this.mirror = new SessionMirror(this.sessionId);
@@ -425,18 +431,21 @@ export class ChatSession {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.generation += 1;
+    this.cancelRetry();
     this.stream?.unsubscribe();
     this.stream = undefined;
     this.signalAll();
   }
 
   private async start(): Promise<void> {
+    const gen = this.generation;
     // tRPC 客户端类型按 JSON 算：宿主上的类实例过线只剩字段，这里收回 SDK 的声明类型。
     this.mirror.applyOpen(
       (await this.client.session.open.query({ sessionId: this.sessionId })) as SessionOpenView,
     );
     this.notify();
-    await this.attach();
+    await this.attach(gen);
     this.applyForms((await this.client.form.list.query({ sessionId: this.sessionId })).forms);
     const { notices } = await this.client.notice.list.query({ sessionId: this.sessionId });
     for (const notice of notices) {
@@ -449,30 +458,40 @@ export class ChatSession {
   }
 
   // 订不上就 wake 再订一次：打开一段没唤醒的会话必然被拒（not-found / session-missing），这是常态
-  private async attach(): Promise<void> {
-    const refused = await this.tryAttach();
+  private async attach(gen: number): Promise<void> {
+    const refused = await this.tryAttach(gen);
     if (refused === undefined) return;
     if (hostCodeOf(refused) !== "session-missing") throw refused;
     await this.client.session.wake.mutate({ sessionId: this.sessionId });
+    if (this.disposed || gen !== this.generation) throw supersededError();
     this.mirror.applyOpen(
       (await this.client.session.open.query({ sessionId: this.sessionId })) as SessionOpenView,
     );
     this.notify();
-    const again = await this.tryAttach();
+    const again = await this.tryAttach(gen);
     if (again !== undefined) throw again;
   }
 
   // 探路那次尝试的收场不写进镜像：写进去会把好好的该会话记成收场态（SessionMirror.end 只记第一次）
-  private async tryAttach(): Promise<unknown> {
+  private async tryAttach(gen: number): Promise<unknown> {
     let ended: StreamEnd | undefined;
-    let accepted = false;
     // 不能只听 onStarted：被拒的流要等第一片或当场收场才判得出挂没挂上
     let firstOutcome: () => void = () => {};
     const outcome = new Promise<void>((resolve) => {
       firstOutcome = resolve;
     });
+    let settled = false;
+    let subscription: { unsubscribe(): void } | undefined;
+    let sawDisconnect = false;
 
-    const subscription = this.client.session.update.subscribe(
+    const finish = (next: StreamEnd, live: () => void): void => {
+      if (ended !== undefined) return;
+      ended = next;
+      firstOutcome();
+      if (settled) live();
+    };
+
+    subscription = this.client.session.update.subscribe(
       { sessionId: this.sessionId },
       {
         onData: (frame) => {
@@ -481,23 +500,49 @@ export class ChatSession {
           firstOutcome();
         },
         onError: (cause) => {
-          ended = { kind: "lost", cause };
-          firstOutcome();
-          this.endMirror(accepted, ended);
+          finish({ kind: "lost", cause }, () => {
+            if (this.stream !== subscription) return;
+            this.stream = undefined;
+            this.handleStreamLost(cause);
+          });
         },
         onComplete: () => {
-          ended = this.host.gone
+          const now: StreamEnd = this.host.gone
             ? { kind: "lost", cause: disconnectedError() }
             : { kind: "completed" };
-          firstOutcome();
-          this.endMirror(accepted, ended);
+          finish(now, () => {
+            if (this.stream !== subscription) return;
+            this.stream = undefined;
+            if (now.kind === "lost") {
+              this.handleStreamLost(now.cause);
+              return;
+            }
+            this.mirror.end("completed");
+            this.notify();
+          });
+        },
+        // 连接自己恢复（tRPC 重连并把订阅重发上去）时，补读一份整快照，把断线窗口里漏掉的更新接上
+        onConnectionStateChange: (state) => {
+          if (!settled || this.stream !== subscription) return;
+          if (state.state === "connecting") {
+            sawDisconnect = true;
+            return;
+          }
+          if (state.state === "pending" && sawDisconnect) {
+            sawDisconnect = false;
+            void this.refreshSnapshot(gen);
+          }
         },
       },
     );
     await outcome;
+    settled = true;
 
     if (ended === undefined) {
-      accepted = true;
+      if (this.disposed || gen !== this.generation) {
+        subscription.unsubscribe();
+        throw supersededError();
+      }
       this.stream = subscription;
       return undefined;
     }
@@ -506,13 +551,125 @@ export class ChatSession {
     return new Error(t("session.subscribeClosed", { id: this.sessionId }));
   }
 
-  private endMirror(accepted: boolean, ended: StreamEnd): void {
-    if (!accepted) return;
-    this.mirror.end(
-      ended.kind === "lost" ? "lost" : "completed",
-      ended.kind === "lost" ? ended.cause : undefined,
-    );
+  private handleStreamLost(cause: unknown): void {
+    if (this.disposed) return;
+    if (this.host.gone) {
+      this.markLost(cause ?? disconnectedError());
+      return;
+    }
+    this.scheduleReattach();
+  }
+
+  private markLost(cause: unknown): void {
+    if (this.disposed) return;
+    this.mirror.end("lost", cause);
     this.notify();
+  }
+
+  private scheduleReattach(): void {
+    if (this.disposed || this.stream !== undefined) return;
+    if (this.reattachingGen === this.generation) return;
+    const gen = this.generation;
+    this.reattachingGen = gen;
+    void this.reattachLoop(gen).finally(() => {
+      if (this.reattachingGen === gen) this.reattachingGen = undefined;
+    });
+  }
+
+  private async reattachLoop(gen: number): Promise<void> {
+    let attempt = 0;
+    while (!this.disposed && gen === this.generation && this.stream === undefined) {
+      const delay = REATTACH_DELAYS_MS[Math.min(attempt, REATTACH_DELAYS_MS.length - 1)]!;
+      await this.waitRetry(delay);
+      if (this.disposed || gen !== this.generation || this.stream !== undefined) return;
+      if (this.host.gone) {
+        this.markLost(disconnectedError());
+        return;
+      }
+      try {
+        await this.resync(gen);
+        if (this.disposed || gen !== this.generation || this.stream !== undefined) return;
+        if (this.mirror.ended !== null) return;
+      } catch (cause) {
+        if (this.disposed || gen !== this.generation) return;
+        if (this.host.gone) {
+          this.markLost(cause ?? disconnectedError());
+          return;
+        }
+      }
+      attempt += 1;
+    }
+  }
+
+  private async resync(gen: number): Promise<void> {
+    let opened: SessionOpenView;
+    try {
+      opened = (await this.client.session.open.query({
+        sessionId: this.sessionId,
+      })) as SessionOpenView;
+    } catch (cause) {
+      if (hostCodeOf(cause) === "session-missing") {
+        if (this.disposed || gen !== this.generation) return;
+        this.mirror.apply({
+          sessionId: this.sessionId,
+          update: { sessionUpdate: "_session", session: null },
+        });
+        this.mirror.end("completed");
+        this.notify();
+        return;
+      }
+      throw cause;
+    }
+    if (this.disposed || gen !== this.generation) return;
+    this.mirror.applyOpen(opened);
+    this.notify();
+    await this.attach(gen);
+    if (this.disposed || gen !== this.generation) return;
+    // 表单与通知不在 session.open 里：补读失败不挡订阅恢复
+    try {
+      this.applyForms((await this.client.form.list.query({ sessionId: this.sessionId })).forms);
+    } catch {}
+    try {
+      const { notices } = await this.client.notice.list.query({ sessionId: this.sessionId });
+      for (const notice of notices) {
+        this.mirror.apply({
+          sessionId: this.sessionId,
+          update: { sessionUpdate: "_notice", notice },
+        });
+      }
+      this.notify();
+    } catch {}
+  }
+
+  private async refreshSnapshot(gen: number): Promise<void> {
+    try {
+      const opened = (await this.client.session.open.query({
+        sessionId: this.sessionId,
+      })) as SessionOpenView;
+      if (this.disposed || gen !== this.generation || this.stream === undefined) return;
+      this.mirror.applyOpen(opened);
+      this.notify();
+    } catch {
+      // 连接又断了或会话没在跑：留给下一次重订/恢复时补
+    }
+  }
+
+  private waitRetry(ms: number): Promise<void> {
+    return new Promise<void>((resolve) => {
+      const finish = (): void => {
+        if (this.retryTimer !== undefined) clearTimeout(this.retryTimer);
+        this.retryTimer = undefined;
+        if (this.retryWake === finish) this.retryWake = undefined;
+        resolve();
+      };
+      this.retryWake = finish;
+      this.retryTimer = setTimeout(finish, ms);
+      this.retryTimer.unref?.();
+    });
+  }
+
+  private cancelRetry(): void {
+    this.retryWake?.();
   }
 
   private replyLanded(): boolean {
@@ -594,9 +751,14 @@ export type WorkspaceReload = Awaited<
 >;
 
 const WAIT_RECHECK_MS = 500;
+const REATTACH_DELAYS_MS = [250, 500, 1_000, 2_000, 4_000, 5_000];
 
 function disconnectedError(): Error {
   return new Error(t("session.disconnected"));
+}
+
+function supersededError(): Error {
+  return new Error("the session subscription was superseded");
 }
 
 // 宿主自己拒的错带着 hostCode；没带的那一种是这条连接出了问题（断了或已被判死）

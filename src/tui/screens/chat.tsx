@@ -109,6 +109,7 @@ export type ChatDepsInput = Pick<ChatDeps, "connection" | "commandApi" | "sessio
 export interface ChatExitValue extends CommandExitValue {
   readonly messages?: readonly AgentNS.Message[];
   readonly viewMode?: MessageViewMode;
+  readonly reconnectHost?: string;
 }
 
 export interface ChatScreenProps {
@@ -260,6 +261,26 @@ export function Chat(props: ChatScreenProps) {
   const initialViewMode = props.initialViewMode ?? "detailed";
   const [viewMode, setViewMode] = useState<MessageViewMode>(initialViewMode);
   const viewModeRef = useRef<MessageViewMode>(initialViewMode);
+
+  // 本机宿主进程没了或换了地址：交回上层重新 ensureHost 再重连（远端模式没有 watchLost，不走上层重连）
+  useEffect(() => {
+    const watchLost = deps.connection.watchLost;
+    if (watchLost === undefined || props.bootError !== undefined) return;
+    let stopped = false;
+    const stop = watchLost(() => {
+      if (stopped) return;
+      stopped = true;
+      exit({
+        reconnectHost: "lost",
+        sessionId: sessionRef.current?.sessionId,
+        viewMode: viewModeRef.current,
+      });
+    });
+    return () => {
+      stopped = true;
+      stop();
+    };
+  }, [deps.connection, props.bootError, exit]);
   const toggleViewMode = (): MessageViewMode => {
     const next: MessageViewMode = viewModeRef.current === "brief" ? "detailed" : "brief";
     viewModeRef.current = next;

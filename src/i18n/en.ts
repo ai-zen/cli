@@ -537,6 +537,10 @@ export const en: Record<string, string> = {
     'Session "{id}" no longer exists (it was deleted): cannot read its workspace',
   "session.disconnected":
     "The connection to the host is gone; it will not receive any further updates",
+  "host.reconnect.localOnly":
+    "Only a local host can reconnect automatically: a remote address must be reconnected manually",
+  "host.reconnect.failed": "Cannot reconnect to the host: {error}",
+  "host.reconnected": "Reconnected to the host and restored this session",
   "sessions.noCurrent": "There is no current session: enter a session before creating a new one",
   "sessions.noWorkspaceOnSession":
     'Session "{id}" has no workspace (that field is empty), so a new session cannot be created',

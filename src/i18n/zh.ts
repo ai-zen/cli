@@ -489,6 +489,9 @@ export const zh: Record<string, string> = {
   "session.subscribeClosed": "无法订阅会话「{id}」：宿主在订阅完成前已关闭该流",
   "session.goneNoWorkspace": "会话「{id}」已不存在（已被删除）：无法读取工作区",
   "session.disconnected": "与宿主的连接已断开，该连接将不再接收任何更新",
+  "host.reconnect.localOnly": "只有本机宿主支持自动重连：远端地址需要手动重新连接",
+  "host.reconnect.failed": "无法重新连接宿主：{error}",
+  "host.reconnected": "已重新连接宿主并恢复当前会话",
   "sessions.noCurrent": "当前没有会话：新建会话前需要先进入一个会话",
   "sessions.noWorkspaceOnSession": "会话「{id}」没有关联工作区（该字段为空），无法新建会话",
   "sessions.noWorkspaceChosen":
