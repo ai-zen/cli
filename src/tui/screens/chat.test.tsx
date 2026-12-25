@@ -2174,6 +2174,62 @@ describe("AI 占位：发送即出现，真实消息接上", () => {
     unmount();
   });
 
+  it("中断后再次发送：被中断的空 assistant 被移除也不出两个 AI 占位", async () => {
+    const rig = makeRig();
+    const { stdin, lastFrame, unmount } = mountChat({ rig });
+    await submit(stdin, lastFrame, "你好");
+    rig.emit({ sessionUpdate: "state_update", state: "running" });
+    rig.emit({
+      sessionUpdate: "user_message",
+      message: { id: "u1", createdAt: 1, role: AgentNS.Role.User, content: "你好" },
+    });
+    rig.emit({
+      sessionUpdate: "agent_message",
+      message: {
+        id: "a1",
+        createdAt: 2,
+        role: AgentNS.Role.Assistant,
+        status: AgentNS.MessageStatus.Pending,
+      },
+    });
+    rig.emit({ sessionUpdate: "_request_open", messageId: "a1" });
+    await waitFor(() => (lastFrame() ?? "").includes(pendingPhase()));
+    rig.emit({
+      sessionUpdate: "agent_message",
+      message: {
+        id: "a1",
+        createdAt: 2,
+        role: AgentNS.Role.Assistant,
+        status: AgentNS.MessageStatus.Aborted,
+      },
+    });
+    rig.emit({ sessionUpdate: "state_update", state: "idle" });
+    await waitFor(() => !(lastFrame() ?? "").includes(pendingPhase()));
+    await submit(stdin, lastFrame, "再来");
+    rig.emit({ sessionUpdate: "state_update", state: "running" });
+    rig.emit({ sessionUpdate: "_message_removed", messageId: "a1", removed: 1 });
+    rig.emit({
+      sessionUpdate: "user_message",
+      message: { id: "u2", createdAt: 3, role: AgentNS.Role.User, content: "再来" },
+    });
+    rig.emit({
+      sessionUpdate: "agent_message",
+      message: {
+        id: "a2",
+        createdAt: 4,
+        role: AgentNS.Role.Assistant,
+        status: AgentNS.MessageStatus.Pending,
+      },
+    });
+    rig.emit({ sessionUpdate: "_request_open", messageId: "a2" });
+    await waitFor(() => (lastFrame() ?? "").includes(pendingPhase()));
+    const frame = lastFrame() ?? "";
+    expect(countOf(frame, t("msg.aiHeader"))).toBe(1);
+    expect(countOf(frame, pendingPhase())).toBe(2);
+    expect(countOf(frame, t("msg.pendingReply"))).toBe(0);
+    unmount();
+  });
+
   it("投递被拒：AI 占位当场撤下，不留僵尸", async () => {
     const rig = makeRig({
       reply: (procedure) => {

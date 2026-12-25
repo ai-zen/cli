@@ -211,7 +211,9 @@ export function Chat(props: ChatScreenProps) {
   const handoffSince = session?.handoffSince ?? null;
   const handingOff = handoffSince !== null;
   const messages = session?.messages ?? [];
-  const assistantCount = messages.filter((m) => m.role === AgentNS.Role.Assistant).length;
+  const assistantIds = messages
+    .filter((m) => m.role === AgentNS.Role.Assistant)
+    .map((m) => m.id ?? "");
   const [bootError, setBootError] = useState<string | null>(props.bootError ?? null);
   const [ready, setReady] = useState(false);
   const { viewTop, layoutRef, scrollByPage, scrollByLine, scrollByWheel, scrollToBottom } =
@@ -231,12 +233,14 @@ export function Chat(props: ChatScreenProps) {
     images?: readonly ClipboardImage[];
   } | null>(null);
   const [pendingAssistant, setPendingAssistant] = useState<{
-    base: number;
+    base: readonly string[];
     armed: boolean;
   } | null>(null);
+  const hasNewAssistant =
+    pendingAssistant !== null && assistantIds.some((id) => !pendingAssistant.base.includes(id));
   useEffect(() => {
     if (pendingAssistant === null) return;
-    if (handingOff || state === null || assistantCount > pendingAssistant.base) {
+    if (handingOff || state === null || hasNewAssistant) {
       setPendingAssistant(null);
       return;
     }
@@ -247,7 +251,7 @@ export function Chat(props: ChatScreenProps) {
       return;
     }
     if (pendingAssistant.armed && state === "idle") setPendingAssistant(null);
-  }, [pendingAssistant, handingOff, state, assistantCount]);
+  }, [pendingAssistant, handingOff, state, hasNewAssistant]);
   const [pastedImages, setPastedImages] = useState<readonly ClipboardImage[]>([]);
   const [restoredAssetIds, setRestoredAssetIds] = useState<readonly string[]>(
     () => props.initialAssetIds ?? [],
@@ -624,7 +628,7 @@ export function Chat(props: ChatScreenProps) {
     setRestoredAssetIds([]);
     if (ownsWorking) {
       setPendingUser({ text: trimmed, base, images });
-      setPendingAssistant({ base: assistantCount, armed: false });
+      setPendingAssistant({ base: assistantIds, armed: false });
     }
     const current = sessionRef.current!;
     const paused = current.outputPaused === true;
@@ -1112,7 +1116,7 @@ export function Chat(props: ChatScreenProps) {
   const showPending = pendingUser != null && userCount <= pendingUser.base;
   const showPendingAssistant =
     pendingAssistant != null &&
-    assistantCount <= pendingAssistant.base &&
+    !hasNewAssistant &&
     !handingOff &&
     !(pendingAssistant.armed && (state === "idle" || state === null));
 
