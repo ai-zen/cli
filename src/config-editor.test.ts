@@ -236,7 +236,7 @@ describe("权限策略的文本往返", () => {
 
   it("summarizePermissions 概览已配置的维度", () => {
     expect(summarizePermissions(permissionsOf())).toBe("1 维（tools）");
-    expect(summarizePermissions(null)).toBe("（未设置）");
+    expect(summarizePermissions(null)).toBe("全部不允许（未设置）");
   });
 
   it("patchPermission 可写可删，且不改动入参", () => {

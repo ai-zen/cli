@@ -487,7 +487,7 @@ export function createFieldBuilders(deps: FieldBuilderDeps): FieldBuilders {
       key: dim,
       label: t(PERMISSION_DIMENSION_LABEL_KEY[dim]),
       kind: "text" as const,
-      value: formatAgentPermission(agent.permissions, dim) || t("common.unset"),
+      value: formatAgentPermission(agent.permissions, dim) || t("common.permissionsDeniedAll"),
       initial: formatAgentPermission(agent.permissions, dim),
       confirm,
       commit: (raw: string) => {

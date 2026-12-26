@@ -40,6 +40,7 @@ export const en: Record<string, string> = {
   "field.permissions": "Permissions",
   "field.enabled": "Enabled",
   "common.unset": "(not set)",
+  "common.permissionsDeniedAll": "All denied (not set)",
   "common.disabledInParens": "No (disabled)",
   "common.transportStdio": "stdio (local subprocess)",
   "common.transportMode": "Transport type",
@@ -175,7 +176,8 @@ export const en: Record<string, string> = {
   "wiz.agent.moveHint": "↑ ↓ move · Enter edit/toggle/open",
   "wiz.agent.deleteAction": "Delete {kind}",
   "wiz.agent.subscreenTitle": "◆ {kind} · {id} · {label}",
-  "wiz.agent.permHint": "Format: allow: a, b or deny: x (comma-separated; empty clears it)",
+  "wiz.agent.permHint":
+    "Format: allow: a, b or deny: x (comma-separated; empty clears that dimension, which then denies everything in it)",
   "wiz.agent.permMoveHint": "↑ ↓ move · Enter edit · Esc back",
   "wiz.agent.newTitle": "New {kind} · name",
   "wiz.agent.newDesc":
@@ -279,6 +281,8 @@ export const en: Record<string, string> = {
   "wiz.agent.thinkingLine": "reasoning levels {levels}",
   "wiz.agent.thinkingFixed": "Reasoning effort: {state} (this model supports a single level)",
   "wiz.agent.newPromptNote": 'The prompt starts empty — fill in "System prompt" after creating it',
+  "wiz.agent.newPermissionNote":
+    'Permissions start as allow-all; narrow them under "Permissions" after creating it',
   "wiz.agent.editorSubtitle":
     "Enter opens the system editor ($EDITOR / notepad); saving writes the file",
   "wiz.agentThinkingUpdated": "Agent {id}: reasoning effort → {level}",

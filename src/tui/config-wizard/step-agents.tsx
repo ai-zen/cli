@@ -301,6 +301,7 @@ export function renderAgentsStep(ctx: WizardContext): ReactNode {
           t("wiz.agent.newDesc", { example: "Coder" }),
           t("wiz.agent.newDescAgent"),
           t("wiz.agent.newPromptNote"),
+          t("wiz.agent.newPermissionNote"),
         ]}
         error={error}
         hints={[
@@ -325,6 +326,11 @@ export function renderAgentsStep(ctx: WizardContext): ReactNode {
                 name,
                 messages: [Message.System("")],
                 tokenThresholds: thresholdsFor(config, config.defaultModel),
+                permissions: {
+                  tools: { allow: ["*"] },
+                  skills: { allow: ["*"] },
+                  mcps: { allow: ["*"] },
+                },
               },
               t("wiz.agent.created", { kind: "Agent", name, id }),
             );

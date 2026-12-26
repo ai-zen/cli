@@ -1455,11 +1455,21 @@ describe("Agent", () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]!.method).toBe("agents.create");
     const params = calls[0]!.params as {
-      agent: { id: string; name: string; messages: { role: string }[] };
+      agent: {
+        id: string;
+        name: string;
+        messages: { role: string }[];
+        permissions: Record<string, unknown>;
+      };
     };
     expect(params.agent.id).toBe("coder");
     expect(params.agent.name).toBe("Coder");
     expect(params.agent.messages[0]!.role).toBe("system");
+    expect(params.agent.permissions).toEqual({
+      tools: { allow: ["*"] },
+      skills: { allow: ["*"] },
+      mcps: { allow: ["*"] },
+    });
     unmount();
   });
 

@@ -278,7 +278,7 @@ export function formatAgentPermission(
 
 export function summarizePermissions(permissions: AgentDefinition["permissions"] | null): string {
   const set = PERMISSION_DIMENSIONS.filter((dim) => permissions?.[dim]);
-  if (set.length === 0) return t("common.unset");
+  if (set.length === 0) return t("common.permissionsDeniedAll");
   return t("common.permissionSummary", { n: set.length, dims: set.join(", ") });
 }
 
