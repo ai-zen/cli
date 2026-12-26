@@ -125,6 +125,7 @@ const makeConfig = (): AppConfig => ({
   maxToolOutput: 32768,
   abortedStrategy: "keep",
   viewMode: "detailed",
+  bellOnIdle: true,
 });
 
 const makeAgents = (): AgentDefinition[] => [

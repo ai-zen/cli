@@ -6,6 +6,7 @@ import {
   useApp,
   useCursor,
   useInput,
+  useStdin,
   useWindowSize,
   type DOMElement,
 } from "ink";
@@ -35,7 +36,7 @@ import { failureText } from "../../failure.js";
 import { clearSessionNotices } from "../../pending-notices.js";
 import { phaseLine, type PhaseFacts } from "../../session-phase.js";
 import { SessionRateSampler, sessionStatusOf } from "../../session-status.js";
-import type { ChatSession, FileEntry } from "../../session.js";
+import type { ChatSession, FileEntry, SessionState } from "../../session.js";
 import type { SessionRegistry, SessionSink } from "../../sessions-registry.js";
 import { rememberWorkspace, workspaceHost } from "../../workspace.js";
 import type { HostHandles, SessionMirrorSnapshot } from "../../server-client/index.js";
@@ -56,6 +57,7 @@ import {
   type ClipboardImage,
 } from "../../clipboard.js";
 import { normalizePastedText, PasteAssembler } from "../paste.js";
+import { BELL_IDLE_MS, ringBell } from "../bell.js";
 import { extractMention, mentionInsertText, rankPaths } from "../mention.js";
 import { userDrafts } from "../chat-history.js";
 import { chatInputWidth, inputWindow } from "./input.js";
@@ -101,6 +103,7 @@ export interface ChatDeps {
   readClipboardText: typeof readClipboardText;
   openPath: (file: string) => Promise<OpenFileResult>;
   writeTempImage: (base64: string, mime: string) => Promise<string>;
+  ringBell: () => void;
 }
 
 export type ChatDepsInput = Pick<ChatDeps, "connection" | "commandApi" | "sessions" | "logger"> &
@@ -183,12 +186,14 @@ export function Chat(props: ChatScreenProps) {
     readClipboardText,
     openPath: (file) => openFileWithSystemApp(file),
     writeTempImage: (base64, mime) => writeTempImageFile(base64, mime),
+    ringBell: () => ringBell(),
     ...props.deps,
   };
   const commandModules: readonly string[] = deps.connection.modules;
 
   const { exit, suspendTerminal } = useApp();
   const { setCursorPosition } = useCursor();
+  const { stdin } = useStdin();
   const { columns, rows } = useWindowSize();
 
   const {
@@ -303,6 +308,30 @@ export function Chat(props: ChatScreenProps) {
 
   const [appConfig, setAppConfig] = useState<AppConfig | null>(null);
   const [agentDefinition, setAgentDefinition] = useState<AgentDefinition | undefined>(undefined);
+
+  const lastInputAtRef = useRef(Date.now());
+  useEffect(() => {
+    const markInput = (): void => {
+      lastInputAtRef.current = Date.now();
+    };
+    stdin.on("data", markInput);
+    return () => {
+      stdin.off("data", markInput);
+    };
+  }, [stdin]);
+  const bellOnIdleRef = useRef(true);
+  bellOnIdleRef.current = appConfig?.bellOnIdle ?? true;
+  const ringIfIdle = (): void => {
+    if (!bellOnIdleRef.current) return;
+    if (Date.now() - lastInputAtRef.current < BELL_IDLE_MS) return;
+    deps.ringBell();
+  };
+  const previousStateRef = useRef<SessionState | null>(null);
+  useEffect(() => {
+    const previous = previousStateRef.current;
+    previousStateRef.current = state;
+    if (state === "idle" && (previous === "working" || previous === "pending")) ringIfIdle();
+  }, [state]);
 
   const readConfig = async (agentId: string | null): Promise<AppConfig> => {
     const parsed = await readSettingsConfig(deps.connection.client);
@@ -848,6 +877,7 @@ export function Chat(props: ChatScreenProps) {
     const next = forms.find((form) => !presentedForms.current.has(form.id));
     if (next === undefined) return;
     presentedForms.current.add(next.id);
+    ringIfIdle();
     const current = sessionRef.current;
     if (current === null) return;
     void (async () => {

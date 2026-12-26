@@ -116,6 +116,7 @@ function PREFERENCES() {
     defaultMigrationModel: null,
     namingModel: null,
     viewMode: "detailed",
+    bellOnIdle: true,
   } as const;
 }
 

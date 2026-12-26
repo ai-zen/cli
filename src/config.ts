@@ -89,6 +89,7 @@ export interface Preferences {
   defaultMigrationModel: string | null;
   namingModel: string | null;
   viewMode: ViewMode;
+  bellOnIdle: boolean;
 }
 
 export type AppConfig = ConfigDocument & Preferences;

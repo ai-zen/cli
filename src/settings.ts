@@ -75,6 +75,11 @@ export function preferencesOf(rows: readonly SettingCell[]): Preferences {
     if (typeof value !== "string") throw wrong(key, "an id or null", value);
     return value === "" ? null : value;
   };
+  const bellOnIdleOf = (): boolean => {
+    const row = at.get("bellOnIdle");
+    if (row === undefined) return true;
+    return bool(row.value, "bellOnIdle");
+  };
   return {
     language: text("language"),
     autoTitle: bool(rowOf("autoTitle").value, "autoTitle"),
@@ -86,6 +91,7 @@ export function preferencesOf(rows: readonly SettingCell[]): Preferences {
     defaultMigrationModel: idOf("defaultMigrationModel"),
     namingModel: idOf("namingModel"),
     viewMode: viewModeOf(),
+    bellOnIdle: bellOnIdleOf(),
   };
 }
 

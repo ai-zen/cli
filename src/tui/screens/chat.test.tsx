@@ -2568,3 +2568,101 @@ describe("本机宿主断了：请上级重新 ensureHost 并重连", () => {
     unmount();
   });
 });
+
+describe("空闲响铃（bellOnIdle）", () => {
+  const form = (): FakeFormRow =>
+    ({
+      id: "q1",
+      sessionId: "sess-1",
+      message: "要交接吗？",
+      requestedSchema: { type: "object", properties: {} },
+      blocking: true,
+      buttons: [],
+      createdAt: 1,
+    }) as unknown as FakeFormRow;
+
+  function clockSkew() {
+    const realNow = Date.now.bind(Date);
+    let skew = 0;
+    vi.spyOn(Date, "now").mockImplementation(() => realNow() + skew);
+    return { advance: (ms: number) => (skew += ms) };
+  }
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it("忙完且已十秒没按键：响一声；回到忙碌再忙完还能再响", async () => {
+    const clock = clockSkew();
+    const ringBell = vi.fn();
+    const rig = makeRig();
+    const { lastFrame, unmount } = mountChat({ rig, deps: { ringBell } });
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
+    expect(ringBell).not.toHaveBeenCalled();
+
+    rig.emit({ sessionUpdate: "state_update", state: "running" });
+    await waitFor(() => (lastFrame() ?? "").includes(t("input.hint.working")));
+    clock.advance(10_000);
+    rig.emit({ sessionUpdate: "state_update", state: "idle" });
+    await waitFor(() => ringBell.mock.calls.length === 1);
+    expect(ringBell).toHaveBeenCalledTimes(1);
+
+    rig.emit({ sessionUpdate: "state_update", state: "running" });
+    await waitFor(() => (lastFrame() ?? "").includes(t("input.hint.working")));
+    clock.advance(10_000);
+    rig.emit({ sessionUpdate: "state_update", state: "idle" });
+    await waitFor(() => ringBell.mock.calls.length === 2);
+    unmount();
+  });
+
+  it("刚按过键（不到十秒）：不响", async () => {
+    clockSkew();
+    const ringBell = vi.fn();
+    const rig = makeRig();
+    const { stdin, lastFrame, unmount } = mountChat({ rig, deps: { ringBell } });
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
+
+    rig.emit({ sessionUpdate: "state_update", state: "running" });
+    await waitFor(() => (lastFrame() ?? "").includes(t("input.hint.working")));
+    stdin.write("a");
+    await waitUntilRenderFlush();
+    rig.emit({ sessionUpdate: "state_update", state: "idle" });
+    await waitFor(() => (lastFrame() ?? "").includes(t("input.hint.ready")));
+    await waitUntilRenderFlush();
+    expect(ringBell).not.toHaveBeenCalled();
+    unmount();
+  });
+
+  it("设置 bellOnIdle 关着：再闲也不响", async () => {
+    const clock = clockSkew();
+    const ringBell = vi.fn();
+    const rig = makeRig({
+      settings: { defaultModel: MODEL_ID, defaultAgent: "default", bellOnIdle: false },
+    });
+    const { lastFrame, unmount } = mountChat({ rig, deps: { ringBell } });
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
+
+    rig.emit({ sessionUpdate: "state_update", state: "running" });
+    await waitFor(() => (lastFrame() ?? "").includes(t("input.hint.working")));
+    clock.advance(30_000);
+    rig.emit({ sessionUpdate: "state_update", state: "idle" });
+    await waitFor(() => (lastFrame() ?? "").includes(t("input.hint.ready")));
+    await waitUntilRenderFlush();
+    expect(ringBell).not.toHaveBeenCalled();
+    unmount();
+  });
+
+  it("宿主出表要作答、且已十秒没按键：响一声", async () => {
+    const clock = clockSkew();
+    const ringBell = vi.fn();
+    const rig = makeRig();
+    const { lastFrame, unmount } = mountChat({ rig, deps: { ringBell } });
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
+
+    rig.emit({ sessionUpdate: "state_update", state: "running" });
+    await waitFor(() => (lastFrame() ?? "").includes(t("input.hint.working")));
+    clock.advance(10_000);
+    rig.emit({ sessionUpdate: "_form", forms: [form()] });
+    await waitFor(() => ringBell.mock.calls.length === 1);
+    expect(ringBell).toHaveBeenCalledTimes(1);
+    unmount();
+  });
+});

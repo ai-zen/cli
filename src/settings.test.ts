@@ -4,8 +4,8 @@ import { appliedRows, settingRows } from "./test-support/settings.js";
 
 const ROWS = settingRows();
 
-describe("preferencesOf：settings.get 那张表 → 十一格", () => {
-  it("读得出一整份十格：每一格取的是那一行的 value", () => {
+describe("preferencesOf：settings.get 那张表 → 十二格", () => {
+  it("读得出一整份十二格：每一格取的是那一行的 value", () => {
     const rows = settingRows({
       language: "zh",
       autoTitle: false,
@@ -17,6 +17,7 @@ describe("preferencesOf：settings.get 那张表 → 十一格", () => {
       defaultMigrationModel: "m2",
       namingModel: "m3",
       viewMode: "brief",
+      bellOnIdle: false,
     });
 
     expect(preferencesOf(rows)).toEqual({
@@ -30,6 +31,7 @@ describe("preferencesOf：settings.get 那张表 → 十一格", () => {
       defaultMigrationModel: "m2",
       namingModel: "m3",
       viewMode: "brief",
+      bellOnIdle: false,
     });
   });
 
@@ -76,6 +78,16 @@ describe("preferencesOf：settings.get 那张表 → 十一格", () => {
     );
     expect(() => preferencesOf(wrongType)).toThrow(/viewMode/);
     expect(() => preferencesOf(settingRows({ viewMode: "nope" }))).toThrow(/viewMode/);
+  });
+
+  it("bellOnIdle 那一格：旧宿主没这一行按 true 读；值不是布尔仍点名抛", () => {
+    const oldHost = settingRows().filter((row) => row.key !== "bellOnIdle");
+    expect(preferencesOf(oldHost).bellOnIdle).toBe(true);
+    expect(preferencesOf(settingRows({ bellOnIdle: false })).bellOnIdle).toBe(false);
+    const wrongType = settingRows().map((row) =>
+      row.key === "bellOnIdle" ? { ...row, value: 1 } : row,
+    );
+    expect(() => preferencesOf(wrongType)).toThrow(/bellOnIdle/);
   });
 });
 

@@ -35,6 +35,7 @@ const CONFIG: AppConfig = {
   defaultMigrationModel: null,
   namingModel: null,
   viewMode: "detailed",
+  bellOnIdle: true,
 };
 
 const definitionOf = (overrides: Partial<AgentDefinition> = {}): AgentDefinition => ({

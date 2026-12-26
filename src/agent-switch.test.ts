@@ -39,6 +39,7 @@ function configOf(overrides: Partial<AppConfig> = {}): AppConfig {
     defaultMigrationModel: null,
     namingModel: null,
     viewMode: "detailed",
+    bellOnIdle: true,
     ...overrides,
   };
 }
