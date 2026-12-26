@@ -25,6 +25,7 @@ Therefore `ai "…" > answer.txt` produces a clean result with no diagnostics mi
 ```bash
 ai "what does this error mean"              # one-shot call: belongs to no session, not written to the database, not listed among sessions
 ai -p "what does this error mean"           # explicit form of the same instruction (-p / --print; use the full name in scripts)
+cat error.log | ai "what is the root cause" # pass content through a pipe; the argument is the instruction
 ai --save "format this configuration as yaml"   # saved as a regular session: create the record, wake it, send, then follow until completion
 ```
 

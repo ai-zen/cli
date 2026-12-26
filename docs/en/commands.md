@@ -2,6 +2,22 @@
 
 Enter `/` to open the candidate menu and `/help` to list all commands (grouped into session, run control, configuration and models, and other, each with its usage); `/help <command>` shows the usage, description and attributes of one command. Commands are handled by the client: the host provides only a method table and does not recognize command names such as `/back` or `/pin`. `/mcp`, `/handoff`, `/migrate` and `/upgrade` appear in the command list only when the host provides the corresponding capability (`mcp` / `handoff` / `upgrades`).
 
+## Common tasks
+
+```text
+/model glm-5.3            # switch the model (this session only)
+/think high               # raise the thinking effort (this session only)
+/low check the edge cases once more   # queue at low priority: taken after the current answer finishes
+/back                     # take back the last message, edit and resend
+```
+
+```text
+/sessions                 # switch to another session (sub-sessions are listed too)
+/ws                       # switch or create a workspace
+/rename refactoring plan  # rename the current session
+/kill                     # terminate the Agent, keeping the session and its history
+```
+
 ## Sessions
 
 | Command | Effect |
@@ -86,6 +102,8 @@ The `/agent` command and the "agent definition" scope of `/model` serve differen
 After adding files to a capability directory or modifying `mcp.json`, run `/reload` to make them take effect. Automatic refresh on the host side is controlled by `autoRefreshTools`; when it is `off`, only this command can make new capabilities take effect.
 
 `/version` prints the CLI, host, and host-side SDK and Core versions on one line. The last three come from the host's handshake reply (`versions` of `host.initialize`) and represent the **versions actually running on that machine**; a remote host may run packages different from those built into the client. When they cannot be obtained from the host, they are displayed as `unknown` rather than being replaced by the client's built-in versions.
+
+`/editor` opens an external editor on a temporary file (taken from `$EDITOR`, then `$VISUAL`; when neither is set, `notepad` on Windows and `vi` on other platforms). After you save and quit, the file's content is placed into the input box. `/form` shows every type of form field, for checking rendering and key bindings only.
 
 ## Command attributes
 

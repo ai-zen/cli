@@ -1,7 +1,5 @@
 # Troubleshooting
 
-This page describes how to diagnose the situations most often encountered when connecting to a host, interpreting interface notices, resolving refused commands, refreshing capabilities, handling unresponsive keys, reviewing logs and upgrading the host.
-
 ## Cannot connect to the host
 
 The client looks for a host in a fixed order. You can use the following steps to determine how far the connection has progressed:
@@ -17,14 +15,18 @@ When item 1 or 2 names a host, the client contacts only that host (it does not r
 Diagnostic steps:
 
 ```bash
-ai --server-status                 # print the host status; does not start a host or open the interface
+ai --server-status                 # print the host status (JSON); does not start a host or open the interface
 cat <data root>/v2/run/host.json   # view the currently serving host: address, port, process ID
 ls -l <data root>/v2/run/token     # check whether the local credential exists
 ```
 
-`--server-status` returns 0 when the host is running and 1 when it is not, so it can be used directly in scripts. It only examines the address specified by `--server` / `AI_ZEN_SERVER_URL` and the **local** discovery file; it does not read the remote host recorded in `connection.json`. To query a remote host, pass `--server <url>` as well. If the process recorded in `host.json` no longer exists (for example, it was terminated with `kill -9` or the machine restarted), the file may be left behind: you can delete the file, or start the host, which overwrites it with new content.
+`--server-status` returns 0 when the host is running and 1 when it is not, so it can be used directly in scripts. While running it prints `running`, `endpoint` and `host` (the versions of the host, the SDK and Core); otherwise it prints `reason`. The command only examines the address specified by `--server` / `AI_ZEN_SERVER_URL` and the **local** discovery file; it does not read the remote host recorded in `connection.json`. To query a remote host, pass `--server <url>` as well. If the process recorded in `host.json` no longer exists (for example, it was terminated with `kill -9` or the machine restarted), the file may be left behind: you can delete the file, or start the host, which overwrites it with new content.
 
 When a remote host cannot be reached, check the following three items in order: the address's protocol prefix (when omitted, it is treated as `ws://`), whether the host was started with `--public` (a host listening only on the loopback address cannot be reached externally), and whether a credential has been generated on that machine with `token create`.
+
+## The first-run setup appears on start
+
+The first-run setup appears when the host has no usable model or API key: choose a provider (the list comes from the endpoints registered on the host; pick "New endpoint" when nothing is available) and enter its key, and you enter the chat after saving. Pressing `Esc` abandons the setup and the program exits; complete it later with `/config` at any time. If you have already entered a key but the setup still appears, check in `/config` under Endpoints that the key was saved and that the target model is bound to an endpoint.
 
 ## Interface notices
 
