@@ -1282,7 +1282,15 @@ const cmdDelete: CommandHandler = async ({ session, client, push, pick, exit, dr
   );
 };
 
-const cmdKill: CommandHandler = async ({ session, client, liveSessions, push, args, pick }) => {
+const cmdKill: CommandHandler = async ({
+  session,
+  client,
+  liveSessions,
+  push,
+  args,
+  pick,
+  dropSession,
+}) => {
   const typed = args.join(" ").trim();
   let target: KillCandidate;
   if (typed === "") {
@@ -1313,6 +1321,8 @@ const cmdKill: CommandHandler = async ({ session, client, liveSessions, push, ar
   }
 
   await client.session.close.mutate({ sessionId: target.id });
+  // 关掉的会话不再由本客户端看着：留着订阅会在流报 session-missing 时被重连自动唤醒
+  dropSession(target.id);
   push(t("cmd.kill.done", { name: target.name }));
 };
 

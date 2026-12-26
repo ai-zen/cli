@@ -2752,6 +2752,7 @@ describe("/kill：先摆代价、再关那一段、不换屏", () => {
     expect(calls).toEqual([
       { method: "session.close", verb: "mutate", params: { sessionId: "sess-1" } },
     ]);
+    expect(host.dropSession).toHaveBeenCalledWith("sess-1");
     expect(session.remove).not.toHaveBeenCalled();
     expect(host.exit).not.toHaveBeenCalled();
     expect(notices.at(-1)).toEqual({
@@ -2767,6 +2768,7 @@ describe("/kill：先摆代价、再关那一段、不换屏", () => {
     await runCommand("kill", "/kill", host);
 
     expect(calls).toEqual([]);
+    expect(host.dropSession).not.toHaveBeenCalled();
     expect(notices.at(-1)).toEqual({ text: t("cmd.kill.cancelled"), tone: "info" });
   });
 
@@ -2788,6 +2790,7 @@ describe("/kill：先摆代价、再关那一段、不换屏", () => {
     expect(calls.filter((call) => call.verb === "mutate")).toEqual([
       { method: "session.close", verb: "mutate", params: { sessionId: "kill-me-001" } },
     ]);
+    expect(host.dropSession).toHaveBeenCalledWith("kill-me-001");
   });
 
   it("带名字也认，代价从 `session.open` 那份快照里现数（本进程没挂着那一段）", async () => {
