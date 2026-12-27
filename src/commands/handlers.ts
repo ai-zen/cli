@@ -177,7 +177,7 @@ export async function moveAfterGone(host: GoneHost, after: AfterGone): Promise<v
 }
 
 const cmdLoad: CommandHandler = async ({ session, client, push, args, exit, pick }) => {
-  const allWorkspaces = args.some((arg) => arg === "--all" || arg === "-a");
+  const allWorkspaces = args[0]?.toLowerCase() === "a";
   const sessions = allWorkspaces
     ? await listSessionsEverywhere(client)
     : (await client.session.list.query({ workspaceId: rowOf(session).workspaceId })).sessions;
@@ -218,7 +218,7 @@ const cmdSessions: CommandHandler = async ({
 }) => {
   const currentId = session.sessionId;
   const currentWorkspaceId = rowOf(session).workspaceId;
-  const allWorkspaces = args.some((arg) => arg === "--all" || arg === "-a");
+  const allWorkspaces = args[0]?.toLowerCase() === "a";
   const live = new Map(liveSessions.map((item) => [item.sessionId, item]));
   const listed: SessionListRow[] = allWorkspaces
     ? (await sessionsWithWorkspace(client)).map((item) => ({

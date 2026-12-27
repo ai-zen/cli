@@ -639,7 +639,7 @@ describe("/sessions：列会话与切换", () => {
     expect(host.exit).not.toHaveBeenCalled();
   });
 
-  it("`--all` 也一样：当前那一段排在哪儿都默认压在它上面", async () => {
+  it("`a` 也一样：当前那一段排在哪儿都默认压在它上面", async () => {
     const { host } = createHost({
       routes: {
         "session.list": () => ({
@@ -652,7 +652,7 @@ describe("/sessions：列会话与切换", () => {
     });
     const seen = capturePick(host, null);
 
-    await runCommand("sessions", "/sessions --all", host);
+    await runCommand("sessions", "/sessions a", host);
 
     expect(seen.options).toEqual({ initialValue: "sess-1" });
   });
@@ -676,7 +676,7 @@ describe("/sessions：列会话与切换", () => {
     expect(seen.values).not.toContain(seen.options?.initialValue);
   });
 
-  it("`--all` / `-a`：一次不带项目的 `session.list` + 一次 `workspace.list`（只为取项目名），顺序照宿主给的", async () => {
+  it("`a`：一次不带项目的 `session.list` + 一次 `workspace.list`（只为取项目名），顺序照宿主给的", async () => {
     const { host, calls } = createHost({
       routes: {
         "session.list": () => ({
@@ -695,7 +695,7 @@ describe("/sessions：列会话与切换", () => {
     });
     const seen = capturePick(host, null);
 
-    await runCommand("sessions", "/sessions --all", host);
+    await runCommand("sessions", "/sessions a", host);
 
     expect(calls.map((call) => `${call.method}:${JSON.stringify(call.params)}`)).toEqual([
       "session.list:{}",
@@ -756,7 +756,7 @@ describe("/sessions：列会话与切换", () => {
   it("一条都没有：给一句能照着做的话（项目里 / 整台宿主两种口径）", async () => {
     for (const [raw, key] of [
       ["/sessions", "cmd.sessions.none"],
-      ["/sessions --all", "cmd.sessions.noneAll"],
+      ["/sessions a", "cmd.sessions.noneAll"],
     ] as const) {
       const { host, notices } = createHost({
         routes: { "session.list": () => ({ sessions: [] }) },
@@ -944,7 +944,7 @@ describe("/load：列表来自 session.list，选中后换会话", () => {
   });
 
   it("默认选中当前这一段：把当前会话的 id 作为 `initialValue` 交给选择器", async () => {
-    for (const raw of ["/load", "/load --all", "/load -a"]) {
+    for (const raw of ["/load", "/load a"]) {
       const { host } = createHost();
       const seen = capturePick(host, "sess-1");
 
@@ -973,7 +973,7 @@ describe("/load：列表来自 session.list，选中后换会话", () => {
     expect(seen.values).not.toContain(seen.options?.initialValue);
   });
 
-  it("`--all` / `-a`：一次不带项目的 `session.list` 就是全仓（宿主没有「全库列会话」这条口的年代过去了）", async () => {
+  it("`a`：一次不带项目的 `session.list` 就是全仓（宿主没有「全库列会话」这条口的年代过去了）", async () => {
     const { host, calls } = createHost({
       routes: {
         "session.list": () => ({
@@ -986,7 +986,7 @@ describe("/load：列表来自 session.list，选中后换会话", () => {
     });
     const seen = capturePick(host, null);
 
-    await runCommand("load", "/load --all", host);
+    await runCommand("load", "/load a", host);
 
     expect(calls.map((call) => `${call.method}:${JSON.stringify(call.params)}`)).toEqual([
       "session.list:{}",
@@ -997,7 +997,7 @@ describe("/load：列表来自 session.list，选中后换会话", () => {
     ]);
   });
 
-  it("`--all` 但宿主上一条会话也没有：同样报「还没有会话」，不弹选择器", async () => {
+  it("`a` 但宿主上一条会话也没有：同样报「还没有会话」，不弹选择器", async () => {
     const { host, notices } = createHost({
       routes: {
         "session.list": () => ({ sessions: [] }),
@@ -1006,13 +1006,13 @@ describe("/load：列表来自 session.list，选中后换会话", () => {
     });
     const seen = capturePick(host, null);
 
-    await runCommand("load", "/load --all", host);
+    await runCommand("load", "/load a", host);
 
     expect(seen.title).toBe("");
     expect(notices.at(-1)).toEqual({ text: t("cmd.load.none"), tone: "error" });
   });
 
-  it("不带 `--all` 时只看这一段自己的项目（一次 session.list，不问 workspace.list）", async () => {
+  it("不带 `a` 时只看这一段自己的项目（一次 session.list，不问 workspace.list）", async () => {
     const { host, calls } = createHost();
 
     await runCommand("load", "/load", host);
@@ -1075,14 +1075,14 @@ describe("/load：列表来自 session.list，选中后换会话", () => {
     expect(seen.title).toBe(t("cmd.load.titleReplacing"));
   });
 
-  it("`--all` 一样全量交上去，标题说清「所有工作区」", async () => {
+  it("`a` 一样全量交上去，标题说清「所有工作区」", async () => {
     const sessions = Array.from({ length: 60 }, (_, index) =>
       sessionView({ id: `s-${index}`, name: `会话 ${index}` }),
     );
     const { host } = createHost({ routes: { "session.list": () => ({ sessions }) } });
     const seen = capturePick(host, null);
 
-    await runCommand("load", "/load --all", host);
+    await runCommand("load", "/load a", host);
 
     expect(seen.values).toHaveLength(60);
     expect(seen.title).toBe(t("cmd.load.titleAll"));

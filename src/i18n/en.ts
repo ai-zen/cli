@@ -90,8 +90,8 @@ export const en: Record<string, string> = {
     "The image was retrieved, but no open command is available on this machine (tried {command}): the file is at {path}",
   "notice.imageOpenFailed":
     "The image could not be opened ({command} exited {code}): the file is at {path}",
-  "cmd.load.desc": "Open a saved session (--all: all workspaces)",
-  "cmd.sessions.desc": "List sessions and switch (--all crosses workspaces)",
+  "cmd.load.desc": "Open a saved session (a: all workspaces)",
+  "cmd.sessions.desc": "List sessions and switch (a crosses workspaces)",
   "cmd.ws.desc": "Workspace: list, pick, create, delete",
   "cmd.pin.desc": "Pin the current session, or unpin it",
   "cmd.new.desc": "Start a new session",
@@ -228,12 +228,12 @@ export const en: Record<string, string> = {
   "cmd.group.control": "Run control",
   "cmd.group.config": "Configuration and models",
   "cmd.group.other": "Other",
-  "cmd.load.syntax": "[--all]",
+  "cmd.load.syntax": "[a]",
   "cmd.load.help":
-    "--all lists and picks across all workspaces; without it only the current workspace's sessions are listed.",
-  "cmd.sessions.syntax": "[--all]",
+    "a lists and picks across all workspaces; without it only the current workspace's sessions are listed.",
+  "cmd.sessions.syntax": "[a]",
   "cmd.sessions.help":
-    "--all lists and switches across all workspaces; without it only the current workspace's sessions are listed.",
+    "a lists and switches across all workspaces; without it only the current workspace's sessions are listed.",
   "cmd.ws.syntax": "[new [path] | delete <name or ID>]",
   "cmd.ws.help":
     "Without arguments: open the workspace picker.\n/ws new [path]: create a workspace for that directory and switch to it (the current directory when no path is given).\n/ws delete <name or ID>: delete the workspace and the sessions under it; the directory contents are untouched.",

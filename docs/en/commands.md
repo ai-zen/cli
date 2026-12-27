@@ -23,8 +23,8 @@ Enter `/` to open the candidate menu and `/help` to list all commands (grouped i
 | Command | Effect |
 |---|---|
 | `/new` | Create a new session |
-| `/load` | Open a saved session; `--all` spans workspaces |
-| `/sessions` (`/ps`) | List sessions and switch between them; `--all` spans workspaces |
+| `/load` | Open a saved session; `a` spans workspaces |
+| `/sessions` (`/ps`) | List sessions and switch between them; `a` spans workspaces |
 | `/ws` | Workspaces: list, switch, create and delete |
 | `/pin` | Pin or unpin the current session |
 | `/rename <name>` (`/save`) | Rename the current session |
