@@ -17,8 +17,10 @@ class Stdout extends EventEmitter {
   readonly frames: string[] = [];
   private last: string | undefined;
   write = (frame: string, callback?: () => void): boolean => {
-    this.frames.push(frame);
-    this.last = frame;
+    if (frame !== "") {
+      this.frames.push(frame);
+      this.last = frame;
+    }
     callback?.();
     return true;
   };
@@ -29,8 +31,10 @@ class Stderr extends EventEmitter {
   readonly frames: string[] = [];
   private last: string | undefined;
   write = (frame: string, callback?: () => void): boolean => {
-    this.frames.push(frame);
-    this.last = frame;
+    if (frame !== "") {
+      this.frames.push(frame);
+      this.last = frame;
+    }
     callback?.();
     return true;
   };
