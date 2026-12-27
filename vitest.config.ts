@@ -10,7 +10,6 @@ export default defineConfig({
     // 改成并行会随机挂在等待上。真的宿主每条要 ~0.6s，超时给得比缺省宽。
     fileParallelism: false,
     pool: "forks",
-    poolOptions: { forks: { singleFork: true } },
     isolate: false,
     testTimeout: 60_000,
     hookTimeout: 60_000,

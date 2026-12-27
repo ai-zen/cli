@@ -16,9 +16,11 @@ class Stdout extends EventEmitter {
   }
   readonly frames: string[] = [];
   private last: string | undefined;
-  write = (frame: string): void => {
+  write = (frame: string, callback?: () => void): boolean => {
     this.frames.push(frame);
     this.last = frame;
+    callback?.();
+    return true;
   };
   lastFrame = (): string | undefined => this.last;
 }
@@ -26,36 +28,51 @@ class Stdout extends EventEmitter {
 class Stderr extends EventEmitter {
   readonly frames: string[] = [];
   private last: string | undefined;
-  write = (frame: string): void => {
+  write = (frame: string, callback?: () => void): boolean => {
     this.frames.push(frame);
     this.last = frame;
+    callback?.();
+    return true;
   };
   lastFrame = (): string | undefined => this.last;
 }
 
 class Stdin extends EventEmitter {
   isTTY: boolean;
-  data: string | null = null;
+  private readonly pending: string[] = [];
+  private flushScheduled = false;
   constructor(options: { isTTY?: boolean } = {}) {
     super();
     this.isTTY = options.isTTY ?? true;
   }
   write = (data: string): void => {
-    this.data = data;
-    this.emit("readable");
+    this.pending.push(data);
+    if (this.listenerCount("readable") > 0) {
+      this.emit("readable");
+      return;
+    }
     this.emit("data", data);
   };
+  addListener(event: string | symbol, listener: (...args: unknown[]) => void): this {
+    super.addListener(event, listener);
+    // Node 的 Readable 在挂上 readable 监听且还有未读数据时会立刻再广播一次；这里照做。
+    if (event === "readable" && this.pending.length > 0 && !this.flushScheduled) {
+      this.flushScheduled = true;
+      queueMicrotask(() => {
+        this.flushScheduled = false;
+        if (this.pending.length > 0 && this.listenerCount("readable") > 0)
+          this.emit("readable");
+      });
+    }
+    return this;
+  }
   setEncoding(): void {}
   setRawMode(): void {}
   resume(): void {}
   pause(): void {}
   ref(): void {}
   unref(): void {}
-  read = (): string | null => {
-    const { data } = this;
-    this.data = null;
-    return data;
-  };
+  read = (): string | null => this.pending.shift() ?? null;
 }
 
 export interface Rendered {
