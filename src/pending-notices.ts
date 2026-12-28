@@ -4,7 +4,7 @@ type NoticesCaller = Pick<HostHandles, "client">;
 
 export async function clearSessionNotices(
   host: NoticesCaller,
-  sessionId: string | undefined,
+  session_id: string | undefined,
 ): Promise<void> {
-  await host.client.notice.clear.mutate(sessionId === undefined ? {} : { sessionId });
+  await host.client.notice.clear.mutate(session_id === undefined ? {} : { session_id });
 }

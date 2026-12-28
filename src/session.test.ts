@@ -55,7 +55,7 @@ describe("会话动作层", () => {
   it("打开一段没唤醒的会话：行在、用户说过的话一条都没有、排队区空，之后投一句能收到回话", async () => {
     const bench = await makeBench([REPLY_TURN]);
     const host = await openOn(bench);
-    const { sessionId } = await createSession(host, bench.project);
+    const { session_id } = await createSession(host, bench.project);
 
     const launched = launchArgs(
       (JSON.parse(await readFile(pathsFor(bench.dataRoot).hostFile, "utf8")) as { pid: number })
@@ -66,7 +66,7 @@ describe("会话动作层", () => {
     expect(launched[2]).toBe("app");
     expect(launched).not.toContain(process.argv[1]);
 
-    const before = await host.client.session.open.query({ sessionId });
+    const before = await host.client.session.open.query({ session_id });
     expect(before.session.alive).toBe(false);
     expect(before.messages.map((message) => message.role)).toEqual(["system", "system"]);
     expect(before.messages[0]?.source).toEqual({ kind: "system", label: "助手定义" });
@@ -78,17 +78,17 @@ describe("会话动作层", () => {
     const snapshots: SessionMirrorSnapshot[] = [];
     const chat = await openChat(
       bench,
-      await ChatSession.open(host, sessionId, (s) => snapshots.push(s)),
+      await ChatSession.open(host, session_id, (s) => snapshots.push(s)),
     );
     try {
-      expect(chat.sessionId).toBe(sessionId);
-      expect(chat.snapshot.session?.id).toBe(sessionId);
+      expect(chat.session_id).toBe(session_id);
+      expect(chat.snapshot.session?.id).toBe(session_id);
       expect(chat.snapshot.messages.filter((message) => message.role !== "system")).toEqual([]);
       expect(chat.snapshot.inbox).toEqual([]);
       expect(chat.snapshot.alive).toBe(true);
 
       const receipt = await chat.send(USER_TEXT);
-      expect(receipt.sessionId).toBe(sessionId);
+      expect(receipt.session_id).toBe(session_id);
       await until(
         () => assistantOf(chat)?.status === "completed",
         "投进去之后等不到那一条定稿的回话",
@@ -107,24 +107,24 @@ describe("会话动作层", () => {
   it("投递与镜像：镜像里的消息与宿主的 history 逐条同 id，回执的 messageId 就是那条 user 消息", async () => {
     const bench = await makeBench([REPLY_TURN]);
     const host = await openOn(bench);
-    const { sessionId } = await createSession(host, bench.project);
-    const chat = await openChat(bench, await ChatSession.open(host, sessionId, () => {}));
+    const { session_id } = await createSession(host, bench.project);
+    const chat = await openChat(bench, await ChatSession.open(host, session_id, () => {}));
     try {
       const receipt = await chat.send(USER_TEXT);
       await until(() => assistantOf(chat)?.status === "completed", "等不到那一条定稿的回话");
 
-      const history = await host.client.session.history.query({ sessionId });
+      const history = await host.client.session.history.query({ session_id });
       expect(chat.snapshot.messages.map((message) => message.id)).toEqual(
         history.messages.map((message) => message.id),
       );
       expect(chat.snapshot.messages.find((message) => message.role === "user")?.id).toBe(
-        receipt.messageId,
+        receipt.message_id,
       );
       expect(
-        chat.snapshot.messages.find((message) => message.id === receipt.messageId)?.content,
+        chat.snapshot.messages.find((message) => message.id === receipt.message_id)?.content,
       ).toBe(USER_TEXT);
       expect(chat.snapshot.status).toEqual({ state: "idle", stopReason: "end_turn" });
-      expect(chat.snapshot.outputPaused).toBe(false);
+      expect(chat.snapshot.output_paused).toBe(false);
     } finally {
       chat.dispose();
     }
@@ -134,18 +134,18 @@ describe("会话动作层", () => {
     const bench = await makeBench([REPLY_TURN]);
     bench.fake.hold(true);
     const host = await openOn(bench);
-    const { sessionId } = await createSession(host, bench.project);
-    const chat = await openChat(bench, await ChatSession.open(host, sessionId, () => {}));
+    const { session_id } = await createSession(host, bench.project);
+    const chat = await openChat(bench, await ChatSession.open(host, session_id, () => {}));
     try {
       await chat.send("数一数");
-      await until(() => chat.status?.state === "running", "等不到这一轮跑起来");
+      await until(() => chat.status?.state === "working", "等不到这一轮跑起来");
       await until(() => bench.fake.requests.length === 1, "等不到那一条请求到端点");
       await chat.abort();
       await until(() => chat.status?.state === "idle", "等不到收尾那一片 idle");
 
       expect(chat.status).toEqual({ state: "idle", stopReason: "cancelled" });
       expect(assistantOf(chat)?.status).toBe("abort");
-      await until(() => chat.outputPaused === true, "等不到输出闸关上那一片");
+      await until(() => chat.output_paused === true, "等不到输出闸关上那一片");
     } finally {
       bench.fake.hold(false);
       chat.dispose();
@@ -155,12 +155,12 @@ describe("会话动作层", () => {
   it("两道闸：输出闸关着时投进去的那一句不跑，resumeInboxOutput 之后它才跑起来", async () => {
     const bench = await makeBench([REPLY_TURN]);
     const host = await openOn(bench);
-    const { sessionId } = await createSession(host, bench.project);
-    const chat = await openChat(bench, await ChatSession.open(host, sessionId, () => {}));
+    const { session_id } = await createSession(host, bench.project);
+    const chat = await openChat(bench, await ChatSession.open(host, session_id, () => {}));
     try {
-      await chat.gates({ outputPaused: true });
-      expect(chat.outputPaused).toBe(true);
-      expect(chat.inputPaused).toBe(false);
+      await chat.gates({ output_paused: true });
+      expect(chat.output_paused).toBe(true);
+      expect(chat.input_paused).toBe(false);
 
       await chat.send(USER_TEXT);
       await sleep(900);
@@ -169,7 +169,7 @@ describe("会话动作层", () => {
       expect(bench.fake.requests).toHaveLength(0);
 
       await chat.resumeInboxOutput();
-      expect(chat.outputPaused).toBe(false);
+      expect(chat.output_paused).toBe(false);
       await until(() => assistantOf(chat)?.status === "completed", "continue 之后等不到它跑起来");
       expect(assistantOf(chat)?.content).toBe(REPLY);
       expect(chat.snapshot.inbox).toEqual([]);
@@ -182,8 +182,8 @@ describe("会话动作层", () => {
   it("撤回：removed 是那一条起的条数、content 是那一条的正文原样，镜像里那几条按跨度摘掉", async () => {
     const bench = await makeBench([REPLY_TURN]);
     const host = await openOn(bench);
-    const { sessionId } = await createSession(host, bench.project);
-    const chat = await openChat(bench, await ChatSession.open(host, sessionId, () => {}));
+    const { session_id } = await createSession(host, bench.project);
+    const chat = await openChat(bench, await ChatSession.open(host, session_id, () => {}));
     try {
       await chat.send(USER_TEXT);
       await until(() => assistantOf(chat)?.status === "completed", "等不到那一条定稿的回话");
@@ -197,7 +197,7 @@ describe("会话动作层", () => {
       const rewound = await chat.rewind(userMessage.id);
       expect(rewound.content).toBe(USER_TEXT);
       expect(rewound.removed).toBe(span);
-      expect(rewound.assetIds).toEqual([]);
+      expect(rewound.asset_ids).toEqual([]);
 
       await until(
         () => chat.snapshot.messages.length === before.length - rewound.removed,
@@ -212,22 +212,27 @@ describe("会话动作层", () => {
   it("代价与删除：cost 的 messages 是账上那几条，remove 之后 session.list 里没有它", async () => {
     const bench = await makeBench([REPLY_TURN]);
     const host = await openOn(bench);
-    const { sessionId } = await createSession(host, bench.project);
-    const chat = await openChat(bench, await ChatSession.open(host, sessionId, () => {}));
+    const { session_id } = await createSession(host, bench.project);
+    const chat = await openChat(bench, await ChatSession.open(host, session_id, () => {}));
     try {
       await chat.send(USER_TEXT);
       await until(() => assistantOf(chat)?.status === "completed", "等不到那一条定稿的回话");
 
-      const history = await host.client.session.history.query({ sessionId });
+      const history = await host.client.session.history.query({ session_id });
       const cost = await chat.cost();
-      expect(cost.messages).toBe(history.messages.length);
-      expect(cost.messages).toBe(4);
-      expect(cost.assets).toBe(0);
+      expect(cost.message_count).toBe(history.messages.length);
+      expect(cost.message_count).toBe(4);
+      expect(cost.asset_count).toBe(0);
 
       const removed = await chat.remove();
-      expect(removed).toEqual({ messages: 4, assets: 0, inbox: 0, sessions: 1 });
+      expect(removed).toEqual({
+        message_count: 4,
+        asset_count: 0,
+        inbox_count: 0,
+        session_count: 1,
+      });
       const listed = await host.client.session.list.query({});
-      expect(listed.sessions.map((row) => row.id)).not.toContain(sessionId);
+      expect(listed.sessions.map((row) => row.id)).not.toContain(session_id);
       expect(listed.sessions).toEqual([]);
     } finally {
       chat.dispose();
@@ -237,8 +242,8 @@ describe("会话动作层", () => {
   it("素材与换模型：一份上去了、一份太重收成 warning，换模型之后镜像里那一行跟着换", async () => {
     const bench = await makeBench([REPLY_TURN]);
     const host = await openOn(bench);
-    const { sessionId } = await createSession(host, bench.project);
-    const chat = await openChat(bench, await ChatSession.open(host, sessionId, () => {}));
+    const { session_id } = await createSession(host, bench.project);
+    const chat = await openChat(bench, await ChatSession.open(host, session_id, () => {}));
     try {
       const uploaded = await chat.upload([
         { name: "小的.txt", mime: "text/plain", bytes: Buffer.from("你好", "utf-8") },
@@ -254,67 +259,67 @@ describe("会话动作层", () => {
       expect(uploaded.warnings[0]).toContain("大的.bin");
       expect(uploaded.warnings[0]).toContain("4MB");
 
-      await chat.setModel({ modelId: "fake-model-2" });
-      expect(chat.snapshot.session?.modelId).toBe("fake-model-2");
+      await chat.setModel({ model_id: "fake-model-2" });
+      expect(chat.snapshot.session?.model_id).toBe("fake-model-2");
       expect(chat.snapshot.alive).toBe(true);
-      expect(chat.snapshot.outputPaused).toBe(false);
-      const reopened = await host.client.session.open.query({ sessionId });
-      expect(reopened.session.modelId).toBe("fake-model-2");
+      expect(chat.snapshot.output_paused).toBe(false);
+      const reopened = await host.client.session.open.query({ session_id });
+      expect(reopened.session.model_id).toBe("fake-model-2");
     } finally {
       chat.dispose();
     }
   });
 
-  it("交接与起名：handingOff 起手是 false、跑一趟中回过 true 再回 false，名字能被 retitle 换掉", async () => {
+  it("交接与起名：handing_off 起手是 false、跑一趟中回过 true 再回 false，名字能被 retitle 换掉", async () => {
     const bench = await makeBench([
       REPLY_TURN,
       { role: "assistant", content: DOCUMENT },
       { role: "assistant", content: TITLE },
     ]);
     const host = await openOn(bench);
-    const { sessionId } = await createSession(host, bench.project);
-    const chat = await openChat(bench, await ChatSession.open(host, sessionId, () => {}));
+    const { session_id } = await createSession(host, bench.project);
+    const chat = await openChat(bench, await ChatSession.open(host, session_id, () => {}));
     try {
       await chat.send(USER_TEXT);
       await until(() => assistantOf(chat)?.status === "completed", "等不到那一条定稿的回话");
 
-      expect((await chat.handoffStatus()).handingOff).toBe(false);
+      expect((await chat.handoffStatus()).handing_off).toBe(false);
       expect(chat.handoffSince).toBeNull();
       const started = await chat.handoffStart({ kind: "document", mode: "summary" });
-      expect(started.id).toBe(sessionId);
+      expect(started.id).toBe(session_id);
 
       const seen: boolean[] = [];
       const since: (number | null)[] = [];
       await until(
         () => {
-          seen.push(chat.handingOff);
+          seen.push(chat.handing_off);
           since.push(chat.handoffSince);
-          return seen.includes(true) && chat.handingOff === false && chat.handoffSince === null;
+          return seen.includes(true) && chat.handing_off === false && chat.handoffSince === null;
         },
-        "等不到 handingOff 一去一回",
+        "等不到 handing_off 一去一回",
         30_000,
       );
       expect(seen).toContain(true);
-      expect(chat.handingOff).toBe(false);
-      expect(chat.snapshot.handingOff).toBe(false);
+      expect(chat.handing_off).toBe(false);
+      expect(chat.snapshot.handing_off).toBe(false);
       const during = since.filter((at): at is number => typeof at === "number");
       expect(during.length).toBeGreaterThan(0);
       expect(Math.abs(during[0]! - Date.now())).toBeLessThan(60_000);
       expect(chat.handoffSince).toBeNull();
-      expect((await chat.handoffStatus()).handingOff).toBe(false);
+      expect((await chat.handoffStatus()).handing_off).toBe(false);
 
-      const { notices } = await host.client.notice.list.query({ sessionId });
+      const { notices } = await host.client.notice.list.query({ session_id });
       expect(notices.map((notice) => notice.code)).toContain("handoff-document");
 
       const titled = await chat.retitle();
       expect(titled.name).toBe(TITLE);
       expect(chat.snapshot.session?.name).toBe(TITLE);
-      expect(chat.snapshot.session?.nameSource).toBe("auto");
+      expect(chat.snapshot.session?.name_source).toBe("auto");
 
-      await host.client.session.rename.mutate({ sessionId, name: USER_NAME });
-      const reopened = await host.client.session.open.query({ sessionId });
+      await host.client.session.rename.mutate({ session_id, name: USER_NAME });
+      const reopened = await host.client.session.open.query({ session_id });
       expect(reopened.session.name).toBe(USER_NAME);
-      expect(reopened.session.nameSource).toBe("user");
+      expect(reopened.session.name_source).toBe("user");
     } finally {
       chat.dispose();
     }
@@ -323,31 +328,31 @@ describe("会话动作层", () => {
   it("读口逐格：打开之后每一格都等于宿主那一份，一轮之后状态、用量、那条在等的回话都跟着动", async () => {
     const bench = await makeBench([REPLY_TURN]);
     const host = await openOn(bench);
-    const { sessionId, workspaceId } = await createSession(host, bench.project);
-    const chat = await openChat(bench, await ChatSession.open(host, sessionId, () => {}));
+    const { session_id, workspace_id } = await createSession(host, bench.project);
+    const chat = await openChat(bench, await ChatSession.open(host, session_id, () => {}));
     try {
-      const opened = await host.client.session.open.query({ sessionId });
-      expect(chat.view?.id).toBe(sessionId);
+      const opened = await host.client.session.open.query({ session_id });
+      expect(chat.view?.id).toBe(session_id);
       expect(chat.name).toBe(opened.session.name);
-      expect(chat.nameSource).toBe(opened.session.nameSource);
+      expect(chat.name_source).toBe(opened.session.name_source);
       expect(chat.pinned).toBe(opened.session.pinned);
-      expect(chat.modelId).toBe(opened.session.modelId);
-      expect(chat.modelId).toBe("fake-model");
-      expect(chat.thinkingLevel).toBe(opened.session.thinkingLevel);
-      expect(chat.agentId).toBe(opened.session.agentId);
-      expect(chat.workspaceId).toBe(workspaceId);
-      expect(chat.createdAt).toBe(opened.session.createdAt);
+      expect(chat.model_id).toBe(opened.session.model_id);
+      expect(chat.model_id).toBe("fake-model");
+      expect(chat.reasoning_level).toBe(opened.session.reasoning_level);
+      expect(chat.agent_id).toBe(opened.session.agent_id);
+      expect(chat.workspace_id).toBe(workspace_id);
+      expect(chat.created_at).toBe(opened.session.created_at);
       expect(chat.alive).toBe(true);
       expect(chat.state).toBe("idle");
-      expect(chat.handingOff).toBe(false);
-      expect(chat.inputPaused).toBe(false);
-      expect(chat.outputPaused).toBe(false);
+      expect(chat.handing_off).toBe(false);
+      expect(chat.input_paused).toBe(false);
+      expect(chat.output_paused).toBe(false);
       expect(chat.inbox).toEqual([]);
       expect(chat.inboxPending).toBe(0);
       expect(chat.forms).toEqual([]);
-      expect(chat.totalTokens).toBeNull();
-      expect(chat.lastTokens).toBeNull();
-      expect(chat.openedMessageId).toBeNull();
+      expect(chat.total_tokens).toBeNull();
+      expect(chat.last_tokens).toBeNull();
+      expect(chat.opened_message_id).toBeNull();
 
       await chat.send(USER_TEXT);
       await chat.waitForReply();
@@ -355,24 +360,24 @@ describe("会话动作层", () => {
       expect(answer?.status).toBe("completed");
       expect(answer?.content).toBe(REPLY);
 
-      const history = await host.client.session.history.query({ sessionId });
+      const history = await host.client.session.history.query({ session_id });
       expect(chat.messages.map((message) => message.id)).toEqual(
         history.messages.map((message) => message.id),
       );
-      const row = (await host.client.session.list.query({ workspaceId })).sessions.find(
-        (item) => item.id === sessionId,
+      const row = (await host.client.session.list.query({ workspace_id })).sessions.find(
+        (item) => item.id === session_id,
       );
       expect(chat.name).toBe(row?.name);
-      expect(chat.modelId).toBe(row?.modelId);
-      expect(chat.updatedAt).toBe(opened.session.updatedAt);
-      expect(row?.updatedAt).toBeGreaterThanOrEqual(opened.session.updatedAt);
+      expect(chat.model_id).toBe(row?.model_id);
+      expect(chat.updated_at).toBe(opened.session.updated_at);
+      expect(row?.updated_at).toBeGreaterThanOrEqual(opened.session.updated_at);
       expect(chat.status).toEqual({ state: "idle", stopReason: "end_turn" });
       expect(chat.state).toBe("idle");
       const used = answer?.usage?.total_tokens;
       expect(typeof used).toBe("number");
-      expect(chat.lastTokens).toBe(used);
-      expect(chat.totalTokens).toBe(used);
-      expect(chat.openedMessageId).toBe(answer?.id);
+      expect(chat.last_tokens).toBe(used);
+      expect(chat.total_tokens).toBe(used);
+      expect(chat.opened_message_id).toBe(answer?.id);
       expect(chat.streamOf(answer!.id!).text).toBe(REPLY);
     } finally {
       chat.dispose();
@@ -388,22 +393,22 @@ describe("会话动作层", () => {
       { chunks: 24, chunkDelayMs: 40 },
     );
     const host = await openOn(bench);
-    const { sessionId } = await createSession(host, bench.project);
-    const chat = await openChat(bench, await ChatSession.open(host, sessionId, () => {}));
+    const { session_id } = await createSession(host, bench.project);
+    const chat = await openChat(bench, await ChatSession.open(host, session_id, () => {}));
     try {
       expect(chat.state).toBe("idle");
 
       await chat.send("数一数");
       await until(() => chat.state === "working", "等不到这一轮跑起来");
 
-      await chat.gates({ outputPaused: true });
+      await chat.gates({ output_paused: true });
       const queued = await chat.send(QUEUED_TEXT, { priority: "low", source: "background" });
 
       await until(() => chat.status?.state === "pending", "等不到流上那一片 pending", 30_000);
       expect(chat.state).toBe("pending");
       expect(chat.inboxPending).toBe(1);
       const item = chat.inbox[0]!;
-      expect(item.messageId).toBe(queued.messageId);
+      expect(item.message_id).toBe(queued.message_id);
       expect(item.priority).toBe("low");
       expect(item.source).toEqual({ kind: "system", label: "background" });
       expect(item.preview).toBe(QUEUED_TEXT);
@@ -424,25 +429,25 @@ describe("会话动作层", () => {
   it("改名、置顶、清排队区：三格都落到过程上，镜像里那一行跟着换", async () => {
     const bench = await makeBench([REPLY_TURN]);
     const host = await openOn(bench);
-    const { sessionId } = await createSession(host, bench.project);
-    const chat = await openChat(bench, await ChatSession.open(host, sessionId, () => {}));
+    const { session_id } = await createSession(host, bench.project);
+    const chat = await openChat(bench, await ChatSession.open(host, session_id, () => {}));
     try {
       await chat.rename(USER_NAME);
       expect(chat.name).toBe(USER_NAME);
-      expect(chat.nameSource).toBe("user");
-      expect((await host.client.session.open.query({ sessionId })).session.name).toBe(USER_NAME);
+      expect(chat.name_source).toBe("user");
+      expect((await host.client.session.open.query({ session_id })).session.name).toBe(USER_NAME);
 
       await chat.pin(true);
       expect(chat.pinned).toBe(true);
       await chat.pin();
       expect(chat.pinned).toBe(false);
 
-      await chat.gates({ outputPaused: true });
+      await chat.gates({ output_paused: true });
       await chat.send(USER_TEXT, { priority: "low" });
       await until(() => chat.inboxPending === 1, "等不到那一条进排队区");
       expect(await chat.clearInbox()).toBe(1);
       await until(() => chat.inboxPending === 0, "等不到清排队区那一片 `_inbox`");
-      expect((await host.client.session.inbox.query({ sessionId })).entries).toEqual([]);
+      expect((await host.client.session.inbox.query({ session_id })).entries).toEqual([]);
     } finally {
       chat.dispose();
     }
@@ -452,13 +457,13 @@ describe("会话动作层", () => {
     const bench = await makeBench([REPLY_TURN]);
     await writeFile(join(bench.project, "hello.txt"), "只有一行\n", "utf-8");
     const host = await openOn(bench);
-    const { sessionId, workspaceId } = await createSession(host, bench.project);
-    const chat = await openChat(bench, await ChatSession.open(host, sessionId, () => {}));
+    const { session_id, workspace_id } = await createSession(host, bench.project);
+    const chat = await openChat(bench, await ChatSession.open(host, session_id, () => {}));
     try {
       const reloaded = await chat.reload();
-      expect(reloaded.workspaceId).toBe(workspaceId);
+      expect(reloaded.workspace_id).toBe(workspace_id);
       expect(reloaded.live).toBe(true);
-      expect(Array.isArray(reloaded.notRefreshed)).toBe(true);
+      expect(Array.isArray(reloaded.not_refreshed)).toBe(true);
       expect(chat.messages.filter((message) => message.role !== "system")).toEqual([]);
       expect(chat.alive).toBe(true);
 
@@ -479,8 +484,8 @@ describe("会话动作层", () => {
   it("关掉再叫醒：流收场之后那几格是空的，叫醒把行、历史与那一条流一起接回来", async () => {
     const bench = await makeBench([REPLY_TURN, REPLY_TURN]);
     const host = await openOn(bench);
-    const { sessionId } = await createSession(host, bench.project);
-    const chat = await openChat(bench, await ChatSession.open(host, sessionId, () => {}));
+    const { session_id } = await createSession(host, bench.project);
+    const chat = await openChat(bench, await ChatSession.open(host, session_id, () => {}));
     try {
       await chat.send(USER_TEXT);
       await until(() => lastAssistant(chat)?.status === "completed", "等不到那一条定稿的回话");
@@ -488,7 +493,7 @@ describe("会话动作层", () => {
       await chat.close();
       await until(() => chat.alive === false, "等不到关掉那一片 `_session`");
       expect(chat.state).toBeNull();
-      expect(chat.outputPaused).toBeNull();
+      expect(chat.output_paused).toBeNull();
       await expect(chat.send(AGAIN_TEXT)).rejects.toMatchObject({
         data: { hostCode: "session-missing" },
       });
@@ -507,30 +512,30 @@ describe("会话动作层", () => {
     }
   });
 
-  it("带图的 send：一点文字加一张图投出去，正文是「文字一段、图一段」，图那一格带的是 assetId", async () => {
+  it("带图的 send：一点文字加一张图投出去，正文是「文字一段、图一段」，图那一格带的是 asset_id", async () => {
     const bench = await makeBench([REPLY_TURN]);
     const host = await openOn(bench);
-    const { sessionId } = await createSession(host, bench.project);
-    const chat = await openChat(bench, await ChatSession.open(host, sessionId, () => {}));
+    const { session_id } = await createSession(host, bench.project);
+    const chat = await openChat(bench, await ChatSession.open(host, session_id, () => {}));
     try {
       const receipt = await chat.send("看看这张", {
         images: [{ mime: "image/png", base64: IMAGE_BYTES.toString("base64") }],
       });
       expect(receipt.warnings).toEqual([]);
       await until(
-        () => chat.messages.some((message) => message.id === receipt.messageId),
+        () => chat.messages.some((message) => message.id === receipt.message_id),
         "等不到那一句的 `user_message` 那一片",
       );
-      const sent = chat.messages.find((message) => message.id === receipt.messageId);
+      const sent = chat.messages.find((message) => message.id === receipt.message_id);
       const sections = sent?.content;
       expect(Array.isArray(sections)).toBe(true);
       const list = Array.isArray(sections) ? sections : [];
       expect(list[0]).toMatchObject({ type: "text", text: "看看这张" });
       const image = list.find((section) => section.type === "image");
       expect(image).toMatchObject({ type: "image" });
-      const assetId = image !== undefined && image.type === "image" ? image.assetId : "";
-      expect(assetId).not.toBe("");
-      const got = await host.client.asset.get.query({ assetId });
+      const asset_id = image !== undefined && image.type === "image" ? image.asset_id : "";
+      expect(asset_id).not.toBe("");
+      const got = await host.client.asset.get.query({ asset_id });
       expect(got.mime).toBe("image/png");
     } finally {
       chat.dispose();
@@ -543,13 +548,13 @@ describe("会话动作层", () => {
       { chunks: 24, chunkDelayMs: 40 },
     );
     const host = await openOn(bench);
-    const { sessionId } = await createSession(host, bench.project);
-    const chat = await openChat(bench, await ChatSession.open(host, sessionId, () => {}));
+    const { session_id } = await createSession(host, bench.project);
+    const chat = await openChat(bench, await ChatSession.open(host, session_id, () => {}));
     try {
       await chat.send(USER_TEXT);
       await until(() => chat.state === "working", "等不到这一轮跑起来");
 
-      await chat.gates({ outputPaused: true });
+      await chat.gates({ output_paused: true });
       await chat.send(QUEUED_TEXT, {
         priority: "low",
         images: [{ mime: "image/png", base64: IMAGE_BYTES.toString("base64") }],
@@ -597,16 +602,16 @@ async function makeBench(
     ...(options.chunkDelayMs === undefined ? {} : { chunkDelayMs: options.chunkDelayMs }),
   });
   seedEntities(pathsFor(dataRoot).databaseFile, {
-    endpoints: [{ id: "fake", name: "假端点", apiKey: "fake-key", baseUrl: fake.baseUrl }],
+    endpoints: [{ id: "fake", name: "假端点", api_key: "fake-key", base_url: fake.baseUrl }],
     models: [
-      { id: "fake-model", name: "假模型", endpointId: "fake", modelName: "fake-model" },
-      { id: "fake-model-2", name: "假模型二号", endpointId: "fake", modelName: "fake-model" },
+      { id: "fake-model", name: "假模型", endpoint_id: "fake", model_name: "fake-model" },
+      { id: "fake-model-2", name: "假模型二号", endpoint_id: "fake", model_name: "fake-model" },
     ],
   });
   await writeSettingsFile(pathsFor(dataRoot).settingsFile, {
-    defaultModel: "fake-model",
-    defaultAgent: "default",
-    autoTitle: false,
+    default_model: "fake-model",
+    default_agent: "default",
+    auto_title: false,
   });
 
   const bench: Bench = { root, dataRoot, project, fake, hosts: [], chats: [] };
@@ -628,10 +633,10 @@ function openChat(bench: Bench, chat: ChatSession): ChatSession {
 async function createSession(
   host: HostHandles,
   project: string,
-): Promise<{ sessionId: string; workspaceId: string }> {
+): Promise<{ session_id: string; workspace_id: string }> {
   const { workspace } = await host.client.workspace.ensure.mutate({ cwd: project });
-  const { session } = await host.client.session.create.mutate({ workspaceId: workspace.id });
-  return { sessionId: session.id, workspaceId: workspace.id };
+  const { session } = await host.client.session.create.mutate({ workspace_id: workspace.id });
+  return { session_id: session.id, workspace_id: workspace.id };
 }
 
 function assistantOf(chat: ChatSession): SessionMirrorSnapshot["messages"][number] | undefined {

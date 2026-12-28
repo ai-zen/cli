@@ -40,8 +40,8 @@ afterEach(() => setLocale(DEFAULT_LOCALE));
 const endpointOf = (over: Partial<EndpointDefinition> = {}): EndpointDefinition => ({
   id: "deepseek",
   name: "DeepSeek",
-  baseUrl: "https://api.deepseek.com",
-  apiKey: "sk-live-9f3a",
+  base_url: "https://api.deepseek.com",
+  api_key: "sk-live-9f3a",
   description: undefined,
   ...over,
 });
@@ -49,16 +49,16 @@ const endpointOf = (over: Partial<EndpointDefinition> = {}): EndpointDefinition 
 const modelOf = (over: Partial<ModelDefinition> = {}): ModelDefinition => ({
   id: "deepseek-flash",
   name: "DeepSeek Flash",
-  endpointId: "deepseek",
+  endpoint_id: "deepseek",
   family: "deepseek-chat",
-  defaultParams: {},
+  default_params: {},
   ...over,
 });
 
 const configOf = (over: Partial<ConfigDocument> = {}): ConfigDocument => ({
   endpoints: [],
   models: [],
-  imageModels: [],
+  image_models: [],
   ...over,
 });
 
@@ -79,9 +79,9 @@ describe("config-editor / 查询", () => {
   it("modelsUsingEndpoint 列出引用该端点的模型", () => {
     const config = configOf({
       models: [
-        modelOf({ id: "a", endpointId: "deepseek" }),
-        modelOf({ id: "b", endpointId: "other" }),
-        modelOf({ id: "c", endpointId: "deepseek" }),
+        modelOf({ id: "a", endpoint_id: "deepseek" }),
+        modelOf({ id: "b", endpoint_id: "other" }),
+        modelOf({ id: "c", endpoint_id: "deepseek" }),
       ],
     });
     expect(modelsUsingEndpoint(config, "deepseek").map((model) => model.id)).toEqual(["a", "c"]);
@@ -90,25 +90,25 @@ describe("config-editor / 查询", () => {
   it("resolveCredential 汇总模型 → 端点凭据（密钥明文在配置里，屏上只给掩码）", () => {
     const config = configOf({ models: [modelOf()], endpoints: [endpointOf()] });
     expect(resolveCredential(config, "deepseek-flash")).toEqual({
-      modelId: "deepseek-flash",
-      modelName: "DeepSeek Flash",
-      endpointId: "deepseek",
+      model_id: "deepseek-flash",
+      model_name: "DeepSeek Flash",
+      endpoint_id: "deepseek",
       endpointName: "DeepSeek",
-      baseUrl: "https://api.deepseek.com",
-      apiKeyMasked: "sk-…9f3a",
+      base_url: "https://api.deepseek.com",
+      api_key_masked: "sk-…9f3a",
       configured: true,
     });
     const noKey = configOf({
       models: [modelOf()],
-      endpoints: [endpointOf({ apiKey: "" })],
+      endpoints: [endpointOf({ api_key: "" })],
     });
     expect(resolveCredential(noKey, "deepseek-flash")?.configured).toBe(false);
-    expect(resolveCredential(noKey, "deepseek-flash")?.apiKeyMasked).toBe("");
+    expect(resolveCredential(noKey, "deepseek-flash")?.api_key_masked).toBe("");
   });
 
   it("resolveCredential 在模型 / 端点缺失时返回 undefined", () => {
     expect(resolveCredential(configOf(), "deepseek-flash")).toBeUndefined();
-    const orphan = configOf({ models: [modelOf({ endpointId: "gone" })] });
+    const orphan = configOf({ models: [modelOf({ endpoint_id: "gone" })] });
     expect(resolveCredential(orphan, "deepseek-flash")).toBeUndefined();
   });
 
@@ -116,8 +116,8 @@ describe("config-editor / 查询", () => {
     expect(summarizeEndpoints(configOf())).toBe("无端点");
     const config = configOf({
       endpoints: [
-        endpointOf({ id: "a", name: "OpenAI", apiKey: "" }),
-        endpointOf({ id: "b", name: "DeepSeek", apiKey: "sk-x" }),
+        endpointOf({ id: "a", name: "OpenAI", api_key: "" }),
+        endpointOf({ id: "b", name: "DeepSeek", api_key: "sk-x" }),
       ],
     });
     expect(summarizeEndpoints(config)).toBe("OpenAI ✗ · DeepSeek ✓");
@@ -134,12 +134,12 @@ describe("config-editor / 查询", () => {
     const config = configOf({ endpoints: [endpointOf()] });
     expect(endpointKeyState(config, modelOf())).toEqual({ endpointName: "DeepSeek", ready: true });
     expect(
-      endpointKeyState(configOf({ endpoints: [endpointOf({ apiKey: "" })] }), modelOf()),
+      endpointKeyState(configOf({ endpoints: [endpointOf({ api_key: "" })] }), modelOf()),
     ).toEqual({ endpointName: "DeepSeek", ready: false });
     expect(endpointKeyState(configOf(), modelOf())).toEqual({ endpointName: null, ready: false });
   });
 
-  it("apiKeyGuide 按 baseUrl 识别厂商", () => {
+  it("apiKeyGuide 按 base_url 识别厂商", () => {
     expect(apiKeyGuide("https://api.deepseek.com").vendor).toBe("DeepSeek");
     expect(apiKeyGuide("https://open.bigmodel.cn/api").url).toContain("bigmodel.cn");
     expect(apiKeyGuide("https://example.com").vendor).toBe("OpenAI 兼容端点");
@@ -152,12 +152,12 @@ describe("config-editor / 派生 id（id 由客户端定，宿主只落盘）", 
     const config = configOf({
       endpoints: [endpointOf({ id: "my-gateway" })],
       models: [modelOf({ id: "glm-5" })],
-      imageModels: [
+      image_models: [
         {
           id: "image-1",
           name: "Image 1",
-          endpointId: "deepseek",
-          modelName: "img",
+          endpoint_id: "deepseek",
+          model_name: "img",
         },
       ],
     });

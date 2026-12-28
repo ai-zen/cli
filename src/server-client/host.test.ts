@@ -122,7 +122,7 @@ describe("连接层", () => {
     expect((error as { data: { hostCode: string } }).data.hostCode).toBe("procedure-missing");
   });
 
-  it("说一句话：收到整条 user_message、整条 agent_message（正文就是假端点回的那句），state_update 有 running 与 idle", async () => {
+  it("说一句话：收到整条 user_message、整条 agent_message（正文就是假端点回的那句），state_update 有 working 与 idle", async () => {
     const bench = await makeBench();
     const host = await openOn(bench);
     const turn = await runTurn(host.client, bench.project);
@@ -145,7 +145,7 @@ describe("连接层", () => {
     const states = updates.flatMap((update) =>
       update.sessionUpdate === "state_update" ? [update.state] : [],
     );
-    expect(states).toContain("running");
+    expect(states).toContain("working");
     expect(states).toContain("idle");
     const idle = updates.findLast(
       (update) => update.sessionUpdate === "state_update" && update.state === "idle",
@@ -220,9 +220,9 @@ describe("连接层", () => {
   it("宿主被杀之后：连接判死，镜像标 lost，这之后叫不动它（TRPCClientError）", async () => {
     const bench = await makeBench();
     const host = await openOn(bench, 200);
-    const { sessionId } = await createSession(host.client, bench.project);
+    const { session_id } = await createSession(host.client, bench.project);
 
-    const chat = await ChatSession.open(host, sessionId, () => {});
+    const chat = await ChatSession.open(host, session_id, () => {});
     expect(chat.alive).toBe(true);
 
     const recorded = JSON.parse(await readFile(pathsFor(bench.dataRoot).hostFile, "utf8")) as {
@@ -233,7 +233,7 @@ describe("连接层", () => {
     await until(() => chat.snapshot.end !== null, "等不到这条流收场", 10_000);
     expect(chat.snapshot.end?.kind).toBe("lost");
     expect(chat.alive).toBe(false);
-    expect(chat.snapshot.status).toEqual({ state: "unknown" });
+    expect(chat.snapshot.status).toBeNull();
     expect(host.gone).toBe(true);
 
     const failed = await host.client.session.list.query({}).then(
@@ -246,8 +246,8 @@ describe("连接层", () => {
   it("宿主被杀后换了地址：旧连接报丢，重新 openHost 连上新宿主，同一段会话又能打开", async () => {
     const bench = await makeBench();
     const host = await openOn(bench, 200);
-    const { sessionId } = await createSession(host.client, bench.project);
-    const chat = await ChatSession.open(host, sessionId, () => {});
+    const { session_id } = await createSession(host.client, bench.project);
+    const chat = await ChatSession.open(host, session_id, () => {});
     expect(chat.alive).toBe(true);
     chat.dispose();
 
@@ -280,7 +280,7 @@ describe("连接层", () => {
 
     const revived = await openOn(bench);
 
-    const reopened = await ChatSession.open(revived, sessionId, () => {});
+    const reopened = await ChatSession.open(revived, session_id, () => {});
     expect(reopened.alive).toBe(true);
     expect(reopened.snapshot.end).toBeNull();
     reopened.dispose();
@@ -293,12 +293,12 @@ describe("镜像", () => {
     const host = await openOn(bench);
     const turn = await runTurn(host.client, bench.project);
 
-    const opened = await host.client.session.open.query({ sessionId: turn.sessionId });
-    const mirror = new SessionMirror(turn.sessionId);
+    const opened = await host.client.session.open.query({ session_id: turn.session_id });
+    const mirror = new SessionMirror(turn.session_id);
     mirror.applyOpen(opened as SessionOpenView);
     for (const frame of turn.frames) mirror.apply(frame);
 
-    const history = await host.client.session.history.query({ sessionId: turn.sessionId });
+    const history = await host.client.session.history.query({ session_id: turn.session_id });
     expect(mirror.messages).toHaveLength(history.messages.length);
     const ids = mirror.messages.map((message) => message.id);
     expect(new Set(ids).size).toBe(ids.length);
@@ -318,16 +318,33 @@ describe("镜像", () => {
     expect(assistant?.id === undefined ? "" : mirror.streamOf(assistant.id).text).toBe(REPLY);
 
     expect(mirror.status).toEqual({ state: "idle", stopReason: "end_turn" });
+    expect(mirror.errored).toBe(false);
     expect(mirror.alive).toBe(true);
-    expect(mirror.inputPaused).toBe(false);
-    expect(mirror.handingOff).toBe(false);
+    expect(mirror.input_paused).toBe(false);
+    expect(mirror.handing_off).toBe(false);
     expect(mirror.ended).toBeNull();
+
+    mirror.apply({
+      session_id: turn.session_id,
+      update: {
+        sessionUpdate: "state_update",
+        state: "idle",
+        stopReason: "error",
+        error: { code: "upstream", message: "上游挂了" },
+      },
+    });
+    expect(mirror.errored).toBe(true);
+    mirror.apply({
+      session_id: turn.session_id,
+      update: { sessionUpdate: "state_update", state: "working" },
+    });
+    expect(mirror.errored).toBe(false);
   });
 
   it("整张表的镜像：快照一行一条，改名那一行原地换，删掉那一行摘掉", async () => {
     const bench = await makeBench();
     const host = await openOn(bench);
-    const { sessionId } = await createSession(host.client, bench.project);
+    const { session_id } = await createSession(host.client, bench.project);
 
     const frames: SessionWatchFrame[] = [];
     let first: () => void = () => {};
@@ -346,9 +363,9 @@ describe("镜像", () => {
     const table = new SessionListMirror();
     expect(frames[0]?.kind).toBe("snapshot");
     table.apply(frames[0]!);
-    expect(table.rows.map((row) => row.id)).toEqual([sessionId]);
+    expect(table.rows.map((row) => row.id)).toEqual([session_id]);
 
-    await host.client.session.rename.mutate({ sessionId, name: "改过的名字" });
+    await host.client.session.rename.mutate({ session_id, name: "改过的名字" });
     await until(
       () => frames.some((frame) => frame.kind === "changed"),
       "改名之后等不到 changed 那一片",
@@ -356,16 +373,16 @@ describe("镜像", () => {
     );
     for (const frame of frames.slice(1)) table.apply(frame);
     expect(table.rows).toHaveLength(1);
-    expect(table.row(sessionId)?.name).toBe("改过的名字");
+    expect(table.row(session_id)?.name).toBe("改过的名字");
 
-    await host.client.session.delete.mutate({ sessionId });
+    await host.client.session.delete.mutate({ session_id });
     await until(
       () => frames.some((frame) => frame.kind === "removed"),
       "删掉之后等不到 removed 那一片",
       10_000,
     );
     for (const frame of frames) table.apply(frame);
-    expect(table.row(sessionId)).toBeUndefined();
+    expect(table.row(session_id)).toBeUndefined();
     expect(table.rows).toEqual([]);
     subscription.unsubscribe();
   });
@@ -384,13 +401,13 @@ async function makeBench(): Promise<Bench> {
     script: [{ role: "assistant", content: REPLY, usage: { inputTokens: 3, outputTokens: 2 } }],
   });
   seedEntities(pathsFor(dataRoot).databaseFile, {
-    endpoints: [{ id: "fake", name: "假端点", apiKey: "fake-key", baseUrl: fake.baseUrl }],
-    models: [{ id: "fake-model", name: "假模型", endpointId: "fake", modelName: "fake-model" }],
+    endpoints: [{ id: "fake", name: "假端点", api_key: "fake-key", base_url: fake.baseUrl }],
+    models: [{ id: "fake-model", name: "假模型", endpoint_id: "fake", model_name: "fake-model" }],
   });
   await writeSettingsFile(pathsFor(dataRoot).settingsFile, {
-    defaultModel: "fake-model",
-    defaultAgent: "default",
-    autoTitle: false,
+    default_model: "fake-model",
+    default_agent: "default",
+    auto_title: false,
   });
 
   const bench: Bench = { root, dataRoot, project, fake, hosts: [] };
@@ -470,25 +487,25 @@ function killHostsAt(dataRoot: string): void {
 async function createSession(
   client: HostHandles["client"],
   project: string,
-): Promise<{ sessionId: string; workspaceId: string }> {
+): Promise<{ session_id: string; workspace_id: string }> {
   const { workspace } = await client.workspace.ensure.mutate({ cwd: project });
-  const { session } = await client.session.create.mutate({ workspaceId: workspace.id });
-  await client.session.wake.mutate({ sessionId: session.id });
-  return { sessionId: session.id, workspaceId: workspace.id };
+  const { session } = await client.session.create.mutate({ workspace_id: workspace.id });
+  await client.session.wake.mutate({ session_id: session.id });
+  return { session_id: session.id, workspace_id: workspace.id };
 }
 
 async function runTurn(
   client: HostHandles["client"],
   project: string,
-): Promise<{ sessionId: string; frames: SessionUpdateFrame[] }> {
-  const { sessionId } = await createSession(client, project);
+): Promise<{ session_id: string; frames: SessionUpdateFrame[] }> {
+  const { session_id } = await createSession(client, project);
   const frames: SessionUpdateFrame[] = [];
   let started: () => void = () => {};
   const startedAtHost = new Promise<void>((resolve) => {
     started = resolve;
   });
   const subscription = client.session.update.subscribe(
-    { sessionId },
+    { session_id },
     {
       onStarted: () => started(),
       onData: (frame) => {
@@ -498,15 +515,15 @@ async function runTurn(
     },
   );
   await startedAtHost;
-  await client.session.push.mutate({ sessionId, content: USER_TEXT });
-  await until(() => turnSettled(frames), "等不到这一轮收尾（running 之后那一片 idle）", 20_000);
+  await client.session.push.mutate({ session_id, content: USER_TEXT });
+  await until(() => turnSettled(frames), "等不到这一轮收尾（working 之后那一片 idle）", 20_000);
   subscription.unsubscribe();
-  return { sessionId, frames };
+  return { session_id, frames };
 }
 
 function turnSettled(frames: readonly SessionUpdateFrame[]): boolean {
   const started = frames.findIndex(
-    (frame) => frame.update.sessionUpdate === "state_update" && frame.update.state === "running",
+    (frame) => frame.update.sessionUpdate === "state_update" && frame.update.state === "working",
   );
   if (started < 0) return false;
   return frames

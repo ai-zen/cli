@@ -8,7 +8,7 @@ describe("clearSessionNotices：手动清空只清这一段会话", () => {
     const host = fakeHost({});
     await expect(clearSessionNotices(host.handles, "conv-1")).resolves.toBeUndefined();
     expect(host.calls).toEqual([
-      { procedure: "notice.clear", verb: "mutate", params: { sessionId: "conv-1" } },
+      { procedure: "notice.clear", verb: "mutate", params: { session_id: "conv-1" } },
     ]);
   });
 

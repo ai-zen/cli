@@ -6,7 +6,7 @@
 
 | Storage location | Content | Written by |
 |---|---|---|
-| `<data root>/v2/settings.json` (the workspace layer is at `<workspace>/.ai-zen/settings.json`) | Preferences: language, tool output limit, automatic naming, global `defaultModel`, etc. Every field has registration information (key, type, default value, allowed range) | The client writes through the host's `settings.get` / `settings.set`, merged per field with the workspace layer taking precedence; only values the user has modified are written |
+| `<data root>/v2/settings.json` (the workspace layer is at `<workspace>/.ai-zen/settings.json`) | Preferences: language, tool output limit, automatic naming, global `default_model`, etc. Every field has registration information (key, type, default value, allowed range) | The client writes through the host's `settings.get` / `settings.set`, merged per field with the workspace layer taking precedence; only values the user has modified are written |
 | `<data root>/v2/models.json` (JSONC) | Endpoints, text models and image models (the `models.*` group: `list` / `create` / `update` / `delete`; text and image models also have `reset`) | The client writes through `models.*` on the host |
 | `<data root>/v2/agents/*.json` | Agent definitions | The client writes through the host interface |
 | `<data root>/v2/cli/preferences.json` | Interface language | Written by the CLI only |
@@ -39,32 +39,32 @@ Long text fields (the system prompt) open in an external editor when `Enter` is 
 
 The model used by a session is resolved in the following three levels, stopping at the first match:
 
-1. The session record's `modelId` ("this session" in `/model`)
-2. The agent definition's `modelId` ("agent definition" in `/model`)
-3. `defaultModel` in `settings.json` ("global" in `/model`, a settings-domain field)
+1. The session record's `model_id` ("this session" in `/model`)
+2. The agent definition's `model_id` ("agent definition" in `/model`)
+3. `default_model` in `settings.json` ("global" in `/model`, a settings-domain field)
 
 When none of the three levels resolves a model, an error is reported and the message identifies which definition has no bound model. The system does not silently fall back to a factory model, so what the interface displays cannot differ from the model actually used for requests and billing.
 
-Request parameters come from the model's `defaultParams`; the thinking level is taken from the session's `thinkingLevel`, then the agent definition's `modelParams.reasoningLevel`, then the model's `defaultParams.reasoningLevel` (a host-side rule, described in "Context and models" of the host documentation).
+Request parameters come from the model's `default_params`; the thinking level is taken from the session's `reasoning_level`, then the agent definition's `model_params.reasoning_level`, then the model's `default_params.reasoning_level` (a host-side rule, described in "Context and models" of the host documentation).
 
 ## Thinking effort
 
-The levels available to `/think` are not fixed; they are read from the `reasoningLevels` field of the currently effective model (a model record in `<data root>/v2/models.json`). Whichever levels that field lists are the levels you can choose:
+The levels available to `/think` are not fixed; they are read from the `reasoning_levels` field of the currently effective model (a model record in `<data root>/v2/models.json`) and intersected with the kernel list (`off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`). Whichever levels the intersection lists are the levels you can choose:
 
-- Thinking can be turned off only when the record contains `off` (or `none`); some models always think, and their records have no such level
+- Thinking can be turned off only when the record contains `off`; some models always think, and their records have no such level
 - What is written to the configuration is the chosen level rather than each protocol's parameters: conversion between `reasoning_effort` and `thinking` is handled by the host according to the model's protocol family, and the client performs no conversion
-- The level for this session is written to the session record's `thinkingLevel`; choosing "follow model default" clears that field (the agent definition's `modelParams.reasoningLevel` and then the model's `defaultParams.reasoningLevel` apply after that). The level for an agent definition is written to `modelParams.reasoningLevel`, leaving the other parameters unchanged
+- The level for this session is written to the session record's `reasoning_level`; choosing "follow model default" clears that field (the agent definition's `model_params.reasoning_level` and then the model's `default_params.reasoning_level` apply after that). The level for an agent definition is written to `model_params.reasoning_level`, leaving the other parameters unchanged
 
 ## Handoff thresholds
 
-The thresholds can be configured on the agent definition's `tokenThresholds`, and can also be overridden by the session record (`/config` modifies the agent definition; session-level overrides are written by `session.updateThresholds` on the host side):
+The thresholds can be configured on the agent definition's `token_thresholds`, and can also be overridden by the session record (`/config` modifies the agent definition; session-level overrides are written by `session.updateThresholds` on the host side):
 
 | Threshold | Meaning |
 |---|---|
 | Handoff threshold (`handoff`) | Soft threshold. Once exceeded, the Agent performs a handoff when it becomes idle |
 | Guard threshold (`guard`) | Hard threshold. Compared before every request; a request that reaches or exceeds it is refused |
 
-The factory values are a handoff threshold of `400000` and a guard threshold of `800000` tokens (the `tokenThresholds` of the factory agent definition). Both are absolute counts and are not scaled by the context window.
+The factory values are a handoff threshold of `400000` and a guard threshold of `800000` tokens (the `token_thresholds` of the factory agent definition). Both are absolute counts and are not scaled by the context window.
 
 ## API key
 

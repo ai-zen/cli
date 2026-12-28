@@ -20,7 +20,7 @@ export function renderEndpointsStep(ctx: WizardContext): ReactNode {
       ...config.endpoints.map((endpoint) => ({
         label: endpoint.name || endpoint.id,
         value: endpoint.id,
-        hint: `${endpoint.apiKey ? maskSecret(endpoint.apiKey) : t("wiz.endpoint.noKey")} · ${endpoint.baseUrl}`,
+        hint: `${endpoint.api_key ? maskSecret(endpoint.api_key) : t("wiz.endpoint.noKey")} · ${endpoint.base_url}`,
       })),
     ];
     return (
@@ -33,7 +33,7 @@ export function renderEndpointsStep(ctx: WizardContext): ReactNode {
         onPick={(value) =>
           value === NEW_ENDPOINT
             ? go({ kind: "new-endpoint", field: "name", draft: ctx.draft })
-            : go({ kind: "endpoint", endpointId: value })
+            : go({ kind: "endpoint", endpoint_id: value })
         }
         onCancel={() => go({ kind: "menu" })}
       />
@@ -41,11 +41,11 @@ export function renderEndpointsStep(ctx: WizardContext): ReactNode {
   }
 
   if (activeStep.kind === "endpoint") {
-    const endpoint = config.endpoints.find((item) => item.id === activeStep.endpointId)!;
+    const endpoint = config.endpoints.find((item) => item.id === activeStep.endpoint_id)!;
     const name = endpoint.name || endpoint.id;
     const hangingModels = modelsUsingEndpoint(config, endpoint.id);
-    const hangingImageModels = (config.imageModels ?? []).filter(
-      (model) => model.endpointId === endpoint.id,
+    const hangingImageModels = (config.image_models ?? []).filter(
+      (model) => model.endpoint_id === endpoint.id,
     );
     const modelCount = hangingModels.length;
     const deleteCost = [

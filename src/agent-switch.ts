@@ -6,19 +6,19 @@ import { t } from "./i18n/index.js";
 interface AgentChoice {
   id: string;
   name: string;
-  modelId?: string;
-  modelName?: string;
+  model_id?: string;
+  model_name?: string;
 }
 
 export function listAgentChoices(config: AppConfig, list: AgentList): AgentChoice[] {
   return list.agents.map((agent) => {
-    const modelId = agent.modelId ?? config.defaultModel ?? undefined;
-    const model = findModel(config, modelId);
+    const model_id = agent.model_id ?? config.default_model ?? undefined;
+    const model = findModel(config, model_id);
     return {
       id: agent.id,
       name: agent.name || agent.id,
-      modelId,
-      modelName: model ? model.name || model.id : modelId,
+      model_id,
+      model_name: model ? model.name || model.id : model_id,
     };
   });
 }
@@ -29,18 +29,18 @@ type AgentSwitchCheck =
 interface CheckAgentSwitchOptions {
   config: AppConfig;
   list: AgentList;
-  targetAgentId: string;
+  target_agent_id: string;
 }
 
 export function checkAgentSwitch(options: CheckAgentSwitchOptions): AgentSwitchCheck {
   const choice = listAgentChoices(options.config, options.list).find(
-    (item) => item.id === options.targetAgentId,
+    (item) => item.id === options.target_agent_id,
   );
   if (!choice) {
     return {
       ok: false,
-      name: options.targetAgentId,
-      reason: t("agentSwitch.err.agentMissing", { id: options.targetAgentId }),
+      name: options.target_agent_id,
+      reason: t("agentSwitch.err.agentMissing", { id: options.target_agent_id }),
     };
   }
 
@@ -49,8 +49,8 @@ export function checkAgentSwitch(options: CheckAgentSwitchOptions): AgentSwitchC
     summary: t("agentSwitch.summary", {
       name: choice.name,
       id: choice.id,
-      model: choice.modelName ?? choice.modelId ?? "",
-      modelId: choice.modelId ?? "",
+      model: choice.model_name ?? choice.model_id ?? "",
+      model_id: choice.model_id ?? "",
     }),
   };
 }

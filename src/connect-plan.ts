@@ -85,24 +85,30 @@ export async function saveConnection(
 function planFromAddress(
   serverUrl: string | undefined,
   serverToken: string | undefined,
+  warn: (line: string) => void,
 ): ConnectPlan | null {
   if (serverUrl === undefined) return null;
-  return {
-    mode: "remote",
-    url: normalizeAddress(serverUrl),
-    ...(serverToken === undefined ? {} : { token: serverToken }),
-  };
+  try {
+    return {
+      mode: "remote",
+      url: normalizeAddress(serverUrl),
+      ...(serverToken === undefined ? {} : { token: serverToken }),
+    };
+  } catch (error) {
+    warn(`给定的宿主地址不可用：${error instanceof Error ? error.message : String(error)}`);
+    return null;
+  }
 }
 
-function planFromEnv(env: CliEnv): ConnectPlan | null {
-  return planFromAddress(env.serverUrl, env.serverToken);
+function planFromEnv(env: CliEnv, warn: (line: string) => void): ConnectPlan | null {
+  return planFromAddress(env.serverUrl, env.serverToken, warn);
 }
 
 export async function resolveConnectPlan(
   env: CliEnv,
   warn: (line: string) => void,
 ): Promise<ConnectPlan> {
-  const explicit = planFromEnv(env);
+  const explicit = planFromEnv(env, warn);
   if (explicit !== null) return explicit;
   const stored = await readConnection(env, warn);
   if (stored === null || stored.mode === "local") return { mode: "local" };

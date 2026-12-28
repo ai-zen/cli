@@ -35,6 +35,7 @@ The notice bar never enters the session transcript; `Ctrl+X` clears this session
 | Notice | Meaning |
 |---|---|
 | `✖ Cannot start the session: {error}` | Wake failed: the definition cannot be read, the model cannot be resolved, or the history structure is incorrect |
+| `Not connected to a host: the interface keeps working, /upgrade upgrades and /shutdown stops the local host` | You entered the interface without connecting: the input row and the commands that manage the local host keep working; anything that needs the host answers `Not connected to a host` |
 | `Could not resume this session: {error}` | Failed to resume from the session that was last open |
 | `A handoff is in progress, so this message was not sent. Press Esc to abort the handoff and restore the previous state` | Input is not accepted during a handoff; the second sentence states the next step |
 | `Handoff interrupted; the previous state has been restored` | `Esc` was pressed to abort the handoff |
@@ -78,12 +79,11 @@ The interface does not set `Alt` combinations as shortcuts, because their behavi
 
 ## Logs
 
-The client itself does not write log files: diagnostics go to stderr (in pipeline mode stdout is used only for the result), and you can redirect stderr to keep a copy. On the host side there are fixed locations; where output is written depends on how the host was started:
+The client itself does not write log files: diagnostics go to stderr (in pipeline mode stdout is used only for the result), and you can redirect stderr to keep a copy. On the host side there are fixed locations, and whether the background App is started by the client, by ACP or by `agents-host serve`, its output goes to the same log:
 
 | Location | Content |
 |---|---|
-| `<data root>/v2/logs/acp-spawn.log` | Output of a host started by the client (command line / ACP) |
-| `<data root>/v2/logs/app.log` | Output of the App started by `agents-host serve` (see [Quick start](getting-started.md)) |
+| `<data root>/v2/logs/app.log` | Output of the background App (started by the client, ACP or `agents-host serve`; see [Quick start](getting-started.md)) |
 | `<data root>/v2/logs/cli/keys.log` | Key diagnostics, written only during runs with `AIZ_DEBUG_KEYS=1` |
 | `<data root>/v2/run/host.json` | The host's address and process ID, used to determine whether the host is running |
 

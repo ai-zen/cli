@@ -8,6 +8,7 @@ import { runCommand, moveAfterGone, type ChatCommandHost } from "./handlers.js";
 import { failureText } from "../failure.js";
 import { forgetFailures, recentFailures } from "../failure-ledger.js";
 import { DEFAULT_LOCALE, setLocale, t } from "../i18n/index.js";
+import { theme } from "../tui/theme.js";
 import { CLI_VERSION } from "../version.js";
 import type { AgentDefinition, AppConfig } from "../config.js";
 import type {
@@ -47,10 +48,10 @@ function stubClient(routes: Routes, calls: CallRecord[]): CommandClient {
     const keys =
       method === "models.endpoints.list"
         ? (["endpoints", "endpoints"] as const)
-        : method === "models.textModels.list"
-          ? (["textModels", "models"] as const)
-          : method === "models.imageModels.list"
-            ? (["imageModels", "imageModels"] as const)
+        : method === "models.text_models.list"
+          ? (["text_models", "models"] as const)
+          : method === "models.image_models.list"
+            ? (["image_models", "image_models"] as const)
             : undefined;
     if (keys === undefined) return undefined;
     const document = routes["config.get"];
@@ -77,9 +78,9 @@ function modelDoc(id: string, name: string, overrides: Record<string, unknown> =
   return {
     id,
     name,
-    endpointId: "ep-main",
+    endpoint_id: "ep-main",
     family: "deepseek-chat",
-    defaultParams: {},
+    default_params: {},
     ...overrides,
   };
 }
@@ -88,8 +89,8 @@ function endpointDoc(overrides: Record<string, unknown> = {}) {
   return {
     id: "ep-main",
     name: "主端点",
-    baseUrl: "https://example.test/v1",
-    apiKey: "sk-live-1234",
+    base_url: "https://example.test/v1",
+    api_key: "sk-live-1234",
     ...overrides,
   };
 }
@@ -98,7 +99,7 @@ function configDoc(overrides: Partial<AppConfig> = {}): AppConfig {
   return {
     endpoints: [endpointDoc()],
     models: [modelDoc("m1", "模型一"), modelDoc("m2", "模型二")],
-    imageModels: [],
+    image_models: [],
     ...PREFERENCES(),
     ...overrides,
   };
@@ -107,16 +108,16 @@ function configDoc(overrides: Partial<AppConfig> = {}): AppConfig {
 function PREFERENCES() {
   return {
     language: "en",
-    autoTitle: true,
-    maxToolOutput: 32768,
-    abortedStrategy: "keep",
-    defaultAgent: "default",
-    defaultModel: null,
-    defaultImageModel: null,
-    defaultMigrationModel: null,
-    namingModel: null,
-    viewMode: "detailed",
-    bellOnIdle: true,
+    auto_title: true,
+    max_tool_output: 32768,
+    aborted_strategy: "keep",
+    default_agent: "default",
+    default_model: null,
+    default_image_model: null,
+    default_migration_model: null,
+    naming_model: null,
+    view_mode: "detailed",
+    bell_on_idle: true,
   } as const;
 }
 
@@ -125,12 +126,12 @@ function agentDoc(overrides: Partial<AgentDefinition> = {}): AgentDefinition {
     id: "default",
     name: "默认 Agent",
     messages: [],
-    modelId: "m1",
-    tokenThresholds: { handoff: 1000, guard: 2000 },
-    modelParams: {},
+    model_id: "m1",
+    token_thresholds: { handoff: 1000, guard: 2000 },
+    model_params: {},
     custom: false,
-    createdAt: "2026-10-01T00:00:00.000Z",
-    updatedAt: "2026-10-01T00:00:00.000Z",
+    created_at: "2026-10-01T00:00:00.000Z",
+    updated_at: "2026-10-01T00:00:00.000Z",
     ...overrides,
   };
 }
@@ -149,63 +150,64 @@ function sessionView(overrides: Partial<SessionView> = {}): SessionView {
   return {
     id: "sess-1",
 
-    workspaceId: "ws-1",
+    workspace_id: "ws-1",
     name: "会话一",
-    nameSource: "user",
+    name_source: "user",
     pinned: false,
-    agentId: "default",
-    modelId: "m1",
-    thinkingLevel: null,
+    agent_id: "default",
+    model_id: "m1",
+    reasoning_level: null,
     lineage: null,
-    createdAt: Date.parse("2026-10-01T00:00:00.000Z"),
-    updatedAt: Date.parse("2026-10-01T00:00:00.000Z"),
+    created_at: Date.parse("2026-10-01T00:00:00.000Z"),
+    updated_at: Date.parse("2026-10-01T00:00:00.000Z"),
     ext: {},
     alive: true,
     queued: 0,
-    handingOff: false,
-    autoHandoff: false,
-    handoffThreshold: null,
-    guardThreshold: null,
+    handing_off: false,
+    attended: false,
+    auto_handoff: "smart",
+    handoff_threshold: null,
+    guard_threshold: null,
     ...overrides,
   };
 }
 
 function workspaceRow(id: string, cwd: string, name = id) {
-  return { id, name, cwd, createdAt: Date.parse("2026-10-01T00:00:00.000Z") };
+  return { id, name, cwd, created_at: Date.parse("2026-10-01T00:00:00.000Z") };
 }
 
 function reloadReport(overrides: Partial<WorkspaceReload> = {}): WorkspaceReload {
   return {
-    workspaceId: "ws-1",
+    workspace_id: "ws-1",
     cwd: "/tmp/one",
     live: true,
     reread: { models: true, agents: true },
     errors: [],
     sources: [],
     available: { tools: 0, skills: 1, mcps: 2 },
-    notRefreshed: [],
+    not_refreshed: [],
     ...overrides,
   };
 }
 
 interface SessionStub {
-  sessionId: string;
+  session_id: string;
   name: string;
   view: SessionView;
-  workspaceId: string;
-  agentId: string;
+  workspace_id: string;
+  agent_id: string;
   state: SessionState | null;
   hidden: {
     pinned: boolean | null;
-    modelId: string | null;
-    thinkingLevel: string | null;
+    model_id: string | null;
+    reasoning_level: string | null;
     alive: boolean | null;
     inboxPending: number;
     messages: AgentNS.Message[];
   };
   get pinned(): boolean | null;
-  get modelId(): string | null;
-  get thinkingLevel(): string | null;
+  get model_id(): string | null;
+  get reasoning_level(): string | null;
   get alive(): boolean | null;
   get inboxPending(): number;
   get messages(): readonly AgentNS.Message[];
@@ -214,57 +216,63 @@ interface SessionStub {
   rename: (name: string) => Promise<void>;
   retitle: () => Promise<TitleOutcome>;
   rewind: (
-    messageId: string,
-  ) => Promise<{ content: AgentNS.MessageContent; removed: number; assetIds: readonly string[] }>;
-  setModel: (request: { modelId?: string; thinkingLevel?: string | null }) => Promise<void>;
+    message_id: string,
+  ) => Promise<{ content: AgentNS.MessageContent; removed: number; asset_ids: readonly string[] }>;
+  setModel: (request: { model_id?: string; reasoning_level?: string | null }) => Promise<void>;
+  setAutoHandoff: (mode: SessionView["auto_handoff"]) => Promise<void>;
   clearInbox: () => Promise<number>;
   handoffStart: (options?: { kind?: "document" | "swap"; mode?: "self" | "summary" }) => Promise<{
-    sessionId: string;
+    session_id: string;
   }>;
-  cost: () => Promise<{ messages: number; assets: number }>;
-  remove: () => Promise<{ messages: number; assets: number; inbox: number; sessions: number }>;
+  cost: () => Promise<{ message_count: number; asset_count: number }>;
+  remove: () => Promise<{
+    message_count: number;
+    asset_count: number;
+    inbox_count: number;
+    session_count: number;
+  }>;
   reload: () => Promise<WorkspaceReload>;
 }
 
 interface SessionOverrides extends Partial<Omit<SessionStub, "hidden">> {
   pinned?: boolean | null;
-  modelId?: string | null;
-  thinkingLevel?: string | null;
+  model_id?: string | null;
+  reasoning_level?: string | null;
   alive?: boolean | null;
   inboxPending?: number;
   messages?: AgentNS.Message[];
 }
 
 function sessionStub(overrides: SessionOverrides = {}): SessionStub {
-  const { pinned, modelId, thinkingLevel, alive, inboxPending, messages, ...rest } = overrides;
+  const { pinned, model_id, reasoning_level, alive, inboxPending, messages, ...rest } = overrides;
   const view = rest.view ?? sessionView({ id: "sess-1", name: "第一段" });
   const stub: SessionStub = {
-    sessionId: "sess-1",
+    session_id: "sess-1",
     name: "第一段",
     view,
-    workspaceId: view.workspaceId,
-    agentId: view.agentId,
+    workspace_id: view.workspace_id,
+    agent_id: view.agent_id,
     state: null,
     hidden: {
       pinned: pinned ?? view.pinned,
-      modelId: modelId === undefined ? view.modelId : modelId,
-      thinkingLevel: thinkingLevel === undefined ? view.thinkingLevel : thinkingLevel,
+      model_id: model_id === undefined ? view.model_id : model_id,
+      reasoning_level: reasoning_level === undefined ? view.reasoning_level : reasoning_level,
       alive: alive === undefined ? true : alive,
       inboxPending: inboxPending ?? 0,
       messages: messages ?? [
-        { id: "u-1", createdAt: 1, role: AgentNS.Role.User, content: "第一条" },
-        { id: "a-1", createdAt: 2, role: AgentNS.Role.Assistant, content: "答一" },
-        { id: "u-2", createdAt: 3, role: AgentNS.Role.User, content: "第二条" },
+        { id: "u-1", created_at: 1, role: AgentNS.Role.User, content: "第一条" },
+        { id: "a-1", created_at: 2, role: AgentNS.Role.Assistant, content: "答一" },
+        { id: "u-2", created_at: 3, role: AgentNS.Role.User, content: "第二条" },
       ],
     },
     get pinned() {
       return this.hidden.pinned;
     },
-    get modelId() {
-      return this.hidden.modelId;
+    get model_id() {
+      return this.hidden.model_id;
     },
-    get thinkingLevel() {
-      return this.hidden.thinkingLevel;
+    get reasoning_level() {
+      return this.hidden.reasoning_level;
     },
     get alive() {
       return this.hidden.alive;
@@ -276,8 +284,8 @@ function sessionStub(overrides: SessionOverrides = {}): SessionStub {
       return this.hidden.messages;
     },
     send: vi.fn(async (_content: AgentNS.MessageContent, _options?: SendOptions) => ({
-      sessionId: stub.sessionId,
-      messageId: "m-sent",
+      session_id: stub.session_id,
+      message_id: "m-sent",
       warnings: [] as string[],
     })),
     pin: vi.fn(async (value?: boolean) => {
@@ -285,18 +293,27 @@ function sessionStub(overrides: SessionOverrides = {}): SessionStub {
     }),
     rename: vi.fn(async (name: string) => {
       stub.name = name;
-      stub.view = { ...stub.view, name, nameSource: "user" };
+      stub.view = { ...stub.view, name, name_source: "user" };
     }),
-    retitle: vi.fn(async (): Promise<TitleOutcome> => ({ name: "新名字", nameSource: "auto" })),
-    rewind: vi.fn(async () => ({ content: "第二条", removed: 2, assetIds: [] as string[] })),
-    setModel: vi.fn(async (request: { modelId?: string; thinkingLevel?: string | null }) => {
-      if (request.modelId !== undefined) stub.hidden.modelId = request.modelId;
-      if (request.thinkingLevel !== undefined) stub.hidden.thinkingLevel = request.thinkingLevel;
+    retitle: vi.fn(async (): Promise<TitleOutcome> => ({ name: "新名字", name_source: "auto" })),
+    rewind: vi.fn(async () => ({ content: "第二条", removed: 2, asset_ids: [] as string[] })),
+    setModel: vi.fn(async (request: { model_id?: string; reasoning_level?: string | null }) => {
+      if (request.model_id !== undefined) stub.hidden.model_id = request.model_id;
+      if (request.reasoning_level !== undefined)
+        stub.hidden.reasoning_level = request.reasoning_level;
+    }),
+    setAutoHandoff: vi.fn(async (mode: SessionView["auto_handoff"]) => {
+      stub.view = { ...stub.view, auto_handoff: mode };
     }),
     clearInbox: vi.fn(async () => 0),
-    handoffStart: vi.fn(async () => ({ sessionId: "sess-1" })),
-    cost: vi.fn(async () => ({ messages: 3, assets: 1 })),
-    remove: vi.fn(async () => ({ messages: 3, assets: 1, inbox: 0, sessions: 1 })),
+    handoffStart: vi.fn(async () => ({ session_id: "sess-1" })),
+    cost: vi.fn(async () => ({ message_count: 3, asset_count: 1 })),
+    remove: vi.fn(async () => ({
+      message_count: 3,
+      asset_count: 1,
+      inbox_count: 0,
+      session_count: 1,
+    })),
     reload: vi.fn(async () => reloadReport()),
     ...rest,
   };
@@ -304,7 +321,7 @@ function sessionStub(overrides: SessionOverrides = {}): SessionStub {
 }
 
 function baseRoutes(): Routes {
-  const rows = settingRows({ defaultAgent: "default" });
+  const rows = settingRows({ default_agent: "default" });
   return {
     "config.get": () => ({ config: configDoc() }),
     "settings.get": () => ({ settings: rows }),
@@ -325,7 +342,7 @@ function baseRoutes(): Routes {
     }),
     "session.open": () => ({ session: sessionView(), messages: [], inbox: [] }),
     "session.close": (params) => ({
-      session: sessionView({ id: (params as { sessionId: string }).sessionId }),
+      session: sessionView({ id: (params as { session_id: string }).session_id }),
     }),
     "workspace.list": () => ({ workspaces: [workspaceRow("ws-1", "/tmp/one", "项目一")] }),
     "workspace.ensure": () => ({ workspace: workspaceRow("ws-9", "/tmp/new", "新项目") }),
@@ -355,7 +372,7 @@ function createHost(
   const calls: CallRecord[] = [];
   const session = sessionStub(options.session);
   const routes = { ...baseRoutes(), ...options.routes };
-  let viewMode: "detailed" | "brief" = "detailed";
+  let view_mode: "detailed" | "brief" = "detailed";
   const host: ChatCommandHost = {
     session: session as unknown as ChatSession,
     client: stubClient(routes, calls),
@@ -363,8 +380,8 @@ function createHost(
     notice: (text, tone) => notices.push({ text, tone }),
     clearTranscript: vi.fn(),
     toggleViewMode: vi.fn(() => {
-      viewMode = viewMode === "brief" ? "detailed" : "brief";
-      return viewMode;
+      view_mode = view_mode === "brief" ? "detailed" : "brief";
+      return view_mode;
     }),
     exit: vi.fn(),
     suspendTerminal: async (fn: () => void | Promise<void>) => {
@@ -396,6 +413,7 @@ function capturePick(host: ChatCommandHost, answer: string | null) {
     labels: [] as string[],
     hints: [] as (string | undefined)[],
     values: [] as string[],
+    tones: [] as (string | undefined)[],
     options: undefined as PickOptions | undefined,
   };
   host.pick = async (title, items, options) => {
@@ -403,6 +421,7 @@ function capturePick(host: ChatCommandHost, answer: string | null) {
     seen.labels = items.map((item) => item.label);
     seen.hints = items.map((item) => item.hint);
     seen.values = items.map((item) => item.value);
+    seen.tones = items.map((item) => item.tone);
     seen.options = options;
     return answer;
   };
@@ -415,6 +434,7 @@ function capturePicks(host: ChatCommandHost, answers: Array<string | null>) {
     labels: string[];
     hints: (string | undefined)[];
     values: string[];
+    tones: (string | undefined)[];
     options: PickOptions | undefined;
   }> = [];
   let index = 0;
@@ -424,6 +444,7 @@ function capturePicks(host: ChatCommandHost, answers: Array<string | null>) {
       labels: items.map((item) => item.label),
       hints: items.map((item) => item.hint),
       values: items.map((item) => item.value),
+      tones: items.map((item) => item.tone),
       options,
     });
     return answers[index++] ?? null;
@@ -449,7 +470,7 @@ describe("/new：开新的一段，不打断当前那一段", () => {
     expect(host.newSession).toHaveBeenCalledTimes(1);
     expect(host.clearTranscript).not.toHaveBeenCalled();
     expect(host.exit).toHaveBeenCalledWith({
-      load: { sessionId: "conv-new" },
+      load: { session_id: "conv-new" },
       notice: t("cmd.new.started"),
     });
     expect(notices).toEqual([]);
@@ -464,9 +485,9 @@ describe("/sessions：列会话与切换", () => {
       routes: {
         "session.list": () => ({
           sessions: [
-            sessionView({ id: "s-1", name: "新会话", nameSource: "default", createdAt: at }),
-            sessionView({ id: "s-2", name: "交接存档", nameSource: "handoff" }),
-            sessionView({ id: "s-3", name: "自己起的名", nameSource: "user" }),
+            sessionView({ id: "s-1", name: "新会话", name_source: "default", created_at: at }),
+            sessionView({ id: "s-2", name: "交接存档", name_source: "handoff" }),
+            sessionView({ id: "s-3", name: "自己起的名", name_source: "user" }),
           ],
         }),
       },
@@ -494,10 +515,11 @@ describe("/sessions：列会话与切换", () => {
       },
       liveSessions: [
         {
-          sessionId: "sess-2",
+          session_id: "sess-2",
           name: "会话二",
           state: "working",
           alive: true,
+          errored: false,
           phaseText: "正在写回复",
           inboxPending: 2,
         },
@@ -508,7 +530,7 @@ describe("/sessions：列会话与切换", () => {
     await runCommand("sessions", "/sessions", host);
 
     expect(calls).toEqual([
-      { method: "session.list", verb: "query", params: { workspaceId: "ws-1" } },
+      { method: "session.list", verb: "query", params: { workspace_id: "ws-1" } },
     ]);
     expect(seen.hints[1]).toContain("正在写回复");
     expect(seen.hints[1]).toContain(t("cmd.sessions.inboxPending", { n: 2 }));
@@ -526,7 +548,7 @@ describe("/sessions：列会话与切换", () => {
             sessionView({ id: "s-2", name: "等活的那段", state: "pending", queued: 2 }),
             sessionView({ id: "s-3", name: "闲着的那段", state: "idle" }),
             sessionView({ id: "s-4", name: "没起来的那段", alive: false }),
-            sessionView({ id: "s-5", name: "正在交接的那段", state: "idle", handingOff: true }),
+            sessionView({ id: "s-5", name: "正在交接的那段", state: "idle", handing_off: true }),
           ],
         }),
       },
@@ -544,6 +566,47 @@ describe("/sessions：列会话与切换", () => {
     expect(seen.hints[3]).not.toContain(t("cmd.sessions.idle"));
     expect(seen.hints[3]).not.toContain(t("cmd.sessions.inboxPending"));
     expect(seen.hints[4]).toContain(t("phase.handoff"));
+    expect(seen.tones).toEqual([theme.running, theme.warn, theme.ok, theme.dim, theme.ok]);
+  });
+
+  it("列表每行左侧带状态颜色：死掉灰、报错红，其余按 state 取色，未知给淡灰", async () => {
+    const { host } = createHost({
+      routes: {
+        "session.list": () => ({
+          sessions: [
+            sessionView({ id: "s-1", name: "在跑", state: "working" }),
+            sessionView({ id: "s-2", name: "待处理", state: "pending" }),
+            sessionView({ id: "s-3", name: "空闲", state: "idle" }),
+            sessionView({ id: "s-4", name: "没了", state: "idle", alive: false }),
+            sessionView({ id: "s-5", name: "未知" }),
+            sessionView({ id: "s-6", name: "报错", state: "idle" }),
+          ],
+        }),
+      },
+      liveSessions: [
+        {
+          session_id: "s-6",
+          name: "报错",
+          state: "idle",
+          alive: true,
+          errored: true,
+          phaseText: null,
+          inboxPending: 0,
+        },
+      ],
+    });
+    const seen = capturePick(host, null);
+
+    await runCommand("sessions", "/sessions", host);
+
+    expect(seen.tones).toEqual([
+      theme.running,
+      theme.warn,
+      theme.ok,
+      theme.dim,
+      theme.faint,
+      theme.error,
+    ]);
   });
 
   it("本地那一段带着 `phaseText` 就优先用它那句；不在本进程里的行退回通用的「处理中」", async () => {
@@ -568,10 +631,11 @@ describe("/sessions：列会话与切换", () => {
       },
       liveSessions: [
         {
-          sessionId: "sess-1",
+          session_id: "sess-1",
           name: "本进程那段",
           state: "working",
           alive: true,
+          errored: false,
           phaseText: "正在调用工具…",
           inboxPending: 0,
         },
@@ -610,10 +674,11 @@ describe("/sessions：列会话与切换", () => {
       },
       liveSessions: [
         {
-          sessionId: "sess-1",
+          session_id: "sess-1",
           name: "本进程那段",
           state: "working",
           alive: true,
+          errored: false,
           phaseText: null,
           inboxPending: 2,
         },
@@ -644,8 +709,8 @@ describe("/sessions：列会话与切换", () => {
       routes: {
         "session.list": () => ({
           sessions: [
-            sessionView({ id: "s-1", name: "一号", workspaceId: "ws-1" }),
-            sessionView({ id: "sess-1", name: "当前那段", workspaceId: "ws-1" }),
+            sessionView({ id: "s-1", name: "一号", workspace_id: "ws-1" }),
+            sessionView({ id: "sess-1", name: "当前那段", workspace_id: "ws-1" }),
           ],
         }),
       },
@@ -681,8 +746,8 @@ describe("/sessions：列会话与切换", () => {
       routes: {
         "session.list": () => ({
           sessions: [
-            sessionView({ id: "s-1", name: "置顶的那段", workspaceId: "ws-1", pinned: true }),
-            sessionView({ id: "s-2", name: "刚聊过的那段", workspaceId: "ws-2" }),
+            sessionView({ id: "s-1", name: "置顶的那段", workspace_id: "ws-1", pinned: true }),
+            sessionView({ id: "s-2", name: "刚聊过的那段", workspace_id: "ws-2" }),
           ],
         }),
         "workspace.list": () => ({
@@ -713,7 +778,7 @@ describe("/sessions：列会话与切换", () => {
 
     await runCommand("sessions", "/sessions", host);
 
-    expect(host.exit).toHaveBeenCalledWith({ load: { sessionId: "sess-2" } });
+    expect(host.exit).toHaveBeenCalledWith({ load: { session_id: "sess-2" } });
     expect(methods(calls)).toEqual(["session.list"]);
     expect(session.remove).not.toHaveBeenCalled();
     expect(session.handoffStart).not.toHaveBeenCalled();
@@ -782,10 +847,11 @@ describe("/sessions：列会话与切换", () => {
       },
       liveSessions: [
         {
-          sessionId: "sess-2",
+          session_id: "sess-2",
           name: "会话二",
           state: null,
           alive: false,
+          errored: false,
           phaseText: null,
           inboxPending: 3,
         },
@@ -833,7 +899,7 @@ describe("/back：按消息 id 撤回，内容回填输入框", () => {
     expect(session.rewind).toHaveBeenCalledWith("u-2");
     expect(host.exit).toHaveBeenCalledWith({
       restart: true,
-      sessionId: "sess-1",
+      session_id: "sess-1",
       initialInput: "第二条",
       initialAssetIds: [],
       notice: t("cmd.back.done", { n: 2 }),
@@ -846,12 +912,12 @@ describe("/back：按消息 id 撤回，内容回填输入框", () => {
         messages: [
           {
             id: "u-1",
-            createdAt: 1,
+            created_at: 1,
             role: AgentNS.Role.User,
             content: [
               { type: "text", text: "看这两张" },
-              { type: "image", assetId: "a-1" },
-              { type: "image", assetId: "a-2" },
+              { type: "image", asset_id: "a-1" },
+              { type: "image", asset_id: "a-2" },
             ],
           },
         ],
@@ -861,11 +927,11 @@ describe("/back：按消息 id 撤回，内容回填输入框", () => {
     session.rewind = vi.fn(async () => ({
       content: [
         { type: "text", text: "看这两张" },
-        { type: "image", assetId: "a-1" },
-        { type: "image", assetId: "a-2" },
+        { type: "image", asset_id: "a-1" },
+        { type: "image", asset_id: "a-2" },
       ] as AgentNS.MessageContent,
       removed: 1,
-      assetIds: ["a-1", "a-2"] as readonly string[],
+      asset_ids: ["a-1", "a-2"] as readonly string[],
     }));
     capturePick(host, "u-1");
 
@@ -873,7 +939,7 @@ describe("/back：按消息 id 撤回，内容回填输入框", () => {
 
     expect(host.exit).toHaveBeenCalledWith({
       restart: true,
-      sessionId: "sess-1",
+      session_id: "sess-1",
       initialInput: "看这两张",
       initialAssetIds: ["a-1", "a-2"],
       notice: t("cmd.back.done", { n: 1 }),
@@ -894,7 +960,7 @@ describe("/back：按消息 id 撤回，内容回填输入框", () => {
   it("没有用户消息：报「还没有可撤回的消息」，不弹选择器", async () => {
     const { host, notices } = createHost({
       session: {
-        messages: [{ id: "a-1", createdAt: 1, role: AgentNS.Role.Assistant, content: "答一" }],
+        messages: [{ id: "a-1", created_at: 1, role: AgentNS.Role.Assistant, content: "答一" }],
       },
     });
     const seen = capturePick(host, "u-1");
@@ -908,7 +974,7 @@ describe("/back：按消息 id 撤回，内容回填输入框", () => {
   it("候选一条不丢：怎么滚动是渲染层的事，命令层把全部消息都交上去", async () => {
     const messages: AgentNS.Message[] = Array.from({ length: 40 }, (_, index) => ({
       id: `u-${index}`,
-      createdAt: index,
+      created_at: index,
       role: AgentNS.Role.User,
       content: `第 ${index} 句`,
     }));
@@ -938,7 +1004,7 @@ describe("/load：列表来自 session.list，选中后换会话", () => {
     await runCommand("load", "/load", host);
 
     expect(calls).toEqual([
-      { method: "session.list", verb: "query", params: { workspaceId: "ws-1" } },
+      { method: "session.list", verb: "query", params: { workspace_id: "ws-1" } },
     ]);
     expect(seen.values).toEqual(["sess-1", "sess-2"]);
   });
@@ -973,13 +1039,53 @@ describe("/load：列表来自 session.list，选中后换会话", () => {
     expect(seen.values).not.toContain(seen.options?.initialValue);
   });
 
+  it("每行也带状态颜色：死掉灰、报错红，其余按 state 取色，没有 live 记录不标错", async () => {
+    const { host } = createHost({
+      routes: {
+        "session.list": () => ({
+          sessions: [
+            sessionView({ id: "s-1", name: "一号", state: "working" }),
+            sessionView({ id: "s-2", name: "二号", state: "pending" }),
+            sessionView({ id: "s-3", name: "三号", state: "idle" }),
+            sessionView({ id: "s-4", name: "四号", state: "idle", alive: false }),
+            sessionView({ id: "s-5", name: "五号" }),
+            sessionView({ id: "s-6", name: "六号", state: "idle" }),
+          ],
+        }),
+      },
+      liveSessions: [
+        {
+          session_id: "s-6",
+          name: "六号",
+          state: "idle",
+          alive: true,
+          errored: true,
+          phaseText: null,
+          inboxPending: 0,
+        },
+      ],
+    });
+    const seen = capturePick(host, null);
+
+    await runCommand("load", "/load", host);
+
+    expect(seen.tones).toEqual([
+      theme.running,
+      theme.warn,
+      theme.ok,
+      theme.dim,
+      theme.faint,
+      theme.error,
+    ]);
+  });
+
   it("`a`：一次不带项目的 `session.list` 就是全仓（宿主没有「全库列会话」这条口的年代过去了）", async () => {
     const { host, calls } = createHost({
       routes: {
         "session.list": () => ({
           sessions: [
-            sessionView({ id: "s-1", name: "一号", workspaceId: "ws-1" }),
-            sessionView({ id: "s-2", name: "二号", workspaceId: "ws-2" }),
+            sessionView({ id: "s-1", name: "一号", workspace_id: "ws-1" }),
+            sessionView({ id: "s-2", name: "二号", workspace_id: "ws-2" }),
           ],
         }),
       },
@@ -1018,7 +1124,7 @@ describe("/load：列表来自 session.list，选中后换会话", () => {
     await runCommand("load", "/load", host);
 
     expect(methods(calls)).toEqual(["session.list"]);
-    expect(calls[0]!.params).toEqual({ workspaceId: "ws-1" });
+    expect(calls[0]!.params).toEqual({ workspace_id: "ws-1" });
   });
 
   it("选中后交给上层换会话（只给 id，消息与助手定义由新的会话自己取）", async () => {
@@ -1027,7 +1133,7 @@ describe("/load：列表来自 session.list，选中后换会话", () => {
 
     await runCommand("load", "/load", host);
 
-    expect(host.exit).toHaveBeenCalledWith({ load: { sessionId: "sess-2" } });
+    expect(host.exit).toHaveBeenCalledWith({ load: { session_id: "sess-2" } });
   });
 
   it("交接另起的那段存档会话出现在候选里（列表每次现问 `session.list`，不缓存）", async () => {
@@ -1035,8 +1141,8 @@ describe("/load：列表来自 session.list，选中后换会话", () => {
       routes: {
         "session.list": () => ({
           sessions: [
-            sessionView({ id: "s-1", name: "现在的", nameSource: "user" }),
-            sessionView({ id: "s-2", name: "上一段", nameSource: "handoff" }),
+            sessionView({ id: "s-1", name: "现在的", name_source: "user" }),
+            sessionView({ id: "s-2", name: "上一段", name_source: "handoff" }),
           ],
         }),
       },
@@ -1094,7 +1200,7 @@ describe("忙时禁用", () => {
     const { host, calls, notices } = createHost({
       session: {
         state: "working",
-        messages: [{ id: "u-1", createdAt: 1, role: AgentNS.Role.User, content: "第一句" }],
+        messages: [{ id: "u-1", created_at: 1, role: AgentNS.Role.User, content: "第一句" }],
       },
     });
 
@@ -1113,7 +1219,7 @@ describe("忙时禁用", () => {
       const { host, calls, notices } = createHost({
         session: {
           state: "working",
-          messages: [{ id: "u-1", createdAt: 1, role: AgentNS.Role.User, content: "第一句" }],
+          messages: [{ id: "u-1", created_at: 1, role: AgentNS.Role.User, content: "第一句" }],
         },
       });
 
@@ -1144,7 +1250,7 @@ describe("忙时禁用", () => {
       const { host, calls, notices } = createHost({
         session: {
           state: "pending",
-          messages: [{ id: "u-1", createdAt: 1, role: AgentNS.Role.User, content: "第一句" }],
+          messages: [{ id: "u-1", created_at: 1, role: AgentNS.Role.User, content: "第一句" }],
         },
       });
 
@@ -1280,7 +1386,7 @@ describe("/low：正文按低优先级投出", () => {
 function effortRoutes(definition: AgentDefinition) {
   const config = configDoc({
     models: [
-      modelDoc("m1", "模型一", { reasoningLevels: ["low", "high"] }),
+      modelDoc("m1", "模型一", { reasoning_levels: ["low", "high"] }),
       modelDoc("m2", "模型二"),
     ],
   });
@@ -1297,11 +1403,11 @@ describe("/model：三档作用级别各写各的那一层", () => {
 
     await runCommand("model", "/model m2", host);
 
-    expect(session.setModel).toHaveBeenCalledWith({ modelId: "m2" });
+    expect(session.setModel).toHaveBeenCalledWith({ model_id: "m2" });
     expect(methods(calls).sort()).toEqual([
       "models.endpoints.list",
-      "models.imageModels.list",
-      "models.textModels.list",
+      "models.image_models.list",
+      "models.text_models.list",
       "settings.get",
     ]);
     expect(notices.at(-1)).toEqual({
@@ -1323,14 +1429,14 @@ describe("/model：三档作用级别各写各的那一层", () => {
       {
         method: "agents.update",
         verb: "mutate",
-        params: { agentId: "default", change: { modelId: "m2" } },
+        params: { agent_id: "default", change: { model_id: "m2" } },
       },
     ]);
     expect(session.setModel).not.toHaveBeenCalled();
     expect(session.reload).not.toHaveBeenCalled();
   });
 
-  it("--global / -g：仅生成全局兜底（`defaultModel`），同样不刷这一段", async () => {
+  it("--global / -g：仅生成全局兜底（`default_model`），同样不刷这一段", async () => {
     const { host, session, calls } = createHost();
 
     await runCommand("model", "/model -g m2", host);
@@ -1339,7 +1445,7 @@ describe("/model：三档作用级别各写各的那一层", () => {
       {
         method: "settings.set",
         verb: "mutate",
-        params: { key: "defaultModel", value: "m2" },
+        params: { key: "default_model", value: "m2" },
       },
     ]);
     expect(session.setModel).not.toHaveBeenCalled();
@@ -1354,8 +1460,8 @@ describe("/model：三档作用级别各写各的那一层", () => {
     expect(session.setModel).not.toHaveBeenCalled();
     expect(methods(calls).sort()).toEqual([
       "models.endpoints.list",
-      "models.imageModels.list",
-      "models.textModels.list",
+      "models.image_models.list",
+      "models.text_models.list",
       "settings.get",
     ]);
     expect(notices.at(-1)).toEqual({
@@ -1371,7 +1477,7 @@ describe("/model：三档作用级别各写各的那一层", () => {
 
     expect(session.setModel).not.toHaveBeenCalled();
     expect(notices.at(-1)).toEqual({
-      text: t("cmd.model.already", { scope: t("cmd.model.scope.agent"), id: "m1" }),
+      text: t("cmd.model.already", { scope: t("cmd.model.scope.session"), id: "m1" }),
       tone: "info",
     });
     expect(calls.some((call) => call.verb === "mutate")).toBe(false);
@@ -1445,7 +1551,7 @@ describe("/model：三档作用级别各写各的那一层", () => {
 
     await runCommand("model", "/model m2", host);
 
-    expect(session.setModel).toHaveBeenCalledWith({ modelId: "m2" });
+    expect(session.setModel).toHaveBeenCalledWith({ model_id: "m2" });
   });
 });
 
@@ -1453,7 +1559,7 @@ describe("/model：供应商没配密钥时先配，配不成就不切", () => {
   const noKeyRoutes = {
     "config.get": () => ({
       config: configDoc({
-        endpoints: [endpointDoc({ apiKey: "" })],
+        endpoints: [endpointDoc({ api_key: "" })],
       }),
     }),
   };
@@ -1478,7 +1584,7 @@ describe("/model：供应商没配密钥时先配，配不成就不切", () => {
 
     await runCommand("model", "/model m2", host);
 
-    expect(session.setModel).toHaveBeenCalledWith({ modelId: "m2" });
+    expect(session.setModel).toHaveBeenCalledWith({ model_id: "m2" });
   });
 
   it("密钥本来就配好了：不问那一屏，直接切", async () => {
@@ -1487,7 +1593,7 @@ describe("/model：供应商没配密钥时先配，配不成就不切", () => {
     await runCommand("model", "/model m2", host);
 
     expect(host.ensureKey).not.toHaveBeenCalled();
-    expect(session.setModel).toHaveBeenCalledWith({ modelId: "m2" });
+    expect(session.setModel).toHaveBeenCalledWith({ model_id: "m2" });
   });
 });
 
@@ -1496,27 +1602,27 @@ describe("/model -r：把所有与当前会话同模型的会话一并换掉", (
     "session.list": () => ({ sessions }),
     "session.setModel": (params) => ({
       session: sessionView({
-        id: params.sessionId as string,
-        modelId: params.modelId as string,
+        id: params.session_id as string,
+        model_id: params.model_id as string,
       }),
     }),
   });
 
-  it("只换 modelId 与当前会话相同的那几段，当前会话走会话自己的那一条", async () => {
+  it("只换 model_id 与当前会话相同的那几段，当前会话走会话自己的那一条", async () => {
     const { host, session, calls, notices } = createHost({
       routes: routesWith([
-        sessionView({ id: "sess-1", modelId: "m1", alive: true, state: "idle" }),
-        sessionView({ id: "sess-2", modelId: "m1", alive: true, state: "idle" }),
-        sessionView({ id: "sess-3", modelId: "m2", alive: true, state: "idle" }),
+        sessionView({ id: "sess-1", model_id: "m1", alive: true, state: "idle" }),
+        sessionView({ id: "sess-2", model_id: "m1", alive: true, state: "idle" }),
+        sessionView({ id: "sess-3", model_id: "m2", alive: true, state: "idle" }),
       ]),
     });
 
     await runCommand("model", "/model -r m2", host);
 
-    expect(session.setModel).toHaveBeenCalledWith({ modelId: "m2" });
+    expect(session.setModel).toHaveBeenCalledWith({ model_id: "m2" });
     expect(
       calls.filter((call) => call.method === "session.setModel").map((call) => call.params),
-    ).toEqual([{ sessionId: "sess-2", modelId: "m2" }]);
+    ).toEqual([{ session_id: "sess-2", model_id: "m2" }]);
     expect(notices.at(-1)).toEqual({
       text: t("cmd.model.replaced", { n: 2, name: "模型二", id: "m2" }),
       tone: "info",
@@ -1526,9 +1632,9 @@ describe("/model -r：把所有与当前会话同模型的会话一并换掉", (
   it("正在运行的那些不切，回执里说清跳过了几个", async () => {
     const { host, session, calls, notices } = createHost({
       routes: routesWith([
-        sessionView({ id: "sess-1", modelId: "m1", alive: true, state: "working" }),
-        sessionView({ id: "sess-2", modelId: "m1", alive: true, state: "idle" }),
-        sessionView({ id: "sess-3", modelId: "m1", alive: false }),
+        sessionView({ id: "sess-1", model_id: "m1", alive: true, state: "working" }),
+        sessionView({ id: "sess-2", model_id: "m1", alive: true, state: "idle" }),
+        sessionView({ id: "sess-3", model_id: "m1", alive: false }),
       ]),
     });
 
@@ -1538,8 +1644,8 @@ describe("/model -r：把所有与当前会话同模型的会话一并换掉", (
     expect(
       calls.filter((call) => call.method === "session.setModel").map((call) => call.params),
     ).toEqual([
-      { sessionId: "sess-2", modelId: "m2" },
-      { sessionId: "sess-3", modelId: "m2" },
+      { session_id: "sess-2", model_id: "m2" },
+      { session_id: "sess-3", model_id: "m2" },
     ]);
     expect(notices.at(-1)).toEqual({
       text: t("cmd.model.replacedSkipped", {
@@ -1554,7 +1660,7 @@ describe("/model -r：把所有与当前会话同模型的会话一并换掉", (
 
   it("目标就是当前模型：一个字节都不写", async () => {
     const { host, session, calls, notices } = createHost({
-      routes: routesWith([sessionView({ id: "sess-1", modelId: "m1", alive: true })]),
+      routes: routesWith([sessionView({ id: "sess-1", model_id: "m1", alive: true })]),
     });
 
     await runCommand("model", "/model -r m1", host);
@@ -1570,8 +1676,8 @@ describe("/model -r：把所有与当前会话同模型的会话一并换掉", (
   it("不带模型 id：选择器的标题标明这是同模型会话那一档，选完才批量落地", async () => {
     const { host, session } = createHost({
       routes: routesWith([
-        sessionView({ id: "sess-1", modelId: "m1", alive: true, state: "idle" }),
-        sessionView({ id: "sess-2", modelId: "m1", alive: true, state: "idle" }),
+        sessionView({ id: "sess-1", model_id: "m1", alive: true, state: "idle" }),
+        sessionView({ id: "sess-2", model_id: "m1", alive: true, state: "idle" }),
       ]),
     });
     const seen = capturePicks(host, ["ep-main", "m2"]);
@@ -1579,7 +1685,7 @@ describe("/model -r：把所有与当前会话同模型的会话一并换掉", (
     await runCommand("model", "/model -r", host);
 
     expect(seen[0]!.title).toContain(t("cmd.model.scope.matching"));
-    expect(session.setModel).toHaveBeenCalledWith({ modelId: "m2" });
+    expect(session.setModel).toHaveBeenCalledWith({ model_id: "m2" });
   });
 });
 
@@ -1589,19 +1695,19 @@ describe("/think：会话行与助手定义两个作用级别", () => {
 
     await runCommand("think", "/think high", host);
 
-    expect(session.setModel).toHaveBeenCalledWith({ thinkingLevel: "high" });
+    expect(session.setModel).toHaveBeenCalledWith({ reasoning_level: "high" });
     expect(calls.some((call) => call.method === "agents.update")).toBe(false);
   });
 
   it("`/think default`：会话行写 null（回到助手定义上那份）", async () => {
     const { host, session } = createHost({
-      session: { thinkingLevel: "low" },
+      session: { reasoning_level: "low" },
       routes: effortRoutes(agentDoc()),
     });
 
     await runCommand("think", "/think default", host);
 
-    expect(session.setModel).toHaveBeenCalledWith({ thinkingLevel: null });
+    expect(session.setModel).toHaveBeenCalledWith({ reasoning_level: null });
   });
 
   it("-a / --agent：写助手定义，客户端不再自己刷这一段", async () => {
@@ -1613,7 +1719,7 @@ describe("/think：会话行与助手定义两个作用级别", () => {
       {
         method: "agents.update",
         verb: "mutate",
-        params: { agentId: "default", change: { modelParams: { reasoningLevel: "high" } } },
+        params: { agent_id: "default", change: { model_params: { reasoning_level: "high" } } },
       },
     ]);
     expect(session.setModel).not.toHaveBeenCalled();
@@ -1634,8 +1740,8 @@ describe("/think：会话行与助手定义两个作用级别", () => {
 
   it("这个模型的档位不可调（levels 为空）：直接说不可调，不弹选择器", async () => {
     const { host, notices } = createHost({
-      session: { modelId: "m2" },
-      routes: effortRoutes(agentDoc({ modelId: "m2" })),
+      session: { model_id: "m2" },
+      routes: effortRoutes(agentDoc({ model_id: "m2" })),
     });
     const seen = capturePick(host, null);
 
@@ -1650,7 +1756,7 @@ describe("/think：会话行与助手定义两个作用级别", () => {
 
   it("已经是这一档：判「未变化」，不写", async () => {
     const { host, session, notices } = createHost({
-      session: { thinkingLevel: "high" },
+      session: { reasoning_level: "high" },
       routes: effortRoutes(agentDoc()),
     });
 
@@ -1700,9 +1806,9 @@ describe("/think：会话行与助手定义两个作用级别", () => {
     expect(seen[0]!.hints[0]).toBe(t("cmd.think.clearHintAgent"));
   });
 
-  it("-a 选中「清掉」：写 `modelParams` 的空表", async () => {
+  it("-a 选中「清掉」：写 `model_params` 的空表", async () => {
     const { host, calls } = createHost({
-      routes: effortRoutes(agentDoc({ modelParams: { reasoningLevel: "high" } })),
+      routes: effortRoutes(agentDoc({ model_params: { reasoning_level: "high" } })),
     });
     capturePicks(host, ["__clear__"]);
 
@@ -1712,14 +1818,16 @@ describe("/think：会话行与助手定义两个作用级别", () => {
       {
         method: "agents.update",
         verb: "mutate",
-        params: { agentId: "default", change: { modelParams: {} } },
+        params: { agent_id: "default", change: { model_params: {} } },
       },
     ]);
   });
 
   it("-a 的「清掉」在手写参数上也算真改动（参数还在，只是凑不成一档）", async () => {
     const { host, calls } = createHost({
-      routes: effortRoutes(agentDoc({ modelParams: { reasoningLevel: "low", temperature: 0.3 } })),
+      routes: effortRoutes(
+        agentDoc({ model_params: { reasoning_level: "low", temperature: 0.3 } }),
+      ),
     });
     capturePicks(host, ["__clear__"]);
 
@@ -1749,12 +1857,12 @@ describe("/think：会话行与助手定义两个作用级别", () => {
 
     await runCommand("think", "/think high", host);
 
-    expect(session.setModel).toHaveBeenCalledWith({ thinkingLevel: "high" });
+    expect(session.setModel).toHaveBeenCalledWith({ reasoning_level: "high" });
   });
 });
 
 describe("/agent：选「以后的会话用哪个助手定义」（写默认助手定义）", () => {
-  it("选中之后仅生成 defaultAgent 这一个字段", async () => {
+  it("选中之后仅生成 default_agent 这一个字段", async () => {
     const { host, calls } = createHost({
       routes: {
         "agents.list": () => ({
@@ -1770,7 +1878,7 @@ describe("/agent：选「以后的会话用哪个助手定义」（写默认助�
     await runCommand("agent", "/agent", host);
 
     expect(calls.filter((call) => call.method === "settings.set")).toEqual([
-      { method: "settings.set", verb: "mutate", params: { key: "defaultAgent", value: "writer" } },
+      { method: "settings.set", verb: "mutate", params: { key: "default_agent", value: "writer" } },
     ]);
   });
 
@@ -1800,7 +1908,7 @@ describe("/mcp：入口作用域看 mcp.list 的 scope", () => {
     await runCommand("mcp", "/mcp", host);
 
     expect(calls).toEqual([
-      { method: "mcp.servers.list", verb: "query", params: { workspaceId: "ws-1" } },
+      { method: "mcp.servers.list", verb: "query", params: { workspace_id: "ws-1" } },
     ]);
     expect(host.openWizard).toHaveBeenCalledWith({ kind: "mcp", scope: "workspace" });
   });
@@ -2087,7 +2195,7 @@ describe("/handoff 与 /migrate：同一条过程，两种后续，不写 mode �
   it("没有可交接的内容：一次交接都不调", async () => {
     const { host, session, notices } = createHost({
       session: {
-        messages: [{ id: "a-1", createdAt: 1, role: AgentNS.Role.Assistant, content: "答一" }],
+        messages: [{ id: "a-1", created_at: 1, role: AgentNS.Role.Assistant, content: "答一" }],
       },
     });
 
@@ -2196,9 +2304,9 @@ describe("/reload：让宿主重新读这个项目，再把回执说给人听", 
     const { host, session, notices } = createHost();
     session.reload = vi.fn(async () =>
       reloadReport({
-        notRefreshed: [
-          { workspaceId: "ws-2", cwd: "/tmp/two", live: true },
-          { workspaceId: "ws-3", cwd: "/tmp/three", live: false },
+        not_refreshed: [
+          { workspace_id: "ws-2", cwd: "/tmp/two", live: true },
+          { workspace_id: "ws-3", cwd: "/tmp/three", live: false },
         ],
       }),
     );
@@ -2309,12 +2417,12 @@ describe("宿主拒绝：一条通知，不是一条未处理的 rejection", () 
       };
 
       failureText(
-        hostFrame("宿主返回的数据不符合契约，这是宿主自己的问题：0.nameSource: Invalid option", {
+        hostFrame("宿主返回的数据不符合契约，这是宿主自己的问题：0.name_source: Invalid option", {
           hostCode: "output_invalid",
           path: "session.list",
-          original: '0.nameSource: Invalid option: expected one of "openai"',
+          original: '0.name_source: Invalid option: expected one of "openai"',
           errorName: "ZodError",
-          issues: ["0.nameSource: Invalid option"],
+          issues: ["0.name_source: Invalid option"],
         }),
       );
       await runCommand("error", "/error", host);
@@ -2327,7 +2435,7 @@ describe("宿主拒绝：一条通知，不是一条未处理的 rejection", () 
       expect(text).toContain("session.list");
       expect(text).toContain("output_invalid");
       expect(text).toContain("ZodError");
-      expect(text).toContain('0.nameSource: Invalid option: expected one of "openai"');
+      expect(text).toContain('0.name_source: Invalid option: expected one of "openai"');
     });
 
     it("还没失败过 → 说一句没有，不弹一块空白", async () => {
@@ -2494,11 +2602,11 @@ describe("/ws delete：先摆代价、再一次确认、连带删会话", () => 
     "workspace.list": () => ({ workspaces: [workspaceRow("ws-1", "/tmp/one", "项目一")] }),
     "session.list": () => ({
       sessions: [
-        sessionView({ id: "sess-1", workspaceId: "ws-1" }),
-        sessionView({ id: "s-2", workspaceId: "ws-1" }),
+        sessionView({ id: "sess-1", workspace_id: "ws-1" }),
+        sessionView({ id: "s-2", workspace_id: "ws-1" }),
       ],
     }),
-    "workspace.remove": () => ({ sessions: ["sess-1", "s-2"], messages: 4, inbox: 0 }),
+    "workspace.remove": () => ({ sessions: ["sess-1", "s-2"], message_count: 4, inbox_count: 0 }),
   });
 
   it("确认之前一次写都没有，选「否」就说一句", async () => {
@@ -2564,10 +2672,10 @@ describe("/ws delete：先摆代价、再一次确认、连带删会话", () => 
             workspaceRow("ws-1", "/tmp/one", "项目一"),
           ],
         }),
-        "session.list": () => ({ sessions: [sessionView({ id: "sess-1", workspaceId: "ws-1" })] }),
+        "session.list": () => ({ sessions: [sessionView({ id: "sess-1", workspace_id: "ws-1" })] }),
         "workspace.remove": () => ({ sessions: ["s-x"], messages: 1, inbox: 0 }),
       },
-      session: { view: sessionView({ id: "sess-1", workspaceId: "ws-1" }) },
+      session: { view: sessionView({ id: "sess-1", workspace_id: "ws-1" }) },
     });
     capturePick(host, "yes");
 
@@ -2585,7 +2693,7 @@ describe("/ws delete：先摆代价、再一次确认、连带删会话", () => 
       routes: {
         ...routesWithSessions(),
         "session.list": () => ({
-          sessions: [sessionView({ id: "s-other", workspaceId: "ws-2" })],
+          sessions: [sessionView({ id: "s-other", workspace_id: "ws-2" })],
         }),
         "workspace.remove": () => ({ sessions: ["sess-1"], messages: 2, inbox: 0 }),
       },
@@ -2595,7 +2703,7 @@ describe("/ws delete：先摆代价、再一次确认、连带删会话", () => 
     await runCommand("ws", "/ws delete 项目一", host);
 
     expect(host.exit).toHaveBeenCalledWith({
-      load: { sessionId: "s-other" },
+      load: { session_id: "s-other" },
       notice: expect.stringContaining(t("cmd.delete.switched", { name: "会话一" })),
     });
   });
@@ -2652,7 +2760,7 @@ describe("moveAfterGone：一段会话没了之后往哪儿去", () => {
       { client: host.client, notice: host.notice, exit: host.exit },
       {
         gone: ["sess-1"],
-        scope: { workspaceId: "ws-1" },
+        scope: { workspace_id: "ws-1" },
         notice: "已删除",
         emptyHint: "没有别的会话了",
         whenEmpty: "stay",
@@ -2660,7 +2768,7 @@ describe("moveAfterGone：一段会话没了之后往哪儿去", () => {
     );
 
     expect(host.exit).toHaveBeenCalledWith({
-      load: { sessionId: "s-2" },
+      load: { session_id: "s-2" },
       notice: `已删除\n${t("cmd.delete.switched", { name: "剩下的那段" })}`,
     });
     expect(notices).toEqual([]);
@@ -2675,7 +2783,7 @@ describe("moveAfterGone：一段会话没了之后往哪儿去", () => {
       { client: host.client, notice: host.notice, exit: host.exit },
       {
         gone: ["sess-1"],
-        scope: { workspaceId: "ws-1" },
+        scope: { workspace_id: "ws-1" },
         notice: "已删除",
         emptyHint: "用 /new 开一段",
         whenEmpty: "connect",
@@ -2696,7 +2804,7 @@ describe("moveAfterGone：一段会话没了之后往哪儿去", () => {
       { client: host.client, notice: host.notice, exit: host.exit },
       {
         gone: ["sess-1"],
-        scope: { workspaceId: "ws-1" },
+        scope: { workspace_id: "ws-1" },
         notice: "已删除",
         emptyHint: "用 /new 开一段",
         whenEmpty: "stay",
@@ -2733,7 +2841,7 @@ describe("moveAfterGone：一段会话没了之后往哪儿去", () => {
     expect(methods(calls)).toEqual(["session.list"]);
     expect(calls[0]!.params).toEqual({});
     expect(host.exit).toHaveBeenCalledWith({
-      load: { sessionId: "s-2" },
+      load: { session_id: "s-2" },
       notice: `已删除\n${t("cmd.delete.switched", { name: "也在" })}`,
     });
   });
@@ -2750,7 +2858,7 @@ describe("/kill：先摆代价、再关那一段、不换屏", () => {
 
     expect(seen.title).toBe(t("cmd.kill.title", { name: "第一段", pending: 3 }));
     expect(calls).toEqual([
-      { method: "session.close", verb: "mutate", params: { sessionId: "sess-1" } },
+      { method: "session.close", verb: "mutate", params: { session_id: "sess-1" } },
     ]);
     expect(host.dropSession).toHaveBeenCalledWith("sess-1");
     expect(session.remove).not.toHaveBeenCalled();
@@ -2788,7 +2896,7 @@ describe("/kill：先摆代价、再关那一段、不换屏", () => {
     await runCommand("kill", "/kill kill-me", host);
 
     expect(calls.filter((call) => call.verb === "mutate")).toEqual([
-      { method: "session.close", verb: "mutate", params: { sessionId: "kill-me-001" } },
+      { method: "session.close", verb: "mutate", params: { session_id: "kill-me-001" } },
     ]);
     expect(host.dropSession).toHaveBeenCalledWith("kill-me-001");
   });
@@ -2806,8 +2914,8 @@ describe("/kill：先摆代价、再关那一段、不换屏", () => {
           session: sessionView({ id: "other-1", name: "别的那段" }),
           messages: [],
           inbox: [
-            { messageId: "m-1", createdAt: 1, priority: "high", content: "压着的" },
-            { messageId: "m-2", createdAt: 2, priority: "high", content: "也压着" },
+            { message_id: "m-1", created_at: 1, priority: "high", content: "压着的" },
+            { message_id: "m-2", created_at: 2, priority: "high", content: "也压着" },
           ],
         }),
       },
@@ -2894,7 +3002,7 @@ describe("/kill：先摆代价、再关那一段、不换屏", () => {
 describe("/delete：先摆代价、再硬删、然后换一段", () => {
   it("代价问宿主（`session.cost`）：消息条数与素材份数，然后问一次", async () => {
     const { host, session } = createHost();
-    session.cost = vi.fn(async () => ({ messages: 7, assets: 2 }));
+    session.cost = vi.fn(async () => ({ message_count: 7, asset_count: 2 }));
     const seen = capturePick(host, null);
 
     await runCommand("delete", "/delete", host);
@@ -2919,8 +3027,13 @@ describe("/delete：先摆代价、再硬删、然后换一段", () => {
     const { host, session, notices } = createHost({
       routes: { "session.list": () => ({ sessions: [] }) },
     });
-    session.cost = vi.fn(async () => ({ messages: 3, assets: 1 }));
-    session.remove = vi.fn(async () => ({ messages: 4, assets: 2, inbox: 1, sessions: 1 }));
+    session.cost = vi.fn(async () => ({ message_count: 3, asset_count: 1 }));
+    session.remove = vi.fn(async () => ({
+      message_count: 4,
+      asset_count: 2,
+      inbox_count: 1,
+      session_count: 1,
+    }));
     capturePick(host, "yes");
 
     await runCommand("delete", "/delete", host);
@@ -2939,13 +3052,18 @@ describe("/delete：先摆代价、再硬删、然后换一段", () => {
         }),
       },
     });
-    session.remove = vi.fn(async () => ({ messages: 3, assets: 1, inbox: 0, sessions: 1 }));
+    session.remove = vi.fn(async () => ({
+      message_count: 3,
+      asset_count: 1,
+      inbox_count: 0,
+      session_count: 1,
+    }));
     capturePick(host, "yes");
 
     await runCommand("delete", "/delete", host);
 
     expect(host.exit).toHaveBeenCalledWith({
-      load: { sessionId: "s-2" },
+      load: { session_id: "s-2" },
       notice: expect.stringContaining(t("cmd.delete.switched", { name: "最近的" })),
     });
   });
@@ -2958,7 +3076,12 @@ describe("/delete：先摆代价、再硬删、然后换一段", () => {
         }),
       },
     });
-    session.remove = vi.fn(async () => ({ messages: 3, assets: 1, inbox: 0, sessions: 1 }));
+    session.remove = vi.fn(async () => ({
+      message_count: 3,
+      asset_count: 1,
+      inbox_count: 0,
+      session_count: 1,
+    }));
     const order: string[] = [];
     host.dropSession = vi.fn(() => order.push("drop"));
     host.exit = vi.fn(() => order.push("exit"));
@@ -2973,7 +3096,12 @@ describe("/delete：先摆代价、再硬删、然后换一段", () => {
     const { host, session } = createHost({
       routes: { "session.list": () => ({ sessions: [] }) },
     });
-    session.remove = vi.fn(async () => ({ messages: 3, assets: 1, inbox: 0, sessions: 1 }));
+    session.remove = vi.fn(async () => ({
+      message_count: 3,
+      asset_count: 1,
+      inbox_count: 0,
+      session_count: 1,
+    }));
     capturePick(host, "yes");
 
     await runCommand("delete", "/delete", host);
@@ -3002,7 +3130,12 @@ describe("/delete：先摆代价、再硬删、然后换一段", () => {
     const { host, session } = createHost({
       routes: { "session.list": () => ({ sessions: [] }) },
     });
-    session.remove = vi.fn(async () => ({ messages: 3, assets: 1, inbox: 0, sessions: 1 }));
+    session.remove = vi.fn(async () => ({
+      message_count: 3,
+      asset_count: 1,
+      inbox_count: 0,
+      session_count: 1,
+    }));
     capturePick(host, "yes");
 
     await runCommand("delete", "/delete", host);
@@ -3085,7 +3218,7 @@ describe("/brief：翻简洁 / 详细模式并落到宿主设置", () => {
 
     expect(host.toggleViewMode).toHaveBeenCalledTimes(1);
     expect(calls).toEqual([
-      { method: "settings.set", verb: "mutate", params: { key: "viewMode", value: "brief" } },
+      { method: "settings.set", verb: "mutate", params: { key: "view_mode", value: "brief" } },
     ]);
     expect(notices.at(-1)).toEqual({ text: t("cmd.brief.brief"), tone: "info" });
 
@@ -3093,8 +3226,8 @@ describe("/brief：翻简洁 / 详细模式并落到宿主设置", () => {
 
     expect(host.toggleViewMode).toHaveBeenCalledTimes(2);
     expect(calls.filter((call) => call.method === "settings.set")).toEqual([
-      { method: "settings.set", verb: "mutate", params: { key: "viewMode", value: "brief" } },
-      { method: "settings.set", verb: "mutate", params: { key: "viewMode", value: "detailed" } },
+      { method: "settings.set", verb: "mutate", params: { key: "view_mode", value: "brief" } },
+      { method: "settings.set", verb: "mutate", params: { key: "view_mode", value: "detailed" } },
     ]);
     expect(notices.at(-1)).toEqual({ text: t("cmd.brief.detailed"), tone: "info" });
   });
@@ -3124,7 +3257,7 @@ describe("/brief：翻简洁 / 详细模式并落到宿主设置", () => {
 
     expect(host.toggleViewMode).toHaveBeenCalledTimes(1);
     expect(calls).toEqual([
-      { method: "settings.set", verb: "mutate", params: { key: "viewMode", value: "brief" } },
+      { method: "settings.set", verb: "mutate", params: { key: "view_mode", value: "brief" } },
     ]);
   });
 });
@@ -3211,7 +3344,7 @@ describe("/rename：给这一段起个自己能认出的名字（PRD 1.5）", ()
 describe("/title：让模型给这一段重新起个名字", () => {
   it("成了：一次 `retitle`，把新名字说出来", async () => {
     const { host, session, notices } = createHost();
-    session.retitle = vi.fn(async () => ({ name: "报表明细", nameSource: "auto" as const }));
+    session.retitle = vi.fn(async () => ({ name: "报表明细", name_source: "auto" as const }));
 
     await runCommand("title", "/title", host);
 
@@ -3297,5 +3430,211 @@ describe("/form：把每一种表单项摆出来（调试入口）", () => {
     await runCommand("form", "/form", host);
 
     expect(notices.at(-1)).toEqual({ text: t("cmd.form.skipped"), tone: "info" });
+  });
+});
+
+describe("/delete-history：按天数与主/子清掉过期会话", () => {
+  const DAY = 86_400_000;
+  const ago = (days: number) => Date.now() - days * DAY;
+  const routesFor = (sessions: SessionView[]): Routes => ({
+    "session.list": () => ({ sessions }),
+    "session.delete": (params) => ({
+      message_count: 2,
+      asset_count: 1,
+      inbox_count: 0,
+      session_count: 1,
+      deleted: params.session_id,
+    }),
+  });
+  const deletedIds = (calls: CallRecord[]): string[] =>
+    calls
+      .filter((call) => call.method === "session.delete")
+      .map((call) => String(call.params.session_id));
+
+  it("不带参数：只清三天前的子会话，主会话与近期的子会话都不动", async () => {
+    const { host, calls, notices } = createHost({
+      routes: routesFor([
+        sessionView({ id: "s-root-old", created_at: ago(10) }),
+        sessionView({ id: "s-root-new", created_at: ago(1) }),
+        sessionView({ id: "s-child-old", lineage: "s-root-old", created_at: ago(5) }),
+        sessionView({ id: "s-child-new", lineage: "s-root-old", created_at: ago(1) }),
+      ]),
+    });
+    capturePick(host, "yes");
+
+    await runCommand("delete-history", "/delete-history", host);
+
+    expect(deletedIds(calls)).toEqual(["s-child-old"]);
+    expect(texts(notices)).toContain(
+      t("cmd.deleteHistory.done", { sessions: 1, messages: 2, assets: 1 }),
+    );
+    expect(host.dropSession).toHaveBeenCalledWith("s-child-old");
+    expect(host.exit).not.toHaveBeenCalled();
+  });
+
+  it("天数与标记：`7 m` 只清七天前的主会话，`sm` 两种都清，`ms` 同理", async () => {
+    const sessions = [
+      sessionView({ id: "s-root-old", created_at: ago(10) }),
+      sessionView({ id: "s-root-new", created_at: ago(4) }),
+      sessionView({ id: "s-child-old", lineage: "s-root-old", created_at: ago(10) }),
+      sessionView({ id: "s-child-new", lineage: "s-root-old", created_at: ago(4) }),
+    ];
+
+    const mainOnly = createHost({ routes: routesFor(sessions) });
+    capturePick(mainOnly.host, "yes");
+    await runCommand("delete-history", "/delete-history 7 m", mainOnly.host);
+    expect(deletedIds(mainOnly.calls)).toEqual(["s-root-old"]);
+
+    const both = createHost({ routes: routesFor(sessions) });
+    capturePick(both.host, "yes");
+    await runCommand("delete-history", "/delete-history 7 sm", both.host);
+    expect(deletedIds(both.calls)).toEqual(["s-root-old", "s-child-old"]);
+
+    const reversed = createHost({ routes: routesFor(sessions) });
+    capturePick(reversed.host, "yes");
+    await runCommand("delete-history", "/delete-history 7 ms", reversed.host);
+    expect(deletedIds(reversed.calls)).toEqual(["s-root-old", "s-child-old"]);
+  });
+
+  it("确认之前一次删除都没有；选「否」只说一句", async () => {
+    const { host, calls, notices } = createHost({
+      routes: routesFor([sessionView({ id: "s-child-old", lineage: "s-root", created_at: ago(5) })]),
+    });
+    capturePick(host, "no");
+
+    await runCommand("delete-history", "/delete-history", host);
+
+    expect(deletedIds(calls)).toEqual([]);
+    expect(notices.at(-1)).toEqual({ text: t("cmd.deleteHistory.cancelled"), tone: "info" });
+  });
+
+  it("认不出的参数：回显它并指路，一条会话过程都不发", async () => {
+    const { host, calls, notices } = createHost();
+    await runCommand("delete-history", "/delete-history weeks", host);
+    expect(calls).toEqual([]);
+    expect(notices.at(-1)).toEqual({
+      text: t("cmd.deleteHistory.badArg", { arg: "weeks" }),
+      tone: "error",
+    });
+  });
+
+  it("没有符合范围的会话：说一句，不问确认也不删", async () => {
+    const { host, calls, notices } = createHost({
+      routes: routesFor([sessionView({ id: "s-child-new", lineage: "s-root", created_at: ago(1) })]),
+    });
+    const seen = capturePick(host, "yes");
+
+    await runCommand("delete-history", "/delete-history 9", host);
+
+    expect(seen.title).toBe("");
+    expect(deletedIds(calls)).toEqual([]);
+    expect(notices.at(-1)).toEqual({
+      text: t("cmd.deleteHistory.nothing", { days: 9 }),
+      tone: "info",
+    });
+  });
+
+  it("清掉了当前会话：摘掉登记后换到宿主上剩下的会话", async () => {
+    const { host, calls } = createHost({
+      routes: routesFor([
+        sessionView({ id: "sess-1", name: "当前这段", created_at: ago(5) }),
+        sessionView({ id: "s-other", name: "剩下的这段", created_at: ago(1) }),
+      ]),
+    });
+    capturePick(host, "yes");
+
+    await runCommand("delete-history", "/delete-history 3 sm", host);
+
+    expect(deletedIds(calls)).toEqual(["sess-1"]);
+    expect(host.dropSession).toHaveBeenCalledWith("sess-1");
+    expect(host.exit).toHaveBeenCalledWith({
+      load: { session_id: "s-other" },
+      notice: expect.stringContaining(t("cmd.delete.switched", { name: "剩下的这段" })),
+    });
+  });
+});
+
+describe("/gc：立即回收空闲的非主子会话", () => {
+  it("调 `session.gc`，把回收数报出来", async () => {
+    const { host, calls, notices } = createHost({ routes: { "session.gc": () => ({ reclaimed: 3 }) } });
+
+    await runCommand("gc", "/gc", host);
+
+    expect(methods(calls)).toEqual(["session.gc"]);
+    expect(notices.at(-1)).toEqual({ text: t("cmd.gc.done", { count: 3 }), tone: "info" });
+  });
+
+  it("一个也没回收时说一句", async () => {
+    const { host, notices } = createHost({ routes: { "session.gc": () => ({ reclaimed: 0 }) } });
+
+    await runCommand("gc", "/gc", host);
+
+    expect(notices.at(-1)).toEqual({ text: t("cmd.gc.none"), tone: "info" });
+  });
+
+  it("带参数：只给用法，一条宿主过程都不发", async () => {
+    const { host, calls, notices } = createHost();
+
+    await runCommand("gc", "/gc 5", host);
+
+    expect(calls).toEqual([]);
+    expect(notices.at(-1)).toEqual({ text: t("cmd.gc.usage"), tone: "error" });
+  });
+});
+
+describe("/auto-handoff：设置当前会话的自动交接开关", () => {
+  it("给取值：直接设，并报出新的档", async () => {
+    const { host, session, notices } = createHost({
+      session: { view: sessionView({ auto_handoff: "off" }) },
+    });
+
+    await runCommand("auto-handoff", "/auto-handoff smart", host);
+
+    expect(session.setAutoHandoff).toHaveBeenCalledWith("smart");
+    expect(notices.at(-1)).toEqual({
+      text: t("cmd.autoHandoff.done", { mode: t("cmd.autoHandoff.smart") }),
+      tone: "info",
+    });
+  });
+
+  it("不带参数：弹出三档选择，初值是当前开关，选完设上", async () => {
+    const { host, session } = createHost({
+      session: { view: sessionView({ auto_handoff: "on" }) },
+    });
+    const seen = capturePick(host, "off");
+
+    await runCommand("auto-handoff", "/auto-handoff", host);
+
+    expect(seen.title).toBe(t("cmd.autoHandoff.title"));
+    expect(seen.values).toEqual(["off", "on", "smart"]);
+    expect(seen.hints).toEqual([
+      t("cmd.autoHandoff.offHint"),
+      t("cmd.autoHandoff.onHint"),
+      t("cmd.autoHandoff.smartHint"),
+    ]);
+    expect(seen.options?.initialValue).toBe("on");
+    expect(session.setAutoHandoff).toHaveBeenCalledWith("off");
+  });
+
+  it("选择取消：不改开关", async () => {
+    const { host, session, notices } = createHost();
+    capturePick(host, null);
+
+    await runCommand("auto-handoff", "/auto-handoff", host);
+
+    expect(session.setAutoHandoff).not.toHaveBeenCalled();
+    expect(notices.at(-1)).toEqual({ text: t("cmd.autoHandoff.cancelled"), tone: "info" });
+  });
+
+  it("未知取值：回显它并给出可选值，不改开关", async () => {
+    const { host, session, notices } = createHost();
+
+    await runCommand("auto-handoff", "/auto-handoff maybe", host);
+
+    expect(session.setAutoHandoff).not.toHaveBeenCalled();
+    expect(notices.at(-1)).toEqual({
+      text: t("cmd.autoHandoff.unknown", { value: "maybe" }),
+      tone: "error",
+    });
   });
 });

@@ -162,6 +162,23 @@ describe("能连上就一次都不摆屏", () => {
     expect(seen[0]!.url).toBe("wss://explicit.example.com");
     expect(seen[0]!.token).toBe("tok-env");
   });
+  it("给的环境变量地址写错了：说一句，然后按没给地址继续（不当场抛）", async () => {
+    remember({
+      mode: "remote",
+      url: "wss://remembered.example.com",
+      rememberToken: true,
+      token: "tok-old",
+    });
+    const { open, seen } = fakeOpen(async () => remoteHost);
+
+    const result = await settleConnection(
+      gate({ open, env: { ...env, serverUrl: "ftp://example.com/ai-zen" } }),
+    );
+
+    expect(result).toEqual({ kind: "connected", host: remoteHost });
+    expect(seen[0]!.url).toBe("wss://remembered.example.com");
+    expect(warnings.join("\n")).toContain("ftp://example.com/ai-zen");
+  });
 });
 
 describe("连不上：屏上是那一句原话", () => {
@@ -432,5 +449,76 @@ describe("本机宿主断了：重新 ensureHost 再连（远端不适用）", (
       reconnectLocalHost({ env, host: remoteHost, open, delaysMs: [0] }),
     ).rejects.toThrow("只有本机宿主支持自动重连");
     expect(seen).toHaveLength(0);
+  });
+});
+
+describe("不连接也能取用界面", () => {
+  it("连接屏上选「不连接，先进界面」→ 交回 offline 与这一程最后试过的那一格", async () => {
+    const { open } = fakeOpen(async () => {
+      throw new Error("宿主没起来");
+    });
+    const screens = fakeScreens({ connect: async () => ({ kind: "offline" }) });
+
+    const result = await settleConnection(
+      gateWith(screens, {
+        open,
+        env: { ...env, serverUrl: "wss://ai-zen.example.com/ai-zen", serverToken: "tok" },
+      }),
+    );
+
+    expect(result).toEqual({
+      kind: "offline",
+      plan: { mode: "remote", url: "wss://ai-zen.example.com/ai-zen", token: "tok" },
+    });
+  });
+
+  it("本机那一台连不上时选不连接：交回的是本机那一格", async () => {
+    const { open } = fakeOpen(async () => {
+      throw new Error("宿主没起来");
+    });
+    const screens = fakeScreens({ connect: async () => ({ kind: "offline" }) });
+
+    const result = await settleConnection(gateWith(screens, { open }));
+
+    expect(result).toEqual({ kind: "offline", plan: { mode: "local" } });
+  });
+});
+
+describe("刚关掉或换掉宿主：先摆连接屏，不自动去拉", () => {
+  it("pending 带进来的那一句一字不改地上了连接屏，`open` 一次都不发", async () => {
+    const { open, seen } = fakeOpen(async () => fakeHost);
+    const screens = fakeScreens();
+
+    const result = await settleConnection({
+      env,
+      warn,
+      open,
+      ...screens,
+      pending: { reason: "宿主已关闭，本机连接均已断开" },
+    });
+
+    expect(result).toEqual({ kind: "exited" });
+    expect(seen).toHaveLength(0);
+    expect(screens.downloadScreens).toHaveLength(0);
+    expect(screens.connectScreens[0]?.reason).toBe("宿主已关闭，本机连接均已断开");
+  });
+
+  it("在那屏上选了本机：这才会拉起那一台", async () => {
+    const { open, seen } = fakeOpen(async () => fakeHost);
+    const screens = fakeScreens({
+      connect: async () => ({ kind: "chosen", plan: { mode: "local" } }),
+    });
+
+    const result = await settleConnection({
+      env,
+      warn,
+      open,
+      ...screens,
+      pending: { reason: "宿主已关闭" },
+    });
+
+    expect(result).toEqual({ kind: "connected", host: fakeHost });
+    expect(screens.downloadScreens).toHaveLength(1);
+    expect(seen.at(-1)!.url).toBeUndefined();
   });
 });

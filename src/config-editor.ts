@@ -1,4 +1,5 @@
 import { AgentNS, Message } from "@ai-zen/agents-core";
+import { dimensionSchema } from "@ai-zen/agents-sdk";
 import type {
   AgentDefinition,
   ConfigDocument,
@@ -9,39 +10,39 @@ import { t } from "./i18n/index.js";
 
 export function findModel(
   config: Pick<ConfigDocument, "models">,
-  modelId: string | null | undefined,
+  model_id: string | null | undefined,
 ): ModelDefinition | undefined {
-  if (!modelId) return undefined;
-  return config.models.find((model) => model.id === modelId);
+  if (!model_id) return undefined;
+  return config.models.find((model) => model.id === model_id);
 }
 
 export function findEndpoint(
   config: Pick<ConfigDocument, "endpoints">,
-  endpointId: string | null | undefined,
+  endpoint_id: string | null | undefined,
 ): EndpointDefinition | undefined {
-  if (!endpointId) return undefined;
-  return config.endpoints.find((endpoint) => endpoint.id === endpointId);
+  if (!endpoint_id) return undefined;
+  return config.endpoints.find((endpoint) => endpoint.id === endpoint_id);
 }
 
 export function modelsUsingEndpoint(
   config: Pick<ConfigDocument, "models">,
-  endpointId: string,
+  endpoint_id: string,
 ): ModelDefinition[] {
-  return config.models.filter((model) => model.endpointId === endpointId);
+  return config.models.filter((model) => model.endpoint_id === endpoint_id);
 }
 
 export function primaryModelOf(
   config: Pick<ConfigDocument, "models">,
-  endpointId: string,
+  endpoint_id: string,
 ): ModelDefinition | undefined {
-  return config.models.find((model) => model.endpointId === endpointId && model.primary === true);
+  return config.models.find((model) => model.endpoint_id === endpoint_id && model.primary === true);
 }
 
 export function endpointHasKey(
   config: Pick<ConfigDocument, "endpoints">,
-  endpointId: string,
+  endpoint_id: string,
 ): boolean {
-  return (findEndpoint(config, endpointId)?.apiKey ?? "") !== "";
+  return (findEndpoint(config, endpoint_id)?.api_key ?? "") !== "";
 }
 
 export function maskSecret(secret: string): string {
@@ -51,38 +52,38 @@ export function maskSecret(secret: string): string {
 }
 
 interface CredentialInfo {
-  modelId: string;
-  modelName: string;
-  endpointId: string;
+  model_id: string;
+  model_name: string;
+  endpoint_id: string;
   endpointName: string;
-  baseUrl: string;
-  apiKeyMasked: string;
+  base_url: string;
+  api_key_masked: string;
   configured: boolean;
 }
 
 export function resolveCredential(
   config: Pick<ConfigDocument, "models" | "endpoints">,
-  modelId: string | undefined,
+  model_id: string | undefined,
 ): CredentialInfo | undefined {
-  const model = findModel(config, modelId);
+  const model = findModel(config, model_id);
   if (!model) return undefined;
-  const endpoint = findEndpoint(config, model.endpointId);
+  const endpoint = findEndpoint(config, model.endpoint_id);
   if (!endpoint) return undefined;
   return {
-    modelId: model.id,
-    modelName: model.name || model.id,
-    endpointId: endpoint.id,
+    model_id: model.id,
+    model_name: model.name || model.id,
+    endpoint_id: endpoint.id,
     endpointName: endpoint.name || endpoint.id,
-    baseUrl: endpoint.baseUrl,
-    apiKeyMasked: maskSecret(endpoint.apiKey),
-    configured: endpoint.apiKey !== "",
+    base_url: endpoint.base_url ?? "",
+    api_key_masked: maskSecret(endpoint.api_key ?? ""),
+    configured: (endpoint.api_key ?? "") !== "",
   };
 }
 
 export function summarizeEndpoints(config: Pick<ConfigDocument, "endpoints">): string {
   if (config.endpoints.length === 0) return t("common.noEndpoints");
   return config.endpoints
-    .map((endpoint) => `${endpoint.name || endpoint.id} ${endpoint.apiKey ? "✓" : "✗"}`)
+    .map((endpoint) => `${endpoint.name || endpoint.id} ${endpoint.api_key ? "✓" : "✗"}`)
     .join(" · ");
 }
 
@@ -95,9 +96,9 @@ export function endpointKeyState(
   config: Pick<ConfigDocument, "endpoints">,
   model: ModelDefinition,
 ): EndpointKeyState {
-  const endpoint = findEndpoint(config, model.endpointId);
+  const endpoint = findEndpoint(config, model.endpoint_id);
   if (!endpoint) return { endpointName: null, ready: false };
-  return { endpointName: endpoint.name || endpoint.id, ready: endpoint.apiKey !== "" };
+  return { endpointName: endpoint.name || endpoint.id, ready: endpoint.api_key !== "" };
 }
 
 interface ApiKeyGuide {
@@ -125,8 +126,8 @@ const VENDOR_GUIDES: ReadonlyArray<{ match: string; vendorKey: string; url: stri
   { match: "dashscope", vendorKey: "vendor.dashscope", url: "https://bailian.console.aliyun.com/" },
 ];
 
-export function apiKeyGuide(baseUrl: string | undefined): ApiKeyGuide {
-  const url = (baseUrl ?? "").toLowerCase();
+export function apiKeyGuide(base_url: string | undefined): ApiKeyGuide {
+  const url = (base_url ?? "").toLowerCase();
   for (const guide of VENDOR_GUIDES) {
     if (url.includes(guide.match)) return { vendor: t(guide.vendorKey), url: guide.url };
   }
@@ -156,11 +157,11 @@ export function uniqueModelId(config: Pick<ConfigDocument, "models">, name: stri
 }
 
 export function uniqueImageModelId(
-  config: Pick<ConfigDocument, "imageModels">,
+  config: Pick<ConfigDocument, "image_models">,
   name: string,
 ): string {
   return deriveUniqueId(
-    new Set((config.imageModels ?? []).map((model) => model.id)),
+    new Set((config.image_models ?? []).map((model) => model.id)),
     name,
     "image",
   );
@@ -243,7 +244,7 @@ export function kvSummary(map: Record<string, string> | undefined): string {
   return t("common.kvSummary", { n: keys.length, keys: keys.join(", ") });
 }
 
-export const PERMISSION_DIMENSIONS = ["tools", "skills", "mcps"] as const;
+export const PERMISSION_DIMENSIONS = dimensionSchema.options;
 export type PermissionDimension = (typeof PERMISSION_DIMENSIONS)[number];
 type PermissionPolicy = NonNullable<
   NonNullable<AgentDefinition["permissions"]>[PermissionDimension]

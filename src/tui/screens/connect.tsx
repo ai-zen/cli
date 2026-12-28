@@ -17,6 +17,7 @@ export type ConnectAttempt =
 export type ConnectScreenResult =
   | { kind: "connected"; plan: ConnectPlan; host: HostHandles; rememberToken: boolean }
   | { kind: "chosen"; plan: ConnectPlan }
+  | { kind: "offline" }
   | { kind: "exit" };
 
 interface ConnectScreenProps {
@@ -27,7 +28,7 @@ interface ConnectScreenProps {
   terminalSize?: { columns: number; rows: number };
 }
 
-type Choice = "local" | "remote" | "retry" | "exit";
+type Choice = "offline" | "local" | "remote" | "retry" | "exit";
 
 type Phase = "choice" | "address" | "token" | "remember" | "pending";
 
@@ -176,6 +177,7 @@ export function ConnectScreen(props: ConnectScreenProps) {
   }
 
   const items: SelectItem<Choice>[] = [
+    { value: "offline", label: t("connect.offline"), hint: t("connect.offlineHint") },
     { value: "local", label: t("connect.local"), hint: t("connect.localHint") },
     { value: "remote", label: t("connect.remote"), hint: t("connect.remoteHint") },
     ...(reason !== undefined && lastTried !== null && lastTried.mode === "remote"
@@ -206,7 +208,9 @@ export function ConnectScreen(props: ConnectScreenProps) {
           items={items}
           columns={columns}
           onSelect={(choice) => {
-            if (choice === "local") {
+            if (choice === "offline") {
+              finish({ kind: "offline" } satisfies ConnectScreenResult);
+            } else if (choice === "local") {
               finish({ kind: "chosen", plan: { mode: "local" } } satisfies ConnectScreenResult);
             } else if (choice === "remote") {
               setPhase("address");

@@ -11,19 +11,20 @@ import type { Warn } from "./workspace.js";
 export type SessionSink = (snapshot: SessionMirrorSnapshot) => void;
 
 export interface LiveSession {
-  readonly sessionId: string;
+  readonly session_id: string;
   readonly name: string | null;
   readonly state: SessionState | null;
   readonly alive: boolean | null;
+  readonly errored: boolean;
   readonly phaseText: string | null;
   readonly inboxPending: number;
-  readonly createdAt: number | null;
+  readonly created_at: number | null;
 }
 
 interface EnterSessionRequest {
-  readonly sessionId?: string;
-  readonly workspaceId?: string;
-  readonly agentId?: string;
+  readonly session_id?: string;
+  readonly workspace_id?: string;
+  readonly agent_id?: string;
   readonly resume?: boolean;
   readonly remember?: boolean;
 }
@@ -50,14 +51,14 @@ export class SessionRegistry {
 
   async open(request: EnterSessionRequest): Promise<ChatSession> {
     const entry = await this.openEntry(request);
-    this.current = entry;
+    this.select(entry);
     return entry.chat;
   }
 
   async enter(request: EnterSessionRequest, sink: SessionSink): Promise<ChatSession> {
     const entry = await this.openEntry(request);
     entry.channel.sink = sink;
-    this.current = entry;
+    this.select(entry);
     sink(entry.chat.snapshot);
     return entry.chat;
   }
@@ -73,50 +74,52 @@ export class SessionRegistry {
     if (current === null) {
       throw new Error(t("sessions.noCurrent"));
     }
-    const workspaceId = this.currentWorkspaceId;
-    if (workspaceId === null) {
-      throw new Error(t("sessions.noWorkspaceOnSession", { id: current.chat.sessionId }));
+    const workspace_id = this.currentWorkspaceId;
+    if (workspace_id === null) {
+      throw new Error(t("sessions.noWorkspaceOnSession", { id: current.chat.session_id }));
     }
-    const { session } = await this.host.client.session.create.mutate({ workspaceId });
-    await this.openEntry({ sessionId: session.id });
+    const { session } = await this.host.client.session.create.mutate({ workspace_id });
+    await this.openEntry({ session_id: session.id });
     return session.id;
   }
 
-  selectWorkspace(workspaceId: string): void {
-    this.nextWorkspaceId = workspaceId;
+  selectWorkspace(workspace_id: string): void {
+    this.nextWorkspaceId = workspace_id;
   }
 
   get currentWorkspaceId(): string | null {
-    return this.nextWorkspaceId ?? this.current?.chat.workspaceId ?? null;
+    return this.nextWorkspaceId ?? this.current?.chat.workspace_id ?? null;
   }
 
   list(): readonly LiveSession[] {
     return this.entries.map((entry) => {
       const chat = entry.chat;
       return {
-        sessionId: chat.sessionId,
+        session_id: chat.session_id,
         name: chat.name,
         state: chat.state,
         alive: chat.alive,
+        errored: chat.errored,
         phaseText: phaseLine({
           status: chat.state,
           messages: chat.messages,
-          openedMessageId: chat.openedMessageId,
-          handingOff: chat.handingOff,
-          streamOf: (messageId) => chat.streamOf(messageId),
+          opened_message_id: chat.opened_message_id,
+          handing_off: chat.handing_off,
+          streamOf: (message_id) => chat.streamOf(message_id),
         }),
         inboxPending: chat.inboxPending,
-        createdAt: chat.createdAt,
+        created_at: chat.created_at,
       };
     });
   }
 
-  drop(sessionId: string): void {
-    const index = this.entries.findIndex((entry) => entry.chat.sessionId === sessionId);
+  drop(session_id: string): void {
+    const index = this.entries.findIndex((entry) => entry.chat.session_id === session_id);
     if (index < 0) return;
     const [entry] = this.entries.splice(index, 1);
-    this.opening.delete(sessionId);
+    this.opening.delete(session_id);
     if (entry !== undefined && this.current === entry) this.current = null;
+    entry?.chat.setAttended(false);
     entry?.chat.dispose();
   }
 
@@ -126,20 +129,27 @@ export class SessionRegistry {
     this.opening.clear();
   }
 
+  private select(entry: Entry): void {
+    if (this.current === entry) return;
+    this.current?.chat.setAttended(false);
+    this.current = entry;
+    entry.chat.setAttended(true);
+  }
+
   private async openEntry(request: EnterSessionRequest): Promise<Entry> {
-    const sessionId = request.sessionId;
-    if (sessionId !== undefined) {
-      const existing = this.entries.find((entry) => entry.chat.sessionId === sessionId);
+    const session_id = request.session_id;
+    if (session_id !== undefined) {
+      const existing = this.entries.find((entry) => entry.chat.session_id === session_id);
       if (existing !== undefined) return existing;
-      const inFlight = this.opening.get(sessionId);
+      const inFlight = this.opening.get(session_id);
       if (inFlight !== undefined) return await inFlight;
     }
     const opening = this.createEntry(request);
-    if (sessionId !== undefined) this.opening.set(sessionId, opening);
+    if (session_id !== undefined) this.opening.set(session_id, opening);
     try {
       return await opening;
     } finally {
-      if (sessionId !== undefined) this.opening.delete(sessionId);
+      if (session_id !== undefined) this.opening.delete(session_id);
     }
   }
 
@@ -148,25 +158,25 @@ export class SessionRegistry {
     const chat = await this.openChat(request, channel);
     const entry: Entry = { chat, channel };
     this.entries.push(entry);
-    if (chat.view === null) this.drop(chat.sessionId);
+    if (chat.view === null) this.drop(chat.session_id);
     if (request.remember !== false) {
-      const workspaceId = chat.workspaceId;
-      if (workspaceId !== null) await rememberSession(workspaceId, chat.sessionId, this.warn);
+      const workspace_id = chat.workspace_id;
+      if (workspace_id !== null) await rememberSession(workspace_id, chat.session_id, this.warn);
     }
     return entry;
   }
 
   private async openChat(request: EnterSessionRequest, channel: Channel): Promise<ChatSession> {
-    if (request.sessionId !== undefined) return await this.openOne(request.sessionId, channel);
+    if (request.session_id !== undefined) return await this.openOne(request.session_id, channel);
 
-    const workspaceId = request.workspaceId;
-    if (workspaceId === undefined) {
+    const workspace_id = request.workspace_id;
+    if (workspace_id === undefined) {
       throw new Error(t("sessions.noWorkspaceChosen"));
     }
     if (request.resume === true) {
-      const remembered = await recallSession(workspaceId, this.warn);
+      const remembered = await recallSession(workspace_id, this.warn);
       if (remembered !== null) {
-        const target = await this.resumeTargetOf(workspaceId, remembered);
+        const target = await this.resumeTargetOf(workspace_id, remembered);
         if (target !== null) {
           try {
             return await this.openOne(target, channel);
@@ -179,16 +189,16 @@ export class SessionRegistry {
       }
     }
     const { session } = await this.host.client.session.create.mutate({
-      workspaceId,
-      ...(request.agentId === undefined ? {} : { agentId: request.agentId }),
+      workspace_id,
+      ...(request.agent_id === undefined ? {} : { agent_id: request.agent_id }),
     });
     return await this.openOne(session.id, channel);
   }
 
-  private async resumeTargetOf(workspaceId: string, remembered: string): Promise<string | null> {
+  private async resumeTargetOf(workspace_id: string, remembered: string): Promise<string | null> {
     let rows: readonly SessionView[];
     try {
-      rows = (await this.host.client.session.list.query({ workspaceId })).sessions;
+      rows = (await this.host.client.session.list.query({ workspace_id })).sessions;
     } catch (error) {
       this.warn(
         `无法获取该工作区的会话列表（${failureLogText(error)}）：将改为按已记录的会话续接（${remembered}）`,
@@ -198,10 +208,10 @@ export class SessionRegistry {
     return resumeTarget(rows, remembered);
   }
 
-  private async openOne(sessionId: string, channel: Channel): Promise<ChatSession> {
-    return await ChatSession.open(this.host, sessionId, (snapshot) => {
+  private async openOne(session_id: string, channel: Channel): Promise<ChatSession> {
+    return await ChatSession.open(this.host, session_id, (snapshot) => {
       channel.sink?.(snapshot);
-      if (snapshot.session === null) this.drop(sessionId);
+      if (snapshot.session === null) this.drop(session_id);
     });
   }
 }

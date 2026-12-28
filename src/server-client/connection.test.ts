@@ -5,7 +5,7 @@ import { pathsFor } from "@ai-zen/agents-sdk";
 import type { TRPCWebSocketClient } from "@ai-zen/agents-sdk/server-client";
 import { describe, expect, it } from "vitest";
 
-import { watchGone, watchLocalHostFile } from "./connection.js";
+import { handshakeOf, watchGone, watchLocalHostFile } from "./connection.js";
 
 type StateName = "idle" | "connecting" | "pending";
 
@@ -116,6 +116,50 @@ describe("watchGone：断了多久才判死", () => {
   });
 });
 
+describe("握手：宿主的自述拿不到也不拦连接", () => {
+  const connectedWith = (query: () => Promise<unknown>, closes: number[] = []) =>
+    ({
+      client: { host: { initialize: { query } } },
+      gone: false,
+      close: async () => void closes.push(1),
+      watchLoss: () => () => {},
+    }) as unknown as Parameters<typeof handshakeOf>[0];
+
+  it("握手答上来了：模块、过程、版本、是否本机拉起的那一台都照拿", async () => {
+    const handshake = await handshakeOf(
+      connectedWith(async () => ({
+        modules: ["mcp"],
+        procedures: ["host.initialize"],
+        versions: { host: "1.2.3", sdk: "1", core: "1" },
+        launcher: true,
+      })),
+    );
+
+    expect(handshake).toEqual({
+      modules: ["mcp"],
+      procedures: ["host.initialize"],
+      version: "1.2.3",
+      launcher: true,
+    });
+  });
+
+  it("握手失败（宿主旧了、字段不对、版本不在兼容范围）：那条连接不关，自述留空并记下原话", async () => {
+    const closes: number[] = [];
+    const handshake = await handshakeOf(
+      connectedWith(async () => {
+        throw new Error("Expected literal 1, received 2");
+      }, closes),
+    );
+
+    expect(handshake.modules).toEqual([]);
+    expect(handshake.procedures).toEqual([]);
+    expect(handshake.version).toBe("unknown");
+    expect(handshake.launcher).toBeUndefined();
+    expect(handshake.error).toContain("Expected literal 1");
+    expect(closes).toEqual([]);
+  });
+});
+
 function writeHostFileAt(file: string, pid: number, url: string): void {
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(
@@ -125,7 +169,7 @@ function writeHostFileAt(file: string, pid: number, url: string): void {
       url,
       version: "0.0.0-test",
       dataRoot: dirname(file),
-      startedAt: new Date().toISOString(),
+      started_at: new Date().toISOString(),
     }),
     "utf8",
   );

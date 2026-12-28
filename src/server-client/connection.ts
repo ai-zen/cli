@@ -4,6 +4,7 @@ import {
   connectHost,
   ensureHost,
   isProcessAlive,
+  localHostOf,
   localToken,
   readHostFile,
 } from "@ai-zen/agents-sdk/server-client";
@@ -33,8 +34,12 @@ export interface HostHandles {
   readonly paths: Paths;
   readonly modules: readonly string[];
   readonly procedures: readonly string[];
+  // 宿主的自述没拿到（版本不在兼容范围、字段缺失都算）：连接照样能用，只是这份自述是空的
+  readonly handshakeError?: string;
   // 断线判死/已关：这条连接不再作数
   readonly gone: boolean;
+  // 没连上宿主、只是界面在用的那一个空壳：过程一律挡回，管本机宿主的命令照旧
+  readonly offline?: boolean;
   // 本地宿主进程没了或发现文件换了地址/pid：交给上层重新 ensureHost 并重连。远端模式不提供。
   readonly watchLost?: (
     listener: (reason: HostLostReason) => void,
@@ -69,7 +74,8 @@ export async function openHost(options: OpenHostOptions = {}): Promise<HostHandl
   });
   // unref：否则 ChildProcess 句柄会替不归本进程管的宿主撑住事件循环，命令行退不掉
   at.spawned?.unref();
-  const token = options.token ?? localToken(paths.tokenFile);
+  const found = localHostOf(paths);
+  const token = options.token ?? (found.ok ? found.token : "");
   if (token === "") {
     throw new Error(
       t("connect.localTokenMissing", {
@@ -119,6 +125,14 @@ async function dial(
   const handshake = await handshakeOf(connected);
   onStage?.("connected");
   return handlesOf({ connected, handshake, url, version, paths, mode });
+}
+
+interface Handshake {
+  readonly modules: readonly string[];
+  readonly procedures: readonly string[];
+  readonly version: string;
+  readonly launcher: boolean | undefined;
+  readonly error?: string;
 }
 
 interface Connected {
@@ -210,13 +224,8 @@ export function watchGone(
   };
 }
 
-// 握手失败要把这条连接关掉，不然它连着一个没人拿到的地址
-async function handshakeOf(connected: Connected): Promise<{
-  modules: readonly string[];
-  procedures: readonly string[];
-  version: string;
-  launcher: boolean | undefined;
-}> {
+// 握手答不上来不算连不上：连接照用，那份自述（模块、过程、版本）留空，界面自己说清楚
+export async function handshakeOf(connected: Connected): Promise<Handshake> {
   try {
     const handshake = await connected.client.host.initialize.query();
     return {
@@ -226,19 +235,19 @@ async function handshakeOf(connected: Connected): Promise<{
       launcher: handshake.launcher,
     };
   } catch (cause) {
-    await connected.close().catch(() => {});
-    throw cause;
+    return {
+      modules: [],
+      procedures: [],
+      version: "unknown",
+      launcher: undefined,
+      error: cause instanceof Error ? cause.message : String(cause),
+    };
   }
 }
 
 function handlesOf(input: {
   connected: Connected;
-  handshake: {
-    modules: readonly string[];
-    procedures: readonly string[];
-    version: string;
-    launcher: boolean | undefined;
-  };
+  handshake: Handshake;
   url: string;
   version: string;
   paths: Paths;
@@ -272,6 +281,7 @@ function handlesOf(input: {
     modules: input.handshake.modules,
     procedures: input.handshake.procedures,
     launcher: input.handshake.launcher,
+    ...(input.handshake.error === undefined ? {} : { handshakeError: input.handshake.error }),
     get gone(): boolean {
       return input.connected.gone;
     },

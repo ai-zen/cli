@@ -1,3 +1,4 @@
+import { REASONING_LEVELS } from "@ai-zen/agents-core";
 import type { ChatParams, ReasoningLevel } from "@ai-zen/agents-core";
 
 import type { AgentDefinition, AppConfig } from "./config.js";
@@ -5,16 +6,7 @@ import { findModel } from "./config-editor.js";
 import type { ThinkingState } from "./types/session.js";
 import { t } from "./i18n/index.js";
 
-export const KNOWN_EFFORT_LEVELS: readonly string[] = [
-  "off",
-  "none",
-  "minimal",
-  "low",
-  "medium",
-  "high",
-  "xhigh",
-  "max",
-];
+export const KNOWN_EFFORT_LEVELS: readonly string[] = [...REASONING_LEVELS];
 
 export function effortLabel(level: string): string {
   return KNOWN_EFFORT_LEVELS.includes(level) ? t(`effort.${level}`) : level;
@@ -31,7 +23,7 @@ export function isAdjustable(thinking: ThinkingState): boolean {
 }
 
 function isOffLevel(level: string): boolean {
-  return level === "off" || level === "none";
+  return level === "off";
 }
 
 export function thinkingView(thinking: ThinkingState): { text: string; dimmed: boolean } {
@@ -43,17 +35,18 @@ export function thinkingView(thinking: ThinkingState): { text: string; dimmed: b
   return { text: t("effort.default"), dimmed: false };
 }
 
-export function levelsOf(model: { reasoningLevels?: readonly string[] } | undefined): string[] {
-  return [...(model?.reasoningLevels ?? [])];
+export function levelsOf(model: { reasoning_levels?: readonly string[] } | undefined): string[] {
+  const declared = model?.reasoning_levels ?? [];
+  return REASONING_LEVELS.filter((level) => declared.includes(level));
 }
 
 export function agentThinkingOf(
   definition: AgentDefinition,
-  config: Pick<AppConfig, "models" | "defaultModel">,
+  config: Pick<AppConfig, "models" | "default_model">,
 ): ThinkingState {
-  const model = findModel(config, definition.modelId ?? config.defaultModel);
+  const model = findModel(config, definition.model_id ?? config.default_model);
   const levels = levelsOf(model);
-  const selected = definition.modelParams?.reasoningLevel ?? null;
+  const selected = definition.model_params?.reasoning_level ?? null;
 
   if (levels.length === 0) {
     return { levels, selected: null, source: "not_adjustable", params: {} };
@@ -64,7 +57,7 @@ export function agentThinkingOf(
   }
 
   if (!levels.includes(selected)) {
-    return { levels, selected: null, source: "custom", params: {} };
+    return { levels, selected, source: "custom", params: {} };
   }
 
   return { levels, selected, source: "manual", params: {} };
@@ -75,7 +68,7 @@ export function modelParamsWithLevel(
   level: string | null,
 ): ChatParams {
   const next: ChatParams = { ...current };
-  delete next.reasoningLevel;
-  if (level !== null) next.reasoningLevel = level as ReasoningLevel;
+  delete next.reasoning_level;
+  if (level !== null) next.reasoning_level = level as ReasoningLevel;
   return next;
 }

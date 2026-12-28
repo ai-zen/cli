@@ -23,9 +23,9 @@ import { t } from "../../i18n/index.js";
 
 function thresholdsFor(
   config: AppConfig,
-  modelId: string | null | undefined,
+  model_id: string | null | undefined,
 ): { handoff: number; guard: number } {
-  const window = config.models.find((model) => model.id === modelId)?.contextWindow;
+  const window = config.models.find((model) => model.id === model_id)?.context_window;
   if (window === undefined) return { handoff: 128_000, guard: 256_000 };
   return { handoff: Math.floor(window * 0.4), guard: Math.floor(window * 0.8) };
 }
@@ -60,7 +60,7 @@ export function renderAgentsStep(ctx: WizardContext): ReactNode {
     const items: SelectItem<string>[] = [
       { label: t("wiz.agents.new"), value: NEW_AGENT, hint: t("wiz.agents.newHint") },
       ...agents.agents.map((agent) => {
-        const model = findModel(config, agent.modelId ?? config.defaultModel);
+        const model = findModel(config, agent.model_id ?? config.default_model);
         return {
           label: agent.name || agent.id,
           value: agent.id,
@@ -68,7 +68,7 @@ export function renderAgentsStep(ctx: WizardContext): ReactNode {
             kind: "Agent",
             id: agent.id,
             factory: agent.custom === true ? "" : t("wiz.agent.factorySuffix"),
-            default: agents.defaultAgentId === agent.id ? t("wiz.agents.defaultSuffix") : "",
+            default: agents.default_agent_id === agent.id ? t("wiz.agents.defaultSuffix") : "",
             state: model ? "" : t("wiz.agents.noModelSuffix"),
           }),
         };
@@ -83,7 +83,7 @@ export function renderAgentsStep(ctx: WizardContext): ReactNode {
         warning={error ?? undefined}
         items={items}
         onPick={(value) =>
-          value === NEW_AGENT ? go({ kind: "agent-new" }) : go({ kind: "agent", agentId: value })
+          value === NEW_AGENT ? go({ kind: "agent-new" }) : go({ kind: "agent", agent_id: value })
         }
         onCancel={() => go({ kind: "menu" })}
       />
@@ -91,10 +91,10 @@ export function renderAgentsStep(ctx: WizardContext): ReactNode {
   }
 
   if (activeStep.kind === "agent") {
-    const agent = agents.agents.find((item) => item.id === activeStep.agentId)!;
+    const agent = agents.agents.find((item) => item.id === activeStep.agent_id)!;
     const kindName = "Agent";
     const thinking = agentThinkingOf(agent, config);
-    const model = findModel(config, agent.modelId ?? config.defaultModel);
+    const model = findModel(config, agent.model_id ?? config.default_model);
     const key = model ? endpointKeyState(config, model) : null;
     const sessionCount = sessionsByAgent?.[agent.id] ?? null;
     const deleteCost = [
@@ -103,7 +103,7 @@ export function renderAgentsStep(ctx: WizardContext): ReactNode {
         : sessionCount === 0
           ? t("wiz.agent.deleteCostZero")
           : t("wiz.agent.deleteCostCount", { n: sessionCount }),
-      ...(agents.defaultAgentId === agent.id ? [t("wiz.agent.deleteCostDefault")] : []),
+      ...(agents.default_agent_id === agent.id ? [t("wiz.agent.deleteCostDefault")] : []),
     ];
     return (
       <DetailStep
@@ -114,14 +114,14 @@ export function renderAgentsStep(ctx: WizardContext): ReactNode {
           t("wiz.agent.detailLine", {
             id: agent.id,
             kind: agent.custom === true ? t("wiz.kind.custom") : t("wiz.kind.factory"),
-            default: agents.defaultAgentId === agent.id ? t("wiz.agents.defaultSuffix") : "",
+            default: agents.default_agent_id === agent.id ? t("wiz.agents.defaultSuffix") : "",
           }),
           ...(model
             ? key?.ready
               ? []
               : [
                   t("wiz.model.endpointNoKey", {
-                    endpoint: key?.endpointName ?? model.endpointId ?? t("common.unsetPlain"),
+                    endpoint: key?.endpointName ?? model.endpoint_id ?? t("common.unsetPlain"),
                   }),
                 ]
             : [t("wiz.agents.modelMissing")]),
@@ -157,7 +157,7 @@ export function renderAgentsStep(ctx: WizardContext): ReactNode {
   }
 
   if (activeStep.kind === "agent-perms") {
-    const agent = agents.agents.find((item) => item.id === activeStep.agentId)!;
+    const agent = agents.agents.find((item) => item.id === activeStep.agent_id)!;
     return (
       <DetailStep
         columns={cols}
@@ -170,21 +170,21 @@ export function renderAgentsStep(ctx: WizardContext): ReactNode {
         details={[t("wiz.agent.permHint"), t("wiz.agent.permMoveHint")]}
         fields={agentPermFields(agent)}
         notice={notice}
-        onBack={() => go({ kind: "agent", agentId: agent.id })}
+        onBack={() => go({ kind: "agent", agent_id: agent.id })}
       />
     );
   }
 
   if (activeStep.kind === "agent-model") {
-    const agent = agents.agents.find((item) => item.id === activeStep.agentId)!;
+    const agent = agents.agents.find((item) => item.id === activeStep.agent_id)!;
     const kindName = "Agent";
-    const back = () => go({ kind: "agent", agentId: agent.id });
-    const commit = (modelId: string): Promise<string | null> =>
-      modelId === agent.modelId
+    const back = () => go({ kind: "agent", agent_id: agent.id });
+    const commit = (model_id: string): Promise<string | null> =>
+      model_id === agent.model_id
         ? Promise.resolve(null)
         : setAgentModel(
             agent.id,
-            modelId,
+            model_id,
             t("wiz.agentFieldUpdated", {
               kind: kindName,
               id: agent.id,
@@ -193,13 +193,13 @@ export function renderAgentsStep(ctx: WizardContext): ReactNode {
             }),
           );
 
-    if (activeStep.endpointId === undefined) {
+    if (activeStep.endpoint_id === undefined) {
       const endpoints = config.endpoints.filter(
         (endpoint) => modelsUsingEndpoint(config, endpoint.id).length > 0,
       );
       const currentEndpoint = config.models.find(
-        (model) => model.id === (agent.modelId ?? config.defaultModel),
-      )?.endpointId;
+        (model) => model.id === (agent.model_id ?? config.default_model),
+      )?.endpoint_id;
       return (
         <ListStep
           columns={cols}
@@ -217,48 +217,48 @@ export function renderAgentsStep(ctx: WizardContext): ReactNode {
               n: modelsUsingEndpoint(config, endpoint.id).length,
             }),
           }))}
-          onPick={(endpointId) => go({ kind: "agent-model", agentId: agent.id, endpointId })}
+          onPick={(endpoint_id) => go({ kind: "agent-model", agent_id: agent.id, endpoint_id })}
           onCancel={back}
         />
       );
     }
 
-    const endpointId = activeStep.endpointId;
+    const endpoint_id = activeStep.endpoint_id;
     return (
       <ListStep
         columns={cols}
         rows={rows}
         title={t("field.model")}
         subtitle={t("wiz.model.endpointSubtitleOf", {
-          endpoint: findEndpoint(config, endpointId)?.name ?? endpointId,
-          n: modelsUsingEndpoint(config, endpointId).length,
+          endpoint: findEndpoint(config, endpoint_id)?.name ?? endpoint_id,
+          n: modelsUsingEndpoint(config, endpoint_id).length,
         })}
         warning={error ?? undefined}
-        items={modelsUsingEndpoint(config, endpointId).map((model) => ({
+        items={modelsUsingEndpoint(config, endpoint_id).map((model) => ({
           label:
-            model.id === agent.modelId
+            model.id === agent.model_id
               ? `${model.name || model.id}${t("common.current")}`
               : model.name || model.id,
           value: model.id,
           hint: model.id,
         }))}
-        onPick={(modelId) => {
+        onPick={(model_id) => {
           void (async () => {
-            const failure = await commit(modelId);
+            const failure = await commit(model_id);
             if (failure) setError(failure);
             else back();
           })();
         }}
-        onCancel={() => go({ kind: "agent-model", agentId: agent.id })}
+        onCancel={() => go({ kind: "agent-model", agent_id: agent.id })}
       />
     );
   }
 
   if (activeStep.kind === "agent-text") {
-    const { agentId, field } = activeStep;
-    const agent = agents.agents.find((item) => item.id === agentId)!;
+    const { agent_id, field } = activeStep;
+    const agent = agents.agents.find((item) => item.id === agent_id)!;
     const kindName = "Agent";
-    const back = () => go({ kind: "agent", agentId: agent.id });
+    const back = () => go({ kind: "agent", agent_id: agent.id });
     const message = (label: string) =>
       t("wiz.agentFieldUpdated", { kind: kindName, id: agent.id, label, suffix: "" });
 
@@ -325,7 +325,7 @@ export function renderAgentsStep(ctx: WizardContext): ReactNode {
                 id,
                 name,
                 messages: [Message.System("")],
-                tokenThresholds: thresholdsFor(config, config.defaultModel),
+                token_thresholds: thresholdsFor(config, config.default_model),
                 permissions: {
                   tools: { allow: ["*"] },
                   skills: { allow: ["*"] },
@@ -338,7 +338,7 @@ export function renderAgentsStep(ctx: WizardContext): ReactNode {
               setError(failure);
               return;
             }
-            go({ kind: "agent", agentId: id });
+            go({ kind: "agent", agent_id: id });
           })();
         }}
         onCancel={() => go({ kind: "agents" })}

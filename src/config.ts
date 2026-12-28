@@ -1,71 +1,49 @@
 import type { AgentNS, ChatParams } from "@ai-zen/agents-core";
-import type { McpLayer, McpServer } from "@ai-zen/agents-sdk";
+import type {
+  Dimension,
+  EndpointRow,
+  ImageModelRow,
+  McpLayer,
+  McpServer,
+  TextModelRow,
+  ViewMode,
+} from "@ai-zen/agents-sdk";
+
+export type { ViewMode };
 
 interface ThresholdLines {
   handoff?: number;
   guard?: number;
 }
 
-export interface EndpointDefinition {
-  id: string;
-  name?: string;
-  baseUrl: string;
-  apiKey: string;
-  description?: string;
-  capabilities?: { readonly filesApi: boolean };
-  headers?: Readonly<Record<string, string>>;
-  providerSessionHeader?: string;
-}
+export type EndpointDefinition = Partial<EndpointRow> & Pick<EndpointRow, "id">;
 
-export interface ModelDefinition {
-  id: string;
-  name?: string;
-  endpointId?: string;
-  modelName?: string;
-  family?: string;
-  vision?: boolean;
-  reasoningLevels?: readonly string[];
-  reasoningVisibility?: string;
-  contextWindow?: number;
-  maxOutputTokens?: number;
-  defaultParams?: Readonly<Record<string, unknown>>;
-  primary?: boolean;
-  description?: string;
-  custom?: boolean;
-  version?: number;
-}
+export type ModelDefinition = Partial<TextModelRow> &
+  Pick<TextModelRow, "id"> & {
+    readonly description?: string;
+    readonly primary?: boolean;
+  };
 
-export interface ImageModelDefinition {
-  id: string;
-  name?: string;
-  endpointId?: string;
-  modelName?: string;
-  description?: string;
-  defaultSize?: string;
-  defaultQuality?: string;
-  custom?: boolean;
-  version?: number;
-}
+export type ImageModelDefinition = Partial<ImageModelRow> &
+  Pick<ImageModelRow, "id"> & {
+    readonly description?: string;
+  };
 
-type PermissionRule = { allow: string[] } | { deny: string[] };
+type PermissionRule = { readonly allow: readonly string[] } | { readonly deny: readonly string[] };
 
-interface AgentPermissions {
-  tools?: PermissionRule;
-  skills?: PermissionRule;
-  mcps?: PermissionRule;
-}
+type AgentPermissions = Partial<Record<Dimension, PermissionRule>>;
 
 export interface AgentDefinition {
   id: string;
   name?: string;
   description?: string;
   messages?: AgentNS.Message[];
-  modelId?: string;
-  tokenThresholds?: ThresholdLines;
-  modelParams?: ChatParams;
+  model_id?: string;
+  token_thresholds?: ThresholdLines;
+  model_params?: ChatParams;
   permissions?: AgentPermissions;
-  createdAt?: string;
-  updatedAt?: string;
+  created_at?: string;
+  updated_at?: string;
   version?: number;
   custom?: boolean;
 }
@@ -73,23 +51,21 @@ export interface AgentDefinition {
 export interface ConfigDocument {
   endpoints: readonly EndpointDefinition[];
   models: readonly ModelDefinition[];
-  imageModels: readonly ImageModelDefinition[];
+  image_models: readonly ImageModelDefinition[];
 }
-
-export type ViewMode = "detailed" | "brief";
 
 export interface Preferences {
   language: string;
-  autoTitle: boolean;
-  maxToolOutput: number;
-  abortedStrategy: string;
-  defaultAgent: string | null;
-  defaultModel: string | null;
-  defaultImageModel: string | null;
-  defaultMigrationModel: string | null;
-  namingModel: string | null;
-  viewMode: ViewMode;
-  bellOnIdle: boolean;
+  auto_title: boolean;
+  max_tool_output: number;
+  aborted_strategy: string;
+  default_agent: string | null;
+  default_model: string | null;
+  default_image_model: string | null;
+  default_migration_model: string | null;
+  naming_model: string | null;
+  view_mode: ViewMode;
+  bell_on_idle: boolean;
 }
 
 export type AppConfig = ConfigDocument & Preferences;
@@ -101,7 +77,7 @@ export function parseConfigDocument(value: unknown): ConfigDocument {
   return {
     endpoints: entriesOf(value["endpoints"]) as EndpointDefinition[],
     models: entriesOf(value["models"]) as ModelDefinition[],
-    imageModels: entriesOf(value["imageModels"]) as ImageModelDefinition[],
+    image_models: entriesOf(value["image_models"]) as ImageModelDefinition[],
   };
 }
 

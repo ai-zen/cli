@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, waitUntilRenderFlush } from "../test-support/ink.js";
+import { ansiCells, withAnsiColors } from "../test-support/ansi.js";
 import { Box, Text } from "ink";
 import {
   StatusBar,
@@ -131,19 +132,19 @@ describe("StatusBar", () => {
   const factsOf = (
     overrides: {
       model?: string;
-      lastTokens?: number | null;
-      totalTokens?: number | null;
-      contextWindow?: number | null;
+      last_tokens?: number | null;
+      total_tokens?: number | null;
+      context_window?: number | null;
       rate?: { live: number | null; average: number | null; running: boolean } | null;
       working?: boolean;
       status?: "working" | "pending" | "idle";
-      inputPaused?: boolean;
-      outputPaused?: boolean;
+      input_paused?: boolean;
+      output_paused?: boolean;
       alive?: boolean;
     } = {},
   ) => ({
     model: {
-      modelId: overrides.model ?? "deepseek-v4-flash",
+      model_id: overrides.model ?? "deepseek-v4-flash",
       name: overrides.model ?? "deepseek-v4-flash",
       vision: false,
       source: "agent" as const,
@@ -154,14 +155,14 @@ describe("StatusBar", () => {
       source: "manual" as const,
       params: {},
     },
-    lastTokens: overrides.lastTokens === undefined ? 1284 : overrides.lastTokens,
-    totalTokens: overrides.totalTokens === undefined ? 20345 : overrides.totalTokens,
-    contextWindow: overrides.contextWindow === undefined ? 200_000 : overrides.contextWindow,
+    last_tokens: overrides.last_tokens === undefined ? 1284 : overrides.last_tokens,
+    total_tokens: overrides.total_tokens === undefined ? 20345 : overrides.total_tokens,
+    context_window: overrides.context_window === undefined ? 200_000 : overrides.context_window,
     rate: overrides.rate ?? { live: null, average: null, running: false },
     working: overrides.working ?? false,
     status: overrides.status ?? "idle",
-    inputPaused: overrides.inputPaused ?? false,
-    outputPaused: overrides.outputPaused ?? false,
+    input_paused: overrides.input_paused ?? false,
+    output_paused: overrides.output_paused ?? false,
     alive: overrides.alive ?? true,
   });
 
@@ -175,7 +176,7 @@ describe("StatusBar", () => {
     const facts = {
       ...factsOf(),
       model: {
-        modelId: "opencode-go:deepseek-v4.1-flash",
+        model_id: "opencode-go:deepseek-v4.1-flash",
         name: "DeepSeek V4.1 Flash",
         vision: false,
         source: "session" as const,
@@ -221,7 +222,7 @@ describe("StatusBar", () => {
     expect(idle).not.toContain(t("status.dead"));
 
     const paused = plainRows(
-      { blocks: blocksOf({ status: "working", outputPaused: true }) },
+      { blocks: blocksOf({ status: "working", output_paused: true }) },
       400,
     ).join("\n");
     expect(paused).toContain(
@@ -248,7 +249,7 @@ describe("StatusBar", () => {
 
   it("压着活（`pending`）仍然单独说一句「待取」：阶段那一格报不出它", () => {
     const pending = plainRows(
-      { blocks: blocksOf({ status: "pending", outputPaused: true }) },
+      { blocks: blocksOf({ status: "pending", output_paused: true }) },
       400,
     ).join("\n");
     expect(pending).toContain(t("status.queued"));
@@ -260,13 +261,6 @@ describe("StatusBar", () => {
     expect(row.startsWith(normalize(t("status.gateInput")))).toBe(true);
   });
 
-  it("`unknown` 不是第三档运行态：写那一句实话，绝不画成一盏「空闲」灯", () => {
-    const plain = plainRows({ blocks: blocksOf({ status: "unknown" as never }) }, 400).join("\n");
-    expect(plain).toContain(t("session.notVisible"));
-    expect(plain).not.toContain("空闲");
-    expect(plain).toContain(normalize(t("status.gateInput")));
-  });
-
   it("用量块：本次 / 累计 tok 各自一段（数字是会话层从消息的 `usage` 上算的）", () => {
     const plain = plainRows({ blocks: blocksOf() }, 400).join(" ");
     expect(plain).toContain("上下文 1%");
@@ -274,13 +268,14 @@ describe("StatusBar", () => {
   });
 
   it("用量块：只有一个数时只摆那一段（还没答过就不显示，不写 0 假装）", () => {
-    const onlyTotal = plainRows({ blocks: blocksOf({ lastTokens: null }) }, 400).join(" ");
+    const onlyTotal = plainRows({ blocks: blocksOf({ last_tokens: null }) }, 400).join(" ");
     expect(onlyTotal).toContain("累计 20.3K");
     expect(onlyTotal).not.toContain("本次");
 
-    const none = plainRows({ blocks: blocksOf({ lastTokens: null, totalTokens: null }) }, 400).join(
-      " ",
-    );
+    const none = plainRows(
+      { blocks: blocksOf({ last_tokens: null, total_tokens: null }) },
+      400,
+    ).join(" ");
     expect(none).not.toContain("tok");
   });
 
@@ -754,6 +749,80 @@ describe("SelectList", () => {
     unmount();
   });
 
+  it("没有 tone 的列表不占指示列：行首仍是「❯ 」直接接标题", async () => {
+    const { lastFrame, unmount } = render(
+      <SelectList
+        items={[
+          { label: "甲", value: "a" },
+          { label: "乙", value: "b" },
+        ]}
+        onSelect={() => {}}
+      />,
+    );
+    await waitUntilRenderFlush();
+    const rows = (lastFrame() ?? "").split("\n").filter((row) => row.trim() !== "");
+    expect(rows[0]).toContain("❯ 甲");
+    expect(rows.join("\n")).not.toContain("▌");
+    unmount();
+  });
+
+  it("带 tone 的列表：marker 之后先画 1 列彩色 ▌，标题与说明的列仍对齐", async () => {
+    await withAnsiColors(async () => {
+      const { lastFrame, unmount } = render(
+        <SelectList
+          items={[
+            { label: "短", value: "a", hint: "甲说明", tone: theme.running },
+            { label: "很长的标题", value: "b", hint: "乙说明", tone: theme.ok },
+          ]}
+          columns={60}
+          isActive={false}
+          onSelect={() => {}}
+        />,
+      );
+      await waitUntilRenderFlush();
+      const styled = (lastFrame() ?? "").split("\n").filter((row) => row.trim() !== "");
+      const plain = styled.map((row) =>
+        ansiCells(row)
+          .map((cell) => cell.ch)
+          .join(""),
+      );
+      expect(plain[0]).toContain("❯ ▌ 短");
+      expect(plain[1]).toContain("▌ 很长的标题");
+      const hintCol = (row: string, hint: string): number => {
+        const at = row.indexOf(hint);
+        expect(at).toBeGreaterThan(-1);
+        return displayWidth(row.slice(0, at));
+      };
+      const first = 2 + 2 + displayWidth("很长的标题") + 2;
+      expect(hintCol(plain[0]!, "甲说明")).toBe(first);
+      expect(hintCol(plain[1]!, "乙说明")).toBe(first);
+      const indicator = (row: string): string | undefined =>
+        ansiCells(row).find((cell) => cell.ch === "▌")?.fg;
+      expect(indicator(styled[0]!)).toBe(theme.running);
+      expect(indicator(styled[1]!)).toBe(theme.ok);
+      unmount();
+    });
+  });
+
+  it("同一列表里有的项带 tone、有的不带：不带的留空位，标题不左右挪", async () => {
+    const { lastFrame, unmount } = render(
+      <SelectList
+        items={[
+          { label: "甲", value: "a", tone: theme.ok },
+          { label: "乙", value: "b" },
+        ]}
+        isActive={false}
+        onSelect={() => {}}
+      />,
+    );
+    await waitUntilRenderFlush();
+    const rows = (lastFrame() ?? "").split("\n").filter((row) => row.trim() !== "");
+    expect(rows[0]!.indexOf("甲")).toBe(4);
+    expect(rows[1]!.indexOf("乙")).toBe(4);
+    expect(rows[1]).not.toContain("▌");
+    unmount();
+  });
+
   it("高亮往下走：窗口跟着滚，最后一条也按得到（20 条 × 窗高 5）", async () => {
     const onSelect = vi.fn();
     const { stdin, lastFrame, unmount } = render(
@@ -920,11 +989,12 @@ describe("messageToLines（直接按 messages 渲染）", () => {
 
     expect(statusOf(messageToLines(pending, 80))?.text).toBe(t("phase.connecting"));
     expect(
-      statusOf(messageToLines(pending, 80, undefined, { openedMessageId: pending.id }))?.text,
+      statusOf(messageToLines(pending, 80, undefined, { opened_message_id: pending.id }))?.text,
     ).toBe(t("phase.waitingFirstToken"));
     expect(statusOf(cachedMessageToLines(pending, 80))?.text).toBe(t("phase.connecting"));
     expect(
-      statusOf(cachedMessageToLines(pending, 80, undefined, { openedMessageId: pending.id }))?.text,
+      statusOf(cachedMessageToLines(pending, 80, undefined, { opened_message_id: pending.id }))
+        ?.text,
     ).toBe(t("phase.waitingFirstToken"));
     expect(statusOf(messageToLines(pending, 80, { text: "", reasoning: "先想" }))?.text).toBe(
       t("phase.thinking"),
@@ -1000,17 +1070,17 @@ describe("messageToLines（直接按 messages 渲染）", () => {
       msg({ ...extra, status: AgentNS.MessageStatus.Aborted });
     const withText = aborted({ role: AgentNS.Role.Assistant, content: "说到一半" });
     expect(
-      messageToLines(withText, 80, undefined, { abortedStrategy: "keep" }).some((l) => l.struck),
+      messageToLines(withText, 80, undefined, { aborted_strategy: "keep" }).some((l) => l.struck),
     ).toBe(false);
     expect(
-      messageToLines(withText, 80, undefined, { abortedStrategy: "drop" }).some((l) => l.struck),
+      messageToLines(withText, 80, undefined, { aborted_strategy: "drop" }).some((l) => l.struck),
     ).toBe(true);
     const reasoningOnly = aborted({
       role: AgentNS.Role.Assistant,
       reasoning: { text: "先想一想" },
     });
     expect(
-      messageToLines(reasoningOnly, 80, undefined, { abortedStrategy: "keep" }).some(
+      messageToLines(reasoningOnly, 80, undefined, { aborted_strategy: "keep" }).some(
         (l) => l.struck,
       ),
     ).toBe(false);
@@ -1021,10 +1091,10 @@ describe("messageToLines（直接按 messages 渲染）", () => {
       ],
     });
     expect(
-      messageToLines(called, 80, undefined, { abortedStrategy: "keep" }).some((l) => l.struck),
+      messageToLines(called, 80, undefined, { aborted_strategy: "keep" }).some((l) => l.struck),
     ).toBe(false);
     expect(
-      messageToLines(withText, 80, undefined, { abortedStrategy: "keep" }).length,
+      messageToLines(withText, 80, undefined, { aborted_strategy: "keep" }).length,
     ).toBeGreaterThan(0);
     expect(
       messageToLines(
@@ -1035,7 +1105,7 @@ describe("messageToLines（直接按 messages 渲染）", () => {
         }),
         80,
         undefined,
-        { abortedStrategy: "keep" },
+        { aborted_strategy: "keep" },
       ).some((l) => l.struck),
     ).toBe(true);
   });
@@ -1048,7 +1118,7 @@ describe("messageToLines（直接按 messages 渲染）", () => {
     });
     expect(cachedMessageToLines(aborted, 80).some((l) => l.struck)).toBe(true);
     expect(
-      cachedMessageToLines(aborted, 80, undefined, { abortedStrategy: "keep" }).some(
+      cachedMessageToLines(aborted, 80, undefined, { aborted_strategy: "keep" }).some(
         (l) => l.struck,
       ),
     ).toBe(false);
@@ -1066,7 +1136,7 @@ describe("messageToLines（直接按 messages 渲染）", () => {
       msg({
         role: AgentNS.Role.User,
         content: [
-          { type: "image", assetId: "a-1" },
+          { type: "image", asset_id: "a-1" },
           { type: "file", file_id: "file-abc" },
         ],
       } as unknown as Partial<AgentNS.Message> & { role: AgentNS.Role }),
@@ -1083,7 +1153,7 @@ describe("messageToLines（直接按 messages 渲染）", () => {
         role: AgentNS.Role.User,
         content: [
           { type: "text", text: "看这张" },
-          { type: "image", assetId: "a-1", width: 4, height: 5 },
+          { type: "image", asset_id: "a-1", width: 4, height: 5 },
         ],
       } as unknown as Partial<AgentNS.Message> & { role: AgentNS.Role }),
       80,
@@ -1367,7 +1437,7 @@ describe("ReasoningClock（按消息 id 量思考秒数）", () => {
     expect(clock.secondsOf("a-done")).toBe(3);
   });
 
-  it("历史消息 / 打开时已经带着思考的在写消息量不到，不拿 createdAt 编一个数", () => {
+  it("历史消息 / 打开时已经带着思考的在写消息量不到，不拿 created_at 编一个数", () => {
     const clock = new ReasoningClock();
     const historical = assistant({
       id: "a-hist",
@@ -1678,7 +1748,7 @@ describe("按词删除（Ctrl+W / Alt+Backspace、Alt+D / Ctrl+Delete、Ctrl+K�
 describe("workingSpinnerLabel（忙碌期 spinner 文案）", () => {
   const userTurn = (overrides: Partial<AgentNS.Message> = {}): AgentNS.Message => ({
     id: "m1",
-    createdAt: overrides.createdAt ?? 1,
+    created_at: overrides.created_at ?? 1,
     role: AgentNS.Role.Assistant,
     status: AgentNS.MessageStatus.Writing,
     ...overrides,
@@ -1690,8 +1760,8 @@ describe("workingSpinnerLabel（忙碌期 spinner 文案）", () => {
         {
           status: "working",
           messages: [userTurn({ reasoning: { text: "x" } })],
-          handingOff: false,
-          openedMessageId: null,
+          handing_off: false,
+          opened_message_id: null,
           streamOf: () => ({ text: "", reasoning: "" }),
         },
         null,
@@ -1702,8 +1772,8 @@ describe("workingSpinnerLabel（忙碌期 spinner 文案）", () => {
         {
           status: "working",
           messages: [userTurn({ content: "答案" })],
-          handingOff: false,
-          openedMessageId: null,
+          handing_off: false,
+          opened_message_id: null,
           streamOf: () => ({ text: "", reasoning: "" }),
         },
         "upgrade",
@@ -1719,8 +1789,8 @@ describe("workingSpinnerLabel（忙碌期 spinner 文案）", () => {
               finish_reason: AgentNS.FinishReason.ToolCalls,
             }),
           ],
-          handingOff: false,
-          openedMessageId: null,
+          handing_off: false,
+          opened_message_id: null,
           streamOf: () => ({ text: "", reasoning: "" }),
         },
         null,
@@ -1734,8 +1804,8 @@ describe("workingSpinnerLabel（忙碌期 spinner 文案）", () => {
         {
           status: "working",
           messages: [userTurn()],
-          handingOff: false,
-          openedMessageId: "m1",
+          handing_off: false,
+          opened_message_id: "m1",
           streamOf: () => ({ text: "正在输出", reasoning: "" }),
         },
         null,
@@ -1746,8 +1816,8 @@ describe("workingSpinnerLabel（忙碌期 spinner 文案）", () => {
         {
           status: "working",
           messages: [userTurn()],
-          handingOff: false,
-          openedMessageId: "m1",
+          handing_off: false,
+          opened_message_id: "m1",
           streamOf: () => ({ text: "", reasoning: "想一想" }),
         },
         null,
@@ -1760,8 +1830,8 @@ describe("workingSpinnerLabel（忙碌期 spinner 文案）", () => {
       {
         status: "idle",
         messages: [],
-        handingOff: false,
-        openedMessageId: null,
+        handing_off: false,
+        opened_message_id: null,
         streamOf: () => ({ text: "", reasoning: "" }),
       },
       "update",

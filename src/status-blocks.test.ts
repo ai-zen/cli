@@ -6,16 +6,16 @@ const IDLE: RateSample = { live: null, average: null, running: false };
 
 function facts(overrides: Partial<StatusBlockFacts> = {}): StatusBlockFacts {
   return {
-    model: { modelId: "m1", name: "模型一", vision: false, source: "agent" },
+    model: { model_id: "m1", name: "模型一", vision: false, source: "agent" },
     thinking: { levels: [], selected: null, source: "not_adjustable", params: {} },
-    lastTokens: 1284,
-    totalTokens: 20345,
-    contextWindow: 200_000,
+    last_tokens: 1284,
+    total_tokens: 20345,
+    context_window: 200_000,
     rate: IDLE,
     working: false,
     status: "idle",
-    inputPaused: false,
-    outputPaused: false,
+    input_paused: false,
+    output_paused: false,
     alive: true,
     ...overrides,
   };
@@ -34,32 +34,32 @@ describe("statusBlocksOf", () => {
 
   it("四件事各一格地传下去 —— 不合成、不推算（PRD 4.4）", () => {
     const blocks = statusBlocksOf(
-      facts({ status: "working", inputPaused: true, outputPaused: true, alive: false }),
+      facts({ status: "working", input_paused: true, output_paused: true, alive: false }),
     );
     const gates = blocks.find((block) => block.id === "gates");
     expect(gates).toEqual({
       id: "gates",
-      facts: { status: "working", inputPaused: true, outputPaused: true, alive: false },
+      facts: { status: "working", input_paused: true, output_paused: true, alive: false },
     });
   });
 
   it("用量块带着会话层算好的两个数：本轮 / 累计", () => {
     const usage = statusBlocksOf(facts()).find((block) => block.id === "usage");
     expect(usage?.id === "usage" && usage.facts).toEqual({
-      lastTokens: 1284,
-      totalTokens: 20345,
-      contextWindow: 200_000,
+      last_tokens: 1284,
+      total_tokens: 20345,
+      context_window: 200_000,
     });
   });
 
   it("还没答过时两个数是 `null`（不写 0 假装）：块照样在，内容由渲染层决定不占位", () => {
-    const usage = statusBlocksOf(facts({ lastTokens: null, totalTokens: null })).find(
+    const usage = statusBlocksOf(facts({ last_tokens: null, total_tokens: null })).find(
       (block) => block.id === "usage",
     );
     expect(usage?.id === "usage" && usage.facts).toEqual({
-      lastTokens: null,
-      totalTokens: null,
-      contextWindow: 200_000,
+      last_tokens: null,
+      total_tokens: null,
+      context_window: 200_000,
     });
   });
 
@@ -67,7 +67,7 @@ describe("statusBlocksOf", () => {
     const [identity] = statusBlocksOf(facts());
     expect(identity?.id).toBe("identity");
     if (identity?.id !== "identity") throw new Error("身份块不见了");
-    expect(identity.facts.model.modelId).toBe("m1");
+    expect(identity.facts.model.model_id).toBe("m1");
     expect(identity.facts.thinking.source).toBe("not_adjustable");
     expect(Object.keys(identity.facts).sort()).toEqual(["model", "thinking"]);
   });

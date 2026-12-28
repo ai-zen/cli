@@ -21,6 +21,19 @@ the failure list and shown with its message, and the screen masks secrets while 
 them. `ai hook install` writes a shell hook that turns an unknown command into a message instead
 of options.
 
+### 💥 The 2.0 naming and layering pass
+
+- Fields, mirror rows, tRPC payloads, config documents, preferences and settings keys are `snake_case`; the model/endpoint/image-model DTOs come from the SDK's record types and the permission dimensions from the SDK's `dimensionSchema`.
+- The session state is `working` / `pending` / `idle` (the core `AgentNS.AgentState`); the separate `running` word and the `unknown` status are gone — a dropped stream clears the status and leaves `alive: false`, and the `session.notVisible` badge is removed.
+- Reasoning levels come from core's `REASONING_LEVELS`: `none` is gone, `custom` keeps its raw value, and `/think` / `/model` read the session override before the agent definition and the default, with the source shown.
+- Missing settings rows are no longer silently defaulted: `view_mode` and `bell_on_idle` must be present in the host's rows; a missing `view_mode` is reported once and falls back to `detailed`.
+- Host startup log is the single `logs/app.log`; the client reads the same discovery-file + token judgement through the SDK's `localHostOf`.
+- The host launch screen shows a `migrating` stage ("Migrating host data…") while the host upgrades the database schema, instead of sitting on "Starting the host…" or timing out.
+- `/auto-handoff [off|on|smart]` sets the automatic handoff switch of the current session (a picker with the current value preselected when no argument is given): `off` asks when above the handoff line, `on` starts a self handoff directly, `smart` starts it only when nobody is attending the session and asks otherwise; root sessions start at `off`, child sessions at `smart`.
+- `/gc` reclaims idle leaf child sessions on the spot through `session.gc`: idle, unattended and not handing off, ignoring the idle limit and the `child_reclaim_minutes` setting; records and history stay and root sessions are not touched.
+- `/delete-history [days] [s|m|sm]` deletes sessions created more than the given number of days ago (default 3) together with their records, messages and assets: child sessions by default, `s` / `m` / `ms` (or `sm`) pick child sessions, main sessions or both, and it lists how many match and asks for confirmation first.
+- The client maintains attendance: the session currently shown in the terminal is marked attended on the host with `session.attend`, selecting another session or dropping the chat releases it, and the flag is sent again after a reconnect.
+
 ## [1.0.2] - 2026-11-09
 
 > The spinner no longer lies about what it is waiting for. A round can call several tools in

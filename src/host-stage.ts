@@ -7,4 +7,5 @@ export const STAGE_TEXT: Record<ProgressStage, string> = {
   downloading: "download.stage.downloading",
   installing: "download.stage.installing",
   starting: "download.stage.starting",
+  migrating: "download.stage.migrating",
 };

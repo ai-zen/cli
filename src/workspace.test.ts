@@ -29,7 +29,7 @@ function view(id: string, cwd: string, exists: boolean | null = true): Workspace
 }
 
 function row(id: string, cwd: string) {
-  return { id, name: id, cwd, createdAt: 0 };
+  return { id, name: id, cwd, created_at: 0 };
 }
 
 function fakeWorkspaceHost(
@@ -266,7 +266,7 @@ describe("远端那一台：只认记着的那一个", () => {
   const listWith = (rows: Array<{ id: string; cwd: string }>) =>
     fakeWorkspaceHost((procedure) =>
       procedure === "workspace.list"
-        ? { workspaces: rows.map((row) => ({ ...row, name: row.id, createdAt: 0 })) }
+        ? { workspaces: rows.map((row) => ({ ...row, name: row.id, created_at: 0 })) }
         : undefined,
     );
 

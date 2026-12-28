@@ -47,8 +47,8 @@ function fakeHost(
   const calls: RecordedCall[] = [];
   const routes: Record<string, (params: Record<string, unknown>) => unknown> = {
     "models.endpoints.list": () => ({ endpoints: (docOf(routes) ?? {}).endpoints ?? [] }),
-    "models.textModels.list": () => ({ textModels: (docOf(routes) ?? {}).models ?? [] }),
-    "models.imageModels.list": () => ({ imageModels: (docOf(routes) ?? {}).imageModels ?? [] }),
+    "models.text_models.list": () => ({ text_models: (docOf(routes) ?? {}).models ?? [] }),
+    "models.image_models.list": () => ({ image_models: (docOf(routes) ?? {}).image_models ?? [] }),
     "settings.get": () => ({ settings: rows }),
     "settings.set": (params) => {
       const key = String(params["key"]);
@@ -82,46 +82,46 @@ const definition = (): AgentDefinition => ({ id: "default", name: "默认助手�
 
 const factoryConfig = (): AppConfig => ({
   endpoints: [
-    { id: "openai", name: "OpenAI", baseUrl: "https://api.openai.com/v1", apiKey: "" },
-    { id: "deepseek", name: "DeepSeek", baseUrl: "https://api.deepseek.com/v1", apiKey: "" },
+    { id: "openai", name: "OpenAI", base_url: "https://api.openai.com/v1", api_key: "" },
+    { id: "deepseek", name: "DeepSeek", base_url: "https://api.deepseek.com/v1", api_key: "" },
   ],
   models: [
-    { id: "gpt-6.1-sol", name: "GPT-6.1 Sol", endpointId: "openai", primary: true },
-    { id: "deepseek-flash", name: "DeepSeek Flash", endpointId: "deepseek", primary: true },
+    { id: "gpt-6.1-sol", name: "GPT-6.1 Sol", endpoint_id: "openai", primary: true },
+    { id: "deepseek-flash", name: "DeepSeek Flash", endpoint_id: "deepseek", primary: true },
   ],
-  imageModels: [],
-  defaultAgent: "default",
+  image_models: [],
+  default_agent: "default",
   ...DEFAULTS(),
 });
 
 function DEFAULTS() {
   return {
     language: "en",
-    autoTitle: true,
-    maxToolOutput: 32768,
-    abortedStrategy: "keep",
-    defaultModel: null,
-    defaultImageModel: null,
-    defaultMigrationModel: null,
-    namingModel: null,
-    viewMode: "detailed",
-    bellOnIdle: true,
+    auto_title: true,
+    max_tool_output: 32768,
+    aborted_strategy: "keep",
+    default_model: null,
+    default_image_model: null,
+    default_migration_model: null,
+    naming_model: null,
+    view_mode: "detailed",
+    bell_on_idle: true,
   } as const;
 }
 
 const DOC = (overrides: Record<string, unknown> = {}) => ({
   endpoints: [],
   models: [],
-  imageModels: [],
+  image_models: [],
   ...overrides,
 });
 
 const documentOf = (config: AppConfig) =>
-  DOC({ endpoints: config.endpoints, models: config.models, imageModels: config.imageModels });
+  DOC({ endpoints: config.endpoints, models: config.models, image_models: config.image_models });
 
 describe("missingCredential：什么时候算「还没配好」", () => {
   it("配置里一台模型都没有：没配好", () => {
-    const config: AppConfig = { ...DOC(), ...DEFAULTS(), defaultAgent: "default" };
+    const config: AppConfig = { ...DOC(), ...DEFAULTS(), default_agent: "default" };
     expect(missingCredential(config, undefined)).toBe("no-model");
   });
 
@@ -132,29 +132,29 @@ describe("missingCredential：什么时候算「还没配好」", () => {
 
   it("选中的那一台的端点没有密钥：没配好", () => {
     const config = factoryConfig();
-    expect(missingCredential({ ...config, defaultModel: "gpt-6.1-sol" }, undefined)).toBe("no-key");
-    expect(missingCredential({ ...config, defaultModel: "" }, undefined)).toBe("no-model-chosen");
+    expect(missingCredential({ ...config, default_model: "gpt-6.1-sol" }, undefined)).toBe("no-key");
+    expect(missingCredential({ ...config, default_model: "" }, undefined)).toBe("no-model-chosen");
   });
 
   it("配好了：不缺（助手绑的那台盖过全局默认）", () => {
     const config: AppConfig = {
       ...factoryConfig(),
       endpoints: [
-        { id: "openai", name: "OpenAI", baseUrl: "https://api.openai.com/v1", apiKey: "sk-x" },
-        { id: "deepseek", name: "DeepSeek", baseUrl: "https://api.deepseek.com/v1", apiKey: "" },
+        { id: "openai", name: "OpenAI", base_url: "https://api.openai.com/v1", api_key: "sk-x" },
+        { id: "deepseek", name: "DeepSeek", base_url: "https://api.deepseek.com/v1", api_key: "" },
       ],
-      defaultModel: "deepseek-flash",
+      default_model: "deepseek-flash",
     };
     expect(missingCredential(config, "gpt-6.1-sol")).toBeNull();
   });
 
   it("指不到模型：不算「没配好」（那是宿主建会话时说的真失败）", () => {
-    const config: AppConfig = { ...factoryConfig(), defaultModel: "没有这一条" };
+    const config: AppConfig = { ...factoryConfig(), default_model: "没有这一条" };
     expect(missingCredential(config, undefined)).toBeNull();
     const orphan: AppConfig = {
       ...factoryConfig(),
-      models: [{ id: "ghost", endpointId: "不在", primary: true }],
-      defaultModel: "ghost",
+      models: [{ id: "ghost", endpoint_id: "不在", primary: true }],
+      default_model: "ghost",
     };
     expect(missingCredential(orphan, undefined)).toBeNull();
   });
@@ -170,7 +170,7 @@ describe("ensureBootCredential：开会话之前那一趟", () => {
     });
     const { mount, screens } = harness();
 
-    const pending = ensureBootCredential({ host, workspaceId: "ws-1", agentId: "default", mount });
+    const pending = ensureBootCredential({ host, workspace_id: "ws-1", agent_id: "default", mount });
     await until(() => screens.length === 1, "上手那一屏挂上来");
     await waitUntilRenderFlush();
 
@@ -197,14 +197,14 @@ describe("ensureBootCredential：开会话之前那一趟", () => {
         };
         return { endpoint: params["endpoint"] };
       },
-      "models.textModels.create": (params) => {
+      "models.text_models.create": (params) => {
         doc = { ...doc, models: [...(doc.models as unknown[]), params["textModel"]] };
         return { textModel: params["textModel"] };
       },
     });
     const { mount, screens } = harness();
 
-    const pending = ensureBootCredential({ host, workspaceId: "ws-1", agentId: "default", mount });
+    const pending = ensureBootCredential({ host, workspace_id: "ws-1", agent_id: "default", mount });
     await until(() => screens.length === 1, "上手那一屏挂上来");
     await waitUntilRenderFlush();
     const screen = screens[0]!;
@@ -246,12 +246,12 @@ describe("ensureBootCredential：开会话之前那一趟", () => {
     await waitUntilRenderFlush();
     screen.stdin.write(ENTER);
     await until(
-      () => calls.some((call) => call.method === "models.textModels.create"),
+      () => calls.some((call) => call.method === "models.text_models.create"),
       "建模型那一笔落地",
     );
 
-    expect(calls.find((call) => call.method === "models.textModels.create")?.params).toMatchObject({
-      textModel: { id: "model", endpointId: "endpoint", primary: true },
+    expect(calls.find((call) => call.method === "models.text_models.create")?.params).toMatchObject({
+      textModel: { id: "model", endpoint_id: "endpoint", primary: true },
     });
 
     await until(
@@ -262,15 +262,15 @@ describe("ensureBootCredential：开会话之前那一趟", () => {
     screen.stdin.write(ENTER);
     await until(() => calls.some((call) => call.method === "settings.set"), "默认项那一笔落地");
     expect(calls.find((call) => call.method === "settings.set")?.params).toEqual({
-      key: "defaultModel",
+      key: "default_model",
       value: "model",
     });
-    await expect(pending).resolves.toEqual({ kind: "onboarded", modelId: "model" });
+    await expect(pending).resolves.toEqual({ kind: "onboarded", model_id: "model" });
   });
 
   it("有模型但这台端点没有密钥：同样是那一屏，填完密钥那一下就把这一趟收尾", async () => {
     const before = factoryConfig();
-    const after: AppConfig = { ...before, defaultModel: "deepseek-flash" };
+    const after: AppConfig = { ...before, default_model: "deepseek-flash" };
     const { host, calls } = fakeHost({
       "config.get": () => ({
         config: calls.some((call) => call.method === "models.endpoints.update") ? after : before,
@@ -283,7 +283,7 @@ describe("ensureBootCredential：开会话之前那一趟", () => {
     });
     const { mount, screens } = harness();
 
-    const pending = ensureBootCredential({ host, workspaceId: "ws-1", agentId: "default", mount });
+    const pending = ensureBootCredential({ host, workspace_id: "ws-1", agent_id: "default", mount });
     await until(() => screens.length === 1, "上手那一屏挂上来");
     await waitUntilRenderFlush();
 
@@ -313,10 +313,10 @@ describe("ensureBootCredential：开会话之前那一趟", () => {
 
     expect(calls.find((call) => call.method === "models.endpoints.update")).toEqual({
       method: "models.endpoints.update",
-      params: { endpointId: "deepseek", change: { apiKey: "sk-live" } },
+      params: { endpoint_id: "deepseek", change: { api_key: "sk-live" } },
     });
     expect(calls.some((call) => call.method === "settings.set")).toBe(false);
-    await expect(pending).resolves.toEqual({ kind: "onboarded", modelId: "deepseek-flash" });
+    await expect(pending).resolves.toEqual({ kind: "onboarded", model_id: "deepseek-flash" });
   });
 
   it("宿主拒了读配置：真失败原样抛出去，向导一次都不摆", async () => {
@@ -329,7 +329,7 @@ describe("ensureBootCredential：开会话之前那一趟", () => {
     const { mount, screens } = harness();
 
     await expect(
-      ensureBootCredential({ host, workspaceId: "ws-1", agentId: "default", mount }),
+      ensureBootCredential({ host, workspace_id: "ws-1", agent_id: "default", mount }),
     ).rejects.toThrow("宿主：config.get 这一条被拒了");
     expect(screens).toHaveLength(0);
   });
@@ -345,7 +345,7 @@ describe("ensureBootCredential：开会话之前那一趟", () => {
     );
     const { mount, screens } = harness();
 
-    const pending = ensureBootCredential({ host, workspaceId: "ws-1", agentId: "default", mount });
+    const pending = ensureBootCredential({ host, workspace_id: "ws-1", agent_id: "default", mount });
     await until(() => screens.length === 1, "上手那一屏挂上来");
     expect(calls.map((call) => call.method)).not.toContain("mcp.servers.list");
 
@@ -357,15 +357,15 @@ describe("ensureBootCredential：开会话之前那一趟", () => {
     const config: AppConfig = {
       ...factoryConfig(),
       endpoints: [
-        { id: "openai", name: "OpenAI", baseUrl: "https://api.openai.com/v1", apiKey: "" },
+        { id: "openai", name: "OpenAI", base_url: "https://api.openai.com/v1", api_key: "" },
         {
           id: "deepseek",
           name: "DeepSeek",
-          baseUrl: "https://api.deepseek.com/v1",
-          apiKey: "sk-x",
+          base_url: "https://api.deepseek.com/v1",
+          api_key: "sk-x",
         },
       ],
-      defaultModel: "deepseek-flash",
+      default_model: "deepseek-flash",
     };
     const { host, calls } = fakeHost(
       {
@@ -373,19 +373,19 @@ describe("ensureBootCredential：开会话之前那一趟", () => {
         "agents.list": () => ({ agents: [definition()] }),
       },
       ["handoff", "guard", "mcp", "upgrades"],
-      settingRows({ defaultModel: "deepseek-flash" }),
+      settingRows({ default_model: "deepseek-flash" }),
     );
     const { mount, screens } = harness();
 
     await expect(
-      ensureBootCredential({ host, workspaceId: "ws-1", agentId: "default", mount }),
+      ensureBootCredential({ host, workspace_id: "ws-1", agent_id: "default", mount }),
     ).resolves.toEqual({ kind: "ready" });
     expect(screens).toHaveLength(0);
     expect(calls.map((call) => call.method).sort()).toEqual([
       "agents.list",
       "models.endpoints.list",
-      "models.imageModels.list",
-      "models.textModels.list",
+      "models.image_models.list",
+      "models.text_models.list",
       "settings.get",
     ]);
   });

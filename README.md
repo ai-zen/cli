@@ -100,7 +100,7 @@ Configuration is stored on the host side; the client keeps only its own interfac
 
 The model is resolved through three levels in order: a session override, then the agent definition, then the global fallback (`defaultModel` in `settings.json`). When none of the three levels resolves a model, the command reports an error and identifies which definition has no bound model, rather than silently choosing a factory model.
 
-The levels offered by `/think` come from the `reasoningLevels` field in the current model record: whichever levels that field lists are available. A model that must think has no off level.
+The levels offered by `/think` come from the `reasoning_levels` field in the current model record: whichever levels that field lists are available. A model that must think has no off level.
 
 ## Shell hook
 
@@ -116,7 +116,7 @@ The hook runs `ai --tui --new -- "$@"`: it enters the interface, creates a new s
 ## Scope and limits
 
 - **Host requirement**: The CLI is not a host. It performs no local inference and keeps no local session store; without a reachable host there is nothing for the client to connect to. To run a host on this machine, execute `npx -y @ai-zen/agents-host@alpha serve`, or connect to a host running elsewhere.
-- **Endpoint keys**: The CLI does not manage provider keys. Endpoints and their `apiKey` fields belong to the host's configuration, not to the client; the configuration centre edits them through the host. To keep keys off client machines, point the CLI at a remote host.
+- **Endpoint keys**: The CLI does not manage provider keys. Endpoints and their `api_key` fields belong to the host's configuration, not to the client; the configuration centre edits them through the host. To keep keys off client machines, point the CLI at a remote host.
 - **Credential issuance**: The CLI does not issue credentials. It uses the local token at `<data root>/v2/run/token` or a token supplied to it; credential issuance is performed on the host side with `agents-host token create`, documented in the [host README](https://github.com/ai-zen/agents/blob/main/packages/host/README.md).
 - **Shell support**: The command-not-found hook is installed for `zsh` and `bash` only. Other shells require an equivalent `ai --tui --new --` invocation to be defined separately.
 

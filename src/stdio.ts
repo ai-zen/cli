@@ -87,7 +87,7 @@ export async function runStdio(instruction: string, deps: StdioDeps = {}): Promi
   let host: HostHandles | undefined;
   // 等回答要 race 在取消上：连接被 stop 关掉后回话永远不来，不 race 的话 Ctrl-C 会挂着一个空转进程
   let callStopped: () => void = () => {};
-  const stoppedAt = new Promise<void>((resolve) => {
+  const stopped_at = new Promise<void>((resolve) => {
     callStopped = resolve;
   });
   const stop = (reason: StopReason): void => {
@@ -127,18 +127,18 @@ export async function runStdio(instruction: string, deps: StdioDeps = {}): Promi
     const early = stopCode();
     if (early !== undefined) return early;
 
-    const agentId = await defaultAgentId(host);
+    const agent_id = await default_agent_id(host);
     const afterAgent = stopCode();
     if (afterAgent !== undefined) return afterAgent;
 
     const cwd = deps.cwd ?? process.cwd();
     if (deps.save === true) {
-      return await runSaved({ host, prompt, agentId, cwd, io, stopCode, stoppedAt });
+      return await runSaved({ host, prompt, agent_id, cwd, io, stopCode, stopped_at });
     }
 
     const { messages } = await host.client.session.runOnce.mutate({
       cwd,
-      agentId,
+      agent_id,
       content: prompt,
     });
     const afterRun = stopCode();
@@ -160,28 +160,28 @@ export async function runStdio(instruction: string, deps: StdioDeps = {}): Promi
 async function runSaved(input: {
   host: HostHandles;
   prompt: string;
-  agentId: string;
+  agent_id: string;
   cwd: string;
   io: StdioIo;
   stopCode(): number | undefined;
-  stoppedAt: Promise<void>;
+  stopped_at: Promise<void>;
 }): Promise<number> {
-  const { host, prompt, agentId, cwd, io, stopCode, stoppedAt } = input;
+  const { host, prompt, agent_id, cwd, io, stopCode, stopped_at } = input;
 
   const { workspace } = await host.client.workspace.ensure.mutate({ cwd });
   const { session: row } = await host.client.session.create.mutate({
-    workspaceId: workspace.id,
-    agentId,
+    workspace_id: workspace.id,
+    agent_id,
   });
   io.writeErr(t("stdio.savedSession", { id: row.id }));
-  await host.client.session.wake.mutate({ sessionId: row.id });
+  await host.client.session.wake.mutate({ session_id: row.id });
 
   const chat = await ChatSession.open(host, row.id, () => {});
   try {
     await chat.send(prompt);
     const landed = await Promise.race([
       chat.waitForReply().then(() => true),
-      stoppedAt.then(() => false),
+      stopped_at.then(() => false),
     ]);
     if (!landed) return stopCode() ?? 1;
 
@@ -237,10 +237,10 @@ function sentenceOf(error: unknown): string {
   return error instanceof Error ? error.message : t("stdio.runFailed", { error: String(error) });
 }
 
-async function defaultAgentId(host: HostHandles): Promise<string> {
-  const agentId = preferencesOf((await host.client.settings.get.query()).settings).defaultAgent;
-  if (agentId === null) throw new Error(t("stdio.noAgent"));
-  return agentId;
+async function default_agent_id(host: HostHandles): Promise<string> {
+  const agent_id = preferencesOf((await host.client.settings.get.query()).settings).default_agent;
+  if (agent_id === null) throw new Error(t("stdio.noAgent"));
+  return agent_id;
 }
 
 export function hostEntry(): string | undefined {

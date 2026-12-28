@@ -82,7 +82,7 @@ describe("thinkingView 状态栏文案与置灰", () => {
       thinkingOf({
         selected: null,
         source: "custom",
-        params: { reasoningLevel: "ultra" },
+        params: { reasoning_level: "ultra" },
       }),
     );
     expect(view).toEqual({ text: "自定义", dimmed: false });
@@ -97,7 +97,7 @@ describe("thinkingView 状态栏文案与置灰", () => {
       thinkingOf({
         selected: "high",
         source: "manual",
-        params: { thinking: { type: "enabled" }, reasoningLevel: "high" },
+        params: { thinking: { type: "enabled" }, reasoning_level: "high" },
       }),
     );
     expect(high).toEqual({ text: "高", dimmed: false });
@@ -106,8 +106,8 @@ describe("thinkingView 状态栏文案与置灰", () => {
     );
   });
 
-  it("关掉的档位（off / none）置灰，且判断依据是档位值而不是文案", () => {
-    for (const level of ["off", "none"]) {
+  it("关掉的档位（off）置灰，且判断依据是档位值而不是文案", () => {
+    for (const level of ["off"]) {
       expect(thinkingView(thinkingOf({ selected: level, source: "manual" })).dimmed).toBe(true);
     }
     const en = (() => {

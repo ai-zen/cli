@@ -5,7 +5,7 @@ import { MenuStep } from "./menu.js";
 export function renderMenuStep(ctx: WizardContext): ReactNode {
   const { config, agents, servers, notice, activeStep, snapshot, go, cols, rows, close, props } =
     ctx;
-  const mcpUsable = props.host.modules.includes("mcp") && props.workspaceId !== "";
+  const mcpUsable = props.host.modules.includes("mcp") && props.workspace_id !== "";
   if (activeStep.kind === "menu") {
     return (
       <MenuStep
@@ -21,7 +21,7 @@ export function renderMenuStep(ctx: WizardContext): ReactNode {
         onPick={(action) => {
           if (action === "endpoints") go({ kind: "endpoints" });
           else if (action === "models") go({ kind: "models" });
-          else if (action === "imageModels") go({ kind: "image-models" });
+          else if (action === "image_models") go({ kind: "image-models" });
           else if (action === "mcp") go({ kind: "mcp", scope: "user" });
           else if (action === "agents") go({ kind: "agents" });
           else if (action === "settings") {

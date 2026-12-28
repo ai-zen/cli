@@ -53,20 +53,20 @@ export function renderOnboardingStep(ctx: WizardContext): ReactNode {
                 },
               ]
         }
-        onPick={(endpointId) => {
-          if (endpointId === NEW_ENDPOINT) {
+        onPick={(endpoint_id) => {
+          if (endpoint_id === NEW_ENDPOINT) {
             go({
               kind: "new-endpoint",
               field: "name",
-              draft: { name: "", baseUrl: "", apiKey: "" },
+              draft: { name: "", base_url: "", api_key: "" },
             });
             return;
           }
-          if (endpointHasKey(config, endpointId)) {
-            void runWrite(() => saveOnboardingKey(endpointId, undefined));
+          if (endpointHasKey(config, endpoint_id)) {
+            void runWrite(() => saveOnboardingKey(endpoint_id, undefined));
             return;
           }
-          go({ kind: "onboarding-key", endpointId });
+          go({ kind: "onboarding-key", endpoint_id });
         }}
         onCancel={leave}
       />
@@ -74,44 +74,44 @@ export function renderOnboardingStep(ctx: WizardContext): ReactNode {
   }
 
   if (activeStep.kind === "onboarding-key") {
-    const endpoint = config.endpoints.find((item) => item.id === activeStep.endpointId);
+    const endpoint = config.endpoints.find((item) => item.id === activeStep.endpoint_id);
     if (!endpoint) {
       go({ kind: "onboarding" });
       return null;
     }
     const name = endpoint.name || endpoint.id;
-    const guide = apiKeyGuide(endpoint.baseUrl);
+    const guide = apiKeyGuide(endpoint.base_url);
     const primary = primaryModelOf(config, endpoint.id);
     return (
       <PromptScreen
-        key={`onboard:apiKey:${endpoint.id}`}
+        key={`onboard:api_key:${endpoint.id}`}
         columns={cols}
         rows={rows}
         title={t("wiz.onboard.keyTitle", { name })}
         details={[
-          t("wiz.apiKey.endpointLine", { name, url: endpoint.baseUrl }),
+          t("wiz.api_key.endpointLine", { name, url: endpoint.base_url ?? "" }),
           primary
             ? t("wiz.onboard.primaryLine", { model: primary.name || primary.id })
             : t("wiz.onboard.noPrimary"),
           guide.url
-            ? t("wiz.apiKey.guideUrl", { vendor: guide.vendor, url: guide.url })
-            : t("wiz.apiKey.guideNoUrl", { vendor: guide.vendor }),
+            ? t("wiz.api_key.guideUrl", { vendor: guide.vendor, url: guide.url })
+            : t("wiz.api_key.guideNoUrl", { vendor: guide.vendor }),
           t("wiz.onboard.escapeNote"),
         ].filter((line): line is string => Boolean(line))}
         mask
         error={ctx.error}
         hints={[
-          ["Enter", t("wiz.apiKey.saveAndEnter")],
+          ["Enter", t("wiz.api_key.saveAndEnter")],
           ["Tab", t("ui.plainOrMasked")],
           ["Esc", t("ui.discard")],
         ]}
         onSubmit={(value) => {
-          const apiKey = value.trim();
-          if (!apiKey) {
+          const api_key = value.trim();
+          if (!api_key) {
             setError(t("err.apiKeyRequired"));
             return;
           }
-          void runWrite(() => saveOnboardingKey(endpoint.id, apiKey));
+          void runWrite(() => saveOnboardingKey(endpoint.id, api_key));
         }}
         onCancel={leave}
       />

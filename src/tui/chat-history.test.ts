@@ -7,7 +7,7 @@ const user = (content: unknown) =>
 const assistant = (content: unknown) =>
   ({ role: AgentNS.Role.Assistant, content }) as unknown as AgentNS.Message;
 
-const uploadedImage = (assetId: string) => ({ type: "image" as const, assetId });
+const uploadedImage = (asset_id: string) => ({ type: "image" as const, asset_id });
 
 describe("userDrafts（↑ 历史 = messages 里的用户消息）", () => {
   it("只取用户消息，且保持发送顺序（最后一条最新）", () => {
@@ -18,7 +18,7 @@ describe("userDrafts（↑ 历史 = messages 里的用户消息）", () => {
       assistant("回答二"),
     ]);
     expect(drafts.map((d) => d.text)).toEqual(["第一条", "第二条"]);
-    expect(drafts.every((d) => d.assetIds.length === 0)).toBe(true);
+    expect(drafts.every((d) => d.asset_ids.length === 0)).toBe(true);
   });
 
   it("剥掉 CwdTracker 追加的工作目录注记（否则 ↑ 回来带着一坨系统提示）", () => {
@@ -50,7 +50,7 @@ describe("userDrafts（↑ 历史 = messages 里的用户消息）", () => {
       ]),
     ]);
     expect(drafts[0]!.text).toBe("看这两张");
-    expect(drafts[0]!.assetIds).toEqual(["a-1", "a-2", "a-1"]);
+    expect(drafts[0]!.asset_ids).toEqual(["a-1", "a-2", "a-1"]);
   });
 
   it("file 段与空 id 还原不了：只恢复文本，不塞空壳", () => {
@@ -62,7 +62,7 @@ describe("userDrafts（↑ 历史 = messages 里的用户消息）", () => {
       ]),
     ]);
     expect(drafts[0]!.text).toBe("上传过的图");
-    expect(drafts[0]!.assetIds).toEqual([]);
+    expect(drafts[0]!.asset_ids).toEqual([]);
   });
 
   it("没有消息 / 全是助手消息时返回空数组", () => {

@@ -27,7 +27,7 @@ interface InputEditingDeps {
   initialText?: string;
   notify: (text: string, tone?: Notice["tone"]) => void;
   historySource: () => readonly HistoryEntry[];
-  restoreAttachments: (images: readonly ClipboardImage[], assetIds: readonly string[]) => void;
+  restoreAttachments: (images: readonly ClipboardImage[], asset_ids: readonly string[]) => void;
 }
 
 interface InputEditing {
@@ -183,7 +183,7 @@ export function useInputEditing({
 
   const recall = (entry: HistoryEntry) => {
     setInputText(entry.text);
-    restoreAttachments([], entry.assetIds);
+    restoreAttachments([], entry.asset_ids);
   };
 
   const historyPrev = () => {

@@ -125,14 +125,14 @@ describe("stdio 那一档 / --save", () => {
 
     const saved = /已创建会话：(\S+)/.exec(run.stderr);
     expect(saved).not.toBeNull();
-    const sessionId = saved![1]!;
+    const session_id = saved![1]!;
 
     const host = await openHost({ dataRoot: bench.dataRoot, entry: HOST_CLI });
     try {
       const listed = await host.client.session.list.query({});
-      expect(listed.sessions.map((row) => row.id)).toEqual([sessionId]);
+      expect(listed.sessions.map((row) => row.id)).toEqual([session_id]);
 
-      const { messages } = await host.client.session.history.query({ sessionId });
+      const { messages } = await host.client.session.history.query({ session_id });
       const texts = messages.map((message) => JSON.stringify(message.content));
       expect(texts.some((text) => text.includes("留一份"))).toBe(true);
       expect(texts.some((text) => text.includes(REPLY))).toBe(true);
@@ -229,22 +229,22 @@ async function makeBench(options: { unreachable?: boolean } = {}): Promise<Bench
   });
 
   const endpoints = [
-    { id: "fake", name: "假端点", apiKey: "fake-key", baseUrl: fake.baseUrl },
+    { id: "fake", name: "假端点", api_key: "fake-key", base_url: fake.baseUrl },
     ...(options.unreachable === true
-      ? [{ id: "dead", name: "连不上的端点", apiKey: "fake-key", baseUrl: DEAD_ENDPOINT }]
+      ? [{ id: "dead", name: "连不上的端点", api_key: "fake-key", base_url: DEAD_ENDPOINT }]
       : []),
   ];
   const models = [
-    { id: "fake-model", name: "假模型", endpointId: "fake", modelName: "fake-model" },
+    { id: "fake-model", name: "假模型", endpoint_id: "fake", model_name: "fake-model" },
     ...(options.unreachable === true
-      ? [{ id: "dead-model", name: "连不上的模型", endpointId: "dead", modelName: "dead-model" }]
+      ? [{ id: "dead-model", name: "连不上的模型", endpoint_id: "dead", model_name: "dead-model" }]
       : []),
   ];
   seedEntities(pathsFor(dataRoot).databaseFile, { endpoints, models });
   await writeSettingsFile(pathsFor(dataRoot).settingsFile, {
-    defaultModel: options.unreachable === true ? "dead-model" : "fake-model",
-    defaultAgent: "default",
-    autoTitle: false,
+    default_model: options.unreachable === true ? "dead-model" : "fake-model",
+    default_agent: "default",
+    auto_title: false,
   });
 
   const bench: Bench = { root, dataRoot, project, fake };

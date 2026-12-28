@@ -14,17 +14,17 @@ import type { ModelState, ThinkingState } from "./types/session.js";
 export interface RateReading {
   readonly messages: readonly AgentNS.Message[];
   readonly state: AgentNS.AgentState | null;
-  streamOf(messageId: string): MessageStream;
+  streamOf(message_id: string): MessageStream;
 }
 
 export interface SessionStatusSource extends RateReading {
   readonly alive: boolean | null;
-  readonly inputPaused: boolean | null;
-  readonly outputPaused: boolean | null;
-  readonly modelId: string | null;
-  readonly thinkingLevel: string | null;
-  readonly totalTokens: number | null;
-  readonly lastTokens: number | null;
+  readonly input_paused: boolean | null;
+  readonly output_paused: boolean | null;
+  readonly model_id: string | null;
+  readonly reasoning_level: string | null;
+  readonly total_tokens: number | null;
+  readonly last_tokens: number | null;
 }
 
 export interface SessionStatusInput {
@@ -43,16 +43,21 @@ interface SessionStatus {
 
 export function sessionStatusOf(input: SessionStatusInput): SessionStatus {
   const { session, config, definition, rate } = input;
-  const effectiveId = session.modelId ?? definition?.modelId ?? config.defaultModel ?? null;
+  const effectiveId = session.model_id ?? definition?.model_id ?? config.default_model ?? null;
   const row = findModel(config, effectiveId === null ? undefined : effectiveId);
   const model: ModelState = {
-    modelId: session.modelId,
+    model_id: session.model_id,
     name: row?.name ?? row?.id ?? effectiveId ?? "",
     vision: row === undefined ? false : acceptsImages(row),
-    source: effectiveId !== null && effectiveId === definition?.modelId ? "agent" : "session",
+    source:
+      session.model_id !== null
+        ? "session"
+        : definition?.model_id !== null && definition?.model_id !== undefined
+          ? "agent"
+          : "default",
   };
   const levels = levelsOf(row);
-  const selected = session.thinkingLevel;
+  const selected = session.reasoning_level;
   const thinking: ThinkingState =
     levels.length === 0
       ? { levels, selected, source: "not_adjustable", params: {} }
@@ -64,14 +69,14 @@ export function sessionStatusOf(input: SessionStatusInput): SessionStatus {
   const blocks = statusBlocksOf({
     model,
     thinking,
-    lastTokens: session.lastTokens,
-    totalTokens: session.totalTokens,
-    contextWindow: row?.contextWindow ?? null,
+    last_tokens: session.last_tokens,
+    total_tokens: session.total_tokens,
+    context_window: row?.context_window ?? null,
     rate,
     working: session.state === "working",
     status: session.state,
-    inputPaused: session.inputPaused,
-    outputPaused: session.outputPaused,
+    input_paused: session.input_paused,
+    output_paused: session.output_paused,
     alive: session.alive,
   });
   return { model, thinking, blocks, rateSample: rate };

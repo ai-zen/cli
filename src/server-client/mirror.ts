@@ -10,7 +10,6 @@ type NoticeRow = Extract<SessionUpdate, { sessionUpdate: "_notice" }>["notice"];
 
 type FormRow = Extract<SessionUpdate, { sessionUpdate: "_form" }>["forms"][number];
 
-// unknown 不是第四档运行态，是「这条路上看不到它了」：别把它当空闲
 export type MirrorState = Omit<
   Extract<SessionUpdate, { sessionUpdate: "state_update" }>,
   "sessionUpdate"
@@ -31,18 +30,18 @@ export interface SessionOpenView {
 }
 
 export interface SessionMirrorSnapshot {
-  readonly sessionId: string;
+  readonly session_id: string;
   readonly session: SessionRowView | null;
   readonly messages: readonly WholeMessage[];
   readonly status: MirrorState | null;
-  readonly inputPaused: boolean | null;
-  readonly outputPaused: boolean | null;
+  readonly input_paused: boolean | null;
+  readonly output_paused: boolean | null;
   readonly alive: boolean | null;
-  readonly handingOff: boolean;
+  readonly handing_off: boolean;
   readonly inbox: readonly InboxEntry[];
   readonly forms: readonly FormRow[];
   readonly notices: readonly NoticeRow[];
-  readonly openRequest: string | null;
+  readonly open_request: string | null;
   readonly end: StreamEnd | null;
 }
 
@@ -64,7 +63,7 @@ export class SessionMirror {
   private opened = false;
   private readonly buffered: SessionUpdate[] = [];
 
-  constructor(readonly sessionId: string) {}
+  constructor(readonly session_id: string) {}
 
   get session(): SessionRowView | null {
     return this.rowValue;
@@ -90,23 +89,28 @@ export class SessionMirror {
     return this.statusValue;
   }
 
+  // 读 status 上的既有语义：下一次成功 state_update 会整个换掉 statusValue，这里不另存标志
+  get errored(): boolean {
+    return this.statusValue?.stopReason === "error" || this.statusValue?.error !== undefined;
+  }
+
   get alive(): boolean | null {
     return this.aliveValue;
   }
 
-  get handingOff(): boolean {
+  get handing_off(): boolean {
     return this.handingOffValue;
   }
 
-  get inputPaused(): boolean | null {
+  get input_paused(): boolean | null {
     return this.inputPausedValue;
   }
 
-  get outputPaused(): boolean | null {
+  get output_paused(): boolean | null {
     return this.outputPausedValue;
   }
 
-  get openRequest(): string | null {
+  get open_request(): string | null {
     return this.openRequestValue;
   }
 
@@ -114,8 +118,8 @@ export class SessionMirror {
     return this.endValue;
   }
 
-  streamOf(messageId: string): MessageStream {
-    return this.streamsValue.get(messageId) ?? EMPTY_STREAM;
+  streamOf(message_id: string): MessageStream {
+    return this.streamsValue.get(message_id) ?? EMPTY_STREAM;
   }
 
   applyOpen(view: SessionOpenView): void {
@@ -129,7 +133,7 @@ export class SessionMirror {
   }
 
   apply(frame: SessionUpdateFrame): void {
-    if (frame.sessionId !== this.sessionId) return;
+    if (frame.session_id !== this.session_id) return;
     if (!this.opened) {
       this.buffered.push(frame.update);
       return;
@@ -137,28 +141,28 @@ export class SessionMirror {
     this.dispatch(frame.update);
   }
 
-  // 流一收就要把 running 改成 unknown：不改界面会一直画「正在回答」
+  // 流一收就清掉状态：不改界面会一直画「正在回答」
   end(kind: "lost" | "completed", cause?: unknown): void {
     if (this.endValue !== null) return;
     this.endValue = cause === undefined ? { kind } : { kind, cause };
     this.aliveValue = false;
-    this.statusValue = kind === "lost" ? { state: "unknown" } : null;
+    this.statusValue = null;
   }
 
   snapshot(): SessionMirrorSnapshot {
     return {
-      sessionId: this.sessionId,
+      session_id: this.session_id,
       session: this.rowValue,
       messages: this.messagesValue,
       status: this.statusValue,
-      inputPaused: this.inputPausedValue,
-      outputPaused: this.outputPausedValue,
+      input_paused: this.inputPausedValue,
+      output_paused: this.outputPausedValue,
       alive: this.aliveValue,
-      handingOff: this.handingOffValue,
+      handing_off: this.handingOffValue,
       inbox: this.inboxValue,
       forms: this.formsValue,
       notices: this.noticesValue,
-      openRequest: this.openRequestValue,
+      open_request: this.openRequestValue,
       end: this.endValue,
     };
   }
@@ -170,10 +174,10 @@ export class SessionMirror {
         this.putMessage(update.message);
         return;
       case "agent_message_chunk":
-        this.appendStream(update.messageId, "text", update.content.text);
+        this.appendStream(update.message_id, "text", update.content.text);
         return;
       case "agent_thought_chunk":
-        this.appendStream(update.messageId, "reasoning", update.content.text);
+        this.appendStream(update.message_id, "reasoning", update.content.text);
         return;
       case "state_update": {
         const next: MirrorState = { state: update.state };
@@ -183,16 +187,16 @@ export class SessionMirror {
         return;
       }
       case "_message_removed":
-        this.removeSpan(update.messageId, update.removed);
+        this.removeSpan(update.message_id, update.removed);
         return;
       case "_notice":
         this.putNotice(update.notice);
         return;
       case "_handoff":
-        this.handingOffValue = update.handingOff;
+        this.handingOffValue = update.handing_off;
         return;
       case "_request_open":
-        this.openRequestValue = update.messageId;
+        this.openRequestValue = update.message_id;
         return;
       case "_inbox":
         this.inboxValue = [...update.entries];
@@ -231,16 +235,16 @@ export class SessionMirror {
     this.messagesValue = next;
   }
 
-  private appendStream(messageId: string, side: "text" | "reasoning", text: string): void {
-    const current = this.streamsValue.get(messageId) ?? EMPTY_STREAM;
-    this.streamsValue.set(messageId, {
+  private appendStream(message_id: string, side: "text" | "reasoning", text: string): void {
+    const current = this.streamsValue.get(message_id) ?? EMPTY_STREAM;
+    this.streamsValue.set(message_id, {
       text: side === "text" ? current.text + text : current.text,
       reasoning: side === "reasoning" ? current.reasoning + text : current.reasoning,
     });
   }
 
-  private removeSpan(messageId: string, removed: number): void {
-    const index = this.messagesValue.findIndex((item) => item.id === messageId);
+  private removeSpan(message_id: string, removed: number): void {
+    const index = this.messagesValue.findIndex((item) => item.id === message_id);
     if (index < 0) return;
     const dropped = this.messagesValue.slice(index, index + removed);
     for (const message of dropped) {
@@ -280,9 +284,9 @@ export class SessionMirror {
     }
     this.rowValue = view;
     this.aliveValue = view.alive;
-    this.handingOffValue = view.handingOff;
-    this.inputPausedValue = view.inputPaused ?? null;
-    this.outputPausedValue = view.outputPaused ?? null;
+    this.handingOffValue = view.handing_off;
+    this.inputPausedValue = view.input_paused ?? null;
+    this.outputPausedValue = view.output_paused ?? null;
   }
 }
 
@@ -299,8 +303,8 @@ export class SessionListMirror {
     return [...this.rowsValue.values()];
   }
 
-  row(sessionId: string): SessionRowView | undefined {
-    return this.rowsValue.get(sessionId);
+  row(session_id: string): SessionRowView | undefined {
+    return this.rowsValue.get(session_id);
   }
 
   apply(frame: SessionWatchFrame): void {
@@ -312,7 +316,7 @@ export class SessionListMirror {
         this.rowsValue.set(frame.session.id, frame.session);
         return;
       case "removed":
-        this.rowsValue.delete(frame.sessionId);
+        this.rowsValue.delete(frame.session_id);
         return;
     }
   }

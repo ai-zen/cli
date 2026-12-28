@@ -13,16 +13,16 @@ export interface MessageRenderOptions {
   mode?: MessageViewMode;
   reasoningSeconds?: number | null;
   closed?: boolean;
-  openedMessageId?: string | null;
-  abortedStrategy?: string;
+  opened_message_id?: string | null;
+  aborted_strategy?: string;
 }
 
 export interface TranscriptRenderOptions {
   mode?: MessageViewMode;
-  reasoningSecondsOf?: (messageId: string) => number | null | undefined;
+  reasoningSecondsOf?: (message_id: string) => number | null | undefined;
   working?: boolean;
-  openedMessageId?: string | null;
-  abortedStrategy?: string;
+  opened_message_id?: string | null;
+  aborted_strategy?: string;
 }
 
 function messageOptionsOf(
@@ -73,7 +73,8 @@ function keepsAborted(message: AgentNS.Message): boolean {
   const hasContent =
     typeof content === "string"
       ? content.trim() !== ""
-      : Array.isArray(content) && content.length > 0;
+      : Array.isArray(content) &&
+        content.some((section) => section.type !== "text" || section.text.trim() !== "");
   if (hasContent || (message.reasoning?.text ?? "").trim() !== "") return true;
   return (message.tool_calls ?? []).some(
     (call) =>
@@ -85,10 +86,10 @@ function keepsAborted(message: AgentNS.Message): boolean {
   );
 }
 
-export function entersContext(message: AgentNS.Message, abortedStrategy = "drop"): boolean {
+export function entersContext(message: AgentNS.Message, aborted_strategy = "drop"): boolean {
   const status = message.status;
   if (status == null || status === AgentNS.MessageStatus.Completed) return !message.omit;
-  if (status === AgentNS.MessageStatus.Aborted && abortedStrategy === "keep") {
+  if (status === AgentNS.MessageStatus.Aborted && aborted_strategy === "keep") {
     return keepsAborted(message);
   }
   return false;
@@ -118,7 +119,7 @@ export function messageToLines(
   if (message.hidden) return [];
   const normalized = messageOptionsOf(options);
   const lines = renderMessageLines(message, columns, stream, normalized);
-  if (entersContext(message, normalized.abortedStrategy) || isInFlight(message)) return lines;
+  if (entersContext(message, normalized.aborted_strategy) || isInFlight(message)) return lines;
   return lines.map((line) => (line.kind === "gap" ? line : { ...line, struck: true }));
 }
 
@@ -158,7 +159,7 @@ function renderMessageLines(
       { key: `${key}-h`, kind: "ai-header", text: t("msg.aiHeader") },
     ];
     if (isInFlight(message)) {
-      const opened = isRequestOpened(message, options.openedMessageId ?? null);
+      const opened = isRequestOpened(message, options.opened_message_id ?? null);
       const statusText = messagePhaseLine(message, stream, opened) ?? t("msg.pendingReply");
       lines.push({ key: `${key}-s`, kind: "status", text: clipCells(statusText, width) });
     }
@@ -266,8 +267,8 @@ function signature(
   const closed = options.closed === undefined ? "" : options.closed ? "1" : "0";
   const seconds = typeof options.reasoningSeconds === "number" ? options.reasoningSeconds : "";
   const finish = message.finish_reason ?? "";
-  const opened = isRequestOpened(message, options.openedMessageId ?? null) ? "open" : "closed";
-  const strategy = options.abortedStrategy ?? "drop";
+  const opened = isRequestOpened(message, options.opened_message_id ?? null) ? "open" : "closed";
+  const strategy = options.aborted_strategy ?? "drop";
   return `${reasoning}:${content}:${tools}:${message.status ?? ""}:${finish}:${message.omit ? "omit" : ""}:${delta}:${mode}:${closed}:${seconds}:${opened}:${strategy}`;
 }
 
@@ -333,14 +334,14 @@ function isClosedInTranscript(
 export function transcriptLines(
   messages: AgentNS.Message[],
   columns: number,
-  streamOf?: (messageId: string) => MessageStream,
+  streamOf?: (message_id: string) => MessageStream,
   options: TranscriptRenderOptions | MessageViewMode = {},
 ): RLine[] {
   const out: RLine[] = [];
   const resolved = transcriptOptionsOf(options);
   const mode = resolved.mode ?? "detailed";
-  const openedMessageId = resolved.openedMessageId ?? null;
-  const abortedStrategy = resolved.abortedStrategy;
+  const opened_message_id = resolved.opened_message_id ?? null;
+  const aborted_strategy = resolved.aborted_strategy;
   for (let index = 0; index < messages.length; index += 1) {
     const message = messages[index]!;
     const stream = message.id === undefined ? undefined : streamOf?.(message.id);
@@ -351,10 +352,10 @@ export function transcriptLines(
             closed: isClosedInTranscript(message, messages, index, resolved.working === true),
             reasoningSeconds:
               message.id === undefined ? null : (resolved.reasoningSecondsOf?.(message.id) ?? null),
-            openedMessageId,
-            abortedStrategy,
+            opened_message_id,
+            aborted_strategy,
           }
-        : { mode, openedMessageId, abortedStrategy };
+        : { mode, opened_message_id, aborted_strategy };
     out.push(...cachedMessageToLines(message, columns, stream, renderOptions));
   }
   return out;
@@ -363,13 +364,13 @@ export function transcriptLines(
 const NO_STREAM: MessageStream = { text: "", reasoning: "" };
 
 export class ReasoningClock {
-  private readonly startedAt = new Map<string, number>();
+  private readonly started_at = new Map<string, number>();
   private readonly measured = new Map<string, number>();
   private readonly unmeasurable = new Set<string>();
 
   observe(
     messages: readonly AgentNS.Message[],
-    streamOf: (messageId: string) => MessageStream,
+    streamOf: (message_id: string) => MessageStream,
     working: boolean,
     now: number,
   ): void {
@@ -378,7 +379,7 @@ export class ReasoningClock {
       const id = message.id;
       if (id === undefined || this.measured.has(id) || this.unmeasurable.has(id)) continue;
       const inFlight = isInFlight(message);
-      if (!this.startedAt.has(id)) {
+      if (!this.started_at.has(id)) {
         if (!inFlight) continue;
         const stream = streamOf(id);
         const streamReasoning = stream.reasoning !== "";
@@ -388,9 +389,9 @@ export class ReasoningClock {
           continue;
         }
         if (!streamReasoning && !working) continue;
-        this.startedAt.set(id, now);
+        this.started_at.set(id, now);
       }
-      const start = this.startedAt.get(id)!;
+      const start = this.started_at.get(id)!;
       const startedTools =
         (message.tool_calls?.length ?? 0) > 0 ||
         message.finish_reason === AgentNS.FinishReason.ToolCalls;
@@ -400,8 +401,8 @@ export class ReasoningClock {
     }
   }
 
-  secondsOf(messageId: string): number | null {
-    return this.measured.get(messageId) ?? null;
+  secondsOf(message_id: string): number | null {
+    return this.measured.get(message_id) ?? null;
   }
 }
 

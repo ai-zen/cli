@@ -5,9 +5,9 @@ import { t } from "./i18n/index.js";
 export interface PhaseFacts {
   status: AgentNS.AgentState | null;
   messages: readonly AgentNS.Message[];
-  openedMessageId: string | null;
-  handingOff: boolean;
-  streamOf(messageId: string): MessageStream;
+  opened_message_id: string | null;
+  handing_off: boolean;
+  streamOf(message_id: string): MessageStream;
 }
 
 const EMPTY_STREAM: MessageStream = { text: "", reasoning: "" };
@@ -26,8 +26,8 @@ function formatPhaseOf(message: AgentNS.Message, stream: MessageStream | undefin
   return null;
 }
 
-export function isRequestOpened(message: AgentNS.Message, openedMessageId: string | null): boolean {
-  return message.id !== undefined && openedMessageId !== null && message.id === openedMessageId;
+export function isRequestOpened(message: AgentNS.Message, opened_message_id: string | null): boolean {
+  return message.id !== undefined && opened_message_id !== null && message.id === opened_message_id;
 }
 
 // 占位/进行中消息自己的阶段行：真实正文与思考可能在 streamOf 的增量里，不等到定稿
@@ -48,7 +48,7 @@ export function messagePhaseLine(
 }
 
 export function phaseLine(facts: PhaseFacts): string | null {
-  if (facts.handingOff) return t("phase.handoff");
+  if (facts.handing_off) return t("phase.handoff");
   if (facts.status !== "working") return null;
   const messages = facts.messages;
   const last = messages[messages.length - 1];
@@ -62,13 +62,13 @@ export function phaseLine(facts: PhaseFacts): string | null {
   const stream = last.id === undefined ? EMPTY_STREAM : facts.streamOf(last.id);
   const phase = formatPhaseOf(last, stream);
   if (phase !== null) return phase;
-  return isRequestOpened(last, facts.openedMessageId)
+  return isRequestOpened(last, facts.opened_message_id)
     ? t("phase.waitingFirstToken")
     : t("phase.connecting");
 }
 
 function hasText(content: AgentNS.MessageContent | undefined): boolean {
   if (content === undefined) return false;
-  if (typeof content === "string") return content.length > 0;
-  return content.some((section) => section.type !== "text" || section.text.length > 0);
+  if (typeof content === "string") return content.trim() !== "";
+  return content.some((section) => section.type !== "text" || section.text.trim() !== "");
 }

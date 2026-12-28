@@ -31,7 +31,7 @@ export class TokenRateMeter {
   private samples: Sample[] = [];
   private estimated = 0;
   private exact = 0;
-  private startedAt: number | null = null;
+  private started_at: number | null = null;
   private firstOutputAt: number | null = null;
   private lastOutputAt: number | null = null;
   private finished = false;
@@ -41,7 +41,7 @@ export class TokenRateMeter {
     this.samples = [];
     this.estimated = 0;
     this.exact = 0;
-    this.startedAt = now;
+    this.started_at = now;
     this.firstOutputAt = null;
     this.lastOutputAt = null;
     this.finished = false;
@@ -51,7 +51,7 @@ export class TokenRateMeter {
   addDelta(text: string, now: number = Date.now()): void {
     const tokens = estimateTokens(text);
     if (tokens <= 0) return;
-    if (this.startedAt == null) this.begin(now);
+    if (this.started_at == null) this.begin(now);
     this.estimated += tokens;
     this.firstOutputAt ??= now;
     this.lastOutputAt = now;
@@ -68,7 +68,7 @@ export class TokenRateMeter {
   finish(now: number = Date.now()): void {
     this.finished = true;
     const tokens = this.exact > 0 ? this.exact : this.estimated;
-    const from = this.firstOutputAt ?? this.startedAt;
+    const from = this.firstOutputAt ?? this.started_at;
     const to = this.lastOutputAt ?? now;
     if (tokens <= 0 || from == null) {
       this.averageValue = null;
@@ -79,7 +79,7 @@ export class TokenRateMeter {
   }
 
   snapshot(now: number = Date.now()): RateSample {
-    if (this.startedAt == null) return IDLE_RATE;
+    if (this.started_at == null) return IDLE_RATE;
     if (this.finished) return { live: null, average: this.averageValue, running: false };
     return { live: this.liveRate(now), average: null, running: true };
   }
@@ -88,7 +88,7 @@ export class TokenRateMeter {
     this.samples = [];
     this.estimated = 0;
     this.exact = 0;
-    this.startedAt = null;
+    this.started_at = null;
     this.firstOutputAt = null;
     this.lastOutputAt = null;
     this.finished = false;
@@ -97,7 +97,7 @@ export class TokenRateMeter {
 
   private liveRate(now: number): number | null {
     if (this.samples.length === 0) return null;
-    const from = this.firstOutputAt ?? this.startedAt!;
+    const from = this.firstOutputAt ?? this.started_at!;
     const windowStart = Math.max(from, now - LIVE_WINDOW_MS);
     const spanMs = now - windowStart;
     if (spanMs < MIN_SPAN_MS) return null;

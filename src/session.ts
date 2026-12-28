@@ -1,6 +1,8 @@
 import { AgentNS, ZERO_USAGE, addUsage } from "@ai-zen/agents-core";
+import { assetIdsOf } from "@ai-zen/agents-sdk";
 import type {
   AssetRow,
+  AutoHandoff,
   FormAnswer,
   SessionUpdateFrame,
   SessionView,
@@ -18,7 +20,7 @@ import type {
   StreamEnd,
 } from "./server-client/index.js";
 
-export type SessionState = "working" | "pending" | "idle";
+export type SessionState = AgentNS.AgentState;
 
 interface ImageInput {
   readonly mime: string;
@@ -27,21 +29,21 @@ interface ImageInput {
 
 export interface SendOptions {
   readonly images?: readonly ImageInput[];
-  readonly assetIds?: readonly string[];
+  readonly asset_ids?: readonly string[];
   readonly priority?: "high" | "low";
   readonly source?: string;
-  readonly idempotencyKey?: string;
+  readonly idempotency_key?: string;
 }
 
 export interface SendReceipt {
-  readonly sessionId: string;
-  readonly messageId: string;
+  readonly session_id: string;
+  readonly message_id: string;
   readonly warnings: readonly string[];
 }
 
 interface GateOptions {
-  readonly inputPaused?: boolean;
-  readonly outputPaused?: boolean;
+  readonly input_paused?: boolean;
+  readonly output_paused?: boolean;
 }
 
 interface HandoffOptions {
@@ -63,8 +65,8 @@ export interface UploadOutcome {
 }
 
 export interface InboxItem {
-  readonly messageId: string;
-  readonly createdAt: number;
+  readonly message_id: string;
+  readonly created_at: number;
   readonly priority: "high" | "low";
   readonly source: AgentNS.MessageSource;
   readonly preview: string;
@@ -93,23 +95,24 @@ export class ChatSession {
   private baseline: ReadonlySet<string> | null = null;
   private readonly waiters = new Set<() => void>();
   private handoffSinceValue: number | null = null;
+  private attended = false;
 
   private constructor(
     private readonly host: HostHandles,
-    readonly sessionId: string,
+    readonly session_id: string,
     private readonly onUpdate: (snapshot: SessionMirrorSnapshot) => void,
   ) {
     this.client = host.client;
-    this.mirror = new SessionMirror(sessionId);
+    this.mirror = new SessionMirror(session_id);
   }
 
   // 次序：先整份读当底 → 挂流 → 补读不在 session.open 里的两份。反过来补读到的片会先到、被旧快照压掉
   static async open(
     host: HostHandles,
-    sessionId: string,
+    session_id: string,
     onUpdate: (snapshot: SessionMirrorSnapshot) => void,
   ): Promise<ChatSession> {
-    const session = new ChatSession(host, sessionId, onUpdate);
+    const session = new ChatSession(host, session_id, onUpdate);
     try {
       await session.start();
     } catch (cause) {
@@ -131,36 +134,36 @@ export class ChatSession {
     return this.mirror.session?.name ?? null;
   }
 
-  get nameSource(): SessionView["nameSource"] | null {
-    return this.mirror.session?.nameSource ?? null;
+  get name_source(): SessionView["name_source"] | null {
+    return this.mirror.session?.name_source ?? null;
   }
 
   get pinned(): boolean | null {
     return this.mirror.session?.pinned ?? null;
   }
 
-  get modelId(): string | null {
-    return this.mirror.session?.modelId ?? null;
+  get model_id(): string | null {
+    return this.mirror.session?.model_id ?? null;
   }
 
-  get thinkingLevel(): string | null {
-    return this.mirror.session?.thinkingLevel ?? null;
+  get reasoning_level(): string | null {
+    return this.mirror.session?.reasoning_level ?? null;
   }
 
-  get agentId(): string | null {
-    return this.mirror.session?.agentId ?? null;
+  get agent_id(): string | null {
+    return this.mirror.session?.agent_id ?? null;
   }
 
-  get workspaceId(): string | null {
-    return this.mirror.session?.workspaceId ?? null;
+  get workspace_id(): string | null {
+    return this.mirror.session?.workspace_id ?? null;
   }
 
-  get createdAt(): number | null {
-    return this.mirror.session?.createdAt ?? null;
+  get created_at(): number | null {
+    return this.mirror.session?.created_at ?? null;
   }
 
-  get updatedAt(): number | null {
-    return this.mirror.session?.updatedAt ?? null;
+  get updated_at(): number | null {
+    return this.mirror.session?.updated_at ?? null;
   }
 
   get status(): SessionMirrorSnapshot["status"] {
@@ -170,8 +173,7 @@ export class ChatSession {
   get state(): SessionState | null {
     if (this.alive !== true) return null;
     const reported = this.mirror.status?.state;
-    if (reported === "running") return "working";
-    if (reported === "pending") return "pending";
+    if (reported === "working" || reported === "pending") return reported;
     return this.mirror.inbox.length > 0 ? "pending" : "idle";
   }
 
@@ -179,28 +181,32 @@ export class ChatSession {
     return this.mirror.alive;
   }
 
-  get inputPaused(): boolean | null {
-    return this.mirror.inputPaused;
+  get errored(): boolean {
+    return this.mirror.errored;
   }
 
-  get outputPaused(): boolean | null {
-    return this.mirror.outputPaused;
+  get input_paused(): boolean | null {
+    return this.mirror.input_paused;
   }
 
-  get handingOff(): boolean {
-    return this.mirror.handingOff;
+  get output_paused(): boolean | null {
+    return this.mirror.output_paused;
+  }
+
+  get handing_off(): boolean {
+    return this.mirror.handing_off;
   }
 
   get handoffSince(): number | null {
-    return this.mirror.handingOff ? this.handoffSinceValue : null;
+    return this.mirror.handing_off ? this.handoffSinceValue : null;
   }
 
   get messages(): readonly AgentNS.Message[] {
     return this.mirror.messages;
   }
 
-  streamOf(messageId: string): MessageStream {
-    return this.mirror.streamOf(messageId);
+  streamOf(message_id: string): MessageStream {
+    return this.mirror.streamOf(message_id);
   }
 
   get inbox(): readonly InboxItem[] {
@@ -219,18 +225,18 @@ export class ChatSession {
     return this.mirror.notices;
   }
 
-  get openedMessageId(): string | null {
-    return this.mirror.openRequest;
+  get opened_message_id(): string | null {
+    return this.mirror.open_request;
   }
 
-  get totalTokens(): number | null {
+  get total_tokens(): number | null {
     const main = this.mirror.messages;
     let total = { ...ZERO_USAGE };
     for (const message of main) if (message.usage) total = addUsage(total, message.usage);
     return main.some(carriesUsage) ? total.total_tokens : null;
   }
 
-  get lastTokens(): number | null {
+  get last_tokens(): number | null {
     const messages = this.mirror.messages;
     for (let index = messages.length - 1; index >= 0; index -= 1) {
       const message = messages[index]!;
@@ -247,23 +253,25 @@ export class ChatSession {
       images.length === 0
         ? { assets: [], warnings: [] }
         : await this.upload(images.map(uploadFileOf));
-    const assetIds = [...(options.assetIds ?? []), ...uploaded.assets.map((asset) => asset.id)];
-    const sections = withAssets(content, assetIds);
+    const asset_ids = [...(options.asset_ids ?? []), ...uploaded.assets.map((asset) => asset.id)];
+    const sections = withAssets(content, asset_ids);
     this.baseline = new Set(
       this.mirror.messages
         .map((message) => message.id)
         .filter((id): id is string => id !== undefined),
     );
     const receipt = await this.client.session.push.mutate({
-      sessionId: this.sessionId,
+      session_id: this.session_id,
       content: sections,
       ...(options.priority === undefined ? {} : { priority: options.priority }),
       ...(options.source === undefined ? {} : { source: options.source }),
-      ...(options.idempotencyKey === undefined ? {} : { idempotencyKey: options.idempotencyKey }),
+      ...(options.idempotency_key === undefined
+        ? {}
+        : { idempotency_key: options.idempotency_key }),
     });
     return {
-      sessionId: receipt.sessionId,
-      messageId: receipt.messageId,
+      session_id: receipt.session_id,
+      message_id: receipt.message_id,
       warnings: uploaded.warnings,
     };
   }
@@ -276,53 +284,55 @@ export class ChatSession {
   }
 
   async abort(): Promise<void> {
-    const { session } = await this.client.session.cancel.mutate({ sessionId: this.sessionId });
+    const { session } = await this.client.session.cancel.mutate({ session_id: this.session_id });
     this.applyView(session);
   }
 
   async close(): Promise<void> {
-    const { session } = await this.client.session.close.mutate({ sessionId: this.sessionId });
+    const { session } = await this.client.session.close.mutate({ session_id: this.session_id });
     this.applyView(session);
   }
 
   async wake(): Promise<void> {
-    await this.client.session.wake.mutate({ sessionId: this.sessionId });
+    await this.client.session.wake.mutate({ session_id: this.session_id });
     this.generation += 1;
     this.cancelRetry();
     this.stream?.unsubscribe();
     this.stream = undefined;
-    this.mirror = new SessionMirror(this.sessionId);
+    this.mirror = new SessionMirror(this.session_id);
     this.baseline = null;
     this.handoffSinceValue = null;
     await this.start();
   }
 
   async resumeInboxOutput(): Promise<void> {
-    const { session } = await this.client.session.continue.mutate({ sessionId: this.sessionId });
+    const { session } = await this.client.session.continue.mutate({ session_id: this.session_id });
     this.applyView(session);
   }
 
   async gates(request: GateOptions): Promise<void> {
     const { session } = await this.client.session.gates.mutate({
-      sessionId: this.sessionId,
-      ...(request.inputPaused === undefined ? {} : { inputPaused: request.inputPaused }),
-      ...(request.outputPaused === undefined ? {} : { outputPaused: request.outputPaused }),
+      session_id: this.session_id,
+      ...(request.input_paused === undefined ? {} : { input_paused: request.input_paused }),
+      ...(request.output_paused === undefined ? {} : { output_paused: request.output_paused }),
     });
     this.applyView(session);
   }
 
-  async setModel(request: { modelId?: string; thinkingLevel?: string | null }): Promise<void> {
+  async setModel(request: { model_id?: string; reasoning_level?: string | null }): Promise<void> {
     const { session } = await this.client.session.setModel.mutate({
-      sessionId: this.sessionId,
-      ...(request.modelId === undefined ? {} : { modelId: request.modelId }),
-      ...(request.thinkingLevel === undefined ? {} : { thinkingLevel: request.thinkingLevel }),
+      session_id: this.session_id,
+      ...(request.model_id === undefined ? {} : { model_id: request.model_id }),
+      ...(request.reasoning_level === undefined
+        ? {}
+        : { reasoning_level: request.reasoning_level }),
     });
     this.applyView(session);
   }
 
   async rename(name: string): Promise<void> {
     const { session } = await this.client.session.rename.mutate({
-      sessionId: this.sessionId,
+      session_id: this.session_id,
       name,
     });
     this.applyView(session);
@@ -330,41 +340,58 @@ export class ChatSession {
 
   async pin(pinned?: boolean): Promise<void> {
     const { session } = await this.client.session.pin.mutate({
-      sessionId: this.sessionId,
+      session_id: this.session_id,
       ...(pinned === undefined ? {} : { pinned }),
+    });
+    this.applyView(session);
+  }
+
+  async setAutoHandoff(mode: AutoHandoff): Promise<void> {
+    const { session } = await this.client.session.updateAutoHandoff.mutate({
+      session_id: this.session_id,
+      auto_handoff: mode,
     });
     this.applyView(session);
   }
 
   async retitle(): Promise<TitleOutcome> {
     const { session, why } = await this.client.session.retitle.mutate({
-      sessionId: this.sessionId,
+      session_id: this.session_id,
     });
     this.applyView(session);
-    return why === undefined ? { name: session.name, nameSource: "auto" } : { name: null, why };
+    return why === undefined ? { name: session.name, name_source: "auto" } : { name: null, why };
   }
 
   async rewind(
-    messageId: string,
-  ): Promise<{ content: AgentNS.MessageContent; removed: number; assetIds: readonly string[] }> {
+    message_id: string,
+  ): Promise<{ content: AgentNS.MessageContent; removed: number; asset_ids: readonly string[] }> {
     const receipt = await this.client.session.rewind.mutate({
-      sessionId: this.sessionId,
-      messageId,
+      session_id: this.session_id,
+      message_id,
     });
-    return { ...receipt, assetIds: assetIdsOf(receipt.content) };
+    const sections =
+      typeof receipt.content === "string"
+        ? [{ type: "text" as const, text: receipt.content }]
+        : receipt.content;
+    return { ...receipt, asset_ids: assetIdsOf(sections) };
   }
 
-  async cost(): Promise<{ messages: number; assets: number }> {
-    return await this.client.session.cost.query({ sessionId: this.sessionId });
+  async cost(): Promise<{ message_count: number; asset_count: number }> {
+    return await this.client.session.cost.query({ session_id: this.session_id });
   }
 
-  async remove(): Promise<{ messages: number; assets: number; inbox: number; sessions: number }> {
-    return await this.client.session.delete.mutate({ sessionId: this.sessionId });
+  async remove(): Promise<{
+    message_count: number;
+    asset_count: number;
+    inbox_count: number;
+    session_count: number;
+  }> {
+    return await this.client.session.delete.mutate({ session_id: this.session_id });
   }
 
   async handoffStart(request: HandoffOptions = {}): Promise<SessionView> {
     const { session } = await this.client.handoff.start.mutate({
-      sessionId: this.sessionId,
+      session_id: this.session_id,
       ...(request.kind === undefined ? {} : { kind: request.kind }),
       ...(request.mode === undefined ? {} : { mode: request.mode }),
     });
@@ -373,29 +400,31 @@ export class ChatSession {
   }
 
   async handoffCancel(): Promise<SessionView> {
-    const { session } = await this.client.handoff.cancel.mutate({ sessionId: this.sessionId });
+    const { session } = await this.client.handoff.cancel.mutate({ session_id: this.session_id });
     this.applyView(session);
     return session;
   }
 
   async handoffStatus(): Promise<SessionView> {
-    const { session } = await this.client.handoff.status.query({ sessionId: this.sessionId });
+    const { session } = await this.client.handoff.status.query({ session_id: this.session_id });
     this.applyView(session);
     return session;
   }
 
   async clearInbox(): Promise<number> {
-    const { cleared } = await this.client.session.clearInbox.mutate({ sessionId: this.sessionId });
+    const { cleared } = await this.client.session.clearInbox.mutate({
+      session_id: this.session_id,
+    });
     return cleared;
   }
 
   async reload(): Promise<WorkspaceReload> {
-    return await this.client.workspace.reload.mutate({ workspaceId: this.requireWorkspaceId() });
+    return await this.client.workspace.reload.mutate({ workspace_id: this.requireWorkspaceId() });
   }
 
   async listWorkspaceFiles(query = ""): Promise<WorkspaceFiles> {
     const listed = await this.client.workspace.files.query({
-      workspaceId: this.requireWorkspaceId(),
+      workspace_id: this.requireWorkspaceId(),
       ...(query === "" ? {} : { query }),
     });
     if (listed.state === "scanning") return { state: "scanning", entries: [] };
@@ -411,7 +440,7 @@ export class ChatSession {
           name: file.name,
           mime: file.mime,
           base64: Buffer.from(file.bytes).toString("base64"),
-          sessionId: this.sessionId,
+          session_id: this.session_id,
         });
         assets.push(asset);
       } catch (cause) {
@@ -423,13 +452,21 @@ export class ChatSession {
     return { assets, warnings };
   }
 
-  async answerForm(formId: string, answer: FormAnswer): Promise<void> {
-    await this.client.form.answer.mutate({ formId, answer });
-    this.applyForms(this.mirror.forms.filter((form) => form.id !== formId));
+  async answerForm(form_id: string, answer: FormAnswer): Promise<void> {
+    await this.client.form.answer.mutate({ form_id, answer });
+    this.applyForms(this.mirror.forms.filter((form) => form.id !== form_id));
+  }
+
+  setAttended(attended: boolean): void {
+    if (this.attended === attended) return;
+    if (attended && this.disposed) return;
+    this.attended = attended;
+    void this.pushAttendance(attended);
   }
 
   dispose(): void {
     if (this.disposed) return;
+    this.setAttended(false);
     this.disposed = true;
     this.generation += 1;
     this.cancelRetry();
@@ -442,19 +479,20 @@ export class ChatSession {
     const gen = this.generation;
     // tRPC 客户端类型按 JSON 算：宿主上的类实例过线只剩字段，这里收回 SDK 的声明类型。
     this.mirror.applyOpen(
-      (await this.client.session.open.query({ sessionId: this.sessionId })) as SessionOpenView,
+      (await this.client.session.open.query({ session_id: this.session_id })) as SessionOpenView,
     );
     this.notify();
     await this.attach(gen);
-    this.applyForms((await this.client.form.list.query({ sessionId: this.sessionId })).forms);
-    const { notices } = await this.client.notice.list.query({ sessionId: this.sessionId });
+    this.applyForms((await this.client.form.list.query({ session_id: this.session_id })).forms);
+    const { notices } = await this.client.notice.list.query({ session_id: this.session_id });
     for (const notice of notices) {
       this.mirror.apply({
-        sessionId: this.sessionId,
+        session_id: this.session_id,
         update: { sessionUpdate: "_notice", notice },
       });
     }
     this.notify();
+    this.attendAgain();
   }
 
   // 订不上就 wake 再订一次：打开一段没唤醒的会话必然被拒（not-found / session-missing），这是常态
@@ -462,10 +500,10 @@ export class ChatSession {
     const refused = await this.tryAttach(gen);
     if (refused === undefined) return;
     if (hostCodeOf(refused) !== "session-missing") throw refused;
-    await this.client.session.wake.mutate({ sessionId: this.sessionId });
+    await this.client.session.wake.mutate({ session_id: this.session_id });
     if (this.disposed || gen !== this.generation) throw supersededError();
     this.mirror.applyOpen(
-      (await this.client.session.open.query({ sessionId: this.sessionId })) as SessionOpenView,
+      (await this.client.session.open.query({ session_id: this.session_id })) as SessionOpenView,
     );
     this.notify();
     const again = await this.tryAttach(gen);
@@ -492,7 +530,7 @@ export class ChatSession {
     };
 
     subscription = this.client.session.update.subscribe(
-      { sessionId: this.sessionId },
+      { session_id: this.session_id },
       {
         onData: (frame) => {
           this.mirror.apply(frame as SessionUpdateFrame);
@@ -531,6 +569,7 @@ export class ChatSession {
           if (state.state === "pending" && sawDisconnect) {
             sawDisconnect = false;
             void this.refreshSnapshot(gen);
+            this.attendAgain();
           }
         },
       },
@@ -548,7 +587,7 @@ export class ChatSession {
     }
     subscription.unsubscribe();
     if (ended.kind === "lost") return ended.cause;
-    return new Error(t("session.subscribeClosed", { id: this.sessionId }));
+    return new Error(t("session.subscribeClosed", { id: this.session_id }));
   }
 
   private handleStreamLost(cause: unknown): void {
@@ -605,13 +644,13 @@ export class ChatSession {
     let opened: SessionOpenView;
     try {
       opened = (await this.client.session.open.query({
-        sessionId: this.sessionId,
+        session_id: this.session_id,
       })) as SessionOpenView;
     } catch (cause) {
       if (hostCodeOf(cause) === "session-missing") {
         if (this.disposed || gen !== this.generation) return;
         this.mirror.apply({
-          sessionId: this.sessionId,
+          session_id: this.session_id,
           update: { sessionUpdate: "_session", session: null },
         });
         this.mirror.end("completed");
@@ -627,24 +666,25 @@ export class ChatSession {
     if (this.disposed || gen !== this.generation) return;
     // 表单与通知不在 session.open 里：补读失败不挡订阅恢复
     try {
-      this.applyForms((await this.client.form.list.query({ sessionId: this.sessionId })).forms);
+      this.applyForms((await this.client.form.list.query({ session_id: this.session_id })).forms);
     } catch {}
     try {
-      const { notices } = await this.client.notice.list.query({ sessionId: this.sessionId });
+      const { notices } = await this.client.notice.list.query({ session_id: this.session_id });
       for (const notice of notices) {
         this.mirror.apply({
-          sessionId: this.sessionId,
+          session_id: this.session_id,
           update: { sessionUpdate: "_notice", notice },
         });
       }
       this.notify();
     } catch {}
+    this.attendAgain();
   }
 
   private async refreshSnapshot(gen: number): Promise<void> {
     try {
       const opened = (await this.client.session.open.query({
-        sessionId: this.sessionId,
+        session_id: this.session_id,
       })) as SessionOpenView;
       if (this.disposed || gen !== this.generation || this.stream === undefined) return;
       this.mirror.applyOpen(opened);
@@ -706,16 +746,16 @@ export class ChatSession {
   }
 
   private requireWorkspaceId(): string {
-    const workspaceId = this.mirror.session?.workspaceId;
-    if (workspaceId === undefined) {
-      throw new Error(t("session.goneNoWorkspace", { id: this.sessionId }));
+    const workspace_id = this.mirror.session?.workspace_id;
+    if (workspace_id === undefined) {
+      throw new Error(t("session.goneNoWorkspace", { id: this.session_id }));
     }
-    return workspaceId;
+    return workspace_id;
   }
 
   private applyView(view: SessionView): void {
     this.mirror.apply({
-      sessionId: this.sessionId,
+      session_id: this.session_id,
       update: { sessionUpdate: "_session", session: view },
     });
     this.notify();
@@ -723,7 +763,7 @@ export class ChatSession {
 
   private applyForms(forms: readonly FormRow[]): void {
     this.mirror.apply({
-      sessionId: this.sessionId,
+      session_id: this.session_id,
       update: { sessionUpdate: "_form", forms: [...forms] },
     });
     this.notify();
@@ -736,9 +776,20 @@ export class ChatSession {
     this.onUpdate(this.mirror.snapshot());
   }
 
+  private attendAgain(): void {
+    if (this.disposed || !this.attended) return;
+    void this.pushAttendance(true);
+  }
+
+  private async pushAttendance(attended: boolean): Promise<void> {
+    try {
+      await this.client.session.attend.mutate({ session_id: this.session_id, attended });
+    } catch {}
+  }
+
   // handoffSince 盖在 notify 不盖 dispatch：两处都盖会盖两次，后一次把真正的开始时刻顶掉
   private noteHandoffSince(): void {
-    if (!this.mirror.handingOff) {
+    if (!this.mirror.handing_off) {
       this.handoffSinceValue = null;
       return;
     }
@@ -787,8 +838,8 @@ function inboxItemOf(entry: SessionMirrorSnapshot["inbox"][number]): InboxItem {
           .join(" ");
   const collapsed = text.replace(/\s+/g, " ").trim();
   return {
-    messageId: entry.messageId,
-    createdAt: entry.createdAt,
+    message_id: entry.message_id,
+    created_at: entry.created_at,
     priority: entry.priority,
     source: entry.source ?? { kind: "user" },
     preview: collapsed.length > 120 ? `${collapsed.slice(0, 120)}…` : collapsed,
@@ -807,26 +858,17 @@ function uploadFileOf(image: ImageInput, index: number): UploadFile {
 
 function withAssets(
   content: AgentNS.MessageContent,
-  assetIds: readonly string[],
+  asset_ids: readonly string[],
 ): AgentNS.MessageContent {
-  if (assetIds.length === 0) return content;
+  if (asset_ids.length === 0) return content;
   const sections: AgentNS.MessageContentSection[] =
     typeof content === "string"
       ? content === ""
         ? []
         : [{ type: "text", text: content }]
       : [...content];
-  for (const assetId of assetIds) sections.push({ type: "image", assetId });
+  for (const asset_id of asset_ids) sections.push({ type: "image", asset_id });
   return sections;
-}
-
-function assetIdsOf(content: AgentNS.MessageContent): readonly string[] {
-  if (typeof content === "string") return [];
-  const ids: string[] = [];
-  for (const section of content) {
-    if (section.type === "image") ids.push(section.assetId);
-  }
-  return ids;
 }
 
 function fileEntryOf(path: string): FileEntry {

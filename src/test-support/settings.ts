@@ -37,50 +37,50 @@ export function settingRows(overrides: Record<string, unknown> = {}): SettingRow
       label: "宿主输出内容使用的语言",
       values: ["en", "zh"],
     }),
-    rowOf("autoTitle", "boolean", value("autoTitle", true), {
+    rowOf("auto_title", "boolean", value("auto_title", true), {
       title: "自动命名",
       label: "新会话首次回复后是否自动生成会话名称",
     }),
-    rowOf("maxToolOutput", "number", value("maxToolOutput", 32768), {
+    rowOf("max_tool_output", "number", value("max_tool_output", 32768), {
       title: "工具输出上限",
       label: "单次工具调用输出提供给模型的最大字符数",
     }),
-    rowOf("abortedStrategy", "string", value("abortedStrategy", "keep"), {
+    rowOf("aborted_strategy", "string", value("aborted_strategy", "keep"), {
       title: "中断的那一轮",
       label: "被中断的那一轮是保留进下一轮请求（工具结果按理由补全），还是整块丢掉",
       values: ["keep", "drop"],
     }),
-    rowOf("defaultAgent", "string", value("defaultAgent", "default"), {
+    rowOf("default_agent", "string", value("default_agent", "default"), {
       title: "默认助手定义",
       label: "未指定助手时使用的助手定义",
       choices: "agents",
     }),
-    rowOf("defaultModel", "string", value("defaultModel", null), {
+    rowOf("default_model", "string", value("default_model", null), {
       title: "默认模型",
       label: "会话与助手定义均未指定时使用的模型",
       choices: "models",
     }),
-    rowOf("defaultImageModel", "string", value("defaultImageModel", null), {
+    rowOf("default_image_model", "string", value("default_image_model", null), {
       title: "默认图片模型",
       label: "未指定图片模型时使用的图片模型",
-      choices: "imageModels",
+      choices: "image_models",
     }),
-    rowOf("defaultMigrationModel", "string", value("defaultMigrationModel", null), {
+    rowOf("default_migration_model", "string", value("default_migration_model", null), {
       title: "迁移模型",
       label: "迁移使用的模型",
       choices: "models",
     }),
-    rowOf("namingModel", "string", value("namingModel", null), {
+    rowOf("naming_model", "string", value("naming_model", null), {
       title: "命名模型",
       label: "新会话命名使用的模型",
       choices: "models",
     }),
-    rowOf("viewMode", "string", value("viewMode", "detailed"), {
+    rowOf("view_mode", "string", value("view_mode", "detailed"), {
       title: "显示级别",
       label: "终端回复的显示级别（详细 / 简洁）",
       values: ["detailed", "brief"],
     }),
-    rowOf("bellOnIdle", "boolean", value("bellOnIdle", true), {
+    rowOf("bell_on_idle", "boolean", value("bell_on_idle", true), {
       title: "空闲响铃",
       label: "一轮结束或需要作答时，若已经十秒没有按键就在终端响铃",
     }),

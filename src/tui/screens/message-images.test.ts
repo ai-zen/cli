@@ -15,16 +15,16 @@ afterEach(() => {
   setLocale(DEFAULT_LOCALE);
 });
 
-const assetPart = (assetId: string, extra: Record<string, unknown> = {}) => ({
+const assetPart = (asset_id: string, extra: Record<string, unknown> = {}) => ({
   type: "image" as const,
-  assetId,
+  asset_id,
   ...extra,
 });
 
 const userMessage = (id: string, content: unknown): AgentNS.Message =>
   ({
     id,
-    createdAt: 1,
+    created_at: 1,
     role: AgentNS.Role.User,
     content,
   }) as AgentNS.Message;
@@ -67,7 +67,7 @@ describe("openableImages（哪几张打得开）", () => {
 
     const images = openableImages(messages);
 
-    expect(images.map((image) => image.assetId)).toEqual(["a-1", "a-2", "a-1"]);
+    expect(images.map((image) => image.asset_id)).toEqual(["a-1", "a-2", "a-1"]);
     expect(images.map((image) => [image.messageIndex, image.imageIndex])).toEqual([
       [0, 0],
       [0, 1],

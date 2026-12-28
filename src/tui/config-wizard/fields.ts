@@ -64,10 +64,10 @@ export interface FieldWriters {
     change: ImageModelChange,
     message: string,
   ) => Promise<string | null>;
-  updateAgent: (agentId: string, change: AgentChange, message: string) => Promise<string | null>;
-  setAgentModel: (agentId: string, modelId: string, message: string) => Promise<string | null>;
+  updateAgent: (agent_id: string, change: AgentChange, message: string) => Promise<string | null>;
+  setAgentModel: (agent_id: string, model_id: string, message: string) => Promise<string | null>;
   setAgentThinking: (
-    agentId: string,
+    agent_id: string,
     change: AgentChange,
     message: string,
   ) => Promise<string | null>;
@@ -115,19 +115,21 @@ export function createFieldBuilders(deps: FieldBuilderDeps): FieldBuilders {
   });
 
   const endpointIdField = (
-    currentEndpointId: string | undefined,
-    save: (endpointId: string, label: string) => string | null | Promise<string | null>,
+    current_endpoint_id: string | undefined,
+    save: (endpoint_id: string, label: string) => string | null | Promise<string | null>,
   ): DetailField => ({
-    key: "endpointId",
+    key: "endpoint_id",
     label: t("field.endpoint"),
     kind: "enum",
     value:
-      findEndpoint(config, currentEndpointId)?.name ?? currentEndpointId ?? t("common.unsetPlain"),
+      findEndpoint(config, current_endpoint_id)?.name ??
+      current_endpoint_id ??
+      t("common.unsetPlain"),
     options: config.endpoints.map((endpoint) => ({
       label: endpoint.name || endpoint.id,
       value: endpoint.id,
     })),
-    commit: (raw) => (raw === currentEndpointId ? null : save(raw, t("field.endpoint"))),
+    commit: (raw) => (raw === current_endpoint_id ? null : save(raw, t("field.endpoint"))),
   });
 
   const readOnlyFields = (fields: DetailField[]): DetailField[] =>
@@ -146,21 +148,21 @@ export function createFieldBuilders(deps: FieldBuilderDeps): FieldBuilders {
     return [
       nameField(endpoint.id, endpoint.name, (next, label) => save({ name: next }, label)),
       {
-        key: "baseUrl",
+        key: "base_url",
         label: "Base URL",
         kind: "text",
-        value: endpoint.baseUrl,
-        initial: endpoint.baseUrl,
+        value: endpoint.base_url ?? "",
+        initial: endpoint.base_url ?? "",
         commit: (raw) =>
-          /^https?:\/\//i.test(raw) ? save({ baseUrl: raw }, "Base URL") : t("err.baseUrlScheme"),
+          /^https?:\/\//i.test(raw) ? save({ base_url: raw }, "Base URL") : t("err.baseUrlScheme"),
       },
       {
-        key: "apiKey",
+        key: "api_key",
         label: "API Key",
         kind: "secret",
-        value: endpoint.apiKey ? maskSecret(endpoint.apiKey) : t("wiz.endpoint.noKey"),
+        value: endpoint.api_key ? maskSecret(endpoint.api_key) : t("wiz.endpoint.noKey"),
         initial: "",
-        commit: (raw) => (raw ? save({ apiKey: raw }, "API Key") : null),
+        commit: (raw) => (raw ? save({ api_key: raw }, "API Key") : null),
       },
       {
         key: "description",
@@ -186,17 +188,17 @@ export function createFieldBuilders(deps: FieldBuilderDeps): FieldBuilders {
       : t("common.notAdjustable");
     const fields: DetailField[] = [
       nameField(model.id, model.name, (next, label) => save({ name: next }, label)),
-      endpointIdField(model.endpointId, (next, label) => save({ endpointId: next }, label)),
+      endpointIdField(model.endpoint_id, (next, label) => save({ endpoint_id: next }, label)),
       {
-        key: "modelName",
-        label: t("field.modelName"),
+        key: "model_name",
+        label: t("field.model_name"),
         kind: "text",
-        value: model.modelName ?? t("common.sameAsId"),
-        initial: model.modelName ?? "",
-        commit: (raw) => (raw ? save({ modelName: raw }, t("field.modelName")) : null),
+        value: model.model_name ?? t("common.sameAsId"),
+        initial: model.model_name ?? "",
+        commit: (raw) => (raw ? save({ model_name: raw }, t("field.model_name")) : null),
       },
       {
-        key: "reasoningLevels",
+        key: "reasoning_levels",
         label: t("field.reasoningPreset"),
         kind: "text",
         value: presetValue,
@@ -219,7 +221,7 @@ export function createFieldBuilders(deps: FieldBuilderDeps): FieldBuilders {
         commit: (raw) => save({ description: raw }, t("field.description")),
       },
     ];
-    return isCatalogEndpoint(model.endpointId) ? readOnlyFields(fields) : fields;
+    return isCatalogEndpoint(model.endpoint_id) ? readOnlyFields(fields) : fields;
   };
 
   const imageModelFields = (model: ImageModelDefinition): DetailField[] => {
@@ -228,33 +230,33 @@ export function createFieldBuilders(deps: FieldBuilderDeps): FieldBuilders {
       writers.updateImageModel(model.id, change, t("wiz.imageModelUpdated", { name, label }));
     const fields: DetailField[] = [
       nameField(model.id, model.name, (next, label) => save({ name: next }, label)),
-      endpointIdField(model.endpointId, (next, label) => save({ endpointId: next }, label)),
+      endpointIdField(model.endpoint_id, (next, label) => save({ endpoint_id: next }, label)),
       {
-        key: "modelName",
-        label: t("field.modelName"),
+        key: "model_name",
+        label: t("field.model_name"),
         kind: "text",
-        value: model.modelName ?? t("common.empty"),
-        initial: model.modelName ?? "",
+        value: model.model_name ?? t("common.empty"),
+        initial: model.model_name ?? "",
         commit: (raw) =>
           raw.trim()
-            ? save({ modelName: raw.trim() }, t("field.modelName"))
+            ? save({ model_name: raw.trim() }, t("field.model_name"))
             : t("err.modelNameRequired"),
       },
       {
-        key: "defaultSize",
+        key: "default_size",
         label: t("field.size"),
         kind: "text",
-        value: model.defaultSize ?? t("common.defaultInParens"),
-        initial: model.defaultSize ?? "",
-        commit: (raw) => save({ defaultSize: raw }, t("field.size")),
+        value: model.default_size ?? t("common.defaultInParens"),
+        initial: model.default_size ?? "",
+        commit: (raw) => save({ default_size: raw }, t("field.size")),
       },
       {
-        key: "defaultQuality",
+        key: "default_quality",
         label: t("field.quality"),
         kind: "text",
-        value: model.defaultQuality ?? t("common.defaultInParens"),
-        initial: model.defaultQuality ?? "",
-        commit: (raw) => save({ defaultQuality: raw }, t("field.quality")),
+        value: model.default_quality ?? t("common.defaultInParens"),
+        initial: model.default_quality ?? "",
+        commit: (raw) => save({ default_quality: raw }, t("field.quality")),
       },
       {
         key: "description",
@@ -400,7 +402,7 @@ export function createFieldBuilders(deps: FieldBuilderDeps): FieldBuilders {
         t("wiz.agentFieldUpdated", { kind: kindName, id: agent.id, label, suffix: "" }),
       );
     const thinking = agentThinkingOf(agent, config);
-    const modelLabel = findModel(config, agent.modelId ?? config.defaultModel)?.name;
+    const modelLabel = findModel(config, agent.model_id ?? config.default_model)?.name;
     const fields: DetailField[] = [
       nameField(agent.id, agent.name, (next, label) => save({ name: next }, label)),
       {
@@ -412,17 +414,17 @@ export function createFieldBuilders(deps: FieldBuilderDeps): FieldBuilders {
         commit: (raw) => save({ description: raw }, t("field.description")),
       },
       {
-        key: "modelId",
+        key: "model_id",
         label: t("field.model"),
         kind: "open",
-        value: agent.modelId
-          ? (modelLabel ?? agent.modelId)
-          : config.defaultModel
+        value: agent.model_id
+          ? (modelLabel ?? agent.model_id)
+          : config.default_model
             ? t("wiz.agents.followingDefault", {
-                model: findModel(config, config.defaultModel)?.name ?? config.defaultModel,
+                model: findModel(config, config.default_model)?.name ?? config.default_model,
               })
             : t("common.unset"),
-        open: () => go({ kind: "agent-model", agentId: agent.id }),
+        open: () => go({ kind: "agent-model", agent_id: agent.id }),
       },
     ];
     if (isAdjustable(thinking)) {
@@ -438,17 +440,17 @@ export function createFieldBuilders(deps: FieldBuilderDeps): FieldBuilders {
             : writers.setAgentThinking(
                 agent.id,
                 {
-                  modelParams: modelParamsWithLevel(agent.modelParams, raw),
+                  model_params: modelParamsWithLevel(agent.model_params, raw),
                 },
                 t("wiz.agentThinkingUpdated", { id: agent.id, level: raw }),
               ),
       });
     }
     for (const [key, label, pick] of [
-      ["handoffTokens", "field.handoffThreshold", "handoff"],
-      ["guardTokens", "field.guardThreshold", "guard"],
+      ["handoffTokens", "field.handoff_threshold", "handoff"],
+      ["guardTokens", "field.guard_threshold", "guard"],
     ] as const) {
-      const shown = agent.tokenThresholds?.[pick];
+      const shown = agent.token_thresholds?.[pick];
       fields.push({
         key,
         label: t(label),
@@ -459,7 +461,7 @@ export function createFieldBuilders(deps: FieldBuilderDeps): FieldBuilders {
           if (!raw.trim()) return null;
           const n = Math.floor(Number(raw.trim()));
           if (!Number.isFinite(n)) return t("err.positiveInteger");
-          return save({ tokenThresholds: { ...agent.tokenThresholds, [pick]: n } }, t(label));
+          return save({ token_thresholds: { ...agent.token_thresholds, [pick]: n } }, t(label));
         },
       });
     }
@@ -468,14 +470,14 @@ export function createFieldBuilders(deps: FieldBuilderDeps): FieldBuilders {
       label: t("field.prompt"),
       kind: "open",
       value: summarizeMultiline(agentPromptText(agent.messages)),
-      open: () => go({ kind: "agent-text", agentId: agent.id, field: "prompt" }),
+      open: () => go({ kind: "agent-text", agent_id: agent.id, field: "prompt" }),
     });
     fields.push({
       key: "permissions",
       label: t("field.permissions"),
       kind: "open",
       value: summarizePermissions(agent.permissions),
-      open: () => go({ kind: "agent-perms", agentId: agent.id }),
+      open: () => go({ kind: "agent-perms", agent_id: agent.id }),
     });
     return fields;
   };

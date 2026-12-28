@@ -18,14 +18,11 @@ export const en: Record<string, string> = {
   "status.noModel": "—",
   "status.effort": " · thinking ",
   "status.context": "context\u00a0{n}%",
-  "status.lastTokens": "this answer\u00a0{n}",
-  "status.totalTokens": "total\u00a0{n}",
+  "status.last_tokens": "this answer\u00a0{n}",
+  "status.total_tokens": "total\u00a0{n}",
   "status.avgRate": "⚡\u00a0avg\u00a0{rate}",
 
-  "session.notVisible": "This session is not visible on the current connection",
-
   "effort.off": "off",
-  "effort.none": "off",
   "effort.minimal": "minimal",
   "effort.low": "low",
   "effort.medium": "medium",
@@ -65,6 +62,8 @@ export const en: Record<string, string> = {
   "notice.resumeFailed": "Could not resume this session: {error}",
   "notice.pressCtrlDAgain": "Press Ctrl+D again to exit",
   "notice.languageChanged": "Interface language switched to English",
+  "notice.languageHostFailed":
+    "The host side still uses the old language: {error} (this machine has switched)",
   "notice.deleteAllHint": "Ctrl+X clears this session's notices · Ctrl+G clears all",
   "notice.deleteAllFailed": "Could not clear the notices: {error}",
   "notice.mentionNoWorkspace": "No workspace entered yet: @ completion is unavailable",
@@ -147,6 +146,12 @@ export const en: Record<string, string> = {
   "cmd.version.desc": "Show version information",
   "cmd.help.desc": "Show this help",
   "cmd.kill.desc": "Kill this session's agent (history stays)",
+  "cmd.deleteHistory.desc": "Delete expired history sessions (records, messages and assets)",
+  "cmd.gc.desc": "Reclaim idle leaf child sessions now (only stops agents in memory; records and history stay)",
+  "cmd.autoHandoff.desc": "Set the automatic handoff switch of this session (off / on / smart)",
+  "cmd.autoHandoff.syntax": "[off|on|smart]",
+  "cmd.autoHandoff.help":
+    "With no argument a picker opens: off asks with a form above the handoff line, on starts a self handoff directly above the handoff line, and smart starts a self handoff only while nobody is attending the session and asks otherwise. The value can also be given right after the command.",
   "cmd.delete.desc": "Delete this session: messages and assets go too",
   "cmd.shutdown.desc": "Shut the host down, back to the connect screen",
   "cmd.exit.desc": "Quit the CLI (the host keeps running)",
@@ -191,6 +196,13 @@ export const en: Record<string, string> = {
   "cmd.reload.errors": "Some files could not be read: {reasons}",
   "cmd.upgrade.newest":
     "Already on the latest version v{version}; no newer release tag is available",
+  "cmd.upgrade.unknownVersion": "unknown",
+  "cmd.upgrade.stopFailed":
+    "Recorded v{version} for the next start, but could not stop the old host process: {error}",
+  "cmd.upgrade.pinnedNotRunning":
+    "No host is running on this machine: recorded v{version} for the next start",
+  "cmd.upgrade.offlineDone":
+    "Recorded v{version} for the next start · pick Local on the connect screen to launch it",
   "cmd.upgrade.found": "New version found: v{current} → v{target}",
   "cmd.upgrade.confirmTitle":
     "Upgrade the host: v{current} → v{target}. The host first verifies that this version is available and records the version to launch next, then exits to perform the upgrade; the launcher then takes over: {installing}{starting}. Other clients connected to this machine (including the desktop app) will be disconnected.",
@@ -251,7 +263,7 @@ export const en: Record<string, string> = {
     "Without a model id a picker opens (endpoint first, then model); with a model id it switches directly.\n-a: writes to the agent definition and applies to sessions created from that agent afterwards.\n-g: writes the global default model used as the fallback for agents without a model.\n-r: switches every session on the host whose model equals this session's; sessions that are running are left alone.",
   "cmd.think.syntax": "[-a] [level]",
   "cmd.think.help":
-    "Without a level a picker opens; Follow the model default clears the level on this session or on the agent definition.\nBy default the level is written to this session; -a writes it to the agent definition for sessions created afterwards.\nThe available levels come from the current model's reasoningLevels.",
+    "Without a level a picker opens; Follow the model default clears the level on this session or on the agent definition.\nBy default the level is written to this session; -a writes it to the agent definition for sessions created afterwards.\nThe available levels come from the current model's reasoning_levels.",
   "cmd.agent.syntax": "[agent id]",
   "cmd.agent.help":
     "Without an id a picker opens; this changes the default agent definition and applies only to sessions created afterwards.",
@@ -275,6 +287,12 @@ export const en: Record<string, string> = {
   "cmd.kill.syntax": "[session name or ID]",
   "cmd.kill.help":
     "Without arguments the agent of the current session is killed; a session name or ID prefix targets another session. It asks for confirmation first, and messages still in the inbox are dropped.",
+  "cmd.gc.help": "Stops the agents of live leaf child sessions that are idle, unattended and not handing off (the same rule as automatic reclaim, but ignoring the time limit and the child_reclaim_minutes setting); session records, messages and history stay and the sessions can be woken again. Root sessions are not touched.",
+  "cmd.deleteHistory.syntax": "[days] [s|m|sm]",
+  "cmd.deleteHistory.help":
+    "Deletes sessions created more than the given number of days ago, together with their records, messages and assets; this cannot be undone. The number of days defaults to 3.\n"
+    + "Without a flag only child sessions are deleted: s child sessions, m main sessions, ms or sm both (separate tokens like s m work too).\n"
+    + "Examples: /delete-history 7 deletes child sessions older than seven days; /delete-history 3 m deletes main sessions older than three days; /delete-history 2 sm deletes all sessions older than two days.",
   "cmd.version.line": "cli {cli} · host {host} · sdk {sdk} (host side) · core {core} (host side)",
   "cmd.version.hostUnknown": "unknown",
   "cmd.new.started": "Started a new session",
@@ -358,8 +376,36 @@ export const en: Record<string, string> = {
   "cmd.delete.done": "Deleted this session: {messages} messages and {assets} assets were deleted",
   "cmd.delete.switched": 'Switched to "{name}"',
   "cmd.delete.noOtherSession": "No other session in this workspace",
+  "cmd.deleteHistory.title":
+    "Delete {count} sessions older than {days} days? Records, messages and assets are deleted with them, and this cannot be undone.",
+  "cmd.deleteHistory.confirm": "Delete these {count} sessions",
+  "cmd.deleteHistory.cancel": "Cancel",
+  "cmd.deleteHistory.cancelled": "Nothing deleted: the sessions are still present",
+  "cmd.deleteHistory.nothing": "No sessions older than {days} days match the selection",
+  "cmd.deleteHistory.done": "Deleted {sessions} sessions: {messages} messages and {assets} assets were deleted with them",
+  "cmd.deleteHistory.skipped": "{count} of them could not be deleted",
+  "cmd.deleteHistory.noOther": "No other session is left on the host",
+  "cmd.autoHandoff.title": "Automatic handoff switch of this session",
+  "cmd.autoHandoff.off": "Off",
+  "cmd.autoHandoff.offHint": "Above the handoff line, attach a form asking how to hand off",
+  "cmd.autoHandoff.on": "On",
+  "cmd.autoHandoff.onHint": "Above the handoff line, start a self handoff directly",
+  "cmd.autoHandoff.smart": "Smart",
+  "cmd.autoHandoff.smartHint": "Start a self handoff directly when unattended; ask when someone is attending",
+  "cmd.autoHandoff.done": "Automatic handoff set to: {mode}",
+  "cmd.autoHandoff.cancelled": "Automatic handoff switch left unchanged",
+  "cmd.autoHandoff.unknown": "Unknown value: {value} (use off / on / smart)",
+  "cmd.gc.done": "Reclaimed {count} idle child sessions",
+  "cmd.gc.none": "No idle child sessions to reclaim",
+  "cmd.gc.usage": "Usage: /gc (no arguments)",
+  "cmd.deleteHistory.badArg": "Unknown argument \"{arg}\": /delete-history takes a number of days and s (child sessions) / m (main sessions) / ms (both)",
   "cmd.shutdown.done":
     "The host has been shut down and all local connections were closed · returned to the connect screen; you can start it again or connect to another host",
+  "cmd.shutdown.notRunning":
+    "No host is running on this machine: the discovery file has no live host process, so there is nothing to shut down",
+  "cmd.shutdown.failed": "Could not stop the local host process: {error}",
+  "cmd.shutdown.remoteOffline":
+    "Not connected to that remote host ({error}): a remote host can only be shut down by itself once you are connected",
   "cmd.model.unknown": "Unknown model: {id} (available: {options})",
   "cmd.model.already": 'The "{scope}" model is already {id}',
   "cmd.model.done": 'Switched the "{scope}" model to {name} ({id})',
@@ -386,6 +432,8 @@ export const en: Record<string, string> = {
   "cmd.migrate.started":
     "Handoff started · this session will switch to a new context when finished · the original session will be saved as a new session",
   "cmd.unknown": "Unknown command: {cmd} (type /help to see them all)",
+  "cmd.needsSession":
+    "No session is open, so /{name} is unavailable: use /new to start one or /load to open one",
 
   "chat.configReadFailed": "Could not read the config: {error}",
   "chat.modelNoEndpoint": "Model {id} has no usable endpoint",
@@ -394,8 +442,7 @@ export const en: Record<string, string> = {
   "chat.sessionReloadFailed": "Could not apply the new settings: {error}",
   "chat.bootFailed": "✖ Cannot start the session: {error}",
   "chat.sessionRemoved": "This session has been deleted",
-  "chat.configCenterHint":
-    "Press k to open the configuration center (set the API key and endpoint URL) · Enter or Esc quits",
+  "chat.noSession": "No session is open: use /new to start one or /load to open one",
   "welcome.tagline": "AI collaboration in your terminal",
   "msg.imageAssetHeader":
     "[image {n}] The asset is stored on the host and is not expanded in the terminal (Ctrl+O to open)",
@@ -421,7 +468,7 @@ export const en: Record<string, string> = {
   "modelSwitch.summary":
     'Model switched: {name} ({id}) · written to agent definition "{agent}"{hint}',
   "agentSwitch.err.agentMissing": 'Agent "{id}" does not exist',
-  "agentSwitch.summary": "Primary agent switched: {name} ({id}) · model {model} ({modelId})",
+  "agentSwitch.summary": "Primary agent switched: {name} ({id}) · model {model} ({model_id})",
 
   "stdio.noInput":
     'ai: no input: put the instruction after -p (ai -p "review this log"), or pipe it in (cat file | ai -p "review this log")',
@@ -429,7 +476,7 @@ export const en: Record<string, string> = {
     "ai: the host returned no assistant message, so there is no body to print for this round",
   "stdio.abortedAnswer": "ai: this answer was aborted, so there is no body to print",
   "stdio.noAgent":
-    "ai: the host configuration has no default agent (config.defaultAgent): set one first, since this mode takes its model and permissions from that agent",
+    "ai: the host configuration has no default agent (config.default_agent): set one first, since this mode takes its model and permissions from that agent",
   "stdio.cancelled": "ai: this run was cancelled",
   "stdio.savedSession": "Saved session: {id}",
   "stdio.runFailed": "ai: this run failed: {error}",
@@ -443,6 +490,7 @@ export const en: Record<string, string> = {
   "connect.remoteTokenRequired":
     'The remote host "{url}" requires an access token: set AI_ZEN_SERVER_TOKEN or enter it on the connect screen (the token in the local data root, {tokenFile}, does not apply to this host)',
   "host.discovery.fileMissing": "Host discovery file not found: {hostFile}",
+  "host.discovery.dead": "The process named by the host discovery file is gone: {pid} ({hostFile})",
   "host.token.unreadable":
     "Cannot read the local token: {tokenFile} (no token has been written under this data root yet)",
   "cmd.upgrade.remoteHost":
@@ -450,6 +498,9 @@ export const en: Record<string, string> = {
 
   "connect.title": "Connect to a host",
   "connect.firstRunHint": "Select which host to connect to (local or remote)",
+  "connect.offline": "Do not connect, go straight to the interface",
+  "connect.offlineHint":
+    "The interface and the commands that manage the local host (/upgrade, /shutdown) keep working",
   "connect.local": "Local",
   "connect.localHint": "Start the host on this machine (downloads it first if necessary)",
   "connect.remote": "Remote",
@@ -495,6 +546,7 @@ export const en: Record<string, string> = {
   "download.stage.downloading": "Downloading the host…",
   "download.stage.installing": "Downloading and installing the host (slow the first time)…",
   "download.stage.starting": "Starting the host…",
+  "download.stage.migrating": "Migrating host data (upgrading the database schema)…",
   "download.cancelled": "Cancelled; the local host was not started",
   "download.keysRunning": "Esc / Ctrl+C cancels and returns to the connect screen",
   "download.keysFailed": "R to retry · Esc returns to the connect screen",
@@ -537,9 +589,15 @@ export const en: Record<string, string> = {
     'Session "{id}" no longer exists (it was deleted): cannot read its workspace',
   "session.disconnected":
     "The connection to the host is gone; it will not receive any further updates",
+  "host.notConnected": "Not connected to a host",
+  "host.offline":
+    "Not connected to a host: the interface keeps working, /upgrade upgrades and /shutdown stops the local host",
+  "host.offlineState": "Not connected",
   "host.reconnect.localOnly":
     "Only a local host can reconnect automatically: a remote address must be reconnected manually",
   "host.reconnect.failed": "Cannot reconnect to the host: {error}",
+  "host.handshakeFailed":
+    "The host did not answer the handshake ({error}): modules and version are unknown, everything else works as usual",
   "host.reconnected": "Reconnected to the host and restored this session",
   "sessions.noCurrent": "There is no current session: enter a session before creating a new one",
   "sessions.noWorkspaceOnSession":
@@ -548,5 +606,5 @@ export const en: Record<string, string> = {
     "No workspace has been entered yet: choose one with /ws first (the directory on a remote host cannot be inferred locally)",
   "settings.fieldMissing":
     'The settings returned by the host have no field "{key}": the field may be unregistered, or this version does not support it',
-  "settings.badViewMode": 'The "viewMode" setting is neither detailed nor brief (it is {value})',
+  "settings.badViewMode": 'The "view_mode" setting is neither detailed nor brief (it is {value})',
 };

@@ -10,10 +10,10 @@ export interface ThinkingState {
 }
 
 export interface ModelState {
-  modelId: string | null;
+  model_id: string | null;
   name: string;
   vision: boolean;
-  source: "agent" | "session";
+  source: "agent" | "session" | "default";
 }
 
 export type NoticeView = SessionMirrorSnapshot["notices"][number];
@@ -24,5 +24,5 @@ export type NoticeTone = "info" | "warn" | "error";
 
 export interface MessageInput {
   content: AgentNS.MessageContent;
-  assetIds?: string[];
+  asset_ids?: string[];
 }

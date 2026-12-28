@@ -9,6 +9,7 @@ import {
   hintRowWidth,
   SelectList,
   SelectItem,
+  SELECT_TONE_WIDTH,
 } from "../components.js";
 import { t } from "../../i18n/index.js";
 import type { FormAnswerView, FormSchemaView } from "../../types/index.js";
@@ -29,10 +30,11 @@ import {
 const PICKER_MARKER_WIDTH = 2;
 
 function pickerContentWidth(items: readonly SelectItem<string>[]): number {
+  const toneWidth = items.some((item) => item.tone !== undefined) ? SELECT_TONE_WIDTH : 0;
   return items.reduce((max, item) => {
     const label = displayWidth(item.icon ? `${item.icon} ${item.label}` : item.label);
     const hint = item.hint === undefined ? 0 : 2 + displayWidth(item.hint);
-    return Math.max(max, PICKER_MARKER_WIDTH + label + hint);
+    return Math.max(max, PICKER_MARKER_WIDTH + toneWidth + label + hint);
   }, 0);
 }
 

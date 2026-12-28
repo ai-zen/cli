@@ -91,7 +91,7 @@ describe("t", () => {
     setLocale("zh");
     for (const locale of SUPPORTED_LOCALES) {
       setLocale(locale);
-      for (const key of ["status.lastTokens", "status.totalTokens", "status.avgRate"]) {
+      for (const key of ["status.last_tokens", "status.total_tokens", "status.avgRate"]) {
         expect(t(key, { n: 1, rate: "1 tok/s" })).not.toMatch(/\{\w+\}/);
       }
     }

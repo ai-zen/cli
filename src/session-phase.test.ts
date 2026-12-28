@@ -9,7 +9,7 @@ afterEach(() => setLocale(DEFAULT_LOCALE));
 function assistant(overrides: Partial<AgentNS.Message> = {}): AgentNS.Message {
   return {
     id: "m1",
-    createdAt: overrides.createdAt ?? 1,
+    created_at: overrides.created_at ?? 1,
     role: AgentNS.Role.Assistant,
     status: AgentNS.MessageStatus.Writing,
     ...overrides,
@@ -18,19 +18,19 @@ function assistant(overrides: Partial<AgentNS.Message> = {}): AgentNS.Message {
 
 const user = (): AgentNS.Message => ({
   id: "u1",
-  createdAt: 1,
+  created_at: 1,
   role: AgentNS.Role.User,
   content: "hi",
 });
 
-const toolCall = (name?: string, id = "t1"): AgentNS.ToolCall => ({
+const tool_call = (name?: string, id = "t1"): AgentNS.ToolCall => ({
   id,
   function: name === undefined ? {} : { name },
 });
 
 const toolResult = (callId: string): AgentNS.Message => ({
   id: `r-${callId}`,
-  createdAt: 1,
+  created_at: 1,
   role: AgentNS.Role.Tool,
   tool_call_id: callId,
   content: "ok",
@@ -45,12 +45,12 @@ const inline = (messages: AgentNS.Message[]) => ({
 });
 
 const line = (
-  facts: Omit<PhaseFacts, "handingOff" | "openedMessageId" | "streamOf"> & {
-    handingOff?: boolean;
-    openedMessageId?: string | null;
+  facts: Omit<PhaseFacts, "handing_off" | "opened_message_id" | "streamOf"> & {
+    handing_off?: boolean;
+    opened_message_id?: string | null;
     streamOf?: PhaseFacts["streamOf"];
   },
-) => phaseLine({ handingOff: false, openedMessageId: null, streamOf: () => NO_STREAM, ...facts });
+) => phaseLine({ handing_off: false, opened_message_id: null, streamOf: () => NO_STREAM, ...facts });
 
 describe("phaseLine（契约事实 → 阶段那一句话）", () => {
   it("手上没活 → `null`（不占行）", () => {
@@ -75,7 +75,7 @@ describe("phaseLine（契约事实 → 阶段那一句话）", () => {
     const said = [
       line({ status: "working", messages: [] }),
       line({ status: "working", messages: [user()] }),
-      line({ status: "working", messages: [user(), assistant()], openedMessageId: null }),
+      line({ status: "working", messages: [user(), assistant()], opened_message_id: null }),
       line(inline([user(), assistant({ reasoning: { text: "想一想" } })])),
       line(inline([user(), assistant({ content: "答案" })])),
     ];
@@ -85,13 +85,13 @@ describe("phaseLine（契约事实 → 阶段那一句话）", () => {
 
   it("请求已 open、助手那条还空着 → 等待首字…（服务端受理了，还没吐字）", () => {
     setLocale("zh");
-    expect(line({ ...inline([user(), assistant()]), openedMessageId: "m1" })).toBe("等待首字…");
+    expect(line({ ...inline([user(), assistant()]), opened_message_id: "m1" })).toBe("等待首字…");
   });
 
   it("占位在、但这一轮还没 open → 连接中…（还在建连，与服务端排队不是一回事）", () => {
     setLocale("zh");
-    expect(line({ ...inline([user(), assistant()]), openedMessageId: null })).toBe("连接中…");
-    expect(line({ ...inline([user(), assistant()]), openedMessageId: "别的" })).toBe("连接中…");
+    expect(line({ ...inline([user(), assistant()]), opened_message_id: null })).toBe("连接中…");
+    expect(line({ ...inline([user(), assistant()]), opened_message_id: "别的" })).toBe("连接中…");
   });
 
   it("思考与正文分开：只有 reasoning 说思考中，有正文才说输出中", () => {
@@ -104,8 +104,8 @@ describe("phaseLine（契约事实 → 阶段那一句话）", () => {
 
   it("拼工具参数时只说「调用工具…」，不念工具名（名字到没到都一样）", () => {
     setLocale("zh");
-    const withName = line(inline([user(), assistant({ tool_calls: [toolCall("read_file")] })]));
-    const withoutName = line(inline([user(), assistant({ tool_calls: [toolCall()] })]));
+    const withName = line(inline([user(), assistant({ tool_calls: [tool_call("read_file")] })]));
+    const withoutName = line(inline([user(), assistant({ tool_calls: [tool_call()] })]));
     expect(withName).toBe("调用工具…");
     expect(withoutName).toBe("调用工具…");
     expect(withName ?? "").not.toContain("read_file");
@@ -118,7 +118,7 @@ describe("phaseLine（契约事实 → 阶段那一句话）", () => {
         inline([
           user(),
           assistant({
-            tool_calls: [toolCall("grep")],
+            tool_calls: [tool_call("grep")],
             finish_reason: AgentNS.FinishReason.ToolCalls,
           }),
         ]),
@@ -128,7 +128,7 @@ describe("phaseLine（契约事实 → 阶段那一句话）", () => {
       inline([
         user(),
         assistant({
-          tool_calls: [toolCall("edit", "t1"), toolCall("exec", "t2")],
+          tool_calls: [tool_call("edit", "t1"), tool_call("exec", "t2")],
           finish_reason: AgentNS.FinishReason.ToolCalls,
         }),
       ]),
@@ -140,7 +140,7 @@ describe("phaseLine（契约事实 → 阶段那一句话）", () => {
   it("工具结果回来一条还是全部回来 → 都是同一句「等待工具返回…」（不念工具名）", () => {
     setLocale("zh");
     const call = assistant({
-      tool_calls: [toolCall("edit", "t1"), toolCall("exec", "t2")],
+      tool_calls: [tool_call("edit", "t1"), tool_call("exec", "t2")],
       finish_reason: AgentNS.FinishReason.ToolCalls,
     });
     expect(line(inline([user(), call, toolResult("t1")]))).toBe("等待工具返回…");
@@ -153,11 +153,11 @@ describe("phaseLine（契约事实 → 阶段那一句话）", () => {
       line({ status: "working", messages: [] }),
       line(inline([user(), assistant({ reasoning: { text: "x" } })])),
       line(inline([user(), assistant({ content: "x" })])),
-      line(inline([user(), assistant({ tool_calls: [toolCall()] })])),
+      line(inline([user(), assistant({ tool_calls: [tool_call()] })])),
       line(
         inline([
           user(),
-          assistant({ tool_calls: [toolCall()], finish_reason: AgentNS.FinishReason.ToolCalls }),
+          assistant({ tool_calls: [tool_call()], finish_reason: AgentNS.FinishReason.ToolCalls }),
         ]),
       ),
     ];
@@ -169,7 +169,7 @@ describe("phaseLine（契约事实 → 阶段那一句话）", () => {
     expect(
       line({
         ...inline([user(), assistant()]),
-        openedMessageId: "m1",
+        opened_message_id: "m1",
         streamOf: streamSource("正在输出", ""),
       }),
     ).toBe("输出中…");
@@ -180,7 +180,7 @@ describe("phaseLine（契约事实 → 阶段那一句话）", () => {
     expect(
       line({
         ...inline([user(), assistant()]),
-        openedMessageId: "m1",
+        opened_message_id: "m1",
         streamOf: streamSource("", "想一想"),
       }),
     ).toBe("思考中…");
@@ -192,7 +192,7 @@ describe("phaseLine（契约事实 → 阶段那一句话）", () => {
     ).toBe("输出中…");
     expect(
       line({
-        ...inline([user(), assistant({ tool_calls: [toolCall("grep")] })]),
+        ...inline([user(), assistant({ tool_calls: [tool_call("grep")] })]),
         streamOf: streamSource("答案", "想一想"),
       }),
     ).toBe("调用工具…");
@@ -201,7 +201,7 @@ describe("phaseLine（契约事实 → 阶段那一句话）", () => {
         ...inline([
           user(),
           assistant({
-            tool_calls: [toolCall("grep")],
+            tool_calls: [tool_call("grep")],
             finish_reason: AgentNS.FinishReason.ToolCalls,
           }),
         ]),
@@ -218,7 +218,7 @@ describe("phaseLine（契约事实 → 阶段那一句话）", () => {
         inline([
           user(),
           assistant({
-            tool_calls: [toolCall("grep")],
+            tool_calls: [tool_call("grep")],
             finish_reason: AgentNS.FinishReason.ToolCalls,
           }),
         ]),
@@ -228,17 +228,17 @@ describe("phaseLine（契约事实 → 阶段那一句话）", () => {
 
   it("**正在交接**盖过其余一切：闲也在说、忙也在说（PRD 4.5）", () => {
     setLocale("zh");
-    expect(line({ status: "idle", messages: [], handingOff: true })).toBe("正在交接…");
+    expect(line({ status: "idle", messages: [], handing_off: true })).toBe("正在交接…");
     expect(
       line({
         status: "working",
         messages: [assistant({ content: "x" })],
-        handingOff: true,
+        handing_off: true,
       }),
     ).toBe("正在交接…");
-    expect(line({ status: null, messages: [], handingOff: true })).toBe("正在交接…");
+    expect(line({ status: null, messages: [], handing_off: true })).toBe("正在交接…");
     setLocale("en");
-    expect(line({ status: "idle", messages: [], handingOff: true })).toBe("Handing off…");
+    expect(line({ status: "idle", messages: [], handing_off: true })).toBe("Handing off…");
   });
 });
 
@@ -254,9 +254,9 @@ describe("messagePhaseLine（进行中消息自己的状态行，读流）", () 
 
   it("工具调用 / 等工具返回优先于流内容与开关状态", () => {
     setLocale("zh");
-    const calling = assistant({ tool_calls: [toolCall("grep")] });
+    const calling = assistant({ tool_calls: [tool_call("grep")] });
     const waiting = assistant({
-      tool_calls: [toolCall("grep")],
+      tool_calls: [tool_call("grep")],
       finish_reason: AgentNS.FinishReason.ToolCalls,
     });
     expect(messagePhaseLine(calling, { text: "x", reasoning: "y" }, false)).toBe("调用工具…");

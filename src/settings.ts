@@ -2,7 +2,7 @@ import type { SettingRowWithLayer } from "@ai-zen/agents-sdk";
 
 import { parseConfigDocument, type AppConfig, type Preferences, type ViewMode } from "./config.js";
 import { failureLogText } from "./failure.js";
-import { t } from "./i18n/index.js";
+import { getLocale, t } from "./i18n/index.js";
 
 // 宿主送来的设置行：过线之后 default 与 value 成了可选格（JSON 那一份），cli 只读这两格
 export type SettingCell = Omit<SettingRowWithLayer, "default" | "value" | "layer"> & {
@@ -15,11 +15,11 @@ export type SettingCellWithLayer = SettingCell & { readonly layer: SettingRowWit
 export interface ConfigClient {
   readonly models: {
     readonly endpoints: { readonly list: { query(): Promise<{ endpoints: readonly unknown[] }> } };
-    readonly textModels: {
-      readonly list: { query(): Promise<{ textModels: readonly unknown[] }> };
+    readonly text_models: {
+      readonly list: { query(): Promise<{ text_models: readonly unknown[] }> };
     };
-    readonly imageModels: {
-      readonly list: { query(): Promise<{ imageModels: readonly unknown[] }> };
+    readonly image_models: {
+      readonly list: { query(): Promise<{ image_models: readonly unknown[] }> };
     };
   };
   readonly settings: {
@@ -27,71 +27,109 @@ export interface ConfigClient {
   };
 }
 
-export async function readConfig(client: ConfigClient): Promise<AppConfig> {
-  const [endpoints, textModels, imageModels, { settings }] = await Promise.all([
+export async function readConfig(
+  client: ConfigClient,
+  warn?: (line: string) => void,
+): Promise<AppConfig> {
+  const [endpoints, text_models, image_models, { settings }] = await Promise.all([
     client.models.endpoints.list.query(),
-    client.models.textModels.list.query(),
-    client.models.imageModels.list.query(),
+    client.models.text_models.list.query(),
+    client.models.image_models.list.query(),
     client.settings.get.query(),
   ]);
   return {
     ...parseConfigDocument({
       endpoints: endpoints.endpoints,
-      models: textModels.textModels,
-      imageModels: imageModels.imageModels,
+      models: text_models.text_models,
+      image_models: image_models.image_models,
     }),
-    ...preferencesOf(settings),
+    ...preferencesOf(settings, warn),
   };
 }
 
-export function preferencesOf(rows: readonly SettingCell[]): Preferences {
-  const at = new Map(rows.map((row) => [row.key, row] as const));
-  const rowOf = (key: string): SettingCell => {
+const FALLBACK = {
+  auto_title: true,
+  max_tool_output: 32768,
+  aborted_strategy: "keep",
+  view_mode: "detailed" as ViewMode,
+  bell_on_idle: true,
+};
+
+export function preferencesOf(
+  rows: readonly SettingCell[],
+  warn?: (line: string) => void,
+): Preferences {
+  const at = new Map((Array.isArray(rows) ? rows : []).map((row) => [row.key, row] as const));
+  const cellOf = (key: string): { readonly value?: unknown } => {
     const row = at.get(key);
     if (row === undefined) {
-      throw new Error(t("settings.fieldMissing", { key }));
+      warn?.(t("settings.fieldMissing", { key }));
+      return {};
     }
-    return row;
+    if (row.value !== undefined) return { value: row.value };
+    if (row.default !== undefined) return { value: row.default };
+    warn?.(t("settings.fieldMissing", { key }));
+    return {};
   };
-  const text = (key: string): string => {
-    const value = rowOf(key).value;
-    if (typeof value !== "string") throw wrong(key, "a string", value);
+  const fellBack = (key: string, value: unknown, wanted: string): void =>
+    void warn?.(wrong(key, wanted, value).message);
+  const text = (key: string, fallback: string): string => {
+    const value = cellOf(key).value;
+    if (value === undefined) return fallback;
+    if (typeof value !== "string") {
+      fellBack(key, value, "a string");
+      return fallback;
+    }
     return value;
   };
   const viewModeOf = (): ViewMode => {
-    const row = at.get("viewMode");
-    if (row === undefined) return "detailed";
-    const value = row.value;
+    const value = cellOf("view_mode").value;
+    if (value === undefined) return FALLBACK.view_mode;
     if (value !== "detailed" && value !== "brief") {
-      throw new TypeError(
-        `setting "viewMode" came back as ${String(value)}; expected detailed or brief`,
-      );
+      void warn?.(t("settings.badViewMode", { value: String(value) }));
+      return FALLBACK.view_mode;
     }
     return value;
   };
   const idOf = (key: string): string | null => {
-    const value = rowOf(key).value;
-    if (value === null) return null;
-    if (typeof value !== "string") throw wrong(key, "an id or null", value);
+    const value = cellOf(key).value;
+    if (value === null || value === undefined) return null;
+    if (typeof value !== "string") {
+      fellBack(key, value, "an id or null");
+      return null;
+    }
     return value === "" ? null : value;
   };
-  const bellOnIdleOf = (): boolean => {
-    const row = at.get("bellOnIdle");
-    if (row === undefined) return true;
-    return bool(row.value, "bellOnIdle");
+  const boolOf = (key: string, fallback: boolean): boolean => {
+    const value = cellOf(key).value;
+    if (value === undefined) return fallback;
+    if (typeof value !== "boolean") {
+      fellBack(key, value, "true or false");
+      return fallback;
+    }
+    return value;
+  };
+  const numberOr = (key: string, fallback: number): number => {
+    const value = cellOf(key).value;
+    if (value === undefined) return fallback;
+    if (typeof value !== "number" || !Number.isFinite(value)) {
+      fellBack(key, value, "a number");
+      return fallback;
+    }
+    return value;
   };
   return {
-    language: text("language"),
-    autoTitle: bool(rowOf("autoTitle").value, "autoTitle"),
-    maxToolOutput: numberOf(rowOf("maxToolOutput").value),
-    abortedStrategy: text("abortedStrategy"),
-    defaultAgent: idOf("defaultAgent"),
-    defaultModel: idOf("defaultModel"),
-    defaultImageModel: idOf("defaultImageModel"),
-    defaultMigrationModel: idOf("defaultMigrationModel"),
-    namingModel: idOf("namingModel"),
-    viewMode: viewModeOf(),
-    bellOnIdle: bellOnIdleOf(),
+    language: text("language", getLocale()),
+    auto_title: boolOf("auto_title", FALLBACK.auto_title),
+    max_tool_output: numberOr("max_tool_output", FALLBACK.max_tool_output),
+    aborted_strategy: text("aborted_strategy", FALLBACK.aborted_strategy),
+    default_agent: idOf("default_agent"),
+    default_model: idOf("default_model"),
+    default_image_model: idOf("default_image_model"),
+    default_migration_model: idOf("default_migration_model"),
+    naming_model: idOf("naming_model"),
+    view_mode: viewModeOf(),
+    bell_on_idle: boolOf("bell_on_idle", FALLBACK.bell_on_idle),
   };
 }
 
@@ -101,8 +139,8 @@ export async function readViewMode(
 ): Promise<ViewMode> {
   try {
     const { settings } = await client.settings.get.query();
-    const row = settings.find((one) => one.key === "viewMode");
-    if (row === undefined) return "detailed";
+    const row = settings.find((one) => one.key === "view_mode");
+    if (row === undefined) throw new Error(t("settings.fieldMissing", { key: "view_mode" }));
     const value = row.value;
     if (value === "detailed" || value === "brief") return value;
     throw new Error(t("settings.badViewMode", { value: String(value) }));
@@ -110,17 +148,6 @@ export async function readViewMode(
     warn(`无法读取宿主的显示模式设置：${failureLogText(error)}（将按详细模式启动）`);
     return "detailed";
   }
-}
-
-function bool(value: unknown, key: string): boolean {
-  if (typeof value !== "boolean") throw wrong(key, "true or false", value);
-  return value;
-}
-
-function numberOf(value: unknown): number {
-  if (typeof value !== "number" || !Number.isFinite(value))
-    throw wrong("maxToolOutput", "a number", value);
-  return value;
 }
 
 function wrong(key: string, wanted: string, value: unknown): TypeError {

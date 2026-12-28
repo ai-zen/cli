@@ -75,6 +75,7 @@ import { welcomeLines } from "./welcome.js";
 import { DetailOverlay, FormOverlay, PickerOverlay, detailWindow } from "./overlays.js";
 import { CursorAnchor, CursorInputRow, type CursorPosition } from "./input-row.js";
 import { NoticeChannel, noticeBarContent, type Notice } from "./notice.js";
+import { subscribeFatalNotices } from "../fatal-notices.js";
 import { NoticeBar } from "./notice-bar.js";
 import { useChatViewport } from "./use-chat-viewport.js";
 import { useChatOverlays } from "./use-overlays.js";
@@ -111,16 +112,16 @@ export type ChatDepsInput = Pick<ChatDeps, "connection" | "commandApi" | "sessio
 
 export interface ChatExitValue extends CommandExitValue {
   readonly messages?: readonly AgentNS.Message[];
-  readonly viewMode?: MessageViewMode;
+  readonly view_mode?: MessageViewMode;
   readonly reconnectHost?: string;
 }
 
 export interface ChatScreenProps {
-  agentId?: string;
+  agent_id?: string;
   deps: ChatDepsInput;
-  workspaceId?: string;
+  workspace_id?: string;
   messages?: readonly AgentNS.Message[];
-  sessionId?: string;
+  session_id?: string;
   resume?: boolean;
   initialInput?: string;
   initialAssetIds?: readonly string[];
@@ -164,10 +165,10 @@ function stepOf(previous: SessionMirrorSnapshot | null, next: SessionMirrorSnaps
   if (previous.session.id !== next.session.id) return true;
   if (previous.messages.length !== next.messages.length) return true;
   if (previous.status?.state !== next.status?.state) return true;
-  if (previous.handingOff !== next.handingOff) return true;
+  if (previous.handing_off !== next.handing_off) return true;
   if (previous.alive !== next.alive) return true;
-  if (previous.inputPaused !== next.inputPaused) return true;
-  if (previous.outputPaused !== next.outputPaused) return true;
+  if (previous.input_paused !== next.input_paused) return true;
+  if (previous.output_paused !== next.output_paused) return true;
   if (previous.inbox.length !== next.inbox.length) return true;
   if (previous.forms.length !== next.forms.length) return true;
   return previous.notices.length !== next.notices.length;
@@ -190,6 +191,7 @@ export function Chat(props: ChatScreenProps) {
     ...props.deps,
   };
   const commandModules: readonly string[] = deps.connection.modules;
+  const offline = deps.connection.offline === true;
 
   const { exit, suspendTerminal } = useApp();
   const { setCursorPosition } = useCursor();
@@ -211,23 +213,23 @@ export function Chat(props: ChatScreenProps) {
 
   const sessionRef = useRef<ChatSession | null>(null);
   const session = sessionRef.current;
-  const workspaceIdRef = useRef<string | null>(props.workspaceId ?? null);
-  if (session?.workspaceId != null) workspaceIdRef.current = session.workspaceId;
+  const workspaceIdRef = useRef<string | null>(props.workspace_id ?? null);
+  if (session?.workspace_id != null) workspaceIdRef.current = session.workspace_id;
   const state = session?.state ?? null;
   const handoffSince = session?.handoffSince ?? null;
-  const handingOff = handoffSince !== null;
+  const handing_off = handoffSince !== null;
   const messages = session?.messages ?? [];
   const assistantIds = messages
     .filter((m) => m.role === AgentNS.Role.Assistant)
     .map((m) => m.id ?? "");
   const [bootError, setBootError] = useState<string | null>(props.bootError ?? null);
-  const [ready, setReady] = useState(false);
+  const [ready, setReady] = useState(props.bootError !== undefined || offline);
   const { viewTop, layoutRef, scrollByPage, scrollByLine, scrollByWheel, scrollToBottom } =
     useChatViewport();
 
   const [blockingCommand, setBlockingCommand] = useState<string | null>(null);
   const [, bumpRate] = useState(0);
-  const modelId = session?.modelId ?? "";
+  const model_id = session?.model_id ?? "";
   const [, bumpLocale] = useState(0);
   const [imePosition, setImePosition] = useState<{
     key: string;
@@ -246,7 +248,7 @@ export function Chat(props: ChatScreenProps) {
     pendingAssistant !== null && assistantIds.some((id) => !pendingAssistant.base.includes(id));
   useEffect(() => {
     if (pendingAssistant === null) return;
-    if (handingOff || state === null || hasNewAssistant) {
+    if (handing_off || state === null || hasNewAssistant) {
       setPendingAssistant(null);
       return;
     }
@@ -257,35 +259,35 @@ export function Chat(props: ChatScreenProps) {
       return;
     }
     if (pendingAssistant.armed && state === "idle") setPendingAssistant(null);
-  }, [pendingAssistant, handingOff, state, hasNewAssistant]);
+  }, [pendingAssistant, handing_off, state, hasNewAssistant]);
   const [pastedImages, setPastedImages] = useState<readonly ClipboardImage[]>([]);
   const [restoredAssetIds, setRestoredAssetIds] = useState<readonly string[]>(
     () => props.initialAssetIds ?? [],
   );
   const [transcriptFrom, setTranscriptFrom] = useState(0);
   const initialViewMode = props.initialViewMode ?? "detailed";
-  const [viewMode, setViewMode] = useState<MessageViewMode>(initialViewMode);
+  const [view_mode, setViewMode] = useState<MessageViewMode>(initialViewMode);
   const viewModeRef = useRef<MessageViewMode>(initialViewMode);
 
   // 本机宿主进程没了或换了地址：交回上层重新 ensureHost 再重连（远端模式没有 watchLost，不走上层重连）
   useEffect(() => {
     const watchLost = deps.connection.watchLost;
-    if (watchLost === undefined || props.bootError !== undefined) return;
+    if (watchLost === undefined) return;
     let stopped = false;
     const stop = watchLost(() => {
       if (stopped) return;
       stopped = true;
       exit({
         reconnectHost: "lost",
-        sessionId: sessionRef.current?.sessionId,
-        viewMode: viewModeRef.current,
+        session_id: sessionRef.current?.session_id,
+        view_mode: viewModeRef.current,
       });
     });
     return () => {
       stopped = true;
       stop();
     };
-  }, [deps.connection, props.bootError, exit]);
+  }, [deps.connection, exit]);
   const toggleViewMode = (): MessageViewMode => {
     const next: MessageViewMode = viewModeRef.current === "brief" ? "detailed" : "brief";
     viewModeRef.current = next;
@@ -305,6 +307,12 @@ export function Chat(props: ChatScreenProps) {
   const noticeChannel = noticeChannelRef.current;
   const [notices, setNotices] = useState<readonly Notice[]>(noticeChannel.notices);
   useEffect(() => noticeChannel.subscribe(setNotices), [noticeChannel]);
+  useEffect(() => subscribeFatalNotices((text) => noticeChannel.push(text, "error")), []);
+
+  // 没连上宿主：摆一句「未连接」，面板与管宿主的命令照旧
+  useEffect(() => {
+    if (offline) noticeChannel.push(t("host.offline"));
+  }, [offline]);
 
   const [appConfig, setAppConfig] = useState<AppConfig | null>(null);
   const [agentDefinition, setAgentDefinition] = useState<AgentDefinition | undefined>(undefined);
@@ -320,7 +328,7 @@ export function Chat(props: ChatScreenProps) {
     };
   }, [stdin]);
   const bellOnIdleRef = useRef(true);
-  bellOnIdleRef.current = appConfig?.bellOnIdle ?? true;
+  bellOnIdleRef.current = appConfig?.bell_on_idle ?? true;
   const ringIfIdle = (): void => {
     if (!bellOnIdleRef.current) return;
     if (Date.now() - lastInputAtRef.current < BELL_IDLE_MS) return;
@@ -333,12 +341,14 @@ export function Chat(props: ChatScreenProps) {
     if (state === "idle" && (previous === "working" || previous === "pending")) ringIfIdle();
   }, [state]);
 
-  const readConfig = async (agentId: string | null): Promise<AppConfig> => {
-    const parsed = await readSettingsConfig(deps.connection.client);
+  const readConfig = async (agent_id: string | null): Promise<AppConfig> => {
+    const parsed = await readSettingsConfig(deps.connection.client, (line) =>
+      noticeChannel.push(line),
+    );
     setAppConfig(parsed);
-    if (agentId !== null) {
+    if (agent_id !== null) {
       try {
-        const read = await deps.connection.client.agents.get.query({ agentId });
+        const read = await deps.connection.client.agents.get.query({ agent_id });
         setAgentDefinition(toDefinition(read.agent));
       } catch {
         setAgentDefinition(undefined);
@@ -362,21 +372,21 @@ export function Chat(props: ChatScreenProps) {
   } = useWizardHost({
     client: deps.connection.client,
     modules: deps.connection.modules,
-    modelId,
-    workspaceId: session?.workspaceId ?? props.workspaceId ?? "",
+    model_id,
+    workspace_id: session?.workspace_id ?? props.workspace_id ?? "",
     notify: (text, tone) => noticeChannel.push(text, tone),
     hasSession: () => sessionRef.current != null,
     restart: () =>
       exit({
         restart: true,
-        sessionId: sessionRef.current?.sessionId,
+        session_id: sessionRef.current?.session_id,
         messages: props.messages,
-        viewMode: viewModeRef.current,
+        view_mode: viewModeRef.current,
       }),
     reloadSession: () => {
       void sessionRef.current
         ?.reload()
-        .then(() => readConfig(sessionRef.current?.agentId ?? null))
+        .then(() => readConfig(sessionRef.current?.agent_id ?? null))
         .then(() => noticeChannel.push(t("notice.reloaded")))
         .catch((error: unknown) =>
           noticeChannel.push(t("chat.sessionReloadFailed", { error: failureText(error) }), "error"),
@@ -395,27 +405,27 @@ export function Chat(props: ChatScreenProps) {
 
   useEffect(() => {
     let disposed = false;
-    if (props.bootError !== undefined) return () => frameBufferRef.current?.dispose();
+    if (props.bootError !== undefined || offline) return () => frameBufferRef.current?.dispose();
 
-    const closeAfterRemoved = async (sessionId: string, workspaceId: string | null) => {
+    const closeAfterRemoved = async (session_id: string, workspace_id: string | null) => {
       try {
         await moveAfterGone(
           {
             client: deps.commandApi,
             notice: (text, tone) => noticeChannel.push(text, tone),
             exit: (value?: CommandExitValue) =>
-              exit(value === undefined ? undefined : { ...value, viewMode: viewModeRef.current }),
+              exit(value === undefined ? undefined : { ...value, view_mode: viewModeRef.current }),
           },
           {
-            gone: [sessionId],
-            scope: workspaceId === null ? "anywhere" : { workspaceId },
+            gone: [session_id],
+            scope: workspace_id === null ? "anywhere" : { workspace_id },
             notice: t("chat.sessionRemoved"),
             emptyHint: t("cmd.delete.noOtherSession"),
             whenEmpty: "connect",
           },
         );
       } catch {
-        exit({ backToConnect: t("chat.sessionRemoved"), viewMode: viewModeRef.current });
+        exit({ backToConnect: t("chat.sessionRemoved"), view_mode: viewModeRef.current });
       }
     };
 
@@ -429,16 +439,16 @@ export function Chat(props: ChatScreenProps) {
       removedHandled = true;
       const current = sessionRef.current;
       if (current === null) return;
-      void closeAfterRemoved(current.sessionId, workspaceIdRef.current);
+      void closeAfterRemoved(current.session_id, workspaceIdRef.current);
     };
 
     deps.sessions
       .enter(
         {
-          ...(props.agentId === undefined ? {} : { agentId: props.agentId }),
-          ...(props.sessionId === undefined ? {} : { sessionId: props.sessionId }),
+          ...(props.agent_id === undefined ? {} : { agent_id: props.agent_id }),
+          ...(props.session_id === undefined ? {} : { session_id: props.session_id }),
           ...(props.resume === undefined ? {} : { resume: props.resume }),
-          ...(props.workspaceId === undefined ? {} : { workspaceId: props.workspaceId }),
+          ...(props.workspace_id === undefined ? {} : { workspace_id: props.workspace_id }),
         },
         sink,
       )
@@ -462,7 +472,10 @@ export function Chat(props: ChatScreenProps) {
         }
         setTick((t) => t + 1);
       })
-      .catch((error: unknown) => setBootError(failureText(error)));
+      .catch((error: unknown) => {
+        setBootError(failureText(error));
+        setReady(true);
+      });
     return () => {
       disposed = true;
       frameBufferRef.current?.dispose();
@@ -470,21 +483,27 @@ export function Chat(props: ChatScreenProps) {
     };
   }, [
     deps.sessions,
-    props.agentId,
+    props.agent_id,
     props.bootError,
     props.messages,
-    props.sessionId,
+    props.session_id,
     props.resume,
-    props.workspaceId,
+    props.workspace_id,
   ]);
 
-  const resolvedAgentId = props.agentId ?? session?.agentId ?? null;
+  const resolvedAgentId = props.agent_id ?? session?.agent_id ?? null;
   useEffect(() => {
-    if (props.bootError !== undefined) return;
+    if (offline) return;
     void readConfig(resolvedAgentId).catch((error: unknown) => {
       noticeChannel.push(t("chat.configReadFailed", { error: failureText(error) }), "error");
     });
-  }, [resolvedAgentId, props.bootError]);
+  }, [resolvedAgentId, offline]);
+
+  // 起不来的那一格（没有可用助手、会话打不开…）：摆成一句提示，面板与命令照旧可用
+  useEffect(() => {
+    if (bootError === null) return;
+    noticeChannel.push(t("chat.bootFailed", { error: bootError }), "error");
+  }, [bootError]);
 
   useEffect(() => {
     bumpRate((n) => n + 1);
@@ -532,12 +551,12 @@ export function Chat(props: ChatScreenProps) {
     initialText: props.initialInput,
     notify: (text, tone) => noticeChannel.push(text, tone),
     historySource: () => userDrafts(sessionRef.current?.messages ?? []),
-    restoreAttachments: (images, assetIds) => {
+    restoreAttachments: (images, asset_ids) => {
       setPastedImages(images);
-      setRestoredAssetIds(assetIds);
+      setRestoredAssetIds(asset_ids);
     },
   });
-  const typeIntoDraft = handingOff ? () => {} : insertAtCursor;
+  const typeIntoDraft = handing_off ? () => {} : insertAtCursor;
   const [menuIndex, setMenuIndex] = useState(0);
   useEffect(() => {
     setMenuIndex(0);
@@ -572,7 +591,7 @@ export function Chat(props: ChatScreenProps) {
   useEffect(() => {
     if (mention == null) return;
     const current = sessionRef.current;
-    if (current === null || current.workspaceId == null) {
+    if (current === null || current.workspace_id == null) {
       setFileIndex([]);
       noticeChannel.push(t("notice.mentionNoWorkspace"));
       return;
@@ -641,15 +660,15 @@ export function Chat(props: ChatScreenProps) {
 
   const clearNoticesOnSend = () => {
     noticeChannel.clear();
-    const sessionId = sessionRef.current?.sessionId;
-    if (!sessionId) return;
-    void clearSessionNotices({ client: deps.connection.client }, sessionId).catch(() => {});
+    const session_id = sessionRef.current?.session_id;
+    if (!session_id) return;
+    void clearSessionNotices({ client: deps.connection.client }, session_id).catch(() => {});
   };
 
   const runSubmit = async (text: string, options: { asMessage?: boolean } = {}) => {
     const trimmed = text.trim();
-    if (!trimmed || !sessionRef.current) return;
-    if (handingOff) {
+    if (!trimmed) return;
+    if (handing_off) {
       noticeChannel.push(t("notice.handoffBlocksInput"));
       return;
     }
@@ -664,14 +683,19 @@ export function Chat(props: ChatScreenProps) {
       const blocksInput = commandBlocksInput(name) && ownsWorking;
       if (blocksInput) setBlockingCommand(name);
       try {
-        await runCommand(name, trimmed, commandHost(sessionRef.current!));
+        await runCommand(name, trimmed, commandHost(sessionRef.current));
       } finally {
         if (blocksInput) setBlockingCommand(null);
       }
       return;
     }
 
-    const base = sessionRef.current!.messages.filter((m) => m.role === AgentNS.Role.User).length;
+    if (sessionRef.current === null) {
+      noticeChannel.push(t("chat.noSession"), "error");
+      return;
+    }
+
+    const base = sessionRef.current.messages.filter((m) => m.role === AgentNS.Role.User).length;
     const images = pastedImages;
     const restored = restoredAssetIds;
     setPastedImages([]);
@@ -681,9 +705,9 @@ export function Chat(props: ChatScreenProps) {
       setPendingAssistant({ base: assistantIds, armed: false });
     }
     const current = sessionRef.current!;
-    const paused = current.outputPaused === true;
+    const paused = current.output_paused === true;
     try {
-      await current.send(trimmed, { images, assetIds: [...restored] });
+      await current.send(trimmed, { images, asset_ids: [...restored] });
       if (paused) {
         try {
           await current.resumeInboxOutput();
@@ -708,49 +732,52 @@ export function Chat(props: ChatScreenProps) {
 
   const hostKey = workspaceHost(deps.connection);
 
-  const commandHost = (current: ChatSession): ChatCommandHost => ({
+  const commandHost = (current: ChatSession | null): ChatCommandHost => ({
     session: current,
     client: deps.commandApi,
     ...(commandModules === undefined ? {} : { modules: commandModules }),
+    ...(offline ? { offline: true } : {}),
     logger: deps.logger,
     notice: (text, tone) => noticeChannel.push(text, tone),
     clearTranscript,
     toggleViewMode,
     exit: (value?: CommandExitValue) =>
-      exit(value === undefined ? undefined : { ...value, viewMode: viewModeRef.current }),
+      exit(value === undefined ? undefined : { ...value, view_mode: viewModeRef.current }),
     suspendTerminal,
     openWizard: async (step: WizardEntryStep) => {
       await openWizard(step);
     },
     openKeyEditor,
-    ensureKey: async (endpointId: string) => {
-      const closed = await openWizard({ kind: "edit", field: "apiKey", endpointId });
+    ensureKey: async (endpoint_id: string) => {
+      const closed = await openWizard({ kind: "edit", field: "api_key", endpoint_id });
       if (!closed?.dirty) return false;
       const { endpoints } = await deps.connection.client.models.endpoints.list.query();
-      return endpointHasKey(parseConfigDocument({ endpoints }), endpointId);
+      return endpointHasKey(parseConfigDocument({ endpoints }), endpoint_id);
     },
     doExit,
+    ...(offline ? {} : { restart: () => exit({ restart: true }) }),
     pick: (title, items, options) => pushPicker(title, items, options),
     askForm: (title, schema) => pushForm({ message: title, requestedSchema: schema }),
     newSession: () => deps.sessions.newSegment(),
     liveSessions: deps.sessions.list().map((live) => ({
-      sessionId: live.sessionId,
-      name: live.name ?? live.sessionId,
+      session_id: live.session_id,
+      name: live.name ?? live.session_id,
       state: live.state,
       alive: live.alive,
+      errored: live.errored,
       phaseText: live.phaseText,
       inboxPending: live.inboxPending,
     })),
-    dropSession: (sessionId) => deps.sessions.drop(sessionId),
+    dropSession: (session_id) => deps.sessions.drop(session_id),
     setInputText,
     refreshLocale: () => bumpLocale((n) => n + 1),
     showDetail: (title, lines) => pushDetail(title, lines),
     localHost: hostKey.local,
     hostMode: deps.connection.mode,
     ...(deps.connection.launcher === undefined ? {} : { hostLauncher: deps.connection.launcher }),
-    enterWorkspace: async (workspaceId) => {
-      deps.sessions.selectWorkspace(workspaceId);
-      await rememberWorkspace(hostKey, workspaceId, deps.logger);
+    enterWorkspace: async (workspace_id) => {
+      deps.sessions.selectWorkspace(workspace_id);
+      await rememberWorkspace(hostKey, workspace_id, deps.logger);
     },
   });
 
@@ -763,9 +790,9 @@ export function Chat(props: ChatScreenProps) {
 
   const clearNotices = () => {
     noticeChannel.clear();
-    const sessionId = sessionRef.current?.sessionId;
-    if (!sessionId) return;
-    void clearSessionNotices({ client: deps.connection.client }, sessionId).catch(
+    const session_id = sessionRef.current?.session_id;
+    if (!session_id) return;
+    void clearSessionNotices({ client: deps.connection.client }, session_id).catch(
       (error: unknown) => {
         noticeChannel.push(t("notice.deleteAllFailed", { error: failureText(error) }), "error");
       },
@@ -823,7 +850,7 @@ export function Chat(props: ChatScreenProps) {
 
     let payload: { mime: string; base64: string };
     try {
-      payload = await deps.connection.client.asset.get.query({ assetId: image.assetId });
+      payload = await deps.connection.client.asset.get.query({ asset_id: image.asset_id });
     } catch (error) {
       noticeChannel.push(t("notice.imageGone", { error: failureText(error) }), "error");
       return;
@@ -904,14 +931,6 @@ export function Chat(props: ChatScreenProps) {
         if (paste.text.length > 0) typeIntoDraft(paste.text);
         return;
       }
-      if (bootError) {
-        if (char === "k" || char === "K") {
-          void openWizard({ kind: "menu" });
-          return;
-        }
-        if (key.return || key.escape) exit("done");
-        return;
-      }
       if (handleScrollKey(char, key, scrollKeys)) return;
       if (key.return && (key.ctrl || key.shift)) {
         typeIntoDraft("\n");
@@ -935,7 +954,7 @@ export function Chat(props: ChatScreenProps) {
       if (handleOpenImageKey(char, key, openImageKeys)) return;
       if (char === "r" && key.ctrl) {
         const current = sessionRef.current;
-        if (current?.outputPaused === true) {
+        if (current?.output_paused === true) {
           void current.resumeInboxOutput().catch((error: unknown) => {
             noticeChannel.push(t("notice.resumeFailed", { error: failureText(error) }), "error");
           });
@@ -1057,7 +1076,7 @@ export function Chat(props: ChatScreenProps) {
         return;
       }
       if (key.escape) {
-        if (handingOff) {
+        if (handing_off) {
           void sessionRef.current?.abort().catch(reportAbortFailed);
           noticeChannel.push(t("notice.handoffAborted"));
           return;
@@ -1081,12 +1100,12 @@ export function Chat(props: ChatScreenProps) {
         return;
       }
       if (key.backspace) {
-        if (handingOff) return;
+        if (handing_off) return;
         deleteBeforeCursor();
         return;
       }
       if (key.delete) {
-        if (handingOff) return;
+        if (handing_off) return;
         deleteAfterCursor();
         return;
       }
@@ -1120,7 +1139,7 @@ export function Chat(props: ChatScreenProps) {
     return (
       <ConfigWizard
         host={{ client: deps.connection.client, modules: deps.connection.modules }}
-        workspaceId={session?.workspaceId ?? props.workspaceId ?? ""}
+        workspace_id={session?.workspace_id ?? props.workspace_id ?? ""}
         config={wizardConfig}
         agents={wizardAgents.agents}
         servers={wizardServers}
@@ -1129,20 +1148,6 @@ export function Chat(props: ChatScreenProps) {
         closeOnSave={wizardStep.kind !== "menu"}
         onClose={closeWizard}
       />
-    );
-  }
-
-  if (bootError) {
-    setCursorPosition(undefined);
-    return (
-      <Box flexDirection="column" paddingX={1}>
-        <Text color={theme.error} wrap="truncate">
-          {t("chat.bootFailed", { error: bootError })}
-        </Text>
-        <Text color={theme.dim} wrap="truncate">
-          {t("chat.configCenterHint")}
-        </Text>
-      </Box>
     );
   }
 
@@ -1159,8 +1164,8 @@ export function Chat(props: ChatScreenProps) {
   const phaseFacts: PhaseFacts = {
     status: state,
     messages,
-    openedMessageId: session?.openedMessageId ?? null,
-    handingOff,
+    opened_message_id: session?.opened_message_id ?? null,
+    handing_off,
     streamOf,
   };
   const userCount = messages.filter((m) => m.role === AgentNS.Role.User).length;
@@ -1168,17 +1173,17 @@ export function Chat(props: ChatScreenProps) {
   const showPendingAssistant =
     pendingAssistant != null &&
     !hasNewAssistant &&
-    !handingOff &&
+    !handing_off &&
     !(pendingAssistant.armed && (state === "idle" || state === null));
 
   const transcriptStart = transcriptFrom > messages.length ? 0 : transcriptFrom;
   reasoningClockRef.current!.observe(messages, streamOf, generating, Date.now());
   const transcript = transcriptLines([...messages.slice(transcriptStart)], cols, streamOf, {
-    mode: viewMode,
+    mode: view_mode,
     working,
     reasoningSecondsOf: (id) => reasoningClockRef.current!.secondsOf(id),
-    openedMessageId: phaseFacts.openedMessageId,
-    abortedStrategy: appConfig?.abortedStrategy ?? "keep",
+    opened_message_id: phaseFacts.opened_message_id,
+    aborted_strategy: appConfig?.aborted_strategy ?? "keep",
   });
   const showWelcome = !showPending && !showPendingAssistant && transcript.length === 0;
   if (showWelcome) transcript.unshift(...welcomeLines({ columns: cols }));
@@ -1188,13 +1193,13 @@ export function Chat(props: ChatScreenProps) {
       ...messageToLines(
         {
           id: "__pending_user",
-          createdAt: Date.now(),
+          created_at: Date.now(),
           role: AgentNS.Role.User,
           content:
             images.length > 0
               ? [
                   { type: "text" as const, text: pendingUser!.text },
-                  ...images.map(() => ({ type: "image" as const, assetId: "" })),
+                  ...images.map(() => ({ type: "image" as const, asset_id: "" })),
                 ]
               : pendingUser!.text,
         },
@@ -1207,13 +1212,13 @@ export function Chat(props: ChatScreenProps) {
       ...messageToLines(
         {
           id: "__pending_assistant",
-          createdAt: Date.now(),
+          created_at: Date.now(),
           role: AgentNS.Role.Assistant,
           status: AgentNS.MessageStatus.Pending,
         },
         cols,
         undefined,
-        { mode: viewMode, openedMessageId: phaseFacts.openedMessageId },
+        { mode: view_mode, opened_message_id: phaseFacts.opened_message_id },
       ),
     );
   }
@@ -1234,16 +1239,21 @@ export function Chat(props: ChatScreenProps) {
     blocks: status?.blocks ?? [],
     hint: !ready
       ? t("input.hint.initializing")
-      : working
-        ? t("input.hint.working")
-        : session?.outputPaused === true && !handingOff
-          ? t("input.hint.paused")
-          : viewTop != null
-            ? t("input.hint.scrolling")
-            : t("input.hint.ready"),
+      : session === null
+        ? offline
+          ? t("host.offlineState")
+          : t("chat.noSession")
+        : working
+          ? t("input.hint.working")
+          : session?.output_paused === true && !handing_off
+            ? t("input.hint.paused")
+            : viewTop != null
+              ? t("input.hint.scrolling")
+              : t("input.hint.ready"),
     columns: cols,
   };
-  const phaseText = working || handingOff ? workingSpinnerLabel(phaseFacts, blockingCommand) : null;
+  const phaseText =
+    working || handing_off ? workingSpinnerLabel(phaseFacts, blockingCommand) : null;
   const phaseBlock: StatusBlock | null =
     phaseText === null
       ? null
@@ -1305,7 +1315,7 @@ export function Chat(props: ChatScreenProps) {
 
   const promptTone = working
     ? theme.running
-    : session?.outputPaused === true
+    : session?.output_paused === true
       ? theme.warn
       : theme.brand[0];
 

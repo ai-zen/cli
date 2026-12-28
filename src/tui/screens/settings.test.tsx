@@ -56,7 +56,7 @@ describe("设置那一屏：一格一行，只有短名和值，不印说明", (
   });
 
   it("短名同一行摆着现在的值，说明不上屏", async () => {
-    const { lastFrame, unmount } = mount({ settings: [row("autoTitle")] });
+    const { lastFrame, unmount } = mount({ settings: [row("auto_title")] });
     await waitUntilRenderFlush();
     const frame = lastFrame() ?? "";
     const lines = frame.split("\n");
@@ -102,17 +102,17 @@ describe("设置那一屏：一格一行，只有短名和值，不印说明", (
   });
 
   it("开关：一下就是另一档（不必再进一层屏）", async () => {
-    const { stdin, written, unmount } = mount({ settings: [row("autoTitle")] });
+    const { stdin, written, unmount } = mount({ settings: [row("auto_title")] });
     await waitUntilRenderFlush();
     stdin.write(ENTER);
     await until(() => written.length > 0, "写那一格落地");
-    expect(written[0]).toEqual({ key: "autoTitle", value: false });
+    expect(written[0]).toEqual({ key: "auto_title", value: false });
     unmount();
   });
 
   it("一列里挑一个：候选就是那一行的 values，末尾还有「恢复默认」", async () => {
     const { stdin, written, lastFrame, unmount } = mount({
-      settings: [row("abortedStrategy")],
+      settings: [row("aborted_strategy")],
     });
     await waitUntilRenderFlush();
     stdin.write(ENTER);
@@ -121,7 +121,7 @@ describe("设置那一屏：一格一行，只有短名和值，不印说明", (
     await waitUntilRenderFlush();
     stdin.write(ENTER);
     await until(() => written.length > 0, "写那一格落地");
-    expect(written[0]).toEqual({ key: "abortedStrategy", value: "drop" });
+    expect(written[0]).toEqual({ key: "aborted_strategy", value: "drop" });
     unmount();
   });
 
@@ -143,7 +143,7 @@ describe("设置那一屏：一格一行，只有短名和值，不印说明", (
   });
 
   it("数：输入框里那一串是数就交数上去（值域由宿主判，这一层不判）", async () => {
-    const { stdin, written, unmount } = mount({ settings: [row("maxToolOutput")] });
+    const { stdin, written, unmount } = mount({ settings: [row("max_tool_output")] });
     await waitUntilRenderFlush();
     stdin.write(ENTER);
     await waitUntilRenderFlush();
@@ -153,12 +153,12 @@ describe("设置那一屏：一格一行，只有短名和值，不印说明", (
     await waitUntilRenderFlush();
     stdin.write(ENTER);
     await until(() => written.length > 0, "写那一格落地");
-    expect(written[0]).toEqual({ key: "maxToolOutput", value: 4096 });
+    expect(written[0]).toEqual({ key: "max_tool_output", value: 4096 });
     unmount();
   });
 
   it("数：填的不是数就不发（那一句在屏上），一个往返都不发", async () => {
-    const { stdin, written, lastFrame, unmount } = mount({ settings: [row("maxToolOutput")] });
+    const { stdin, written, lastFrame, unmount } = mount({ settings: [row("max_tool_output")] });
     await waitUntilRenderFlush();
     stdin.write(ENTER);
     await waitUntilRenderFlush();
@@ -200,8 +200,8 @@ describe("设置那一屏：一格一行，只有短名和值，不印说明", (
 
   it("宿主拒了：那一句原话留在屏上，不换屏、也不假装写成了", async () => {
     const { stdin, lastFrame, unmount } = mount({
-      settings: [row("autoTitle")],
-      onSet: async () => "设置「autoTitle」收不下：它只能收 true 或 false",
+      settings: [row("auto_title")],
+      onSet: async () => "设置「auto_title」收不下：它只能收 true 或 false",
     });
     await waitUntilRenderFlush();
     stdin.write(ENTER);
@@ -237,7 +237,7 @@ describe("choices：先选分组再选候选", () => {
 
   it("模型：进去先问分组（端点），分组行带候选数；还没到模型那一列", async () => {
     const { stdin, lastFrame, unmount } = mount({
-      settings: [row("defaultModel")],
+      settings: [row("default_model")],
       choiceLists: modelGroups,
     });
     await waitUntilRenderFlush();
@@ -253,7 +253,7 @@ describe("choices：先选分组再选候选", () => {
 
   it("挑完分组：模型那一屏只列该分组下的模型，标题带上分组名", async () => {
     const { stdin, lastFrame, unmount } = mount({
-      settings: [row("defaultModel")],
+      settings: [row("default_model")],
       choiceLists: modelGroups,
     });
     await waitUntilRenderFlush();
@@ -272,7 +272,7 @@ describe("choices：先选分组再选候选", () => {
 
   it("挑中模型：交的是那一项的 id", async () => {
     const { stdin, lastFrame, written, unmount } = mount({
-      settings: [row("defaultModel")],
+      settings: [row("default_model")],
       choiceLists: modelGroups,
     });
     await waitUntilRenderFlush();
@@ -284,13 +284,13 @@ describe("choices：先选分组再选候选", () => {
     await until(() => (lastFrame() ?? "").includes("GPT-6.1 Sol"), "OpenAI 那一组画出来了");
     stdin.write(ENTER);
     await until(() => written.length > 0, "写那一格落地");
-    expect(written[0]).toEqual({ key: "defaultModel", value: "gpt-6.1-sol" });
+    expect(written[0]).toEqual({ key: "default_model", value: "gpt-6.1-sol" });
     unmount();
   });
 
   it("从模型那一屏往回退：回到刚才那一列分组，不是一步跳回总表", async () => {
     const { stdin, lastFrame, unmount } = mount({
-      settings: [row("defaultModel")],
+      settings: [row("default_model")],
       choiceLists: modelGroups,
     });
     await waitUntilRenderFlush();
@@ -309,9 +309,9 @@ describe("choices：先选分组再选候选", () => {
 
   it("图片模型同样先分组再挑（choices 决定用哪张清单）", async () => {
     const { stdin, lastFrame, written, unmount } = mount({
-      settings: [row("defaultImageModel")],
+      settings: [row("default_image_model")],
       choiceLists: {
-        imageModels: [
+        image_models: [
           { label: "BigModelCN", items: [{ label: "CogView-4", value: "cogview-4" }] },
           { label: "OpenAI", items: [{ label: "gpt-image-2", value: "gpt-image-2" }] },
         ],
@@ -327,13 +327,13 @@ describe("choices：先选分组再选候选", () => {
     await until(() => (lastFrame() ?? "").includes("gpt-image-2"), "OpenAI 那一组画出来了");
     stdin.write(ENTER);
     await until(() => written.length > 0, "写那一格落地");
-    expect(written[0]).toEqual({ key: "defaultImageModel", value: "gpt-image-2" });
+    expect(written[0]).toEqual({ key: "default_image_model", value: "gpt-image-2" });
     unmount();
   });
 
   it("只有一组（助手定义那张清单）：不问分组，直接列候选", async () => {
     const { stdin, lastFrame, unmount } = mount({
-      settings: [row("defaultAgent")],
+      settings: [row("default_agent")],
       choiceLists: {
         agents: [{ items: [{ label: "默认助手定义", value: "default" }] }],
       },
@@ -347,7 +347,7 @@ describe("choices：先选分组再选候选", () => {
 
   it("没给那一张清单（宿主那条读不回来）：一列空着，不糊一份候选上去", async () => {
     const { stdin, lastFrame, unmount } = mount({
-      settings: [row("defaultModel")],
+      settings: [row("default_model")],
       choiceLists: { agents: [{ items: [] }] },
     });
     await waitUntilRenderFlush();

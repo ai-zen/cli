@@ -6,7 +6,7 @@
 
 | 存储位置 | 内容 | 写入方 |
 |---|---|---|
-| `<数据根>/v2/settings.json`（工作区层位于 `<工作区>/.ai-zen/settings.json`） | 偏好项：语言、工具输出上限、自动命名、全局 `defaultModel` 等。每个字段都有登记信息（键、类型、默认值、取值范围） | 客户端通过宿主的 `settings.get` / `settings.set` 写入，按字段合并，工作区层优先；仅写入用户修改过的值 |
+| `<数据根>/v2/settings.json`（工作区层位于 `<工作区>/.ai-zen/settings.json`） | 偏好项：语言、工具输出上限、自动命名、全局 `default_model` 等。每个字段都有登记信息（键、类型、默认值、取值范围） | 客户端通过宿主的 `settings.get` / `settings.set` 写入，按字段合并，工作区层优先；仅写入用户修改过的值 |
 | `<数据根>/v2/models.json`（JSONC） | 端点、文本模型、图片模型（`models.*` 组：`list` / `create` / `update` / `delete`，文本与图片另有 `reset`） | 客户端通过宿主中的 `models.*` 写入 |
 | `<数据根>/v2/agents/*.json` | 助手定义 | 客户端通过宿主的接口写入 |
 | `<数据根>/v2/cli/preferences.json` | 界面语言 | 仅由 CLI 写入 |
@@ -39,36 +39,36 @@
 
 会话使用的模型按以下层级依次解析，命中即停止：
 
-1. 会话记录的 `modelId`（`/model` 的「本会话」）
-2. 助手定义的 `modelId`（`/model` 的「助手定义」）
-3. `settings.json` 的 `defaultModel`（`/model` 的「全局」，设置域字段）
+1. 会话记录的 `model_id`（`/model` 的「本会话」）
+2. 助手定义的 `model_id`（`/model` 的「助手定义」）
+3. `settings.json` 的 `default_model`（`/model` 的「全局」，设置域字段）
 
 三级均未取到时报错，并在提示中指明哪份定义没有绑定模型。系统不会静默选用出厂模型，以免界面显示与请求、计费实际使用的模型不一致。
 
-请求参数来自模型的 `defaultParams`；思考档位按「会话的 `thinkingLevel` > 助手定义的 `modelParams.reasoningLevel` > 模型的 `defaultParams.reasoningLevel`」取值（宿主侧规则，见宿主文档的「上下文与模型」）。
+请求参数来自模型的 `default_params`；思考档位按「会话的 `reasoning_level` > 助手定义的 `model_params.reasoning_level` > 模型的 `default_params.reasoning_level`」取值（宿主侧规则，见宿主文档的「上下文与模型」）。
 
 ## 思考强度
 
-`/think` 的档位不是固定的，而是读取当前生效模型的 `reasoningLevels` 字段（`<数据根>/v2/models.json` 中的模型记录）。该字段列出哪些档位，即可选择哪些档位：
+`/think` 的档位不是固定的，而是读取当前生效模型的 `reasoning_levels` 字段（`<数据根>/v2/models.json` 中的模型记录）并按内核档位清单（`off`、`minimal`、`low`、`medium`、`high`、`xhigh`、`max`）过滤。交集列出哪些档位，即可选择哪些档位：
 
-- 记录中包含 `off`（或 `none`）时才可关闭思考；某些模型强制思考，记录中就没有该档位
+- 记录中包含 `off` 时才能关闭思考；某些模型强制思考，记录中就没有该档位
 - 写入配置的是所选档位，而非各协议的参数：`reasoning_effort` 与 `thinking` 之间的转换由宿主按模型所属协议族处理，客户端不做转换
-- 本会话的档位写入会话记录的 `thinkingLevel`，选「跟随模型默认」即清除该字段（此后按助手定义的 `modelParams.reasoningLevel` 与模型的 `defaultParams.reasoningLevel` 依次回退）；助手定义的档位写入 `modelParams.reasoningLevel`，其余参数保持不变
+- 本会话的档位写入会话记录的 `reasoning_level`，选「跟随模型默认」即清除该字段（此后按助手定义的 `model_params.reasoning_level` 与模型的 `default_params.reasoning_level` 依次回退）；助手定义的档位写入 `model_params.reasoning_level`，其余参数保持不变
 
 ## 交接阈值
 
-阈值可配置在助手定义的 `tokenThresholds` 上，也可由会话记录覆盖（`/config` 中修改的是助手定义，会话级覆盖由宿主侧的 `session.updateThresholds` 写入）：
+阈值可配置在助手定义的 `token_thresholds` 上，也可由会话记录覆盖（`/config` 中修改的是助手定义，会话级覆盖由宿主侧的 `session.updateThresholds` 写入）：
 
 | 阈值 | 含义 |
 |---|---|
 | 交接阈值（`handoff`） | 软阈值。超过后，Agent 空闲时执行交接 |
 | 阻断阈值（`guard`） | 硬阈值。每次请求前比较，达到或超过即拒绝该次请求 |
 
-出厂值为交接阈值 `400000` 与阻断阈值 `800000` token（来自出厂助手定义的 `tokenThresholds`）。两者均为绝对数量，不按上下文窗口折算。
+出厂值为交接阈值 `400000` 与阻断阈值 `800000` token（来自出厂助手定义的 `token_thresholds`）。两者均为绝对数量，不按上下文窗口折算。
 
 ## API Key
 
-`/key` 用于直接设置某个端点的密钥。密钥保存在 `<数据根>/v2/models.json` 中端点记录的 `apiKey`（宿主侧由 `models.endpoints.*` 管理，文件权限 `0600`），不写入界面偏好；它与连接宿主所用的访问令牌不同，后者保存在宿主的凭据表中，由宿主命令 `agents-host token create / list / revoke` 管理。
+`/key` 用于直接设置某个端点的密钥。密钥保存在 `<数据根>/v2/models.json` 中端点记录的 `api_key`（宿主侧由 `models.endpoints.*` 管理，文件权限 `0600`），不写入界面偏好；它与连接宿主所用的访问令牌不同，后者保存在宿主的凭据表中，由宿主命令 `agents-host token create / list / revoke` 管理。
 
 ## MCP 服务器
 

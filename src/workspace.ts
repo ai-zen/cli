@@ -79,9 +79,9 @@ export async function enterWorkspace(
 // 失败不吞成 null：连不上与「这个项目不在」是两件事
 export async function workspaceById(
   host: WorkspaceCaller,
-  workspaceId: string,
+  workspace_id: string,
 ): Promise<WorkspaceSnapshot | null> {
-  return (await listWorkspaces(host)).find((workspace) => workspace.id === workspaceId) ?? null;
+  return (await listWorkspaces(host)).find((workspace) => workspace.id === workspace_id) ?? null;
 }
 
 export function workspaceHint(workspace: WorkspaceSnapshot): string {
@@ -95,29 +95,29 @@ export async function recallWorkspace(host: WorkspaceHost, warn: Warn): Promise<
 
 export async function rememberWorkspace(
   host: WorkspaceHost,
-  workspaceId: string,
+  workspace_id: string,
   warn: Warn,
 ): Promise<void> {
   await patchMemoryFile(
     workspaceMemoryPath(),
-    { [host.key]: workspaceId },
+    { [host.key]: workspace_id },
     warn,
     "下次连接该宿主时需要重新选择工作区",
   );
 }
 
-export async function recallSession(workspaceId: string, warn: Warn): Promise<string | null> {
-  return await readMemoryValue(sessionMemoryPath(), workspaceId, warn);
+export async function recallSession(workspace_id: string, warn: Warn): Promise<string | null> {
+  return await readMemoryValue(sessionMemoryPath(), workspace_id, warn);
 }
 
 export async function rememberSession(
-  workspaceId: string,
-  sessionId: string,
+  workspace_id: string,
+  session_id: string,
   warn: Warn,
 ): Promise<void> {
   await patchMemoryFile(
     sessionMemoryPath(),
-    { [workspaceId]: sessionId },
+    { [workspace_id]: session_id },
     warn,
     "下次在该工作区中不会续接该会话",
   );

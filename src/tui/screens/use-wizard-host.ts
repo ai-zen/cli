@@ -11,8 +11,8 @@ import type { Notice } from "./notice.js";
 interface WizardHostDeps {
   client: WizardClient;
   modules: readonly string[];
-  modelId: string;
-  workspaceId: string;
+  model_id: string;
+  workspace_id: string;
   notify: (text: string, tone?: Notice["tone"]) => void;
   hasSession: () => boolean;
   restart: () => void;
@@ -33,8 +33,8 @@ interface WizardHostState {
 export function useWizardHost({
   client,
   modules,
-  modelId,
-  workspaceId,
+  model_id,
+  workspace_id,
   notify,
   hasSession,
   restart,
@@ -58,8 +58,8 @@ export function useWizardHost({
   const readSnapshots = async () => {
     const { agents } = await client.agents.list.query();
     const servers =
-      modules.includes("mcp") && workspaceId !== ""
-        ? (await client.mcp.servers.list.query({ workspaceId })).servers
+      modules.includes("mcp") && workspace_id !== ""
+        ? (await client.mcp.servers.list.query({ workspace_id })).servers
         : [];
     const parsed = await readSettingsConfig(client);
     return { config: parsed, agents: agentListOf(agents, parsed), servers };
@@ -69,11 +69,11 @@ export function useWizardHost({
     try {
       const { workspaces } = await client.workspace.list.query();
       const perWorkspace = await Promise.all(
-        workspaces.map((workspace) => client.session.list.query({ workspaceId: workspace.id })),
+        workspaces.map((workspace) => client.session.list.query({ workspace_id: workspace.id })),
       );
       const counts: Record<string, number> = {};
       for (const session of perWorkspace.flatMap((listed) => listed.sessions)) {
-        counts[session.agentId] = (counts[session.agentId] ?? 0) + 1;
+        counts[session.agent_id] = (counts[session.agent_id] ?? 0) + 1;
       }
       return counts;
     } catch {
@@ -118,13 +118,13 @@ export function useWizardHost({
   const openKeyEditor = async (): Promise<WizardCloseResult | null> => {
     try {
       const snapshots = await readSnapshots();
-      const credential = resolveCredential(snapshots.config, modelId);
+      const credential = resolveCredential(snapshots.config, model_id);
       if (!credential) {
-        notify(t("chat.modelNoEndpoint", { id: modelId }), "error");
+        notify(t("chat.modelNoEndpoint", { id: model_id }), "error");
         return null;
       }
       return await takeover(
-        { kind: "edit", field: "apiKey", endpointId: credential.endpointId },
+        { kind: "edit", field: "api_key", endpoint_id: credential.endpoint_id },
         snapshots,
       );
     } catch (error) {

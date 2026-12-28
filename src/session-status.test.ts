@@ -17,30 +17,30 @@ const CONFIG: AppConfig = {
     {
       id: "m1",
       name: "模型一",
-      endpointId: "e1",
+      endpoint_id: "e1",
       vision: true,
-      reasoningLevels: ["low", "high"],
+      reasoning_levels: ["low", "high"],
     },
-    { id: "m2", name: "模型二", endpointId: "e1", reasoningLevels: [] },
-    { id: "m3", endpointId: "e1" },
+    { id: "m2", name: "模型二", endpoint_id: "e1", reasoning_levels: [] },
+    { id: "m3", endpoint_id: "e1" },
   ],
-  imageModels: [],
+  image_models: [],
   language: "en",
-  autoTitle: true,
-  maxToolOutput: 32768,
-  abortedStrategy: "keep",
-  defaultAgent: "default",
-  defaultModel: "m3",
-  defaultImageModel: null,
-  defaultMigrationModel: null,
-  namingModel: null,
-  viewMode: "detailed",
-  bellOnIdle: true,
+  auto_title: true,
+  max_tool_output: 32768,
+  aborted_strategy: "keep",
+  default_agent: "default",
+  default_model: "m3",
+  default_image_model: null,
+  default_migration_model: null,
+  naming_model: null,
+  view_mode: "detailed",
+  bell_on_idle: true,
 };
 
 const definitionOf = (overrides: Partial<AgentDefinition> = {}): AgentDefinition => ({
   id: "default",
-  modelId: "m2",
+  model_id: "m2",
   ...overrides,
 });
 
@@ -49,12 +49,12 @@ const sessionOf = (overrides: Partial<SessionStatusSource> = {}): SessionStatusS
   state: "idle",
   streamOf: () => NO_STREAM,
   alive: true,
-  inputPaused: false,
-  outputPaused: false,
-  modelId: null,
-  thinkingLevel: null,
-  totalTokens: 20345,
-  lastTokens: 1284,
+  input_paused: false,
+  output_paused: false,
+  model_id: null,
+  reasoning_level: null,
+  total_tokens: 20345,
+  last_tokens: 1284,
   ...overrides,
 });
 
@@ -68,9 +68,9 @@ const inputOf = (overrides: Partial<SessionStatusInput> = {}): SessionStatusInpu
 
 describe("sessionStatusOf（四样派生值）", () => {
   it("模型：行上覆盖了就看那一台，名字与「收不收图」都从配置那一行来", () => {
-    const status = sessionStatusOf(inputOf({ session: sessionOf({ modelId: "m1" }) }));
+    const status = sessionStatusOf(inputOf({ session: sessionOf({ model_id: "m1" }) }));
     expect(status.model).toEqual({
-      modelId: "m1",
+      model_id: "m1",
       name: "模型一",
       vision: true,
       source: "session",
@@ -79,7 +79,7 @@ describe("sessionStatusOf（四样派生值）", () => {
 
   it("模型：这一行没覆盖时按定义上绑的那台算 —— 名字与收不收图都跟过去，来源是 agent", () => {
     const status = sessionStatusOf(inputOf());
-    expect(status.model.modelId).toBeNull();
+    expect(status.model.model_id).toBeNull();
     expect(status.model.name).toBe("模型二");
     expect(status.model.vision).toBe(false);
     expect(status.model.source).toBe("agent");
@@ -87,30 +87,30 @@ describe("sessionStatusOf（四样派生值）", () => {
 
   it("模型：定义也没绑就落到全局默认；三处都没有就没有名字可显示（不编一个 id 冒充）", () => {
     const byDefault = sessionStatusOf(
-      inputOf({ definition: definitionOf({ modelId: undefined }) }),
+      inputOf({ definition: definitionOf({ model_id: undefined }) }),
     );
     expect(byDefault.model.name).toBe("m3");
-    expect(byDefault.model.source).toBe("session");
+    expect(byDefault.model.source).toBe("default");
 
     const nothing = sessionStatusOf(
       inputOf({
         definition: undefined,
-        config: { ...CONFIG, defaultModel: null },
-        session: sessionOf({ modelId: null }),
+        config: { ...CONFIG, default_model: null },
+        session: sessionOf({ model_id: null }),
       }),
     );
-    expect(nothing.model).toEqual({ modelId: null, name: "", vision: false, source: "session" });
+    expect(nothing.model).toEqual({ model_id: null, name: "", vision: false, source: "default" });
   });
 
   it("模型：配置里查不到那一条时，名字退到行上那个 id、且一律报「不收图」", () => {
-    const status = sessionStatusOf(inputOf({ session: sessionOf({ modelId: "没有这一台" }) }));
+    const status = sessionStatusOf(inputOf({ session: sessionOf({ model_id: "没有这一台" }) }));
     expect(status.model.name).toBe("没有这一台");
     expect(status.model.vision).toBe(false);
   });
 
   it("思考档：可选档位来自有效那台模型，选中的是行上那一格", () => {
     const manual = sessionStatusOf(
-      inputOf({ session: sessionOf({ modelId: "m1", thinkingLevel: "high" }) }),
+      inputOf({ session: sessionOf({ model_id: "m1", reasoning_level: "high" }) }),
     );
     expect(manual.thinking).toEqual({
       levels: ["low", "high"],
@@ -119,7 +119,7 @@ describe("sessionStatusOf（四样派生值）", () => {
       params: {},
     });
 
-    const following = sessionStatusOf(inputOf({ session: sessionOf({ modelId: "m1" }) }));
+    const following = sessionStatusOf(inputOf({ session: sessionOf({ model_id: "m1" }) }));
     expect(following.thinking).toEqual({
       levels: ["low", "high"],
       selected: null,
@@ -130,7 +130,7 @@ describe("sessionStatusOf（四样派生值）", () => {
 
   it("思考档：那一台模型没有档位就是「不可调」；行上写着档位而模型里没有那一档就是「自定义」", () => {
     const fixed = sessionStatusOf(
-      inputOf({ session: sessionOf({ modelId: "m2", thinkingLevel: "high" }) }),
+      inputOf({ session: sessionOf({ model_id: "m2", reasoning_level: "high" }) }),
     );
     expect(fixed.thinking).toEqual({
       levels: [],
@@ -140,7 +140,7 @@ describe("sessionStatusOf（四样派生值）", () => {
     });
 
     const custom = sessionStatusOf(
-      inputOf({ session: sessionOf({ modelId: "m1", thinkingLevel: "max" }) }),
+      inputOf({ session: sessionOf({ model_id: "m1", reasoning_level: "max" }) }),
     );
     expect(custom.thinking).toEqual({
       levels: ["low", "high"],
@@ -155,12 +155,12 @@ describe("sessionStatusOf（四样派生值）", () => {
     const status = sessionStatusOf(
       inputOf({
         session: sessionOf({
-          modelId: "m1",
-          thinkingLevel: "low",
+          model_id: "m1",
+          reasoning_level: "low",
           state: "working",
           alive: true,
-          inputPaused: false,
-          outputPaused: true,
+          input_paused: false,
+          output_paused: true,
         }),
         rate,
       }),
@@ -175,15 +175,15 @@ describe("sessionStatusOf（四样派生值）", () => {
     const gates = status.blocks.find((block) => block.id === "gates");
     expect(gates?.id === "gates" && gates.facts).toEqual({
       status: "working",
-      inputPaused: false,
-      outputPaused: true,
+      input_paused: false,
+      output_paused: true,
       alive: true,
     });
     const usage = status.blocks.find((block) => block.id === "usage");
     expect(usage?.id === "usage" && usage.facts).toEqual({
-      lastTokens: 1284,
-      totalTokens: 20345,
-      contextWindow: null,
+      last_tokens: 1284,
+      total_tokens: 20345,
+      context_window: null,
     });
     const rateBlock = status.blocks.find((block) => block.id === "rate");
     expect(rateBlock?.id === "rate" && rateBlock.facts.rate).toBe(rate);
@@ -207,14 +207,14 @@ describe("sessionStatusOf（四样派生值）", () => {
   });
 
   it("纯函数：同一个输入算两次一样，且不改入参", () => {
-    const input = inputOf({ session: sessionOf({ modelId: "m1", thinkingLevel: "low" }) });
+    const input = inputOf({ session: sessionOf({ model_id: "m1", reasoning_level: "low" }) });
     const before = JSON.stringify(input);
     expect(sessionStatusOf(input)).toEqual(sessionStatusOf(input));
     expect(JSON.stringify(input)).toBe(before);
   });
 
   it("配置换了（`/model` 之后重新读的那一份）下一次算就是新的：这一层不缓存", () => {
-    const session = sessionOf({ modelId: "m1" });
+    const session = sessionOf({ model_id: "m1" });
     const renamed = {
       ...CONFIG,
       models: CONFIG.models.map((model) =>
@@ -228,7 +228,7 @@ describe("sessionStatusOf（四样派生值）", () => {
 
 const said = (overrides: Partial<AgentNS.Message> = {}): AgentNS.Message => ({
   id: "a-1",
-  createdAt: 1,
+  created_at: 1,
   role: AgentNS.Role.Assistant,
   status: AgentNS.MessageStatus.Writing,
   content: "",
@@ -252,7 +252,7 @@ const reading = (
 ): RateReading => ({
   messages,
   state: options.state === undefined ? "working" : options.state,
-  streamOf: (messageId) => options.streams?.[messageId] ?? NO_STREAM,
+  streamOf: (message_id) => options.streams?.[message_id] ?? NO_STREAM,
 });
 
 describe("SessionRateSampler（速率那一格）", () => {

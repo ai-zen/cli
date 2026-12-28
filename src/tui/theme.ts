@@ -1,3 +1,5 @@
+import type { SessionState } from "../session.js";
+
 export const theme = {
   brand: ["#22d3ee", "#818cf8", "#f472b6"] as const,
   accent: "#a78bfa",
@@ -46,6 +48,19 @@ export function applyTerminalBackground(bg: string | undefined): void {
   const ramp = surfaceRamp(bg);
   theme.surface = ramp[2]!;
   theme.surfaceRaised = ramp[4]!;
+}
+
+export function sessionStateTone(
+  state: SessionState | null | undefined,
+  alive: boolean | null | undefined,
+  errored = false,
+): string {
+  if (alive === false) return theme.dim;
+  if (errored) return theme.error;
+  if (state === "working") return theme.running;
+  if (state === "pending") return theme.warn;
+  if (state === "idle") return theme.ok;
+  return theme.faint;
 }
 
 interface TextStyle {

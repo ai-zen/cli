@@ -23,9 +23,9 @@ function Probe({
     initialText,
     notify: (text, tone) => log.push(`${tone ?? "info"}:${text}`),
     historySource: () => entries,
-    restoreAttachments: (images, assetIds) => {
+    restoreAttachments: (images, asset_ids) => {
       for (const image of images) restored.push(image.base64);
-      for (const assetId of assetIds) restored.push(`asset:${assetId}`);
+      for (const asset_id of asset_ids) restored.push(`asset:${asset_id}`);
     },
   });
   useInput((char) => {
@@ -79,7 +79,7 @@ function Probe({
       case "z":
         return e.setInputText("zzz");
       case "m": {
-        entries.push({ text: e.input, assetIds: [] });
+        entries.push({ text: e.input, asset_ids: [] });
         e.clearDraft();
         return;
       }
@@ -234,7 +234,7 @@ describe("useInputEditing", () => {
 
   it("翻到走素材上传的那条：放回的是素材 id（不塞空壳字节）", async () => {
     const p = await probe("");
-    p.entries.push({ text: "看图", assetIds: ["a-1", "a-2"] });
+    p.entries.push({ text: "看图", asset_ids: ["a-1", "a-2"] });
 
     await p.press("p");
 

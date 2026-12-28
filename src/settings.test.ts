@@ -8,30 +8,30 @@ describe("preferencesOf：settings.get 那张表 → 十二格", () => {
   it("读得出一整份十二格：每一格取的是那一行的 value", () => {
     const rows = settingRows({
       language: "zh",
-      autoTitle: false,
-      maxToolOutput: 4096,
-      abortedStrategy: "drop",
-      defaultAgent: "writer",
-      defaultModel: "m1",
-      defaultImageModel: "img-1",
-      defaultMigrationModel: "m2",
-      namingModel: "m3",
-      viewMode: "brief",
-      bellOnIdle: false,
+      auto_title: false,
+      max_tool_output: 4096,
+      aborted_strategy: "drop",
+      default_agent: "writer",
+      default_model: "m1",
+      default_image_model: "img-1",
+      default_migration_model: "m2",
+      naming_model: "m3",
+      view_mode: "brief",
+      bell_on_idle: false,
     });
 
     expect(preferencesOf(rows)).toEqual({
       language: "zh",
-      autoTitle: false,
-      maxToolOutput: 4096,
-      abortedStrategy: "drop",
-      defaultAgent: "writer",
-      defaultModel: "m1",
-      defaultImageModel: "img-1",
-      defaultMigrationModel: "m2",
-      namingModel: "m3",
-      viewMode: "brief",
-      bellOnIdle: false,
+      auto_title: false,
+      max_tool_output: 4096,
+      aborted_strategy: "drop",
+      default_agent: "writer",
+      default_model: "m1",
+      default_image_model: "img-1",
+      default_migration_model: "m2",
+      naming_model: "m3",
+      view_mode: "brief",
+      bell_on_idle: false,
     });
   });
 
@@ -39,55 +39,78 @@ describe("preferencesOf：settings.get 那张表 → 十二格", () => {
     const rows = ROWS.map((row) => ({ ...row, default: row.key === "language" ? "zh" : false }));
 
     expect(preferencesOf(rows).language).toBe("en");
-    expect(preferencesOf(rows).autoTitle).toBe(true);
+    expect(preferencesOf(rows).auto_title).toBe(true);
   });
 
   it("五格默认项的「没指」是 null（正常状态，不是缺格）", () => {
-    const prefs = preferencesOf(settingRows({ defaultAgent: null }));
+    const prefs = preferencesOf(settingRows({ default_agent: null }));
 
-    expect(prefs.defaultModel).toBeNull();
-    expect(prefs.defaultImageModel).toBeNull();
-    expect(prefs.defaultMigrationModel).toBeNull();
-    expect(prefs.namingModel).toBeNull();
-    expect(prefs.defaultAgent).toBeNull();
+    expect(prefs.default_model).toBeNull();
+    expect(prefs.default_image_model).toBeNull();
+    expect(prefs.default_migration_model).toBeNull();
+    expect(prefs.naming_model).toBeNull();
+    expect(prefs.default_agent).toBeNull();
   });
 
   it("空串按「没指」读（与宿主那一侧同一句判据）", () => {
-    expect(preferencesOf(settingRows({ defaultModel: "" })).defaultModel).toBeNull();
+    expect(preferencesOf(settingRows({ default_model: "" })).default_model).toBeNull();
   });
 
-  it("宿主交回的表里缺了哪一格：点名是哪一格，不兜一个默认", () => {
-    const rows = settingRows().filter((row) => row.key !== "maxToolOutput");
+  it("宿主交回的表里缺了哪一格：那一格用缺省值，并点名说一句", () => {
+    const rows = settingRows().filter((row) => row.key !== "max_tool_output");
+    const warned: string[] = [];
 
-    expect(() => preferencesOf(rows)).toThrow(/maxToolOutput/);
+    const prefs = preferencesOf(rows, (line) => void warned.push(line));
+
+    expect(prefs.max_tool_output).toBe(32768);
+    expect(warned.join("\n")).toContain("max_tool_output");
   });
 
-  it("某一格的值不是它该有的那种：点名是哪一格，不当场取默认", () => {
+  it("某一格的值不是它该有的那种：缺省值顶上，点名说一句，不抛", () => {
     const wrongType = settingRows().map((row) =>
-      row.key === "autoTitle" ? { ...row, value: "true" } : row,
+      row.key === "auto_title" ? { ...row, value: "true" } : row,
     );
+    const warned: string[] = [];
 
-    expect(() => preferencesOf(wrongType)).toThrow(/autoTitle/);
+    expect(preferencesOf(wrongType, (line) => void warned.push(line)).auto_title).toBe(true);
+    expect(warned.join("\n")).toContain("auto_title");
   });
 
-  it("viewMode 那一格：旧宿主没这一行按 detailed 读；类型不对或值不在 detailed / brief 里仍点名抛", () => {
-    const oldHost = settingRows().filter((row) => row.key !== "viewMode");
-    expect(preferencesOf(oldHost).viewMode).toBe("detailed");
+  it("view_mode 那一格：缺行按 detailed；类型不对或值不在 detailed / brief 里也用 detailed，不抛", () => {
+    const oldHost = settingRows().filter((row) => row.key !== "view_mode");
+    expect(preferencesOf(oldHost).view_mode).toBe("detailed");
     const wrongType = settingRows().map((row) =>
-      row.key === "viewMode" ? { ...row, value: 1 } : row,
+      row.key === "view_mode" ? { ...row, value: 1 } : row,
     );
-    expect(() => preferencesOf(wrongType)).toThrow(/viewMode/);
-    expect(() => preferencesOf(settingRows({ viewMode: "nope" }))).toThrow(/viewMode/);
+    expect(preferencesOf(wrongType).view_mode).toBe("detailed");
+    expect(preferencesOf(settingRows({ view_mode: "nope" })).view_mode).toBe("detailed");
   });
 
-  it("bellOnIdle 那一格：旧宿主没这一行按 true 读；值不是布尔仍点名抛", () => {
-    const oldHost = settingRows().filter((row) => row.key !== "bellOnIdle");
-    expect(preferencesOf(oldHost).bellOnIdle).toBe(true);
-    expect(preferencesOf(settingRows({ bellOnIdle: false })).bellOnIdle).toBe(false);
+  it("bell_on_idle 那一格：缺行按 true；值不是布尔也按 true，不抛", () => {
+    const oldHost = settingRows().filter((row) => row.key !== "bell_on_idle");
+    expect(preferencesOf(oldHost).bell_on_idle).toBe(true);
+    expect(preferencesOf(settingRows({ bell_on_idle: false })).bell_on_idle).toBe(false);
     const wrongType = settingRows().map((row) =>
-      row.key === "bellOnIdle" ? { ...row, value: 1 } : row,
+      row.key === "bell_on_idle" ? { ...row, value: 1 } : row,
     );
-    expect(() => preferencesOf(wrongType)).toThrow(/bellOnIdle/);
+    expect(preferencesOf(wrongType).bell_on_idle).toBe(true);
+  });
+
+  it("宿主一行设置都没给（空表）：十二格全是缺省值，不抛", () => {
+    const warned: string[] = [];
+
+    const prefs = preferencesOf([], (line) => void warned.push(line));
+
+    expect(prefs).toMatchObject({
+      auto_title: true,
+      max_tool_output: 32768,
+      aborted_strategy: "keep",
+      default_agent: null,
+      default_model: null,
+      view_mode: "detailed",
+      bell_on_idle: true,
+    });
+    expect(warned.length).toBeGreaterThan(0);
   });
 });
 
@@ -100,23 +123,23 @@ describe("readConfig：三条清单各问一条、偏好问 settings.get，拼�
           list: {
             query: async () => {
               asked.push("models.endpoints.list");
-              return { endpoints: [{ id: "ep", baseUrl: "https://x.test", apiKey: "sk-1" }] };
+              return { endpoints: [{ id: "ep", base_url: "https://x.test", api_key: "sk-1" }] };
             },
           },
         },
-        textModels: {
+        text_models: {
           list: {
             query: async () => {
-              asked.push("models.textModels.list");
-              return { textModels: [{ id: "m1" }] };
+              asked.push("models.text_models.list");
+              return { text_models: [{ id: "m1" }] };
             },
           },
         },
-        imageModels: {
+        image_models: {
           list: {
             query: async () => {
-              asked.push("models.imageModels.list");
-              return { imageModels: [] };
+              asked.push("models.image_models.list");
+              return { image_models: [] };
             },
           },
         },
@@ -134,20 +157,20 @@ describe("readConfig：三条清单各问一条、偏好问 settings.get，拼�
   }
 
   it("三条清单各问一条、偏好问 settings 那条，拼出来的一份既有清单又有偏好", async () => {
-    const { client, asked } = fakeClient(settingRows({ language: "zh", defaultModel: "m1" }));
+    const { client, asked } = fakeClient(settingRows({ language: "zh", default_model: "m1" }));
 
     const config = await readConfig(client);
 
     expect(asked.sort()).toEqual([
       "models.endpoints.list",
-      "models.imageModels.list",
-      "models.textModels.list",
+      "models.image_models.list",
+      "models.text_models.list",
       "settings.get",
     ]);
     expect(config.models.map((model) => model.id)).toEqual(["m1"]);
     expect(config.endpoints.map((endpoint) => endpoint.id)).toEqual(["ep"]);
     expect(config.language).toBe("zh");
-    expect(config.defaultModel).toBe("m1");
+    expect(config.default_model).toBe("m1");
   });
 
   it("两条都失败时那一次读就失败：不交一份半份配置出去", async () => {
@@ -166,7 +189,7 @@ describe("readConfig：三条清单各问一条、偏好问 settings.get，拼�
     await expect(readConfig(failing)).rejects.toThrow(/宿主没有这一条过程/);
   });
 
-  it("清单那三条回来了、偏好那条没回来：整份读失败（不拿一份只有清单的半份顶上）", async () => {
+  it("清单那三条回来了、设置一行都没有：清单照用，偏好全是缺省（不把整份读搞失败）", async () => {
     const { client } = fakeClient();
     const half: ConfigClient = {
       ...client,
@@ -177,7 +200,11 @@ describe("readConfig：三条清单各问一条、偏好问 settings.get，拼�
       },
     };
 
-    await expect(readConfig(half)).rejects.toThrow(/language/);
+    const config = await readConfig(half);
+
+    expect(config.models.map((model) => model.id)).toEqual(["m1"]);
+    expect(config.max_tool_output).toBe(32768);
+    expect(config.view_mode).toBe("detailed");
   });
 });
 
@@ -189,7 +216,7 @@ describe("readViewMode：启动时读宿主那一格，读不到落回 detailed"
         get: {
           query: async () => {
             asked.push("settings.get");
-            return { settings: settingRows({ viewMode: "brief" }) };
+            return { settings: settingRows({ view_mode: "brief" }) };
           },
         },
       },
@@ -204,23 +231,24 @@ describe("readViewMode：启动时读宿主那一格，读不到落回 detailed"
       settings: {
         get: {
           query: async () => ({
-            settings: settingRows().filter((row) => row.key !== "viewMode"),
+            settings: settingRows().filter((row) => row.key !== "view_mode"),
           }),
         },
       },
     };
     expect(await readViewMode(oldHost, (line) => warnings.push(line))).toBe("detailed");
-    expect(warnings).toEqual([]);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain("view_mode");
 
     const badValue = {
       settings: {
         get: {
-          query: async () => ({ settings: settingRows({ viewMode: "nope" }) }),
+          query: async () => ({ settings: settingRows({ view_mode: "nope" }) }),
         },
       },
     };
     expect(await readViewMode(badValue, (line) => warnings.push(line))).toBe("detailed");
-    expect(warnings.join("\n")).toContain("viewMode");
+    expect(warnings.join("\n")).toContain("view_mode");
 
     warnings.length = 0;
     const failing = {
@@ -246,8 +274,8 @@ describe("一格的写与恢复默认（台面那一份 helper）", () => {
       value: "zh",
       default: "en",
     });
-    expect(next.find((row) => row.key === "autoTitle")).toEqual(
-      ROWS.find((row) => row.key === "autoTitle"),
+    expect(next.find((row) => row.key === "auto_title")).toEqual(
+      ROWS.find((row) => row.key === "auto_title"),
     );
   });
 

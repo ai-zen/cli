@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { render, waitUntilRenderFlush } from "../../test-support/ink.js";
 import { DEFAULT_LOCALE, setLocale } from "../../i18n/index.js";
 import { DetailOverlay, FormOverlay, PickerOverlay } from "./overlays.js";
+import { theme } from "../theme.js";
 import { until } from "../../test-support/clock.js";
 
 afterEach(() => setLocale(DEFAULT_LOCALE));
@@ -70,6 +71,27 @@ describe("PickerOverlay", () => {
     await until(() => p.picked.length > 0, "回车被结算成选中");
     expect(p.picked).toEqual(["a"]);
     p.unmount();
+  });
+
+  it("带 tone 的选项：行首画出彩色状态指示器，标题与说明照常显示", async () => {
+    const { lastFrame, unmount } = render(
+      <PickerOverlay
+        title="选一个"
+        items={[
+          { label: "第一项", value: "a", hint: "说明甲", tone: theme.running },
+          { label: "第二项", value: "b", hint: "说明乙", tone: theme.ok },
+        ]}
+        columns={80}
+        maxRows={10}
+        onPick={() => {}}
+      />,
+    );
+    await until(() => (lastFrame() ?? "").includes("说明甲"), "带状态指示器的列表画出来了");
+    const frame = lastFrame() ?? "";
+    expect(frame).toContain("▌ 第一项");
+    expect(frame).toContain("▌ 第二项");
+    expect(frame).toContain("说明乙");
+    unmount();
   });
 
   it("长标题折行：末尾那一段不被裁掉", async () => {

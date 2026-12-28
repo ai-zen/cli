@@ -196,6 +196,12 @@ describe("会话命令元数据", () => {
     expect(findCommand("delete")?.descriptionKey).toBe("cmd.delete.desc");
     expect(matchCommandHints("del")).toEqual([
       {
+        name: "delete-history",
+        aliases: [],
+        label: "/delete-history",
+        description: "清理过期的历史会话（记录、消息与素材一并删除）",
+      },
+      {
         name: "delete",
         aliases: [],
         label: "/delete",
@@ -327,15 +333,14 @@ describe("按宿主的模块快照露入口", () => {
     expect(visible).toContain("mcp");
     expect(visible).not.toContain("handoff");
     expect(visible).not.toContain("migrate");
-    expect(visible).not.toContain("upgrade");
   });
 
-  it("空快照（宿主上一颗模块都没装）：归模块的都不在，客户端自己的那几条一条都不许少", () => {
+  it("空快照（宿主上一颗模块都没装）：归模块的都不在；升级与关闭宿主不看宿主的自述", () => {
     const visible = names([]);
-    for (const name of ["mcp", "handoff", "migrate", "upgrade"]) {
+    for (const name of ["mcp", "handoff", "migrate"]) {
       expect(visible, `/${name} 归模块，宿主没装那一颗就不该露`).not.toContain(name);
     }
-    for (const name of ["help", "new", "exit", "config", "reload"]) {
+    for (const name of ["help", "new", "exit", "config", "reload", "upgrade", "shutdown"]) {
       expect(visible, `/${name} 是客户端自己的，不该跟着快照走`).toContain(name);
     }
   });

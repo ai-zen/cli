@@ -2,7 +2,7 @@ import type { AgentNS } from "@ai-zen/agents-core";
 import { t } from "../../i18n/index.js";
 
 interface ImageFacts {
-  assetId?: string;
+  asset_id?: string;
   width?: number;
   height?: number;
   name?: string;
@@ -10,7 +10,7 @@ interface ImageFacts {
 
 export type ImageSection = {
   type: string;
-  assetId?: string;
+  asset_id?: string;
   width?: number;
   height?: number;
   label?: string;
@@ -18,8 +18,8 @@ export type ImageSection = {
 
 function imageFactsOf(section: ImageSection): ImageFacts {
   const facts: ImageFacts = {};
-  const assetId = section.type === "image" ? section.assetId : undefined;
-  if (typeof assetId === "string" && assetId.length > 0) facts.assetId = assetId;
+  const asset_id = section.type === "image" ? section.asset_id : undefined;
+  if (typeof asset_id === "string" && asset_id.length > 0) facts.asset_id = asset_id;
   const width = section.width;
   const height = section.height;
   if (typeof width === "number" && typeof height === "number") {
@@ -47,7 +47,7 @@ export function imagePlaceholderLines(section: ImageSection, index: number): str
 interface OpenableImage {
   messageIndex: number;
   imageIndex: number;
-  assetId: string;
+  asset_id: string;
   facts: ImageFacts;
 }
 
@@ -60,8 +60,8 @@ export function openableImages(messages: readonly AgentNS.Message[]): OpenableIm
     for (const section of content) {
       if (section.type !== "image") continue;
       const facts = imageFactsOf(section as ImageSection);
-      if (facts.assetId !== undefined) {
-        out.push({ messageIndex, imageIndex, assetId: facts.assetId, facts });
+      if (facts.asset_id !== undefined) {
+        out.push({ messageIndex, imageIndex, asset_id: facts.asset_id, facts });
       }
       imageIndex += 1;
     }

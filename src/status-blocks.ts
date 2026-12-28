@@ -11,17 +11,17 @@ export type StatusBlock =
   | {
       id: "usage";
       facts: {
-        lastTokens: number | null;
-        totalTokens: number | null;
-        contextWindow: number | null;
+        last_tokens: number | null;
+        total_tokens: number | null;
+        context_window: number | null;
       };
     }
   | {
       id: "gates";
       facts: {
         status: AgentNS.AgentState | null;
-        inputPaused: boolean | null;
-        outputPaused: boolean | null;
+        input_paused: boolean | null;
+        output_paused: boolean | null;
         alive: boolean | null;
       };
     }
@@ -35,14 +35,14 @@ export type StatusBlock =
 export interface StatusBlockFacts {
   model: ModelState;
   thinking: ThinkingState;
-  lastTokens: number | null;
-  totalTokens: number | null;
-  contextWindow: number | null;
+  last_tokens: number | null;
+  total_tokens: number | null;
+  context_window: number | null;
   rate: RateSample | null;
   working: boolean;
   status: AgentNS.AgentState | null;
-  inputPaused: boolean | null;
-  outputPaused: boolean | null;
+  input_paused: boolean | null;
+  output_paused: boolean | null;
   alive: boolean | null;
 }
 
@@ -56,17 +56,17 @@ export function statusBlocksOf(facts: StatusBlockFacts): StatusBlock[] {
       id: "gates",
       facts: {
         status: facts.status,
-        inputPaused: facts.inputPaused,
-        outputPaused: facts.outputPaused,
+        input_paused: facts.input_paused,
+        output_paused: facts.output_paused,
         alive: facts.alive,
       },
     },
     {
       id: "usage",
       facts: {
-        lastTokens: facts.lastTokens,
-        totalTokens: facts.totalTokens,
-        contextWindow: facts.contextWindow,
+        last_tokens: facts.last_tokens,
+        total_tokens: facts.total_tokens,
+        context_window: facts.context_window,
       },
     },
     { id: "rate", facts: { rate: facts.rate, working: facts.working } },

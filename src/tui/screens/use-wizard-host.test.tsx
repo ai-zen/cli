@@ -21,18 +21,18 @@ import { until } from "../../test-support/clock.js";
 import { settingRows } from "../../test-support/settings.js";
 
 const fakeConfig = () => ({
-  endpoints: [{ id: "e1", name: "E1", baseUrl: "https://example.test/v1", apiKey: "sk-test" }],
+  endpoints: [{ id: "e1", name: "E1", base_url: "https://example.test/v1", api_key: "sk-test" }],
   models: [
     {
       id: "gpt-6",
       name: "GPT 6",
-      endpointId: "e1",
+      endpoint_id: "e1",
       family: "deepseek-chat",
-      tokenThresholds: { handoff: 1000, guard: 2000 },
+      token_thresholds: { handoff: 1000, guard: 2000 },
     },
   ],
-  imageModels: [],
-  defaultAgent: "default",
+  image_models: [],
+  default_agent: "default",
 });
 
 const fakePresets = () => ({});
@@ -42,8 +42,8 @@ const fakeDefinitions = () => [
     id: "default",
     name: "Default",
     messages: [],
-    createdAt: "2026-01-01T00:00:00.000Z",
-    updatedAt: "2026-01-01T00:00:00.000Z",
+    created_at: "2026-01-01T00:00:00.000Z",
+    updated_at: "2026-01-01T00:00:00.000Z",
   },
 ];
 
@@ -74,13 +74,13 @@ function make(path: string[]): unknown {
               const doc = (await configImpl()) as { config?: Record<string, unknown> };
               return { endpoints: doc.config?.["endpoints"] ?? [] };
             }
-            case "models.textModels.list": {
+            case "models.text_models.list": {
               const doc = (await configImpl()) as { config?: Record<string, unknown> };
-              return { textModels: doc.config?.["models"] ?? [] };
+              return { text_models: doc.config?.["models"] ?? [] };
             }
-            case "models.imageModels.list": {
+            case "models.image_models.list": {
               const doc = (await configImpl()) as { config?: Record<string, unknown> };
-              return { imageModels: doc.config?.["imageModels"] ?? [] };
+              return { image_models: doc.config?.["image_models"] ?? [] };
             }
             case "settings.get":
               return { settings: settingRows() };
@@ -114,8 +114,8 @@ function Probe({
   const w = useWizardHost({
     client: fakeClient,
     modules,
-    modelId: "gpt-6",
-    workspaceId: "ws-1",
+    model_id: "gpt-6",
+    workspace_id: "ws-1",
     notify: (text, tone) => calls.notify.push([text, tone]),
     hasSession: () => hasSession,
     restart: () => {
@@ -185,8 +185,8 @@ describe("useWizardHost", () => {
       "agents.list",
       "mcp.servers.list",
       "models.endpoints.list",
-      "models.imageModels.list",
-      "models.textModels.list",
+      "models.image_models.list",
+      "models.text_models.list",
       "session.list",
       "settings.get",
       "workspace.list",
@@ -199,7 +199,7 @@ describe("useWizardHost", () => {
     await p.press("o");
     await until(() => p.frame() === MENU, "向导接管（三份快照读齐）");
     const list = calls.methods.find((item) => item.method === "mcp.servers.list");
-    expect(list?.params).toEqual({ workspaceId: "ws-1" });
+    expect(list?.params).toEqual({ workspace_id: "ws-1" });
     p.unmount();
   });
 
@@ -234,9 +234,9 @@ describe("useWizardHost", () => {
           {
             id: "gpt-6",
             name: "GPT 6",
-            endpointId: "missing",
+            endpoint_id: "missing",
             family: "deepseek-chat",
-            tokenThresholds: { handoff: 1, guard: 2 },
+            token_thresholds: { handoff: 1, guard: 2 },
           },
         ],
         endpoints: [],
@@ -254,9 +254,9 @@ describe("useWizardHost", () => {
 
   it("打开向导时顺手数清每个助手挂着几段会话（删助手的代价要这个数）", async () => {
     sessionsImpl = async () => [
-      { agentId: "default" },
-      { agentId: "default" },
-      { agentId: "reviewer" },
+      { agent_id: "default" },
+      { agent_id: "default" },
+      { agent_id: "reviewer" },
     ];
     const p = await probe();
     await p.press("o");
@@ -289,8 +289,8 @@ describe("useWizardHost", () => {
       "agents.list",
       "mcp.servers.list",
       "models.endpoints.list",
-      "models.imageModels.list",
-      "models.textModels.list",
+      "models.image_models.list",
+      "models.text_models.list",
       "settings.get",
     ]);
     p.unmount();

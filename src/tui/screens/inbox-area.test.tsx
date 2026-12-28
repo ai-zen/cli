@@ -12,9 +12,9 @@ const lines = (frame: string) => frame.split("\n").filter((line) => line.trim().
 
 function item(preview: string, overrides: Partial<InboxItem> = {}): InboxItem {
   return {
-    messageId: `m-${preview}`,
+    message_id: `m-${preview}`,
     source: { kind: "user" },
-    createdAt: 1,
+    created_at: 1,
     priority: "high",
     preview,
     ...overrides,
@@ -107,11 +107,11 @@ describe("InboxArea：显示规则", () => {
           columns={60}
           items={[
             item("会话里排的一句", {
-              messageId: "m-session",
+              message_id: "m-session",
               source: { kind: "agent", label: "session" },
             }),
             item("长来源名的一句", {
-              messageId: "m-long",
+              message_id: "m-long",
               source: { kind: "system", label: "webhook-relay-alpha" },
             }),
           ]}

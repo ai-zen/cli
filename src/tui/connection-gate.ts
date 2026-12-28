@@ -27,11 +27,13 @@ export interface ConnectionGateDeps {
   showConnect: ShowConnectScreen;
   showHostDownload: ShowHostDownloadScreen;
   open?: (options: OpenHostOptions) => Promise<HostHandles>;
+  // 刚关掉或换掉宿主：先摆连接屏并带上这句话，不自动去拉
+  pending?: { readonly reason: string };
 }
 
 type ConnectionGateResult =
   | { readonly kind: "connected"; readonly host: HostHandles }
-  | { readonly kind: "failed"; readonly reason: string }
+  | { readonly kind: "offline"; readonly plan: ConnectPlan }
   | { readonly kind: "exited" };
 
 const RECONNECT_DELAYS_MS = [0, 500, 1_000, 2_000, 4_000] as const;
@@ -95,10 +97,13 @@ export async function settleConnection(deps: ConnectionGateDeps): Promise<Connec
   };
 
   const plan = await resolveConnectPlan(deps.env, deps.warn);
-  let reason: string | undefined;
-  const first = await attempt(plan);
-  if (first.ok) return { kind: "connected", host: first.host };
-  reason = first.reason;
+  let lastPlan: ConnectPlan = plan;
+  let reason: string | undefined = deps.pending?.reason;
+  if (deps.pending === undefined) {
+    const first = await attempt(plan);
+    if (first.ok) return { kind: "connected", host: first.host };
+    reason = first.reason;
+  }
 
   const stored = await readConnection(deps.env, deps.warn);
   while (true) {
@@ -108,10 +113,12 @@ export async function settleConnection(deps: ConnectionGateDeps): Promise<Connec
       connect: (chosen) => connect(chosen),
     });
     if (outcome.kind === "exit") return { kind: "exited" };
+    if (outcome.kind === "offline") return { kind: "offline", plan: lastPlan };
     if (outcome.kind === "connected") {
       await saveConnection(deps.env, outcome.plan, outcome.rememberToken === true, deps.warn);
       return { kind: "connected", host: outcome.host };
     }
+    lastPlan = outcome.plan;
     const attempted = await attempt(outcome.plan);
     if (attempted.ok) {
       await saveConnection(deps.env, { mode: "local" }, false, deps.warn);

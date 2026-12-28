@@ -2,11 +2,11 @@ import { factoryDocuments } from "@ai-zen/agents-sdk";
 
 const FACTORY = factoryDocuments().models;
 
-export function isCatalogEndpoint(endpointId: string | undefined): boolean {
-  if (endpointId === undefined) return false;
-  return FACTORY.endpoints.some((endpoint) => endpoint.id === endpointId);
+export function isCatalogEndpoint(endpoint_id: string | undefined): boolean {
+  if (endpoint_id === undefined) return false;
+  return FACTORY.endpoints.some((endpoint) => endpoint.id === endpoint_id);
 }
 
-export function isFactoryImageModel(modelId: string): boolean {
-  return FACTORY.imageModels.some((model) => model.id === modelId);
+export function isFactoryImageModel(model_id: string): boolean {
+  return FACTORY.image_models.some((model) => model.id === model_id);
 }

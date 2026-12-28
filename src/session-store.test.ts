@@ -13,7 +13,7 @@ const WORKSPACE = "ws-1";
 
 const userMessage = (id: string, text: string): AgentNS.Message => ({
   id,
-  createdAt: 1,
+  created_at: 1,
   role: AgentNS.Role.User,
   content: text,
   status: AgentNS.MessageStatus.Completed,
@@ -25,7 +25,7 @@ const assistantMessage = (
   overrides: Partial<AgentNS.Message> = {},
 ): AgentNS.Message => ({
   id,
-  createdAt: 2,
+  created_at: 2,
   role: AgentNS.Role.Assistant,
   content: "答案",
   status: AgentNS.MessageStatus.Completed,
@@ -35,9 +35,9 @@ const assistantMessage = (
 async function open(
   host: FakeHost,
   onUpdate: (snapshot: SessionMirrorSnapshot) => void = () => {},
-  sessionId = SESSION,
+  session_id = SESSION,
 ): Promise<ChatSession> {
-  return await ChatSession.open(host.handles, sessionId, onUpdate);
+  return await ChatSession.open(host.handles, session_id, onUpdate);
 }
 
 const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -70,7 +70,7 @@ describe("ChatSession.open：三步里的补读与那一格 `state`", () => {
     const chat = await open(host);
 
     expect(host.calls.filter((call) => call.procedure === "notice.list")).toEqual([
-      { procedure: "notice.list", verb: "query", params: { sessionId: SESSION } },
+      { procedure: "notice.list", verb: "query", params: { session_id: SESSION } },
     ]);
     expect(chat.forms.map((form) => form.id)).toEqual(["q-1"]);
     expect(chat.notices.map((notice) => notice.message)).toEqual(["这一段的事"]);
@@ -86,7 +86,7 @@ describe("ChatSession.open：三步里的补读与那一格 `state`", () => {
     });
     expect(chat.state).toBe("idle");
 
-    host.emit(SESSION, { sessionUpdate: "state_update", state: "running" });
+    host.emit(SESSION, { sessionUpdate: "state_update", state: "working" });
     expect(chat.state).toBe("working");
 
     host.emit(SESSION, { sessionUpdate: "state_update", state: "pending" });
@@ -104,16 +104,16 @@ describe("ChatSession：流上的片进镜像逐格", () => {
     const chat = await open(host);
 
     host.emit(SESSION, { sessionUpdate: "_paused", side: "output", paused: true });
-    expect(chat.outputPaused).toBe(true);
-    expect(chat.inputPaused).toBe(false);
+    expect(chat.output_paused).toBe(true);
+    expect(chat.input_paused).toBe(false);
 
     host.emit(SESSION, { sessionUpdate: "_paused", side: "input", paused: true });
-    expect(chat.inputPaused).toBe(true);
-    expect(chat.outputPaused).toBe(true);
+    expect(chat.input_paused).toBe(true);
+    expect(chat.output_paused).toBe(true);
 
     host.emit(SESSION, { sessionUpdate: "_paused", side: "output", paused: false });
-    expect(chat.inputPaused).toBe(true);
-    expect(chat.outputPaused).toBe(false);
+    expect(chat.input_paused).toBe(true);
+    expect(chat.output_paused).toBe(false);
     chat.dispose();
   });
 
@@ -128,33 +128,33 @@ describe("ChatSession：流上的片进镜像逐格", () => {
         alive: false,
         state: undefined,
         queued: 0,
-        inputPaused: undefined,
-        outputPaused: undefined,
+        input_paused: undefined,
+        output_paused: undefined,
       }),
     });
     expect(chat.alive).toBe(false);
-    expect(chat.inputPaused).toBeNull();
-    expect(chat.outputPaused).toBeNull();
+    expect(chat.input_paused).toBeNull();
+    expect(chat.output_paused).toBeNull();
 
-    host.emit(SESSION, { sessionUpdate: "_handoff", handingOff: true });
-    expect(chat.handingOff).toBe(true);
+    host.emit(SESSION, { sessionUpdate: "_handoff", handing_off: true });
+    expect(chat.handing_off).toBe(true);
     expect(typeof chat.handoffSince).toBe("number");
-    host.emit(SESSION, { sessionUpdate: "_handoff", handingOff: false });
+    host.emit(SESSION, { sessionUpdate: "_handoff", handing_off: false });
     expect(chat.handoffSince).toBeNull();
     chat.dispose();
   });
 
-  it("流收了场（host 已判死）：`status` 是 `unknown`、`alive` 是 false，而 `state` 是 `null`（不是「闲」）", async () => {
+  it("流收了场（host 已判死）：`status` 清空、`alive` 是 false，而 `state` 是 `null`（不是「闲」）", async () => {
     const host = fakeHost();
     const chat = await open(host);
-    host.emit(SESSION, { sessionUpdate: "state_update", state: "running" });
+    host.emit(SESSION, { sessionUpdate: "state_update", state: "working" });
     expect(chat.state).toBe("working");
 
     host.setGone(true);
     host.endStream(SESSION, "lost", new Error("路了"));
     await flush();
 
-    expect(chat.status).toEqual({ state: "unknown" });
+    expect(chat.status).toBeNull();
     expect(chat.alive).toBe(false);
     expect(chat.snapshot.end).toMatchObject({ kind: "lost" });
     expect(chat.state).toBeNull();
@@ -170,7 +170,7 @@ describe("ChatSession：流上的片进镜像逐格", () => {
       },
     });
     const chat = await open(host);
-    host.emit(SESSION, { sessionUpdate: "state_update", state: "running" });
+    host.emit(SESSION, { sessionUpdate: "state_update", state: "working" });
     expect(chat.state).toBe("working");
 
     openMessages = [userMessage("u-lost", "断线时漏掉的那句")];
@@ -184,7 +184,6 @@ describe("ChatSession：流上的片进镜像逐格", () => {
       4_000,
     );
     expect(chat.snapshot.end).toBeNull();
-    expect(chat.status?.state).not.toBe("unknown");
 
     host.emit(SESSION, {
       sessionUpdate: "agent_message",
@@ -204,8 +203,8 @@ describe("ChatSession：流上的片进镜像逐格", () => {
         alive: false,
         state: undefined,
         queued: 0,
-        inputPaused: undefined,
-        outputPaused: undefined,
+        input_paused: undefined,
+        output_paused: undefined,
       }),
     );
 
@@ -245,7 +244,7 @@ describe("ChatSession：流上的片进镜像逐格", () => {
     chat.dispose();
     const before = snapshots.length;
 
-    host.emit(SESSION, { sessionUpdate: "state_update", state: "running" });
+    host.emit(SESSION, { sessionUpdate: "state_update", state: "working" });
     await flush();
 
     expect(snapshots).toHaveLength(before);
@@ -261,24 +260,24 @@ describe("ChatSession.send：投一句话", () => {
     const receipt = await chat.send("你好");
 
     const push = host.calls.filter((call) => call.procedure === "session.push").at(-1);
-    expect(push?.params).toEqual({ sessionId: SESSION, content: "你好" });
-    expect(receipt.sessionId).toBe(SESSION);
-    expect(receipt.messageId).toBe(`${SESSION}-u-new`);
+    expect(push?.params).toEqual({ session_id: SESSION, content: "你好" });
+    expect(receipt.session_id).toBe(SESSION);
+    expect(receipt.message_id).toBe(`${SESSION}-u-new`);
     expect(receipt.warnings).toEqual([]);
     chat.dispose();
   });
 
-  it("`assetIds` 那一格：文字在前、素材在后，而且一张都不重传", async () => {
+  it("`asset_ids` 那一格：文字在前、素材在后，而且一张都不重传", async () => {
     const host = fakeHost();
     const chat = await open(host);
 
-    await chat.send("看这两张", { assetIds: ["a-1", "a-2"] });
+    await chat.send("看这两张", { asset_ids: ["a-1", "a-2"] });
 
     const push = host.calls.filter((call) => call.procedure === "session.push").at(-1);
     expect((push?.params as { content: unknown }).content).toEqual([
       { type: "text", text: "看这两张" },
-      { type: "image", assetId: "a-1" },
-      { type: "image", assetId: "a-2" },
+      { type: "image", asset_id: "a-1" },
+      { type: "image", asset_id: "a-2" },
     ]);
     expect(host.procedures()).not.toContain("asset.upload");
     chat.dispose();
@@ -313,7 +312,7 @@ describe("ChatSession.waitForReply：等这一句有了下文", () => {
       sessionUpdate: "agent_message",
       message: assistantMessage("a-1", { status: AgentNS.MessageStatus.Writing }),
     });
-    host.emit(SESSION, { sessionUpdate: "state_update", state: "running" });
+    host.emit(SESSION, { sessionUpdate: "state_update", state: "working" });
     await flush();
     expect(done).toBe(false);
 
@@ -346,14 +345,14 @@ describe("ChatSession.inbox：排队区那一条的预览", () => {
     host.emit(SESSION, {
       sessionUpdate: "_inbox",
       entries: [
-        { messageId: "u-1", createdAt: 5, priority: "high", content: long },
+        { message_id: "u-1", created_at: 5, priority: "high", content: long },
         {
-          messageId: "u-2",
-          createdAt: 6,
+          message_id: "u-2",
+          created_at: 6,
           priority: "low",
           content: [
             { type: "text", text: "看这个" },
-            { type: "image", assetId: "a-1" },
+            { type: "image", asset_id: "a-1" },
             { type: "file", file_id: "f-1" },
           ],
         },
@@ -377,9 +376,9 @@ describe("ChatSession：动作各自落到哪一条过程上", () => {
           ? {
               content: [
                 { type: "text", text: "看这两张" },
-                { type: "image", assetId: "a-1" },
-                { type: "image", assetId: "a-2" },
-                { type: "image", assetId: "a-1" },
+                { type: "image", asset_id: "a-1" },
+                { type: "image", asset_id: "a-2" },
+                { type: "image", asset_id: "a-1" },
               ],
               removed: 3,
             }
@@ -389,13 +388,13 @@ describe("ChatSession：动作各自落到哪一条过程上", () => {
 
     const restored = await chat.rewind("u-2");
 
-    expect(restored.assetIds).toEqual(["a-1", "a-2", "a-1"]);
+    expect(restored.asset_ids).toEqual(["a-1", "a-2"]);
     expect(restored.removed).toBe(3);
     expect(host.calls.filter((call) => call.procedure === "session.rewind")).toEqual([
       {
         procedure: "session.rewind",
         verb: "mutate",
-        params: { sessionId: SESSION, messageId: "u-2" },
+        params: { session_id: SESSION, message_id: "u-2" },
       },
     ]);
     chat.dispose();
@@ -418,7 +417,7 @@ describe("ChatSession：动作各自落到哪一条过程上", () => {
       {
         procedure: "form.answer",
         verb: "mutate",
-        params: { formId: "q-1", answer: { action: "accept", content: { mode: "self" } } },
+        params: { form_id: "q-1", answer: { action: "accept", content: { mode: "self" } } },
       },
     ]);
     expect(chat.forms).toEqual([]);
@@ -441,12 +440,12 @@ describe("ChatSession：动作各自落到哪一条过程上", () => {
     });
     expect(
       host.calls.filter((call) => call.procedure === "workspace.files").at(-1)?.params,
-    ).toEqual({ workspaceId: WORKSPACE });
+    ).toEqual({ workspace_id: WORKSPACE });
 
     await chat.listWorkspaceFiles("tui");
     expect(
       host.calls.filter((call) => call.procedure === "workspace.files").at(-1)?.params,
-    ).toEqual({ workspaceId: WORKSPACE, query: "tui" });
+    ).toEqual({ workspace_id: WORKSPACE, query: "tui" });
 
     host.emit(SESSION, { sessionUpdate: "_session", session: null });
     const before = host.calls.length;
@@ -459,7 +458,7 @@ describe("ChatSession：动作各自落到哪一条过程上", () => {
     const host = fakeHost({
       reply: (procedure) => {
         if (procedure === "handoff.start") {
-          return { session: sessionRow(SESSION, { handingOff: true }) };
+          return { session: sessionRow(SESSION, { handing_off: true }) };
         }
         if (procedure === "session.pin" || procedure === "session.setModel") {
           return { session: sessionRow(SESSION) };
@@ -471,20 +470,20 @@ describe("ChatSession：动作各自落到哪一条过程上", () => {
 
     await chat.handoffStart();
     expect(host.calls.filter((call) => call.procedure === "handoff.start").at(-1)?.params).toEqual({
-      sessionId: SESSION,
+      session_id: SESSION,
     });
 
     await chat.pin();
     expect(host.calls.filter((call) => call.procedure === "session.pin").at(-1)?.params).toEqual({
-      sessionId: SESSION,
+      session_id: SESSION,
     });
 
-    await chat.setModel({ thinkingLevel: null });
+    await chat.setModel({ reasoning_level: null });
     expect(
       host.calls.filter((call) => call.procedure === "session.setModel").at(-1)?.params,
     ).toEqual({
-      sessionId: SESSION,
-      thinkingLevel: null,
+      session_id: SESSION,
+      reasoning_level: null,
     });
     chat.dispose();
   });

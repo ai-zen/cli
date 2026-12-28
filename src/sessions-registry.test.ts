@@ -57,7 +57,7 @@ function hostOf(...ids: string[]): FakeHost {
 
 const userMessage = (id: string, text: string): AgentNS.Message => ({
   id,
-  createdAt: 1,
+  created_at: 1,
   role: AgentNS.Role.User,
   content: text,
   status: AgentNS.MessageStatus.Completed,
@@ -69,31 +69,31 @@ const assistantMessage = (
   overrides: Partial<AgentNS.Message> = {},
 ): AgentNS.Message => ({
   id,
-  createdAt: 2,
+  created_at: 2,
   role: AgentNS.Role.Assistant,
   content: "答案",
   status: AgentNS.MessageStatus.Writing,
   ...overrides,
 });
 
-function working(host: FakeHost, sessionId: string): void {
-  host.emit(sessionId, {
+function working(host: FakeHost, session_id: string): void {
+  host.emit(session_id, {
     sessionUpdate: "user_message",
-    message: userMessage(`u-${sessionId}`, "干活"),
+    message: userMessage(`u-${session_id}`, "干活"),
   });
-  host.emit(sessionId, {
+  host.emit(session_id, {
     sessionUpdate: "agent_message",
-    message: assistantMessage(`a-${sessionId}`, { content: "", reasoning: { text: "想一想" } }),
+    message: assistantMessage(`a-${session_id}`, { content: "", reasoning: { text: "想一想" } }),
   });
-  host.emit(sessionId, { sessionUpdate: "state_update", state: "running" });
+  host.emit(session_id, { sessionUpdate: "state_update", state: "working" });
 }
 
 describe("SessionRegistry：一段会话只开一次", () => {
   it("同一个 sessionId 再借一次：拿回**同一个**会话（不重开、也不丢订阅）", async () => {
     const host = hostOf();
     const registry = new SessionRegistry(host.handles, warn);
-    const first = await registry.enter({ sessionId: "sess-1" }, screen().sink);
-    const second = await registry.enter({ sessionId: "sess-1" }, screen().sink);
+    const first = await registry.enter({ session_id: "sess-1" }, screen().sink);
+    const second = await registry.enter({ session_id: "sess-1" }, screen().sink);
 
     expect(second).toBe(first);
     expect(host.calls.filter((call) => call.procedure === "session.open")).toHaveLength(1);
@@ -106,15 +106,15 @@ describe("SessionRegistry：一段会话只开一次", () => {
     const registry = new SessionRegistry(host.handles, warn);
     const oldScreen = screen();
     const newScreen = screen();
-    await registry.enter({ sessionId: "sess-1" }, oldScreen.sink);
-    await registry.enter({ sessionId: "sess-1" }, newScreen.sink);
+    await registry.enter({ session_id: "sess-1" }, oldScreen.sink);
+    await registry.enter({ session_id: "sess-1" }, newScreen.sink);
 
     registry.detach(oldScreen.sink);
     const before = newScreen.snapshots.length;
-    host.emit("sess-1", { sessionUpdate: "state_update", state: "running" });
+    host.emit("sess-1", { sessionUpdate: "state_update", state: "working" });
 
     expect(newScreen.snapshots.length).toBeGreaterThan(before);
-    expect(newScreen.last()?.status).toEqual({ state: "running" });
+    expect(newScreen.last()?.status).toEqual({ state: "working" });
     registry.disposeAll();
   });
 });
@@ -124,40 +124,59 @@ describe("SessionRegistry：切走的那一段继续跑", () => {
     const host = hostOf();
     const registry = new SessionRegistry(host.handles, warn);
     const firstScreen = screen();
-    const first = await registry.enter({ sessionId: "sess-1" }, firstScreen.sink);
+    const first = await registry.enter({ session_id: "sess-1" }, firstScreen.sink);
 
-    await registry.enter({ sessionId: "sess-2" }, screen().sink);
+    await registry.enter({ session_id: "sess-2" }, screen().sink);
     registry.detach(firstScreen.sink);
 
     working(host, "sess-1");
     expect(first.state).toBe("working");
     expect(first.messages.map((message) => message.id)).toEqual(["u-sess-1", "a-sess-1"]);
-    expect(registry.list().map((row) => row.sessionId)).toEqual(["sess-1", "sess-2"]);
+    expect(registry.list().map((row) => row.session_id)).toEqual(["sess-1", "sess-2"]);
     expect(registry.list()[0]?.state).toBe("working");
     expect(registry.list()[0]?.phaseText).toContain("思考");
+    registry.disposeAll();
+  });
+
+  it("出错透传：state_update 带 error 时清单的 errored=true，下一次正常状态更新清掉", async () => {
+    const host = hostOf();
+    const registry = new SessionRegistry(host.handles, warn);
+    await registry.enter({ session_id: "sess-1" }, screen().sink);
+    expect(registry.list()[0]?.errored).toBe(false);
+
+    host.emit("sess-1", {
+      sessionUpdate: "state_update",
+      state: "idle",
+      stopReason: "error",
+      error: { code: "upstream", message: "上游挂了" },
+    });
+    expect(registry.list()[0]?.errored).toBe(true);
+
+    host.emit("sess-1", { sessionUpdate: "state_update", state: "working" });
+    expect(registry.list()[0]?.errored).toBe(false);
     registry.disposeAll();
   });
 
   it("`/new` 的那一段：用当前这一段那个项目开，旧那一段一个字节都不动", async () => {
     const host = hostOf();
     const registry = new SessionRegistry(host.handles, warn);
-    const first = await registry.enter({ sessionId: "sess-1" }, screen().sink);
+    const first = await registry.enter({ session_id: "sess-1" }, screen().sink);
     registry.selectWorkspace("ws-other");
 
     const newId = await registry.newSegment();
 
     expect(newId).toBe("sess-new");
     const created = host.calls.filter((call) => call.procedure === "session.create").at(-1);
-    expect(created?.params).toEqual({ workspaceId: "ws-other" });
+    expect(created?.params).toEqual({ workspace_id: "ws-other" });
     expect(host.streams()).toContain("sess-new");
     expect(
       registry
         .list()
-        .map((row) => row.sessionId)
+        .map((row) => row.session_id)
         .sort(),
     ).toEqual(["sess-1", "sess-new"]);
-    expect(first.sessionId).toBe("sess-1");
-    expect(first.workspaceId).toBe(WORKSPACE);
+    expect(first.session_id).toBe("sess-1");
+    expect(first.workspace_id).toBe(WORKSPACE);
     working(host, "sess-1");
     expect(registry.list()[0]?.phaseText).toContain("思考");
     registry.disposeAll();
@@ -166,12 +185,12 @@ describe("SessionRegistry：切走的那一段继续跑", () => {
   it("`/ws` 没选过：新会话开在当前这一段那个项目里", async () => {
     const host = hostOf();
     const registry = new SessionRegistry(host.handles, warn);
-    await registry.enter({ sessionId: "sess-1" }, screen().sink);
+    await registry.enter({ session_id: "sess-1" }, screen().sink);
 
     await registry.newSegment();
 
     const created = host.calls.filter((call) => call.procedure === "session.create").at(-1);
-    expect(created?.params).toEqual({ workspaceId: WORKSPACE });
+    expect(created?.params).toEqual({ workspace_id: WORKSPACE });
     registry.disposeAll();
   });
 
@@ -188,22 +207,23 @@ describe("SessionRegistry：活跃会话清单", () => {
   it("每一行都是会话的**活值**：忙闲、死活、在忙什么、排队条数、几点开的", async () => {
     const host = hostOf();
     const registry = new SessionRegistry(host.handles, warn);
-    await registry.enter({ sessionId: "sess-1" }, screen().sink);
+    await registry.enter({ session_id: "sess-1" }, screen().sink);
 
     expect(registry.list()[0]).toEqual({
-      sessionId: "sess-1",
+      session_id: "sess-1",
       name: "第一段",
       state: "idle",
       alive: true,
+      errored: false,
       phaseText: null,
       inboxPending: 0,
-      createdAt: Date.parse("2026-01-01T00:00:00.000Z"),
+      created_at: Date.parse("2026-01-01T00:00:00.000Z"),
     } satisfies LiveSession);
 
     working(host, "sess-1");
     host.emit("sess-1", {
       sessionUpdate: "_inbox",
-      entries: [{ messageId: "u-9", createdAt: 5, priority: "high", content: "压着的" }],
+      entries: [{ message_id: "u-9", created_at: 5, priority: "high", content: "压着的" }],
     });
     expect(registry.list()[0]).toMatchObject<Partial<LiveSession>>({
       state: "working",
@@ -217,16 +237,16 @@ describe("SessionRegistry：活跃会话清单", () => {
   it("正文在流里、message.content 还空着：清单的阶段读 streamOf（不误报等待首字）", async () => {
     const host = hostOf();
     const registry = new SessionRegistry(host.handles, warn);
-    await registry.enter({ sessionId: "sess-1" }, screen().sink);
+    await registry.enter({ session_id: "sess-1" }, screen().sink);
 
     host.emit("sess-1", {
       sessionUpdate: "agent_message",
       message: assistantMessage("a-stream", { content: "" }),
     });
-    host.emit("sess-1", { sessionUpdate: "state_update", state: "running" });
+    host.emit("sess-1", { sessionUpdate: "state_update", state: "working" });
     host.emit("sess-1", {
       sessionUpdate: "agent_message_chunk",
-      messageId: "a-stream",
+      message_id: "a-stream",
       content: { type: "text", text: "正在输出" },
     });
 
@@ -234,17 +254,17 @@ describe("SessionRegistry：活跃会话清单", () => {
     registry.disposeAll();
   });
 
-  it("流收了场（`unknown`）：`state` 是 `null`，不是「闲」", async () => {
+  it("流收了场：`status` 清空、`alive` 是 false，`state` 是 `null`（不是「闲」）", async () => {
     const host = hostOf();
     const registry = new SessionRegistry(host.handles, warn);
-    const chat = await registry.enter({ sessionId: "sess-1" }, screen().sink);
-    host.emit("sess-1", { sessionUpdate: "state_update", state: "running" });
+    const chat = await registry.enter({ session_id: "sess-1" }, screen().sink);
+    host.emit("sess-1", { sessionUpdate: "state_update", state: "working" });
     expect(registry.list()[0]?.state).toBe("working");
 
     host.setGone(true);
     host.endStream("sess-1", "lost", new Error("路了"));
 
-    expect(chat.status).toEqual({ state: "unknown" });
+    expect(chat.status).toBeNull();
     expect(chat.alive).toBe(false);
     expect(registry.list()[0]).toMatchObject({ state: null, alive: false, phaseText: null });
     registry.disposeAll();
@@ -256,9 +276,9 @@ describe("SessionRegistry：后台会话的通知不抢当前屏", () => {
     const host = hostOf();
     const registry = new SessionRegistry(host.handles, warn);
     const background = screen();
-    await registry.enter({ sessionId: "sess-1" }, background.sink);
+    await registry.enter({ session_id: "sess-1" }, background.sink);
     const current = screen();
-    await registry.enter({ sessionId: "sess-2" }, current.sink);
+    await registry.enter({ session_id: "sess-2" }, current.sink);
     registry.detach(background.sink);
     const currentBefore = current.snapshots.length;
 
@@ -269,7 +289,7 @@ describe("SessionRegistry：后台会话的通知不抢当前屏", () => {
     expect(current.snapshots.length).toBe(currentBefore);
 
     const backToFirst = screen();
-    await registry.enter({ sessionId: "sess-1" }, backToFirst.sink);
+    await registry.enter({ session_id: "sess-1" }, backToFirst.sink);
     expect(backToFirst.snapshots[0]?.notices.map((notice) => notice.message)).toEqual([
       "会话一那边有话要说",
     ]);
@@ -281,16 +301,16 @@ describe("SessionRegistry：启动期先开会话（`open`），屏幕随后只�
   it("`open` 之后屏幕 `enter` 同一段：只开一次（不重开、不重订阅）", async () => {
     const host = hostOf();
     const registry = new SessionRegistry(host.handles, warn);
-    const primed = await registry.open({ sessionId: "sess-1" });
+    const primed = await registry.open({ session_id: "sess-1" });
 
     const front = screen();
-    const entered = await registry.enter({ sessionId: primed.sessionId }, front.sink);
+    const entered = await registry.enter({ session_id: primed.session_id }, front.sink);
 
     expect(entered).toBe(primed);
     expect(host.calls.filter((call) => call.procedure === "session.open")).toHaveLength(1);
     expect(host.streams()).toEqual(["sess-1"]);
     const before = front.snapshots.length;
-    host.emit("sess-1", { sessionUpdate: "state_update", state: "running" });
+    host.emit("sess-1", { sessionUpdate: "state_update", state: "working" });
     expect(front.snapshots.length).toBeGreaterThan(before);
     registry.disposeAll();
   });
@@ -300,8 +320,8 @@ describe("SessionRegistry：进程收摊", () => {
   it("每一段各松手一次（收两遍也不会重复关）", async () => {
     const host = hostOf();
     const registry = new SessionRegistry(host.handles, warn);
-    await registry.enter({ sessionId: "sess-1" }, screen().sink);
-    await registry.enter({ sessionId: "sess-2" }, screen().sink);
+    await registry.enter({ session_id: "sess-1" }, screen().sink);
+    await registry.enter({ session_id: "sess-2" }, screen().sink);
 
     registry.disposeAll();
     registry.disposeAll();
@@ -313,7 +333,7 @@ describe("SessionRegistry：进程收摊", () => {
   it("关掉之后那一段不再收片（订阅真的摘干净了）", async () => {
     const host = hostOf();
     const registry = new SessionRegistry(host.handles, warn);
-    const chat = await registry.enter({ sessionId: "sess-1" }, screen().sink);
+    const chat = await registry.enter({ session_id: "sess-1" }, screen().sink);
 
     registry.disposeAll();
     working(host, "sess-1");
@@ -327,12 +347,12 @@ describe("SessionRegistry：摘掉的那一段不再挂在登记里", () => {
   it("摘掉之后登记表里没有它，它那一条流也真的停了（片推过来一个字节都不变）", async () => {
     const host = hostOf();
     const registry = new SessionRegistry(host.handles, warn);
-    const first = await registry.enter({ sessionId: "sess-1" }, screen().sink);
-    await registry.enter({ sessionId: "sess-2" }, screen().sink);
+    const first = await registry.enter({ session_id: "sess-1" }, screen().sink);
+    await registry.enter({ session_id: "sess-2" }, screen().sink);
 
     registry.drop("sess-1");
 
-    expect(registry.list().map((row) => row.sessionId)).toEqual(["sess-2"]);
+    expect(registry.list().map((row) => row.session_id)).toEqual(["sess-2"]);
     expect(host.streams()).toEqual(["sess-2"]);
     working(host, "sess-1");
     expect(first.messages).toEqual([]);
@@ -342,7 +362,7 @@ describe("SessionRegistry：摘掉的那一段不再挂在登记里", () => {
   it("摘的是唯一的一段：登记表清空，不报错，进程收摊不会重复关它", async () => {
     const host = hostOf();
     const registry = new SessionRegistry(host.handles, warn);
-    await registry.enter({ sessionId: "sess-1" }, screen().sink);
+    await registry.enter({ session_id: "sess-1" }, screen().sink);
 
     expect(() => registry.drop("sess-1")).not.toThrow();
     expect(registry.list()).toEqual([]);
@@ -354,31 +374,31 @@ describe("SessionRegistry：摘掉的那一段不再挂在登记里", () => {
   it("那一段本来就不在本进程的登记里（别的客户端删的）：空操作，不报错", async () => {
     const host = hostOf();
     const registry = new SessionRegistry(host.handles, warn);
-    await registry.enter({ sessionId: "sess-1" }, screen().sink);
+    await registry.enter({ session_id: "sess-1" }, screen().sink);
 
     expect(() => registry.drop("sess-other")).not.toThrow();
-    expect(registry.list().map((row) => row.sessionId)).toEqual(["sess-1"]);
+    expect(registry.list().map((row) => row.session_id)).toEqual(["sess-1"]);
     registry.disposeAll();
   });
 });
 
 describe("SessionRegistry：别处删掉的那一段", () => {
-  const removed = (host: FakeHost, sessionId: string) =>
-    host.emit(sessionId, { sessionUpdate: "_session", session: null });
+  const removed = (host: FakeHost, session_id: string) =>
+    host.emit(session_id, { sessionUpdate: "_session", session: null });
 
   it("删的是**别的**那一段（后台）：只摘登记，不打扰这一屏", async () => {
     const host = hostOf();
     const registry = new SessionRegistry(host.handles, warn);
     const background = screen();
     const current = screen();
-    await registry.enter({ sessionId: "sess-2" }, background.sink);
-    await registry.enter({ sessionId: "sess-1" }, current.sink);
+    await registry.enter({ session_id: "sess-2" }, background.sink);
+    await registry.enter({ session_id: "sess-1" }, current.sink);
     registry.detach(background.sink);
     const currentBefore = current.snapshots.length;
 
     removed(host, "sess-2");
 
-    expect(registry.list().map((row) => row.sessionId)).toEqual(["sess-1"]);
+    expect(registry.list().map((row) => row.session_id)).toEqual(["sess-1"]);
     expect(host.streams()).toEqual(["sess-1"]);
     expect(current.snapshots.length).toBe(currentBefore);
     registry.disposeAll();
@@ -388,7 +408,7 @@ describe("SessionRegistry：别处删掉的那一段", () => {
     const host = hostOf();
     const registry = new SessionRegistry(host.handles, warn);
     const current = screen();
-    await registry.enter({ sessionId: "sess-1" }, current.sink);
+    await registry.enter({ session_id: "sess-1" }, current.sink);
 
     removed(host, "sess-1");
 
@@ -401,10 +421,10 @@ describe("SessionRegistry：别处删掉的那一段", () => {
   it("一次连来三条（删项目那种）：每一条都摘登记，只有看着的那一段那一屏看见「没了」", async () => {
     const host = hostOf("sess-1", "sess-2", "sess-3");
     const registry = new SessionRegistry(host.handles, warn);
-    await registry.enter({ sessionId: "sess-2" }, screen().sink);
-    await registry.enter({ sessionId: "sess-3" }, screen().sink);
+    await registry.enter({ session_id: "sess-2" }, screen().sink);
+    await registry.enter({ session_id: "sess-3" }, screen().sink);
     const watching = screen();
-    await registry.enter({ sessionId: "sess-1" }, watching.sink);
+    await registry.enter({ session_id: "sess-1" }, watching.sink);
 
     for (const id of ["sess-1", "sess-2", "sess-3"]) removed(host, id);
 
@@ -420,9 +440,9 @@ describe("SessionRegistry：接着上次那一句聊（`last-session.json`）", 
     const host = hostOf();
     const registry = new SessionRegistry(host.handles, warn);
 
-    const chat = await registry.enter({ workspaceId: WORKSPACE }, screen().sink);
+    const chat = await registry.enter({ workspace_id: WORKSPACE }, screen().sink);
 
-    expect(chat.sessionId).toBe("sess-new");
+    expect(chat.session_id).toBe("sess-new");
     expect(await recallSession(WORKSPACE, warn)).toBe("sess-new");
     registry.disposeAll();
   });
@@ -431,7 +451,7 @@ describe("SessionRegistry：接着上次那一句聊（`last-session.json`）", 
     const host = hostOf();
     const registry = new SessionRegistry(host.handles, warn);
 
-    await registry.enter({ sessionId: "sess-2" }, screen().sink);
+    await registry.enter({ session_id: "sess-2" }, screen().sink);
 
     expect(await recallSession(WORKSPACE, warn)).toBe("sess-2");
     registry.disposeAll();
@@ -442,9 +462,9 @@ describe("SessionRegistry：接着上次那一句聊（`last-session.json`）", 
     const host = hostOf();
     const registry = new SessionRegistry(host.handles, warn);
 
-    const chat = await registry.enter({ workspaceId: WORKSPACE, resume: true }, screen().sink);
+    const chat = await registry.enter({ workspace_id: WORKSPACE, resume: true }, screen().sink);
 
-    expect(chat.sessionId).toBe("sess-2");
+    expect(chat.session_id).toBe("sess-2");
     expect(host.procedures()).not.toContain("session.create");
     registry.disposeAll();
   });
@@ -454,9 +474,9 @@ describe("SessionRegistry：接着上次那一句聊（`last-session.json`）", 
     const host = hostOf();
     const registry = new SessionRegistry(host.handles, warn);
 
-    const chat = await registry.enter({ workspaceId: WORKSPACE, resume: true }, screen().sink);
+    const chat = await registry.enter({ workspace_id: WORKSPACE, resume: true }, screen().sink);
 
-    expect(chat.sessionId).toBe("sess-new");
+    expect(chat.session_id).toBe("sess-new");
     expect(host.procedures()).toContain("session.create");
     const said = warnings.join("\n");
     expect(said).toContain("无法续接上一次的会话");
@@ -470,7 +490,7 @@ describe("SessionRegistry：接着上次那一句聊（`last-session.json`）", 
     const host = hostOf();
     const registry = new SessionRegistry(host.handles, warn);
 
-    await registry.enter({ sessionId: "sess-2", remember: false }, screen().sink);
+    await registry.enter({ session_id: "sess-2", remember: false }, screen().sink);
 
     expect(await recallSession(WORKSPACE, warn)).toBeNull();
     registry.disposeAll();
@@ -494,9 +514,9 @@ describe("SessionRegistry：接着上次那一句聊（`last-session.json`）", 
     const host = hostOf();
     const registry = new SessionRegistry(host.handles, warn);
 
-    const chat = await registry.enter({ workspaceId: WORKSPACE, resume: true }, screen().sink);
+    const chat = await registry.enter({ workspace_id: WORKSPACE, resume: true }, screen().sink);
 
-    expect(chat.sessionId).toBe("sess-new");
+    expect(chat.session_id).toBe("sess-new");
     expect(warnings.join("\n")).toContain("last-session.json");
     registry.disposeAll();
   });
@@ -506,7 +526,7 @@ describe("SessionRegistry：接着上次那一句聊（`last-session.json`）", 
     const host = hostOf();
     const registry = new SessionRegistry(host.handles, warn);
 
-    await registry.enter({ workspaceId: WORKSPACE }, screen().sink);
+    await registry.enter({ workspace_id: WORKSPACE }, screen().sink);
 
     expect(await recallSession("ws-other", warn)).toBe("sess-keep");
     expect(await recallSession(WORKSPACE, warn)).toBe("sess-new");
@@ -532,12 +552,12 @@ describe("SessionRegistry：续接优先人类建的那一段（`lineage`）", (
     ]);
     const registry = new SessionRegistry(host.handles, warn);
 
-    const chat = await registry.enter({ workspaceId: WORKSPACE, resume: true }, screen().sink);
+    const chat = await registry.enter({ workspace_id: WORKSPACE, resume: true }, screen().sink);
 
-    expect(chat.sessionId).toBe("sess-root");
+    expect(chat.session_id).toBe("sess-root");
     expect(host.procedures()).not.toContain("session.create");
     expect(host.calls.find((call) => call.procedure === "session.list")?.params).toEqual({
-      workspaceId: WORKSPACE,
+      workspace_id: WORKSPACE,
     });
     expect(await recallSession(WORKSPACE, warn)).toBe("sess-root");
     expect(warnings).toEqual([]);
@@ -553,9 +573,9 @@ describe("SessionRegistry：续接优先人类建的那一段（`lineage`）", (
     ]);
     const registry = new SessionRegistry(host.handles, warn);
 
-    const chat = await registry.enter({ workspaceId: WORKSPACE, resume: true }, screen().sink);
+    const chat = await registry.enter({ workspace_id: WORKSPACE, resume: true }, screen().sink);
 
-    expect(chat.sessionId).toBe("sess-root");
+    expect(chat.session_id).toBe("sess-root");
     expect(host.procedures()).not.toContain("session.create");
     expect(await recallSession(WORKSPACE, warn)).toBe("sess-root");
     registry.disposeAll();
@@ -570,9 +590,9 @@ describe("SessionRegistry：续接优先人类建的那一段（`lineage`）", (
     ]);
     const registry = new SessionRegistry(host.handles, warn);
 
-    const chat = await registry.enter({ workspaceId: WORKSPACE, resume: true }, screen().sink);
+    const chat = await registry.enter({ workspace_id: WORKSPACE, resume: true }, screen().sink);
 
-    expect(chat.sessionId).toBe("sess-other");
+    expect(chat.session_id).toBe("sess-other");
     expect(host.procedures()).not.toContain("session.create");
     expect(await recallSession(WORKSPACE, warn)).toBe("sess-other");
     registry.disposeAll();
@@ -586,9 +606,9 @@ describe("SessionRegistry：续接优先人类建的那一段（`lineage`）", (
     ]);
     const registry = new SessionRegistry(host.handles, warn);
 
-    const chat = await registry.enter({ workspaceId: WORKSPACE, resume: true }, screen().sink);
+    const chat = await registry.enter({ workspace_id: WORKSPACE, resume: true }, screen().sink);
 
-    expect(chat.sessionId).toBe("sess-new");
+    expect(chat.session_id).toBe("sess-new");
     expect(host.procedures()).toContain("session.create");
     registry.disposeAll();
   });
@@ -602,9 +622,9 @@ describe("SessionRegistry：续接优先人类建的那一段（`lineage`）", (
     ]);
     const registry = new SessionRegistry(host.handles, warn);
 
-    const chat = await registry.enter({ workspaceId: WORKSPACE, resume: true }, screen().sink);
+    const chat = await registry.enter({ workspace_id: WORKSPACE, resume: true }, screen().sink);
 
-    expect(chat.sessionId).toBe("sess-human");
+    expect(chat.session_id).toBe("sess-human");
     expect(host.procedures()).not.toContain("session.create");
     registry.disposeAll();
   });
@@ -617,9 +637,9 @@ describe("SessionRegistry：续接优先人类建的那一段（`lineage`）", (
     ]);
     const registry = new SessionRegistry(host.handles, warn);
 
-    const chat = await registry.enter({ workspaceId: WORKSPACE, resume: true }, screen().sink);
+    const chat = await registry.enter({ workspace_id: WORKSPACE, resume: true }, screen().sink);
 
-    expect(chat.sessionId).toBe("sess-new");
+    expect(chat.session_id).toBe("sess-new");
     expect(host.procedures()).toContain("session.create");
     registry.disposeAll();
   });
@@ -629,9 +649,9 @@ describe("SessionRegistry：续接优先人类建的那一段（`lineage`）", (
     const host = hostWith([sessionRow("sess-1"), sessionRow("sess-2")]);
     const registry = new SessionRegistry(host.handles, warn);
 
-    const chat = await registry.enter({ workspaceId: WORKSPACE, resume: true }, screen().sink);
+    const chat = await registry.enter({ workspace_id: WORKSPACE, resume: true }, screen().sink);
 
-    expect(chat.sessionId).toBe("sess-new");
+    expect(chat.session_id).toBe("sess-new");
     expect(host.procedures()).toContain("session.create");
     expect(warnings.join("\n")).toContain("无法续接上一次的会话");
     registry.disposeAll();
@@ -646,9 +666,9 @@ describe("SessionRegistry：续接优先人类建的那一段（`lineage`）", (
     );
     const registry = new SessionRegistry(host.handles, warn);
 
-    const chat = await registry.enter({ workspaceId: WORKSPACE, resume: true }, screen().sink);
+    const chat = await registry.enter({ workspace_id: WORKSPACE, resume: true }, screen().sink);
 
-    expect(chat.sessionId).toBe("sess-2");
+    expect(chat.session_id).toBe("sess-2");
     expect(host.procedures()).not.toContain("session.create");
     expect(warnings.join("\n")).toContain("无法获取该工作区的会话列表");
     registry.disposeAll();
@@ -661,9 +681,9 @@ describe("SessionRegistry：续接优先人类建的那一段（`lineage`）", (
     );
     const registry = new SessionRegistry(host.handles, warn);
 
-    const chat = await registry.enter({ workspaceId: WORKSPACE, resume: true }, screen().sink);
+    const chat = await registry.enter({ workspace_id: WORKSPACE, resume: true }, screen().sink);
 
-    expect(chat.sessionId).toBe("sess-new");
+    expect(chat.session_id).toBe("sess-new");
     expect(host.procedures()).toContain("session.create");
     const said = warnings.join("\n");
     expect(said).toContain("无法获取该工作区的会话列表");
@@ -675,9 +695,9 @@ describe("SessionRegistry：续接优先人类建的那一段（`lineage`）", (
     const host = hostWith([sessionRow("sess-1")]);
     const registry = new SessionRegistry(host.handles, warn);
 
-    const chat = await registry.enter({ workspaceId: WORKSPACE, resume: true }, screen().sink);
+    const chat = await registry.enter({ workspace_id: WORKSPACE, resume: true }, screen().sink);
 
-    expect(chat.sessionId).toBe("sess-new");
+    expect(chat.session_id).toBe("sess-new");
     expect(host.procedures()).not.toContain("session.list");
     expect(host.procedures()).toContain("session.create");
     registry.disposeAll();
@@ -689,12 +709,37 @@ describe("SessionRegistry：`open` 那一手也是借一段", () => {
     const host = hostOf();
     const registry = new SessionRegistry(host.handles, warn);
 
-    const chat = await registry.open({ sessionId: "sess-1" });
+    const chat = await registry.open({ session_id: "sess-1" });
 
     expect(chat).toBeInstanceOf(ChatSession);
     expect(chat.snapshot.session?.id).toBe("sess-1");
     working(host, "sess-1");
     expect(chat.state).toBe("working");
     registry.disposeAll();
+  });
+});
+
+describe("SessionRegistry：值守跟着当前会话走", () => {
+  it("进入置为值守、切走撤销、关闭或整批收摊也撤销", async () => {
+    const host = hostOf("sess-1", "sess-2");
+    const registry = new SessionRegistry(host.handles, warn);
+    const attendCalls = () =>
+      host.calls.filter((call) => call.procedure === "session.attend").map((call) => call.params);
+
+    await registry.enter({ session_id: "sess-1" }, screen().sink);
+    await registry.enter({ session_id: "sess-2" }, screen().sink);
+    expect(attendCalls()).toEqual([
+      { session_id: "sess-1", attended: true },
+      { session_id: "sess-1", attended: false },
+      { session_id: "sess-2", attended: true },
+    ]);
+
+    registry.drop("sess-2");
+    expect(attendCalls().at(-1)).toEqual({ session_id: "sess-2", attended: false });
+
+    await registry.enter({ session_id: "sess-1" }, screen().sink);
+    expect(attendCalls().at(-1)).toEqual({ session_id: "sess-1", attended: true });
+    registry.disposeAll();
+    expect(attendCalls().at(-1)).toEqual({ session_id: "sess-1", attended: false });
   });
 });

@@ -44,6 +44,8 @@ export function spinnerGlyph(tick: number): string {
 
 export type { SelectItem } from "../commands/types.js";
 
+export const SELECT_TONE_WIDTH = 2;
+
 interface SelectListProps<T> {
   items: SelectItem<T>[];
   onSelect: (value: T) => void;
@@ -106,7 +108,14 @@ export function SelectList<T>({
   const heights = items.map((item) => (item.description ? 2 : 1));
   const totalLines = heights.reduce((sum, one) => sum + one, 0);
   const { from, to } = lineViewport(heights, safeIndex, Math.max(1, maxRows ?? totalLines));
-  const rows = alignColumns(items.slice(from, to), Math.max(8, (columns ?? 0) - 4), 2, 4);
+  const withTone = items.some((item) => item.tone !== undefined);
+  const toneWidth = withTone ? SELECT_TONE_WIDTH : 0;
+  const rows = alignColumns(
+    items.slice(from, to),
+    Math.max(8, (columns ?? 0) - 4 - toneWidth),
+    2,
+    4,
+  );
   return (
     <Box flexDirection="column">
       {items.slice(from, to).map((raw, offset) => {
@@ -126,6 +135,11 @@ export function SelectList<T>({
               <Text color={selected ? theme.brand[0] : theme.faint} wrap="truncate">
                 {marker}
               </Text>
+              {withTone ? (
+                <Text color={raw.tone} wrap="truncate">
+                  {raw.tone === undefined ? "  " : "▌ "}
+                </Text>
+              ) : null}
               <Text
                 bold={selected}
                 color={selected ? theme.highlight : theme.assistant}
@@ -142,7 +156,7 @@ export function SelectList<T>({
             </Box>
             {raw.description ? (
               <Text color={theme.dim} wrap="truncate">
-                {"  "}
+                {" ".repeat(2 + toneWidth)}
                 {raw.description}
               </Text>
             ) : null}
@@ -170,8 +184,8 @@ function formatRate(value: number): string {
 
 const INNER_SEPARATOR = " · ";
 
-export function contextPercent(tokens: number, contextWindow: number): number {
-  const percent = Math.round((tokens / contextWindow) * 100);
+export function contextPercent(tokens: number, context_window: number): number {
+  const percent = Math.round((tokens / context_window) * 100);
   return Math.max(0, Math.min(999, percent));
 }
 
@@ -206,15 +220,9 @@ function statusBlockSegments(block: StatusBlock, hint: string | undefined): Stat
       ];
     }
     case "gates": {
-      const { status, inputPaused, outputPaused, alive } = block.facts;
+      const { status, input_paused, output_paused, alive } = block.facts;
       if (status === null) return [];
-      // unknown 不是空闲：要单列一个分支，落进「其余算空闲」就是画一盏假空灯、什么都不报
-      const badge =
-        status === "working" || status === "idle"
-          ? null
-          : status === "pending"
-            ? { text: t("status.queued"), color: theme.warn }
-            : { text: t("session.notVisible"), color: theme.faint };
+      const badge = status === "pending" ? { text: t("status.queued"), color: theme.warn } : null;
       const segments: StatusSegment[] = badge === null ? [] : [badge];
       const pushGate = (text: string, color: string) => {
         if (segments.length > 0) segments.push({ text: INNER_SEPARATOR, color: theme.dim });
@@ -231,8 +239,8 @@ function statusBlockSegments(block: StatusBlock, hint: string | undefined): Stat
         );
       };
       if (alive === false) pushGate(t("status.dead"), theme.error);
-      gate(t("status.gateInput"), inputPaused);
-      gate(t("status.gateOutput"), outputPaused);
+      gate(t("status.gateInput"), input_paused);
+      gate(t("status.gateOutput"), output_paused);
       return segments;
     }
     case "usage": {
@@ -241,16 +249,16 @@ function statusBlockSegments(block: StatusBlock, hint: string | undefined): Stat
         if (segments.length > 0) segments.push({ text: INNER_SEPARATOR, color: theme.dim });
         segments.push({ text, color: theme.dim });
       };
-      const { lastTokens, totalTokens, contextWindow } = block.facts;
-      if (lastTokens != null) {
+      const { last_tokens, total_tokens, context_window } = block.facts;
+      if (last_tokens != null) {
         pushUsage(
-          contextWindow != null && contextWindow > 0
-            ? t("status.context", { n: contextPercent(lastTokens, contextWindow) })
-            : t("status.lastTokens", { n: formatTokens(lastTokens) }),
+          context_window != null && context_window > 0
+            ? t("status.context", { n: contextPercent(last_tokens, context_window) })
+            : t("status.last_tokens", { n: formatTokens(last_tokens) }),
         );
       }
-      if (totalTokens != null) {
-        pushUsage(t("status.totalTokens", { n: formatTokens(totalTokens) }));
+      if (total_tokens != null) {
+        pushUsage(t("status.total_tokens", { n: formatTokens(total_tokens) }));
       }
       return segments;
     }
@@ -471,7 +479,7 @@ export function InboxArea({
     <Box flexDirection="row" width={width} flexShrink={0}>
       <Box flexDirection="column" width={INBOX_BAR_WIDTH} flexShrink={0}>
         {shown.map((item) => (
-          <Box key={item.messageId} height={1} backgroundColor={INBOX_BAR[item.priority]} />
+          <Box key={item.message_id} height={1} backgroundColor={INBOX_BAR[item.priority]} />
         ))}
         {overflow ? <Box height={1} backgroundColor={INBOX_MORE_BAR} /> : null}
       </Box>
@@ -483,7 +491,7 @@ export function InboxArea({
         backgroundColor={theme.surfaceRaised}
       >
         {shown.map((item) => (
-          <Text key={item.messageId} wrap="truncate" dimColor={dim}>
+          <Text key={item.message_id} wrap="truncate" dimColor={dim}>
             <Text color={theme.dim} dimColor={dim}>
               {item.priority}
             </Text>

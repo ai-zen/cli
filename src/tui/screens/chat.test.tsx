@@ -22,6 +22,8 @@ import { getCommandHints } from "../../commands/registry.js";
 import type { CommandClient } from "../../commands/types.js";
 import type { ClipboardTextResult } from "../../clipboard.js";
 import { Chat, type ChatDeps, type ChatScreenProps } from "./chat.js";
+import { publishFatalNotice } from "../fatal-notices.js";
+import { offlineHost } from "../offline-host.js";
 import { cachedMessageToLines, messageToLines } from "./messages-view.js";
 import { benchClock, until as benchUntil, type BenchClock } from "../../test-support/clock.js";
 import { settingRows } from "../../test-support/settings.js";
@@ -80,19 +82,21 @@ const MODEL_NAME = "测试模型";
 
 function configDoc(overrides: Record<string, unknown> = {}) {
   return {
-    endpoints: [{ id: "ep-1", name: "端点一", baseUrl: "https://example.test/v1", apiKey: "sk-x" }],
+    endpoints: [
+      { id: "ep-1", name: "端点一", base_url: "https://example.test/v1", api_key: "sk-x" },
+    ],
     models: [
       {
         id: MODEL_ID,
         name: MODEL_NAME,
-        endpointId: "ep-1",
+        endpoint_id: "ep-1",
         family: "deepseek-chat",
-        defaultParams: {},
+        default_params: {},
       },
     ],
-    imageModels: [],
-    defaultModel: MODEL_ID,
-    defaultAgent: "default",
+    image_models: [],
+    default_model: MODEL_ID,
+    default_agent: "default",
     ...overrides,
   };
 }
@@ -102,8 +106,8 @@ function definitionDoc(id = "default") {
     id,
     name: "Default",
     messages: [],
-    createdAt: "2026-01-01T00:00:00.000Z",
-    updatedAt: "2026-01-01T00:00:00.000Z",
+    created_at: "2026-01-01T00:00:00.000Z",
+    updated_at: "2026-01-01T00:00:00.000Z",
   };
 }
 
@@ -144,7 +148,7 @@ interface Rig {
   readonly sessions: SessionRegistry;
   readonly commandApi: CommandClient;
   readonly commandCalls: CommandCall[];
-  readonly sessionId: string;
+  readonly session_id: string;
   readonly emit: (update: SessionUpdate) => void;
   readonly procedures: () => string[];
   readonly lastParams: (procedure: string) => unknown;
@@ -153,7 +157,7 @@ interface Rig {
 function makeRig(options: RigOptions = {}): Rig {
   const sessions = options.sessions ?? [sessionRow("sess-1", options.row ?? {})];
   const config = options.config ?? configDoc();
-  const settings = options.settings ?? { defaultModel: MODEL_ID, defaultAgent: "default" };
+  const settings = options.settings ?? { default_model: MODEL_ID, default_agent: "default" };
   const host = fakeHost({
     sessions,
     reply: (procedure, params) => {
@@ -162,15 +166,15 @@ function makeRig(options: RigOptions = {}): Rig {
       switch (procedure) {
         case "models.endpoints.list":
           return { endpoints: config.endpoints };
-        case "models.textModels.list":
-          return { textModels: config.models };
-        case "models.imageModels.list":
-          return { imageModels: config.imageModels };
+        case "models.text_models.list":
+          return { text_models: config.models };
+        case "models.image_models.list":
+          return { image_models: config.image_models };
         case "settings.get":
           return { settings: settingRows(settings) };
         case "agents.get":
           return {
-            agent: definitionDoc((params as { agentId?: string }).agentId ?? "default"),
+            agent: definitionDoc((params as { agent_id?: string }).agent_id ?? "default"),
           };
         case "agents.list":
           return { agents: [definitionDoc()] };
@@ -187,7 +191,7 @@ function makeRig(options: RigOptions = {}): Rig {
               sha256: "sha-new",
               mime: (params as { mime?: string }).mime ?? "image/png",
               size: 3,
-              createdAt: 1,
+              created_at: 1,
             },
           };
         default:
@@ -211,13 +215,13 @@ function makeRig(options: RigOptions = {}): Rig {
     {
       "session.list": () => ({ sessions: [] }),
       "workspace.list": () => ({ workspaces: [] }),
-      "settings.set": () => ({ setting: settingRows().find((row) => row.key === "viewMode")! }),
+      "settings.set": () => ({ setting: settingRows().find((row) => row.key === "view_mode")! }),
     },
     commandCalls,
   );
 
   const registry = new SessionRegistry(handles, () => {});
-  const sessionId = sessions[0]!.id;
+  const session_id = sessions[0]!.id;
 
   return {
     host,
@@ -225,8 +229,8 @@ function makeRig(options: RigOptions = {}): Rig {
     sessions: registry,
     commandApi,
     commandCalls,
-    sessionId,
-    emit: (update) => host.emit(sessionId, update),
+    session_id,
+    emit: (update) => host.emit(session_id, update),
     procedures: () => host.procedures(),
     lastParams: (procedure) => {
       const found = [...host.calls].reverse().find((call) => call.procedure === procedure);
@@ -258,9 +262,9 @@ function mountChat(options: MountOptions = {}) {
   } as ChatDeps;
   const view = render(
     <Chat
-      agentId="default"
-      workspaceId="ws-1"
-      sessionId={rig.sessionId}
+      agent_id="default"
+      workspace_id="ws-1"
+      session_id={rig.session_id}
       deps={deps}
       {...options.props}
     />,
@@ -276,7 +280,9 @@ const waitReady = async (lastFrame: () => string | undefined) => {
       frame.includes(t("input.hint.ready")) ||
       frame.includes(t("input.hint.working")) ||
       frame.includes(t("input.hint.paused")) ||
-      frame.includes(t("input.hint.scrolling"))
+      frame.includes(t("input.hint.scrolling")) ||
+      frame.includes(t("chat.noSession")) ||
+      frame.includes(t("host.offlineState"))
     );
   });
 };
@@ -291,6 +297,13 @@ const submit = async (
   await waitUntilRenderFlush();
   stdin.write("\r");
   await waitUntilRenderFlush();
+};
+
+const erase = async (stdin: { write: (data: string) => void }, n: number) => {
+  for (let i = 0; i < n; i += 1) {
+    stdin.write("\u007f");
+    await waitUntilRenderFlush();
+  }
 };
 
 beforeEach(() => {
@@ -315,21 +328,23 @@ describe("就绪与渲染", () => {
     unmount();
   });
 
-  it("启动期已经知道开不出来（配置残缺）：首帧就上失败屏，且不再去开一次会话", async () => {
+  it("启动期已经知道开不出来（没有可用助手）：摆成一条提示，输入行照旧在，且不再去开一次会话", async () => {
+    const rig = makeRig();
     const { lastFrame, unmount } = mountChat({
-      props: {
-        bootError: "这个助手定义没有可用的模型 —— 给它挑一个模型，或者在设置里指定一个默认模型。",
-      },
+      rig,
+      props: { bootError: "无可用助手定义，请先在配置中心新建一个" },
     });
-    await waitUntilRenderFlush();
+    await waitFor(() => (lastFrame() ?? "").includes("无法启动会话"));
     const frame = lastFrame() ?? "";
-    expect(frame).toContain("无法启动会话");
-    expect(frame).toContain("这个助手定义没有可用的模型");
-    expect(frame).toContain("按 k 打开配置中心");
+
+    expect(frame).toContain("无可用助手定义");
+    expect(frame).toContain("输入消息");
+    expect(rig.procedures()).not.toContain("session.open");
+    expect(rig.procedures()).not.toContain("session.create");
     unmount();
   });
 
-  it("宿主拒了开会话（真失败）：仍是那两行红字，提示与按键行为一致（Enter / Esc 退出）", async () => {
+  it("宿主拒了开会话（真失败）：同样只摆一句提示，面板仍在（不是死胡同）", async () => {
     const rig = makeRig({
       reply: (procedure) =>
         procedure === "session.open"
@@ -341,23 +356,57 @@ describe("就绪与渲染", () => {
     const frame = lastFrame() ?? "";
 
     expect(frame).toContain("会话「sess-1」不在库里");
-    expect(frame).toContain("Enter 或 Esc 退出");
-    expect(frame).not.toContain("Enter 返回");
+    expect(frame).toContain("输入消息");
     unmount();
   });
 
-  it("失败屏上按 k 打开配置中心（读到的是那条连接给的配置）", async () => {
+  it("没有会话时：/upgrade 与 /shutdown 仍在候选里，普通正文不会假装发出去", async () => {
     const rig = makeRig();
     const { stdin, lastFrame, unmount } = mountChat({
       rig,
       props: { bootError: "开不出来" },
     });
+    await waitFor(() => (lastFrame() ?? "").includes("无法启动会话"));
+    await waitFor(() => (lastFrame() ?? "").includes(t("chat.noSession")));
+
+    stdin.write("/up");
+    await waitFor(() => (lastFrame() ?? "").includes("/upgrade"));
+    await erase(stdin, 3);
+    stdin.write("/sh");
+    await waitFor(() => (lastFrame() ?? "").includes("/shutdown"));
+
+    await erase(stdin, 3);
+    stdin.write("你好");
     await waitUntilRenderFlush();
-    stdin.write("k");
+    stdin.write("\r");
     await waitUntilRenderFlush();
-    await waitFor(() => rig.procedures().includes("models.textModels.list"), 4000);
-    expect(rig.procedures()).toContain("agents.list");
-    expect(lastFrame() ?? "").not.toContain("无法启动会话");
+    expect(rig.procedures()).not.toContain("session.push");
+    unmount();
+  });
+
+  it("没连上宿主（offline）：界面照在，状态栏说未连接，也不去开一次会话", async () => {
+    const rig = makeRig();
+    const { stdin, lastFrame, unmount } = mountChat({
+      rig,
+      deps: { connection: offlineHost({ mode: "local" }) },
+    });
+    await waitFor(() => (lastFrame() ?? "").includes(t("host.offlineState")));
+
+    expect(lastFrame() ?? "").toContain("输入消息");
+    expect(rig.procedures()).not.toContain("session.create");
+    expect(rig.procedures()).not.toContain("session.open");
+
+    stdin.write("/up");
+    await waitFor(() => (lastFrame() ?? "").includes("/upgrade"));
+    unmount();
+  });
+
+  it("没接住的异常：摆进通知栏，界面不退出", async () => {
+    const { lastFrame, unmount } = mountChat();
+    await waitFor(() => (lastFrame() ?? "").includes("终端 AI 协作台"));
+
+    publishFatalNotice("✖ 出了点没接住的事：boom");
+    await waitFor(() => (lastFrame() ?? "").includes("没接住的事"));
     unmount();
   });
 
@@ -387,10 +436,10 @@ describe("就绪与渲染", () => {
           ? {
               session: sessionRow("sess-1"),
               messages: [
-                { id: "sys-prompt", createdAt: 1, role: AgentNS.Role.System, content: "你是助手" },
+                { id: "sys-prompt", created_at: 1, role: AgentNS.Role.System, content: "你是助手" },
                 {
                   id: "sys-memory",
-                  createdAt: 2,
+                  created_at: 2,
                   role: AgentNS.Role.System,
                   content: "记忆",
                   hidden: true,
@@ -412,7 +461,7 @@ describe("就绪与渲染", () => {
     await waitReady(lastFrame);
     rig.emit({
       sessionUpdate: "user_message",
-      message: { id: "u-hello", createdAt: 1, role: AgentNS.Role.User, content: "hello" },
+      message: { id: "u-hello", created_at: 1, role: AgentNS.Role.User, content: "hello" },
     });
     await waitFor(() => (lastFrame() ?? "").includes("hello"));
     expect(lastFrame() ?? "").not.toContain("终端 AI 协作台");
@@ -426,7 +475,7 @@ describe("就绪与渲染", () => {
   it("取不到那两样配置时说一句（不拿一个猜出来的值把状态栏填满）", async () => {
     const rig = makeRig({
       reply: (procedure) => {
-        if (procedure === "models.textModels.list") throw new Error("宿主没给配置");
+        if (procedure === "models.text_models.list") throw new Error("宿主没给配置");
         return undefined;
       },
     });
@@ -446,7 +495,7 @@ describe("投递：开闸 → 投递 → 等回话", () => {
     await submit(stdin, lastFrame, "你好");
     await waitFor(() => rig.procedures().includes("session.push"));
     expect(rig.lastParams("session.push")).toMatchObject({
-      sessionId: rig.sessionId,
+      session_id: rig.session_id,
       content: "你好",
     });
     unmount();
@@ -465,12 +514,12 @@ describe("投递：开闸 → 投递 → 等回话", () => {
 
   it("输出闸关着：先 `session.push` 再 `session.continue`（这一句与压着的那几条同一批被取走）", async () => {
     const rig = makeRig({
-      row: { outputPaused: true },
+      row: { output_paused: true },
       reply: (procedure, params) => {
         if (procedure === "session.continue") {
           return {
-            session: sessionRow((params as { sessionId: string }).sessionId, {
-              outputPaused: false,
+            session: sessionRow((params as { session_id: string }).session_id, {
+              output_paused: false,
             }),
           };
         }
@@ -488,7 +537,7 @@ describe("投递：开闸 → 投递 → 等回话", () => {
 
   it("开闸失败：这一句已经投进队列（不丢、不重投），另报「继续失败」", async () => {
     const rig = makeRig({
-      row: { outputPaused: true },
+      row: { output_paused: true },
       reply: (procedure) => {
         if (procedure === "session.continue") throw new Error("正在交接");
         return undefined;
@@ -528,7 +577,7 @@ describe("忙闲：阶段行、排队区与状态栏", () => {
     const rig = makeRig();
     const { lastFrame, unmount } = mountChat({ rig });
     await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
-    rig.emit({ sessionUpdate: "state_update", state: "running" });
+    rig.emit({ sessionUpdate: "state_update", state: "working" });
     await waitFor(() => (lastFrame() ?? "").includes("连接中"));
     const frame = lastFrame() ?? "";
     const phase = rowOf(frame, "连接中");
@@ -545,21 +594,21 @@ describe("忙闲：阶段行、排队区与状态栏", () => {
     const rig = makeRig();
     const { lastFrame, unmount } = mountChat({ rig });
     await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
-    rig.emit({ sessionUpdate: "state_update", state: "running" });
+    rig.emit({ sessionUpdate: "state_update", state: "working" });
     rig.emit({
       sessionUpdate: "_inbox",
       entries: [
         {
-          messageId: "i-1",
+          message_id: "i-1",
           source: { kind: "user" },
-          createdAt: 1,
+          created_at: 1,
           priority: "high",
           content: "还有一句",
         },
         {
-          messageId: "i-2",
+          message_id: "i-2",
           source: { kind: "user" },
-          createdAt: 2,
+          created_at: 2,
           priority: "low",
           content: "再一句",
         },
@@ -601,7 +650,7 @@ describe("忙闲：阶段行、排队区与状态栏", () => {
       sessionUpdate: "agent_message",
       message: {
         id: "a-1",
-        createdAt: 1,
+        created_at: 1,
         role: AgentNS.Role.Assistant,
         content: "答完了",
         usage: { prompt_tokens: 100, completion_tokens: 20, total_tokens: 1284 },
@@ -615,7 +664,7 @@ describe("忙闲：阶段行、排队区与状态栏", () => {
   it("模型声明了上下文窗口：用量报百分比，累计写成 K", async () => {
     const base = configDoc();
     const rig = makeRig({
-      config: { ...base, models: [{ ...base.models[0]!, contextWindow: 200_000 }] },
+      config: { ...base, models: [{ ...base.models[0]!, context_window: 200_000 }] },
     });
     const { lastFrame, unmount } = mountChat({ rig });
     await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
@@ -625,7 +674,7 @@ describe("忙闲：阶段行、排队区与状态栏", () => {
       sessionUpdate: "agent_message",
       message: {
         id: "a-1",
-        createdAt: 1,
+        created_at: 1,
         role: AgentNS.Role.Assistant,
         content: "答完了",
         usage: { prompt_tokens: 100, completion_tokens: 20, total_tokens: 1284 },
@@ -650,7 +699,7 @@ describe("忙闲：阶段行、排队区与状态栏", () => {
     const rig = makeRig();
     const { stdin, lastFrame, unmount } = mountChat({ rig });
     await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
-    rig.emit({ sessionUpdate: "state_update", state: "running" });
+    rig.emit({ sessionUpdate: "state_update", state: "working" });
     await waitFor(() => (lastFrame() ?? "").includes("连接中"));
 
     await submit(stdin, lastFrame, "先干着");
@@ -671,7 +720,7 @@ describe("忙闲：阶段行、排队区与状态栏", () => {
     const rig = makeRig();
     const { stdin, lastFrame, unmount } = mountChat({ rig });
     await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
-    rig.emit({ sessionUpdate: "state_update", state: "running" });
+    rig.emit({ sessionUpdate: "state_update", state: "working" });
     await waitUntilRenderFlush();
 
     stdin.write("/bac");
@@ -686,7 +735,7 @@ describe("忙闲：阶段行、排队区与状态栏", () => {
     const rig = makeRig();
     const { stdin, lastFrame, unmount } = mountChat({ rig });
     await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
-    rig.emit({ sessionUpdate: "state_update", state: "running" });
+    rig.emit({ sessionUpdate: "state_update", state: "working" });
     await waitUntilRenderFlush();
 
     stdin.write("/e");
@@ -697,13 +746,12 @@ describe("忙闲：阶段行、排队区与状态栏", () => {
     unmount();
   });
 
-  it("`state_update` 的 `unknown` 之后（瞧不见了）：不给这一段画一盏「空闲」灯", async () => {
+  it("流收了场：不给这一段画一盏「空闲」灯", async () => {
     const rig = makeRig();
     const { lastFrame, unmount } = mountChat({ rig });
     await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
-    rig.emit({ sessionUpdate: "state_update", state: "unknown" });
     rig.host.setGone(true);
-    rig.host.endStream(rig.sessionId, "lost", new Error("连接断了"));
+    rig.host.endStream(rig.session_id, "lost", new Error("连接断了"));
     await waitUntilRenderFlush();
     const frame = normalised(lastFrame() ?? "");
     expect(frame).not.toContain("空闲");
@@ -719,8 +767,8 @@ describe("交接期间：不发、说清楚、只留中断", () => {
     await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     stdin.write("这句先别发");
     await waitFor(() => inputLineOf(lastFrame() ?? "").includes("这句先别发"));
-    rig.emit({ sessionUpdate: "_handoff", handingOff: true });
-    await waitUntilRenderFlush();
+    rig.emit({ sessionUpdate: "_handoff", handing_off: true });
+    await waitFor(() => (lastFrame() ?? "").includes(t("phase.handoff")));
 
     stdin.write("\r");
     await waitFor(() => (lastFrame() ?? "").includes(t("notice.handoffBlocksInput")));
@@ -735,8 +783,8 @@ describe("交接期间：不发、说清楚、只留中断", () => {
     stdin.write("先写一半");
     await waitFor(() => inputLineOf(lastFrame() ?? "").includes("先写一半"));
 
-    rig.emit({ sessionUpdate: "_handoff", handingOff: true });
-    await waitUntilRenderFlush();
+    rig.emit({ sessionUpdate: "_handoff", handing_off: true });
+    await waitFor(() => (lastFrame() ?? "").includes(t("phase.handoff")));
     stdin.write("不许进来");
     await waitUntilRenderFlush();
     const frame = lastFrame() ?? "";
@@ -750,7 +798,7 @@ describe("交接期间：不发、说清楚、只留中断", () => {
     const { lastFrame, unmount } = mountChat({ rig });
     await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     rig.emit({ sessionUpdate: "state_update", state: "idle" });
-    rig.emit({ sessionUpdate: "_handoff", handingOff: true });
+    rig.emit({ sessionUpdate: "_handoff", handing_off: true });
     await waitFor(() => (lastFrame() ?? "").includes(t("phase.handoff")));
 
     const frame = lastFrame() ?? "";
@@ -765,7 +813,7 @@ describe("交接期间：不发、说清楚、只留中断", () => {
     const rig = makeRig();
     const { stdin, lastFrame, unmount } = mountChat({ rig });
     await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
-    rig.emit({ sessionUpdate: "_handoff", handingOff: true });
+    rig.emit({ sessionUpdate: "_handoff", handing_off: true });
     await waitUntilRenderFlush();
     stdin.write("\u001b");
     await waitFor(() => rig.procedures().includes("session.cancel"));
@@ -800,8 +848,8 @@ describe("命令层：接到会话那一面与宿主的过程表上", () => {
     stdin.write("\r");
     await waitFor(() => rig.procedures().includes("mcp.servers.list"), 6000);
     expect(rig.procedures()).toContain("models.endpoints.list");
-    expect(rig.procedures()).toContain("models.textModels.list");
-    expect(rig.procedures()).toContain("models.imageModels.list");
+    expect(rig.procedures()).toContain("models.text_models.list");
+    expect(rig.procedures()).toContain("models.image_models.list");
     expect(rig.procedures()).toContain("agents.list");
     unmount();
   }, 20_000);
@@ -842,7 +890,7 @@ describe("简洁 / 详细模式：/brief 在同一屏里换画法", () => {
   const msg = (): AgentNS.Message =>
     ({
       id: "a-brief",
-      createdAt: 1,
+      created_at: 1,
       role: AgentNS.Role.Assistant,
       status: AgentNS.MessageStatus.Completed,
       reasoning: { text: "先想一段\n最后一段想法" },
@@ -884,6 +932,7 @@ describe("简洁 / 详细模式：/brief 在同一屏里换画法", () => {
 
     await submit(stdin, lastFrame, "/brief");
     await waitFor(() => (lastFrame() ?? "").includes(t("msg.briefTools", { tools: 2 })));
+    await waitFor(() => (lastFrame() ?? "").includes(t("cmd.brief.brief")));
     const brief = lastFrame() ?? "";
     expect(brief).toContain(t("cmd.brief.brief"));
     expect(brief).not.toContain("先想一段");
@@ -894,7 +943,7 @@ describe("简洁 / 详细模式：/brief 在同一屏里换画法", () => {
     expect(rig.procedures().filter((name) => name === "session.open")).toHaveLength(opensBefore);
     expect(rig.procedures()).not.toContain("session.create");
     expect(rig.commandCalls.slice(commandCallsBefore)).toEqual([
-      { method: "settings.set", verb: "mutate", params: { key: "viewMode", value: "brief" } },
+      { method: "settings.set", verb: "mutate", params: { key: "view_mode", value: "brief" } },
     ]);
 
     await submit(stdin, lastFrame, "/brief");
@@ -907,11 +956,11 @@ describe("简洁 / 详细模式：/brief 在同一屏里换画法", () => {
     expect(back).not.toContain(t("msg.briefTools", { tools: 2 }));
     expect(rig.procedures().filter((name) => name === "session.open")).toHaveLength(opensBefore);
     expect(rig.commandCalls.slice(commandCallsBefore)).toEqual([
-      { method: "settings.set", verb: "mutate", params: { key: "viewMode", value: "brief" } },
+      { method: "settings.set", verb: "mutate", params: { key: "view_mode", value: "brief" } },
       {
         method: "settings.set",
         verb: "mutate",
-        params: { key: "viewMode", value: "detailed" },
+        params: { key: "view_mode", value: "detailed" },
       },
     ]);
     unmount();
@@ -980,7 +1029,7 @@ describe("通知栏", () => {
 
     stdin.write("\u0018");
     await waitFor(() => rig.procedures().includes("notice.clear"));
-    expect(rig.lastParams("notice.clear")).toEqual({ sessionId: rig.sessionId });
+    expect(rig.lastParams("notice.clear")).toEqual({ session_id: rig.session_id });
     await waitFor(() => !(lastFrame() ?? "").includes("宿主说的话"));
     expect(lastFrame() ?? "").not.toContain(t("notice.deleteAllHint"));
     unmount();
@@ -1012,7 +1061,7 @@ describe("通知栏", () => {
     await submit(stdin, lastFrame, "你好");
     await waitFor(() => rig.procedures().includes("session.push"));
     await waitFor(() => !(lastFrame() ?? "").includes("宿主说的话"));
-    expect(rig.lastParams("notice.clear")).toEqual({ sessionId: rig.sessionId });
+    expect(rig.lastParams("notice.clear")).toEqual({ session_id: rig.session_id });
     unmount();
   });
 
@@ -1071,7 +1120,7 @@ describe("表单（宿主出表 → 面板 → 作答）", () => {
   const handoffForm = (): FakeFormRow =>
     ({
       id: "q1",
-      sessionId: "sess-1",
+      session_id: "sess-1",
       message: "上下文已用 92%，要交接吗？",
       requestedSchema: {
         type: "object",
@@ -1086,7 +1135,7 @@ describe("表单（宿主出表 → 面板 → 作答）", () => {
       },
       blocking: true,
       buttons: [],
-      createdAt: 1,
+      created_at: 1,
     }) as unknown as FakeFormRow;
 
   it("一格枚举（无按钮）：按选择器画，选中一项回车就交卷", async () => {
@@ -1112,7 +1161,7 @@ describe("表单（宿主出表 → 面板 → 作答）", () => {
     stdin.write("\r");
     await waitFor(() => rig.procedures().includes("form.answer"));
     expect(rig.lastParams("form.answer")).toEqual({
-      formId: "q1",
+      form_id: "q1",
       answer: { action: "accept", content: { mode: "summary" } },
     });
     unmount();
@@ -1133,7 +1182,7 @@ describe("表单（宿主出表 → 面板 → 作答）", () => {
 
     stdin.write("\u001b");
     await waitFor(() => rig.procedures().includes("form.answer"));
-    expect(rig.lastParams("form.answer")).toEqual({ formId: "q1", answer: { action: "cancel" } });
+    expect(rig.lastParams("form.answer")).toEqual({ form_id: "q1", answer: { action: "cancel" } });
     unmount();
   });
 
@@ -1222,7 +1271,7 @@ describe("粘贴：Ctrl+V 图片优先、无图回退文本", () => {
     unmount();
   });
 
-  it("发送时把图片一并交给会话：先逐张上传，正文里带着那几个 `assetId`", async () => {
+  it("发送时把图片一并交给会话：先逐张上传，正文里带着那几个 `asset_id`", async () => {
     clipboardMock.image = oneImage;
     const rig = makeRig();
     const { stdin, lastFrame, unmount } = mountChat({ rig });
@@ -1241,7 +1290,7 @@ describe("粘贴：Ctrl+V 图片优先、无图回退文本", () => {
     expect(rig.lastParams("session.push")).toMatchObject({
       content: [
         { type: "text", text: "看图" },
-        { type: "image", assetId: "a-new" },
+        { type: "image", asset_id: "a-new" },
       ],
     });
     unmount();
@@ -1263,11 +1312,11 @@ describe("粘贴：Ctrl+V 图片优先、无图回退文本", () => {
       sessionUpdate: "user_message",
       message: {
         id: "u-1",
-        createdAt: 1,
+        created_at: 1,
         role: AgentNS.Role.User,
         content: [
           { type: "text", text: "看这张" },
-          { type: "image", assetId: "a-new" },
+          { type: "image", asset_id: "a-new" },
         ],
       },
     });
@@ -1284,7 +1333,7 @@ describe("粘贴：Ctrl+V 图片优先、无图回退文本", () => {
     expect(rig.lastParams("session.push")).toMatchObject({
       content: [
         { type: "text", text: "看这张" },
-        { type: "image", assetId: "a-new" },
+        { type: "image", asset_id: "a-new" },
       ],
     });
     unmount();
@@ -1342,8 +1391,8 @@ describe("撤回回填带图的那条", () => {
     expect(rig.lastParams("session.push")).toMatchObject({
       content: [
         { type: "text", text: "看这两张" },
-        { type: "image", assetId: "a-1" },
-        { type: "image", assetId: "a-2" },
+        { type: "image", asset_id: "a-1" },
+        { type: "image", asset_id: "a-2" },
       ],
     });
     unmount();
@@ -1367,12 +1416,12 @@ describe("撤回回填带图的那条", () => {
       sessionUpdate: "user_message",
       message: {
         id: "u-0",
-        createdAt: 1,
+        created_at: 1,
         role: AgentNS.Role.User,
         content: [
           { type: "text", text: "看这两张" },
-          { type: "image", assetId: "a-1" },
-          { type: "image", assetId: "a-2" },
+          { type: "image", asset_id: "a-1" },
+          { type: "image", asset_id: "a-2" },
         ],
       },
     });
@@ -1388,8 +1437,8 @@ describe("撤回回填带图的那条", () => {
     expect(rig.lastParams("session.push")).toMatchObject({
       content: [
         { type: "text", text: "看这两张" },
-        { type: "image", assetId: "a-1" },
-        { type: "image", assetId: "a-2" },
+        { type: "image", asset_id: "a-1" },
+        { type: "image", asset_id: "a-2" },
       ],
     });
     unmount();
@@ -1417,7 +1466,7 @@ describe("撤回回填带图的那条", () => {
 
 describe("Esc 的优先级：忙 > 闸关 > 清草稿", () => {
   it("闸关着、手上没活：`Ctrl+R` 是「继续」，草稿一句不丢", async () => {
-    const rig = makeRig({ row: { outputPaused: true } });
+    const rig = makeRig({ row: { output_paused: true } });
     const { stdin, lastFrame, unmount } = mountChat({ rig });
     await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
 
@@ -1431,7 +1480,7 @@ describe("Esc 的优先级：忙 > 闸关 > 清草稿", () => {
   });
 
   it("闸关着时 `Esc` 只做「停」那一类事：既不中断、也不开闸", async () => {
-    const rig = makeRig({ row: { outputPaused: true } });
+    const rig = makeRig({ row: { output_paused: true } });
     const { stdin, lastFrame, unmount } = mountChat({ rig });
     await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     stdin.write("\u001b");
@@ -1443,10 +1492,10 @@ describe("Esc 的优先级：忙 > 闸关 > 清草稿", () => {
   });
 
   it("闸关着但手上还有活：Esc 仍是中断（忙 > 闸关，优先级不许反）", async () => {
-    const rig = makeRig({ row: { outputPaused: true } });
+    const rig = makeRig({ row: { output_paused: true } });
     const { stdin, lastFrame, unmount } = mountChat({ rig });
     await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
-    rig.emit({ sessionUpdate: "state_update", state: "running" });
+    rig.emit({ sessionUpdate: "state_update", state: "working" });
     await waitUntilRenderFlush();
     stdin.write("\u001b");
     await waitFor(() => rig.procedures().includes("session.cancel"));
@@ -1468,11 +1517,11 @@ describe("Esc 的优先级：忙 > 闸关 > 清草稿", () => {
   });
 
   it("闸关时快捷键提示换成「Ctrl+R 继续」那一档", async () => {
-    const rig = makeRig({ row: { outputPaused: true } });
+    const rig = makeRig({ row: { output_paused: true } });
     const { lastFrame, unmount } = mountChat({ rig });
     await waitFor(() => (lastFrame() ?? "").includes(t("input.hint.paused")));
 
-    rig.emit({ sessionUpdate: "state_update", state: "running" });
+    rig.emit({ sessionUpdate: "state_update", state: "working" });
     await waitFor(() => !(lastFrame() ?? "").includes(t("input.hint.paused")));
     expect(lastFrame() ?? "").toContain(t("input.hint.working"));
     unmount();
@@ -1482,7 +1531,7 @@ describe("Esc 的优先级：忙 > 闸关 > 清草稿", () => {
     const rig = makeRig();
     const { stdin, lastFrame, unmount } = mountChat({ rig });
     await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
-    rig.emit({ sessionUpdate: "state_update", state: "running" });
+    rig.emit({ sessionUpdate: "state_update", state: "working" });
     await waitUntilRenderFlush();
     stdin.write("\u0003");
     await waitFor(() => rig.procedures().includes("session.cancel"));
@@ -1491,7 +1540,7 @@ describe("Esc 的优先级：忙 > 闸关 > 清草稿", () => {
 
   it("resume 被拒（交接期间）：如实报「继续失败」，只试一次", async () => {
     const rig = makeRig({
-      row: { outputPaused: true },
+      row: { output_paused: true },
       reply: (procedure) => {
         if (procedure === "session.continue") throw new Error("正在交接");
         return undefined;
@@ -1528,7 +1577,7 @@ describe("`@` 文件路径补全", () => {
 
   it("还没有项目：`@` 那一栏说清「尚未进入工作区」，不假装这里没有文件", async () => {
     const rig = makeRig({
-      sessions: [sessionRow("sess-1", { workspaceId: undefined as unknown as string })],
+      sessions: [sessionRow("sess-1", { workspace_id: undefined as unknown as string })],
     });
     const { stdin, lastFrame, unmount } = mountChat({ rig });
     await waitReady(lastFrame);
@@ -1618,7 +1667,7 @@ describe("输入框：历史与多行草稿", () => {
     await waitFor(() => rig.procedures().includes("session.push"));
     rig.emit({
       sessionUpdate: "user_message",
-      message: { id: "u-hello", createdAt: 1, role: AgentNS.Role.User, content: "hello" },
+      message: { id: "u-hello", created_at: 1, role: AgentNS.Role.User, content: "hello" },
     });
     await waitFor(() => (lastFrame() ?? "").includes("hello"));
 
@@ -1712,7 +1761,7 @@ describe("续接意图透传（resume）", () => {
     const rig = makeRig({
       sessions: [
         sessionRow("sess-1"),
-        sessionRow("sess-9", { workspaceId: "ws-1", name: "上次那一段" }),
+        sessionRow("sess-9", { workspace_id: "ws-1", name: "上次那一段" }),
       ],
     });
     await waitUntilRenderFlush();
@@ -1720,9 +1769,9 @@ describe("续接意图透传（resume）", () => {
     await rememberSession("ws-1", "sess-9", () => {});
     expect(await recallSession("ws-1", () => {})).toBe("sess-9");
 
-    const { unmount } = mountChat({ rig, props: { sessionId: undefined, resume: true } });
+    const { unmount } = mountChat({ rig, props: { session_id: undefined, resume: true } });
     await waitFor(() => rig.sessions.list().length === 1);
-    expect(rig.sessions.list().map((one) => one.sessionId)).toEqual(["sess-9"]);
+    expect(rig.sessions.list().map((one) => one.session_id)).toEqual(["sess-9"]);
     expect(rig.procedures()).not.toContain("session.create");
     unmount();
   });
@@ -1731,9 +1780,9 @@ describe("续接意图透传（resume）", () => {
     const rig = makeRig({ sessions: [sessionRow("sess-1")] });
     await rememberSession("ws-1", "sess-9", () => {});
 
-    const { unmount } = mountChat({ rig, props: { sessionId: undefined } });
+    const { unmount } = mountChat({ rig, props: { session_id: undefined } });
     await waitFor(() => rig.procedures().includes("session.create"));
-    expect(rig.lastParams("session.create")).toMatchObject({ workspaceId: "ws-1" });
+    expect(rig.lastParams("session.create")).toMatchObject({ workspace_id: "ws-1" });
     unmount();
   });
 });
@@ -1747,7 +1796,7 @@ describe("会话的生死不归屏幕", () => {
     unmount();
     await waitUntilRenderFlush();
     expect(rig.sessions.list()).toHaveLength(1);
-    expect(rig.host.streams()).toEqual([rig.sessionId]);
+    expect(rig.host.streams()).toEqual([rig.session_id]);
   });
 
   it("别处删掉了这一屏那一段：屏幕当场收尾（去问同项目里还有哪几段）", async () => {
@@ -1759,7 +1808,7 @@ describe("会话的生死不归屏幕", () => {
     rig.emit({ sessionUpdate: "_session", session: null });
     await waitFor(() => rig.commandCalls.some((call) => call.method === "session.list"));
     expect(rig.commandCalls.find((call) => call.method === "session.list")?.params).toEqual({
-      workspaceId: "ws-1",
+      workspace_id: "ws-1",
     });
     expect(rig.procedures().length).toBeGreaterThanOrEqual(before);
     unmount();
@@ -1769,11 +1818,11 @@ describe("会话的生死不归屏幕", () => {
 describe("图片：占位说事实，Ctrl+O 用本机默认程序打开", () => {
   const imageMessage = (extra: Record<string, unknown> = {}) => ({
     id: "u-img",
-    createdAt: 1,
+    created_at: 1,
     role: AgentNS.Role.User,
     content: [
       { type: "text" as const, text: "看这张" },
-      { type: "image" as const, assetId: "a-1", ...extra },
+      { type: "image" as const, asset_id: "a-1", ...extra },
     ],
   });
 
@@ -1790,7 +1839,7 @@ describe("图片：占位说事实，Ctrl+O 用本机默认程序打开", () => 
       message: {
         id: "u-img-2",
         role: AgentNS.Role.User,
-        content: [{ type: "image" as const, assetId: "a-2" }],
+        content: [{ type: "image" as const, asset_id: "a-2" }],
       } as AgentNS.Message,
     });
     await waitFor(() => (lastFrame() ?? "").includes("尺寸：800 × 600"));
@@ -1824,7 +1873,7 @@ describe("图片：占位说事实，Ctrl+O 用本机默认程序打开", () => 
     stdin.write("\r");
     await waitFor(() => openPath.mock.calls.length === 1);
 
-    expect(rig.lastParams("asset.get")).toEqual({ assetId: "a-1" });
+    expect(rig.lastParams("asset.get")).toEqual({ asset_id: "a-1" });
     expect(writeTempImage).toHaveBeenCalledWith("QUJD", "image/png");
     expect(openPath).toHaveBeenCalledWith("/tmp/aizen-image-1.png");
     await waitFor(() =>
@@ -1888,7 +1937,7 @@ describe("图片：占位说事实，Ctrl+O 用本机默认程序打开", () => 
     await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     rig.emit({
       sessionUpdate: "user_message",
-      message: { id: "u-plain", createdAt: 1, role: AgentNS.Role.User, content: "只有一句话" },
+      message: { id: "u-plain", created_at: 1, role: AgentNS.Role.User, content: "只有一句话" },
     });
     await waitFor(() => (lastFrame() ?? "").includes("只有一句话"));
 
@@ -1909,7 +1958,7 @@ describe("转录：滚动态与显示起点", () => {
         sessionUpdate: "user_message",
         message: {
           id: `m${i}`,
-          createdAt: i,
+          created_at: i,
           role: AgentNS.Role.User,
           content: `第 ${i} 行\n第二行 ${i}`,
         },
@@ -1943,7 +1992,7 @@ describe("转录：滚动态与显示起点", () => {
     for (let i = 0; i < 200; i += 1) {
       rig.emit({
         sessionUpdate: "user_message",
-        message: { id: `m${i}`, createdAt: i, role: AgentNS.Role.User, content: `第 ${i} 行` },
+        message: { id: `m${i}`, created_at: i, role: AgentNS.Role.User, content: `第 ${i} 行` },
       });
     }
     await waitFor(() => (lastFrame() ?? "").includes("第 199 行"));
@@ -1960,23 +2009,23 @@ describe("转录：滚动态与显示起点", () => {
     await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     rig.emit({
       sessionUpdate: "user_message",
-      message: { id: "m1", createdAt: 1, role: AgentNS.Role.User, content: "旧问题" },
+      message: { id: "m1", created_at: 1, role: AgentNS.Role.User, content: "旧问题" },
     });
     rig.emit({
       sessionUpdate: "agent_message",
-      message: { id: "m2", createdAt: 2, role: AgentNS.Role.Assistant, content: "旧答复" },
+      message: { id: "m2", created_at: 2, role: AgentNS.Role.Assistant, content: "旧答复" },
     });
     await waitFor(() => (lastFrame() ?? "").includes("旧答复"));
 
     stdin.write("\u000c");
     await waitFor(() => !(lastFrame() ?? "").includes("旧答复"));
 
-    rig.emit({ sessionUpdate: "_message_removed", messageId: "m1", removed: 2 });
+    rig.emit({ sessionUpdate: "_message_removed", message_id: "m1", removed: 2 });
     rig.emit({
       sessionUpdate: "agent_message",
       message: {
         id: "break-1",
-        createdAt: 3,
+        created_at: 3,
         role: AgentNS.Role.Assistant,
         content: "接手：见交接文档",
       },
@@ -1992,7 +2041,7 @@ describe("转录：滚动态与显示起点", () => {
     for (let i = 0; i < 30; i += 1) {
       rig.emit({
         sessionUpdate: "user_message",
-        message: { id: `m${i}`, createdAt: i, role: AgentNS.Role.User, content: `第 ${i} 行` },
+        message: { id: `m${i}`, created_at: i, role: AgentNS.Role.User, content: `第 ${i} 行` },
       });
     }
     await waitFor(() => (lastFrame() ?? "").includes("第 29 行"));
@@ -2072,7 +2121,7 @@ describe("AI 占位：发送即出现，真实消息接上", () => {
       reply: (procedure) => {
         if (procedure !== "session.push") return undefined;
         return new Promise((resolve) => {
-          releasePush = () => resolve({ sessionId: "sess-1", messageId: "sess-1-u-new" });
+          releasePush = () => resolve({ session_id: "sess-1", message_id: "sess-1-u-new" });
         });
       },
     });
@@ -2099,10 +2148,10 @@ describe("AI 占位：发送即出现，真实消息接上", () => {
     await submit(stdin, lastFrame, "你好");
     await waitFor(() => (lastFrame() ?? "").includes(connectingPhase()));
 
-    rig.emit({ sessionUpdate: "state_update", state: "running" });
+    rig.emit({ sessionUpdate: "state_update", state: "working" });
     rig.emit({
       sessionUpdate: "user_message",
-      message: { id: "u1", createdAt: 1, role: AgentNS.Role.User, content: "你好" },
+      message: { id: "u1", created_at: 1, role: AgentNS.Role.User, content: "你好" },
     });
     await waitUntilRenderFlush();
     expect(countOf(lastFrame() ?? "", t("msg.aiHeader"))).toBe(1);
@@ -2113,7 +2162,7 @@ describe("AI 占位：发送即出现，真实消息接上", () => {
       sessionUpdate: "agent_message",
       message: {
         id: "a1",
-        createdAt: 2,
+        created_at: 2,
         role: AgentNS.Role.Assistant,
         status: AgentNS.MessageStatus.Pending,
       },
@@ -2124,7 +2173,7 @@ describe("AI 占位：发送即出现，真实消息接上", () => {
     expect(countOf(frame, connectingPhase())).toBe(2);
     expect(countOf(frame, pendingPhase())).toBe(0);
 
-    rig.emit({ sessionUpdate: "_request_open", messageId: "a1" });
+    rig.emit({ sessionUpdate: "_request_open", message_id: "a1" });
     await waitFor(() => (lastFrame() ?? "").includes(pendingPhase()));
     frame = lastFrame() ?? "";
     expect(countOf(frame, t("msg.aiHeader"))).toBe(1);
@@ -2133,7 +2182,7 @@ describe("AI 占位：发送即出现，真实消息接上", () => {
 
     rig.emit({
       sessionUpdate: "agent_thought_chunk",
-      messageId: "a1",
+      message_id: "a1",
       content: { type: "text", text: "先想" },
     });
     await waitFor(() => (lastFrame() ?? "").includes("先想"));
@@ -2144,7 +2193,7 @@ describe("AI 占位：发送即出现，真实消息接上", () => {
 
     rig.emit({
       sessionUpdate: "agent_message_chunk",
-      messageId: "a1",
+      message_id: "a1",
       content: { type: "text", text: "第一句" },
     });
     await waitFor(() => (lastFrame() ?? "").includes("第一句"));
@@ -2159,7 +2208,7 @@ describe("AI 占位：发送即出现，真实消息接上", () => {
       sessionUpdate: "agent_message",
       message: {
         id: "a1",
-        createdAt: 2,
+        created_at: 2,
         role: AgentNS.Role.Assistant,
         status: AgentNS.MessageStatus.Completed,
         content: "第一句说完了",
@@ -2179,27 +2228,27 @@ describe("AI 占位：发送即出现，真实消息接上", () => {
     const rig = makeRig();
     const { stdin, lastFrame, unmount } = mountChat({ rig });
     await submit(stdin, lastFrame, "你好");
-    rig.emit({ sessionUpdate: "state_update", state: "running" });
+    rig.emit({ sessionUpdate: "state_update", state: "working" });
     rig.emit({
       sessionUpdate: "user_message",
-      message: { id: "u1", createdAt: 1, role: AgentNS.Role.User, content: "你好" },
+      message: { id: "u1", created_at: 1, role: AgentNS.Role.User, content: "你好" },
     });
     rig.emit({
       sessionUpdate: "agent_message",
       message: {
         id: "a1",
-        createdAt: 2,
+        created_at: 2,
         role: AgentNS.Role.Assistant,
         status: AgentNS.MessageStatus.Pending,
       },
     });
-    rig.emit({ sessionUpdate: "_request_open", messageId: "a1" });
+    rig.emit({ sessionUpdate: "_request_open", message_id: "a1" });
     await waitFor(() => (lastFrame() ?? "").includes(pendingPhase()));
     rig.emit({
       sessionUpdate: "agent_message",
       message: {
         id: "a1",
-        createdAt: 2,
+        created_at: 2,
         role: AgentNS.Role.Assistant,
         status: AgentNS.MessageStatus.Aborted,
       },
@@ -2207,22 +2256,22 @@ describe("AI 占位：发送即出现，真实消息接上", () => {
     rig.emit({ sessionUpdate: "state_update", state: "idle" });
     await waitFor(() => !(lastFrame() ?? "").includes(pendingPhase()));
     await submit(stdin, lastFrame, "再来");
-    rig.emit({ sessionUpdate: "state_update", state: "running" });
-    rig.emit({ sessionUpdate: "_message_removed", messageId: "a1", removed: 1 });
+    rig.emit({ sessionUpdate: "state_update", state: "working" });
+    rig.emit({ sessionUpdate: "_message_removed", message_id: "a1", removed: 1 });
     rig.emit({
       sessionUpdate: "user_message",
-      message: { id: "u2", createdAt: 3, role: AgentNS.Role.User, content: "再来" },
+      message: { id: "u2", created_at: 3, role: AgentNS.Role.User, content: "再来" },
     });
     rig.emit({
       sessionUpdate: "agent_message",
       message: {
         id: "a2",
-        createdAt: 4,
+        created_at: 4,
         role: AgentNS.Role.Assistant,
         status: AgentNS.MessageStatus.Pending,
       },
     });
-    rig.emit({ sessionUpdate: "_request_open", messageId: "a2" });
+    rig.emit({ sessionUpdate: "_request_open", message_id: "a2" });
     await waitFor(() => (lastFrame() ?? "").includes(pendingPhase()));
     const frame = lastFrame() ?? "";
     expect(countOf(frame, t("msg.aiHeader"))).toBe(1);
@@ -2256,7 +2305,7 @@ describe("AI 占位：发送即出现，真实消息接上", () => {
       reply: (procedure, params) => {
         if (procedure === "session.cancel") {
           return {
-            session: sessionRow((params as { sessionId: string }).sessionId, {
+            session: sessionRow((params as { session_id: string }).session_id, {
               state: "idle",
             }),
           };
@@ -2268,7 +2317,7 @@ describe("AI 占位：发送即出现，真实消息接上", () => {
     await waitReady(lastFrame);
     await submit(stdin, lastFrame, "停下");
     await waitFor(() => (lastFrame() ?? "").includes(connectingPhase()));
-    rig.emit({ sessionUpdate: "state_update", state: "running" });
+    rig.emit({ sessionUpdate: "state_update", state: "working" });
     await waitFor(() => (lastFrame() ?? "").includes(t("input.hint.working")));
     stdin.write("\u001b");
     await waitFor(() => rig.procedures().includes("session.cancel"));
@@ -2286,7 +2335,7 @@ describe("AI 占位：发送即出现，真实消息接上", () => {
     await waitReady(lastFrame);
     await submit(stdin, lastFrame, "交接前");
     await waitFor(() => (lastFrame() ?? "").includes(connectingPhase()));
-    rig.emit({ sessionUpdate: "_handoff", handingOff: true });
+    rig.emit({ sessionUpdate: "_handoff", handing_off: true });
     await waitFor(() => !(lastFrame() ?? "").includes(connectingPhase()));
     expect(countOf(lastFrame() ?? "", t("msg.aiHeader"))).toBe(0);
     unmount();
@@ -2296,19 +2345,19 @@ describe("AI 占位：发送即出现，真实消息接上", () => {
     const rig = makeRig();
     const { stdin, lastFrame, unmount } = mountChat({ rig });
     await waitReady(lastFrame);
-    rig.emit({ sessionUpdate: "state_update", state: "running" });
+    rig.emit({ sessionUpdate: "state_update", state: "working" });
     rig.emit({
       sessionUpdate: "agent_message",
       message: {
         id: "a1",
-        createdAt: 1,
+        created_at: 1,
         role: AgentNS.Role.Assistant,
         status: AgentNS.MessageStatus.Pending,
       },
     });
     rig.emit({
       sessionUpdate: "agent_message_chunk",
-      messageId: "a1",
+      message_id: "a1",
       content: { type: "text", text: "正在说" },
     });
     await waitFor(() => (lastFrame() ?? "").includes("正在说"));
@@ -2340,14 +2389,14 @@ describe("AI 占位：发送即出现，真实消息接上", () => {
       sessionUpdate: "agent_message",
       message: {
         id: "a-brief",
-        createdAt: 1,
+        created_at: 1,
         role: AgentNS.Role.Assistant,
         status: AgentNS.MessageStatus.Pending,
       },
     });
     rig.emit({
       sessionUpdate: "agent_message_chunk",
-      messageId: "a-brief",
+      message_id: "a-brief",
       content: { type: "text", text: "简洁回答" },
     });
     await waitFor(() => (lastFrame() ?? "").includes("简洁回答"));
@@ -2365,7 +2414,7 @@ describe("AI 占位：发送即出现，真实消息接上", () => {
     for (let i = 0; i < 40; i += 1) {
       rig.emit({
         sessionUpdate: "user_message",
-        message: { id: `h${i}`, createdAt: i, role: AgentNS.Role.User, content: `历史 ${i}` },
+        message: { id: `h${i}`, created_at: i, role: AgentNS.Role.User, content: `历史 ${i}` },
       });
     }
     await waitFor(() => (lastFrame() ?? "").includes("历史 39"));
@@ -2400,7 +2449,7 @@ describe("流式增量：正在写的那一条读增量，定稿之后读整条"
   const placeholder = (id = "a-1"): AgentNS.Message =>
     ({
       id,
-      createdAt: 1,
+      created_at: 1,
       role: AgentNS.Role.Assistant,
       status: AgentNS.MessageStatus.Pending,
     }) as AgentNS.Message;
@@ -2408,14 +2457,14 @@ describe("流式增量：正在写的那一条读增量，定稿之后读整条"
   const say = (rig: Rig, text: string, id = "a-1") =>
     rig.emit({
       sessionUpdate: "agent_message_chunk",
-      messageId: id,
+      message_id: id,
       content: { type: "text", text },
     });
 
   const think = (rig: Rig, text: string, id = "a-1") =>
     rig.emit({
       sessionUpdate: "agent_thought_chunk",
-      messageId: id,
+      message_id: id,
       content: { type: "text", text },
     });
 
@@ -2562,23 +2611,23 @@ describe("本机宿主断了：请上级重新 ensureHost 并重连", () => {
 
     await expect(waitUntilExit()).resolves.toMatchObject({
       reconnectHost: "lost",
-      sessionId: rig.sessionId,
-      viewMode: "detailed",
+      session_id: rig.session_id,
+      view_mode: "detailed",
     });
     unmount();
   });
 });
 
-describe("空闲响铃（bellOnIdle）", () => {
+describe("空闲响铃（bell_on_idle）", () => {
   const form = (): FakeFormRow =>
     ({
       id: "q1",
-      sessionId: "sess-1",
+      session_id: "sess-1",
       message: "要交接吗？",
       requestedSchema: { type: "object", properties: {} },
       blocking: true,
       buttons: [],
-      createdAt: 1,
+      created_at: 1,
     }) as unknown as FakeFormRow;
 
   function clockSkew() {
@@ -2598,14 +2647,14 @@ describe("空闲响铃（bellOnIdle）", () => {
     await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     expect(ringBell).not.toHaveBeenCalled();
 
-    rig.emit({ sessionUpdate: "state_update", state: "running" });
+    rig.emit({ sessionUpdate: "state_update", state: "working" });
     await waitFor(() => (lastFrame() ?? "").includes(t("input.hint.working")));
     clock.advance(10_000);
     rig.emit({ sessionUpdate: "state_update", state: "idle" });
     await waitFor(() => ringBell.mock.calls.length === 1);
     expect(ringBell).toHaveBeenCalledTimes(1);
 
-    rig.emit({ sessionUpdate: "state_update", state: "running" });
+    rig.emit({ sessionUpdate: "state_update", state: "working" });
     await waitFor(() => (lastFrame() ?? "").includes(t("input.hint.working")));
     clock.advance(10_000);
     rig.emit({ sessionUpdate: "state_update", state: "idle" });
@@ -2620,7 +2669,7 @@ describe("空闲响铃（bellOnIdle）", () => {
     const { stdin, lastFrame, unmount } = mountChat({ rig, deps: { ringBell } });
     await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
 
-    rig.emit({ sessionUpdate: "state_update", state: "running" });
+    rig.emit({ sessionUpdate: "state_update", state: "working" });
     await waitFor(() => (lastFrame() ?? "").includes(t("input.hint.working")));
     stdin.write("a");
     await waitUntilRenderFlush();
@@ -2631,16 +2680,16 @@ describe("空闲响铃（bellOnIdle）", () => {
     unmount();
   });
 
-  it("设置 bellOnIdle 关着：再闲也不响", async () => {
+  it("设置 bell_on_idle 关着：再闲也不响", async () => {
     const clock = clockSkew();
     const ringBell = vi.fn();
     const rig = makeRig({
-      settings: { defaultModel: MODEL_ID, defaultAgent: "default", bellOnIdle: false },
+      settings: { default_model: MODEL_ID, default_agent: "default", bell_on_idle: false },
     });
     const { lastFrame, unmount } = mountChat({ rig, deps: { ringBell } });
     await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
 
-    rig.emit({ sessionUpdate: "state_update", state: "running" });
+    rig.emit({ sessionUpdate: "state_update", state: "working" });
     await waitFor(() => (lastFrame() ?? "").includes(t("input.hint.working")));
     clock.advance(30_000);
     rig.emit({ sessionUpdate: "state_update", state: "idle" });
@@ -2657,7 +2706,7 @@ describe("空闲响铃（bellOnIdle）", () => {
     const { lastFrame, unmount } = mountChat({ rig, deps: { ringBell } });
     await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
 
-    rig.emit({ sessionUpdate: "state_update", state: "running" });
+    rig.emit({ sessionUpdate: "state_update", state: "working" });
     await waitFor(() => (lastFrame() ?? "").includes(t("input.hint.working")));
     clock.advance(10_000);
     rig.emit({ sessionUpdate: "_form", forms: [form()] });

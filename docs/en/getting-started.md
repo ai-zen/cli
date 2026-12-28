@@ -20,15 +20,16 @@ Run `ai` in any directory and follow the steps below:
 
 | Step | Screen | Action |
 |---|---|---|
-| 1 Connect to a host | Connect screen | `↑↓` to select, `Enter` to confirm, `Esc` to exit; choose Local or Remote |
+| 1 Connect to a host | Connect screen | `↑↓` to select, `Enter` to confirm, `Esc` to exit; choose "do not connect, go straight to the interface", Local or Remote |
 | 2 Prepare the host | Download progress (Local only) | The client looks up which version to download, downloads the host (slow the first time) and starts it; `Esc` or `Ctrl+C` cancels and returns to the connect screen |
 | 3 First-run setup | Setup wizard (only when the host has no usable model or key yet) | Choose a provider (or "New endpoint") and enter its API key; after saving, the primary model of that endpoint becomes the default model and you enter the chat directly |
 | 4 Enter the chat | Chat screen | Type in the input box at the bottom and press `Enter` to send |
 
-The two options of the connect screen:
+The three options of the connect screen:
 
 | Option | Description |
 |---|---|
+| Do not connect, go straight to the interface | You reach the main screen without a connection: the status line says "Not connected to a host", and the input row and commands keep working. `/upgrade` and `/shutdown` act on the local host without a live connection (they stop the process recorded in the discovery file and record the version for the next start); anything that needs the host (sessions, configuration) answers "Not connected to a host" until you connect |
 | Local | Start a host on this machine and connect to it. If the host is not yet installed, it is downloaded first; the download and startup progress is shown on screen |
 | Remote | Enter the host address and access token in turn; then choose "remember / don't remember" for the token. "Remember" writes it to `<data root>/v2/cli/connection.json` on this machine, so it is not needed again next time |
 
@@ -110,7 +111,7 @@ A host started by the client runs as a **background** process, along the same pa
 |---|---|
 | Press `Ctrl+D` twice | Exit the program; the host keeps running |
 | `/exit` (alias `/quit`) | Same as pressing `Ctrl+D` twice |
-| `/shutdown` | Shut the host down and return to the connect screen |
+| `/shutdown` | Shut the host down and return to the connect screen (it is not started again automatically; pick Local on the connect screen to start it); without a connection the local host process recorded in the discovery file is stopped |
 
 ## Exit codes
 

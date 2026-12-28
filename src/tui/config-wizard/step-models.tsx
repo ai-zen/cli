@@ -27,9 +27,9 @@ function imageKindLabel(model: ImageModelDefinition): string {
 }
 
 function backToEndpoint(model: ModelDefinition): WizardStep {
-  return model.endpointId === undefined
+  return model.endpoint_id === undefined
     ? { kind: "models" }
-    : { kind: "models-of-endpoint", endpointId: model.endpointId };
+    : { kind: "models-of-endpoint", endpoint_id: model.endpoint_id };
 }
 
 export function renderModelsStep(ctx: WizardContext): ReactNode {
@@ -52,12 +52,12 @@ export function renderModelsStep(ctx: WizardContext): ReactNode {
     rows,
     props,
   } = ctx;
-  const imageModels = config.imageModels ?? [];
+  const image_models = config.image_models ?? [];
 
   if (activeStep.kind === "models") {
     const noKey = config.models.filter((model) => !endpointKeyState(config, model).ready).length;
     const items: SelectItem<string>[] = config.endpoints.map((endpoint) => {
-      const models = config.models.filter((model) => model.endpointId === endpoint.id);
+      const models = config.models.filter((model) => model.endpoint_id === endpoint.id);
       return {
         label: endpoint.name || endpoint.id,
         value: endpoint.id,
@@ -66,7 +66,7 @@ export function renderModelsStep(ctx: WizardContext): ReactNode {
             ? t("wiz.models.endpointEmpty")
             : t("wiz.models.endpointHint", {
                 n: models.length,
-                state: endpoint.apiKey ? "" : ` · ${t("wiz.models.keyMissing")}`,
+                state: endpoint.api_key ? "" : ` · ${t("wiz.models.keyMissing")}`,
               }),
       };
     });
@@ -81,20 +81,20 @@ export function renderModelsStep(ctx: WizardContext): ReactNode {
             : t("wiz.models.subtitle", { n: config.models.length })
         }
         items={items}
-        onPick={(endpointId) => go({ kind: "models-of-endpoint", endpointId })}
+        onPick={(endpoint_id) => go({ kind: "models-of-endpoint", endpoint_id })}
         onCancel={() => go({ kind: "menu" })}
       />
     );
   }
 
   if (activeStep.kind === "models-of-endpoint") {
-    const endpoint = config.endpoints.find((item) => item.id === activeStep.endpointId);
+    const endpoint = config.endpoints.find((item) => item.id === activeStep.endpoint_id);
     if (!endpoint) {
       go({ kind: "models" });
       return null;
     }
     const name = endpoint.name || endpoint.id;
-    const models = config.models.filter((model) => model.endpointId === endpoint.id);
+    const models = config.models.filter((model) => model.endpoint_id === endpoint.id);
     const catalog = isCatalogEndpoint(endpoint.id);
     const items: SelectItem<string>[] = [
       ...(catalog
@@ -107,7 +107,7 @@ export function renderModelsStep(ctx: WizardContext): ReactNode {
         value: model.id,
         hint: t("wiz.modelItem.hint", {
           endpoint: name,
-          kind: kindLabel(isCatalogEndpoint(model.endpointId)),
+          kind: kindLabel(isCatalogEndpoint(model.endpoint_id)),
           vision: model.vision ? t("wiz.modelKind.visionSuffix") : "",
           state: endpointKeyState(config, model).ready ? "" : ` · ${t("wiz.models.keyMissing")}`,
         }),
@@ -128,8 +128,8 @@ export function renderModelsStep(ctx: WizardContext): ReactNode {
         items={items}
         onPick={(value) =>
           value === NEW_MODEL
-            ? go({ kind: "new-model", endpointId: endpoint.id })
-            : go({ kind: "model", modelId: value })
+            ? go({ kind: "new-model", endpoint_id: endpoint.id })
+            : go({ kind: "model", model_id: value })
         }
         onCancel={() => go({ kind: "models" })}
       />
@@ -137,15 +137,15 @@ export function renderModelsStep(ctx: WizardContext): ReactNode {
   }
 
   if (activeStep.kind === "model") {
-    const model = config.models.find((item) => item.id === activeStep.modelId)!;
+    const model = config.models.find((item) => item.id === activeStep.model_id)!;
     const name = model.name || model.id;
     const key = endpointKeyState(config, model);
     const remaining = config.models.filter((item) => item.id !== model.id);
-    const replacement = remaining.find((item) => item.endpointId === model.endpointId);
+    const replacement = remaining.find((item) => item.endpoint_id === model.endpoint_id);
     const defaultSlots: { label: string; value: string | null }[] = [
-      { label: t("wiz.slot.fallbackModel"), value: config.defaultModel },
-      { label: t("wiz.slot.migrationModel"), value: config.defaultMigrationModel },
-      { label: t("wiz.slot.namingModel"), value: config.namingModel },
+      { label: t("wiz.slot.fallbackModel"), value: config.default_model },
+      { label: t("wiz.slot.migrationModel"), value: config.default_migration_model },
+      { label: t("wiz.slot.naming_model"), value: config.naming_model },
     ];
     const affected = defaultSlots.filter((slot) => slot.value === model.id);
     const deleteCost = [
@@ -159,7 +159,7 @@ export function renderModelsStep(ctx: WizardContext): ReactNode {
       ),
       ...(affected.length === 0 ? [t("wiz.models.deleteCostNone")] : []),
     ];
-    const catalogModel = isCatalogEndpoint(model.endpointId);
+    const catalogModel = isCatalogEndpoint(model.endpoint_id);
     const actions: DetailAction[] = [
       ...(catalogModel
         ? []
@@ -188,14 +188,14 @@ export function renderModelsStep(ctx: WizardContext): ReactNode {
         details={[
           t("wiz.models.detailLine", {
             id: model.id,
-            kind: kindLabel(isCatalogEndpoint(model.endpointId)),
+            kind: kindLabel(isCatalogEndpoint(model.endpoint_id)),
           }),
           ...(catalogModel ? [t("wiz.models.detailCatalogNote")] : []),
           ...(key.ready
             ? []
             : [
                 t("wiz.model.endpointNoKey", {
-                  endpoint: key.endpointName ?? model.endpointId ?? t("common.unsetPlain"),
+                  endpoint: key.endpointName ?? model.endpoint_id ?? t("common.unsetPlain"),
                 }),
               ]),
           t("wiz.detail.moveHint"),
@@ -211,19 +211,19 @@ export function renderModelsStep(ctx: WizardContext): ReactNode {
   if (activeStep.kind === "image-models") {
     const items: SelectItem<string>[] = [
       {
-        label: t("wiz.imageModels.newItem"),
+        label: t("wiz.image_models.newItem"),
         value: NEW_IMAGE_MODEL,
         hint: t("wiz.models.newItemHint"),
       },
-      ...imageModels.map((model) => ({
+      ...image_models.map((model) => ({
         label: model.name || model.id,
         value: model.id,
         hint: t("wiz.modelItem.hint", {
           endpoint:
-            findEndpoint(config, model.endpointId)?.name ??
-            model.endpointId ??
+            findEndpoint(config, model.endpoint_id)?.name ??
+            model.endpoint_id ??
             t("common.unsetPlain"),
-          kind: kindLabel(isCatalogEndpoint(model.endpointId)),
+          kind: kindLabel(isCatalogEndpoint(model.endpoint_id)),
           vision: "",
           state: "",
         }),
@@ -233,13 +233,13 @@ export function renderModelsStep(ctx: WizardContext): ReactNode {
       <ListStep
         columns={cols}
         rows={rows}
-        title={t("wiz.menu.imageModels")}
-        subtitle={t("wiz.imageModels.subtitle", { n: imageModels.length })}
+        title={t("wiz.menu.image_models")}
+        subtitle={t("wiz.image_models.subtitle", { n: image_models.length })}
         items={items}
         onPick={(value) =>
           value === NEW_IMAGE_MODEL
             ? go({ kind: "new-image-model" })
-            : go({ kind: "image-model", modelId: value })
+            : go({ kind: "image-model", model_id: value })
         }
         onCancel={() => go({ kind: "menu" })}
       />
@@ -247,25 +247,25 @@ export function renderModelsStep(ctx: WizardContext): ReactNode {
   }
 
   if (activeStep.kind === "image-model") {
-    const model = imageModels.find((item) => item.id === activeStep.modelId)!;
+    const model = image_models.find((item) => item.id === activeStep.model_id)!;
     const name = model.name || model.id;
-    const remaining = imageModels.filter((item) => item.id !== model.id);
-    const replacement = remaining.find((item) => item.endpointId === model.endpointId);
+    const remaining = image_models.filter((item) => item.id !== model.id);
+    const replacement = remaining.find((item) => item.endpoint_id === model.endpoint_id);
     const deleteCost =
-      config.defaultImageModel !== model.id
-        ? [t("wiz.imageModels.deleteCostNone")]
+      config.default_image_model !== model.id
+        ? [t("wiz.image_models.deleteCostNone")]
         : [
             replacement
-              ? t("wiz.imageModels.deleteCostRedirect", {
+              ? t("wiz.image_models.deleteCostRedirect", {
                   target: replacement.name || replacement.id,
                 })
-              : t("wiz.imageModels.deleteCostCleared"),
+              : t("wiz.image_models.deleteCostCleared"),
           ];
     return (
       <DetailStep
         columns={cols}
         rows={rows}
-        title={t("wiz.imageModels.detailTitle", { name })}
+        title={t("wiz.image_models.detailTitle", { name })}
         details={[
           t("wiz.models.detailLine", { id: model.id, kind: imageKindLabel(model) }),
           t("wiz.detail.moveHint"),
@@ -273,14 +273,14 @@ export function renderModelsStep(ctx: WizardContext): ReactNode {
         fields={imageModelFields(model)}
         notice={notice}
         actions={[
-          ...(imageModels.some((item) => item.id === model.id) && isFactoryImageModel(model.id)
+          ...(image_models.some((item) => item.id === model.id) && isFactoryImageModel(model.id)
             ? [
                 {
-                  label: t("wiz.imageModels.restore"),
+                  label: t("wiz.image_models.restore"),
                   run: async () => {
                     const failure = await resetImageModel(
                       model.id,
-                      t("wiz.imageModels.restored", { name }),
+                      t("wiz.image_models.restored", { name }),
                     );
                     return failure;
                   },
@@ -291,13 +291,13 @@ export function renderModelsStep(ctx: WizardContext): ReactNode {
             ? []
             : [
                 {
-                  label: t("wiz.imageModels.delete"),
+                  label: t("wiz.image_models.delete"),
                   danger: true,
                   cost: deleteCost,
                   run: async () => {
                     const failure = await deleteImageModel(
                       model.id,
-                      t("wiz.imageModels.deleted", { name }),
+                      t("wiz.image_models.deleted", { name }),
                     );
                     if (!failure) go({ kind: "image-models" });
                     return failure;
@@ -311,7 +311,7 @@ export function renderModelsStep(ctx: WizardContext): ReactNode {
   }
 
   if (activeStep.kind === "new-model") {
-    const endpoint = config.endpoints.find((item) => item.id === activeStep.endpointId);
+    const endpoint = config.endpoints.find((item) => item.id === activeStep.endpoint_id);
     return (
       <PromptScreen
         key="new:model"
@@ -339,15 +339,15 @@ export function renderModelsStep(ctx: WizardContext): ReactNode {
             setError(t("err.noEndpoint"));
             return;
           }
-          go({ kind: "new-model-family", endpointId: endpoint.id, name });
+          go({ kind: "new-model-family", endpoint_id: endpoint.id, name });
         }}
-        onCancel={() => go({ kind: "models-of-endpoint", endpointId: activeStep.endpointId })}
+        onCancel={() => go({ kind: "models-of-endpoint", endpoint_id: activeStep.endpoint_id })}
       />
     );
   }
 
   if (activeStep.kind === "new-model-family") {
-    const endpoint = config.endpoints.find((item) => item.id === activeStep.endpointId);
+    const endpoint = config.endpoints.find((item) => item.id === activeStep.endpoint_id);
     return (
       <PromptScreen
         key="new:model-family"
@@ -377,7 +377,7 @@ export function renderModelsStep(ctx: WizardContext): ReactNode {
               {
                 id,
                 name: activeStep.name,
-                endpointId: activeStep.endpointId,
+                endpoint_id: activeStep.endpoint_id,
                 family,
                 ...(props.onboarding === true ? { primary: true } : {}),
               },
@@ -387,10 +387,10 @@ export function renderModelsStep(ctx: WizardContext): ReactNode {
               setError(failure);
               return;
             }
-            go(props.onboarding === true ? { kind: "onboarding" } : { kind: "model", modelId: id });
+            go(props.onboarding === true ? { kind: "onboarding" } : { kind: "model", model_id: id });
           })();
         }}
-        onCancel={() => go({ kind: "models-of-endpoint", endpointId: activeStep.endpointId })}
+        onCancel={() => go({ kind: "models-of-endpoint", endpoint_id: activeStep.endpoint_id })}
       />
     );
   }
@@ -402,13 +402,13 @@ export function renderModelsStep(ctx: WizardContext): ReactNode {
         key="new:image-model"
         columns={cols}
         rows={rows}
-        title={t("wiz.imageModels.createTitle")}
+        title={t("wiz.image_models.createTitle")}
         details={[
           t("wiz.models.createDesc", { example: "My Image" }),
           endpoint
             ? t("wiz.models.defaultEndpoint", { endpoint: endpoint.name || endpoint.id })
             : t("wiz.models.noEndpoint"),
-          t("wiz.imageModels.modelNameHint"),
+          t("wiz.image_models.modelNameHint"),
         ]}
         error={error}
         hints={[
@@ -428,14 +428,14 @@ export function renderModelsStep(ctx: WizardContext): ReactNode {
           const id = uniqueImageModelId(config, name);
           void (async () => {
             const failure = await createImageModel(
-              { id, name, endpointId: endpoint.id, modelName: name },
-              t("wiz.imageModels.created", { name, id }),
+              { id, name, endpoint_id: endpoint.id, model_name: name },
+              t("wiz.image_models.created", { name, id }),
             );
             if (failure) {
               setError(failure);
               return;
             }
-            go({ kind: "image-model", modelId: id });
+            go({ kind: "image-model", model_id: id });
           })();
         }}
         onCancel={() => go({ kind: "image-models" })}

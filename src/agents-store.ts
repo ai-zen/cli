@@ -2,7 +2,7 @@ import type { AgentDefinition, AppConfig } from "./config.js";
 
 export interface AgentList {
   agents: AgentDefinition[];
-  defaultAgentId: string | null;
+  default_agent_id: string | null;
 }
 
 export function toDefinition(value: unknown): AgentDefinition {
@@ -11,11 +11,11 @@ export function toDefinition(value: unknown): AgentDefinition {
 
 export function agentListOf(
   rows: readonly unknown[],
-  config: Pick<AppConfig, "defaultAgent">,
+  config: Pick<AppConfig, "default_agent">,
 ): AgentList {
   return {
     agents: rows.map(toDefinition),
-    defaultAgentId: config.defaultAgent ?? null,
+    default_agent_id: config.default_agent ?? null,
   };
 }
 

@@ -87,9 +87,9 @@ afterEach(async () => {
 
 function fakeSession(): ChatSession {
   return {
-    sessionId: "sess-1",
-    agentId: "default",
-    workspaceId: "ws-1",
+    session_id: "sess-1",
+    agent_id: "default",
+    workspace_id: "ws-1",
     messages: [],
     view: null,
   } as unknown as ChatSession;

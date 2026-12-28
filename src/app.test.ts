@@ -319,6 +319,15 @@ describe("显式地址拼错：在启动早期说一句对症的话（D12）", (
     expect(out()).toContain("9.9.9-test");
     expect(err()).toBe("");
   });
+
+  it("进界面那一档不被坏地址拦下：TUI 照启动，退出码 0（宿主的问题不拦 TUI）", async () => {
+    const { app, err, calls } = makeApp(["--server", "ftp://example.com/ai-zen"]);
+
+    expect(await app.run()).toBe(0);
+    expect(calls.tui).toHaveLength(1);
+    expect(app.env.serverUrl).toBe("ftp://example.com/ai-zen");
+    expect(err()).toBe("");
+  });
 });
 
 describe("根与 env.ts 的接缝", () => {
@@ -365,7 +374,7 @@ describe("readHostStatus：只问在不在，不拉起宿主", () => {
         url: "ws://127.0.0.1:1",
         version: "0.0.0",
         dataRoot: root,
-        startedAt: "2026-12-14T00:00:00.000Z",
+        started_at: "2026-12-14T00:00:00.000Z",
       }),
       "utf-8",
     );
@@ -412,7 +421,7 @@ describe("readHostStatus：只问在不在，不拉起宿主", () => {
         url: "ws://127.0.0.1:1",
         version: "0.0.0",
         dataRoot: withHostFile,
-        startedAt: "2026-12-14T00:00:00.000Z",
+        started_at: "2026-12-14T00:00:00.000Z",
       }),
       "utf-8",
     );

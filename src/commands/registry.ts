@@ -91,6 +91,13 @@ const REGISTRY_ENTRIES = [
     needsIdle: true,
   },
   {
+    name: "auto-handoff",
+    descriptionKey: "cmd.autoHandoff.desc",
+    usageKey: "cmd.autoHandoff.syntax",
+    helpKey: "cmd.autoHandoff.help",
+    group: "config",
+  },
+  {
     name: "agent",
     descriptionKey: "cmd.agent.desc",
     usageKey: "cmd.agent.syntax",
@@ -154,6 +161,19 @@ const REGISTRY_ENTRIES = [
     helpKey: "cmd.kill.help",
     group: "session",
   },
+  {
+    name: "delete-history",
+    descriptionKey: "cmd.deleteHistory.desc",
+    usageKey: "cmd.deleteHistory.syntax",
+    helpKey: "cmd.deleteHistory.help",
+    group: "session",
+  },
+  {
+    name: "gc",
+    descriptionKey: "cmd.gc.desc",
+    helpKey: "cmd.gc.help",
+    group: "session",
+  },
   { name: "delete", descriptionKey: "cmd.delete.desc", group: "session" },
   { name: "shutdown", descriptionKey: "cmd.shutdown.desc", group: "other" },
   { name: "exit", aliases: ["quit"], descriptionKey: "cmd.exit.desc", group: "other" },
@@ -174,7 +194,6 @@ const MODULE_OF: Partial<Record<CommandName, string>> = {
   mcp: "mcp",
   handoff: "handoff",
   migrate: "handoff",
-  upgrade: "upgrades",
 };
 
 function visibleCommands(modules: readonly string[] | undefined): readonly CommandMeta[] {

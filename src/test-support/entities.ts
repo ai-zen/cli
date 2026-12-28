@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 interface EntitiesSeed {
   readonly endpoints?: readonly Record<string, unknown>[];
   readonly models?: readonly Record<string, unknown>[];
-  readonly imageModels?: readonly Record<string, unknown>[];
+  readonly image_models?: readonly Record<string, unknown>[];
 }
 
 export function seedEntities(databaseFile: string, entities: EntitiesSeed): void {
@@ -16,8 +16,8 @@ export function seedEntities(databaseFile: string, entities: EntitiesSeed): void
     `${JSON.stringify(
       {
         endpoints: entities.endpoints ?? [],
-        textModels: entities.models ?? [],
-        imageModels: entities.imageModels ?? [],
+        text_models: entities.models ?? [],
+        image_models: entities.image_models ?? [],
       },
       null,
       2,

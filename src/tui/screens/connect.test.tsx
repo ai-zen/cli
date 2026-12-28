@@ -58,14 +58,32 @@ describe("摆出来的那一屏：带上真原因", () => {
   });
 });
 
-describe("选本机：把那一格交回去，连不连由门外那一层做", () => {
-  it("回车 → `chosen` 本机（这一屏自己不连，拉起那一屏由门外那一层摆）", async () => {
+describe("选项那一屏：不连接也能先进界面，本机与远端照旧", () => {
+  it("回车（第一项）→ `offline`：不连接宿主，界面照进", async () => {
+    const screen = mountScreen({
+      connect: async () => {
+        throw new Error("选了不连接不该在这一屏里连");
+      },
+    });
+
+    await waitUntilRenderFlush();
+    expect(screen.frame()).toContain("不连接宿主，先进界面");
+    screen.stdin.write(ENTER);
+    await until(() => screen.results.length > 0, "选了不连接的结局");
+
+    expect(screen.results).toEqual([{ kind: "offline" }]);
+    screen.view.unmount();
+  });
+
+  it("第二项本机：回车 → `chosen` 本机（这一屏自己不连，拉起那一屏由门外那一层摆）", async () => {
     const screen = mountScreen({
       connect: async () => {
         throw new Error("选了本机不该在这一屏里连");
       },
     });
 
+    await waitUntilRenderFlush();
+    screen.stdin.write("\u001b[B");
     await waitUntilRenderFlush();
     screen.stdin.write(ENTER);
     await until(() => screen.results.length > 0, "选了本机的结局");
@@ -79,6 +97,8 @@ describe("选远端：地址 → 令牌 → 要不要记住 → 连", () => {
   it("一路填下来：地址归一化成 ws://，令牌带进 plan，默认那一项是「不记」", async () => {
     const screen = mountScreen();
 
+    await waitUntilRenderFlush();
+    screen.stdin.write("\u001b[B");
     await waitUntilRenderFlush();
     screen.stdin.write("\u001b[B");
     await waitUntilRenderFlush();
@@ -119,6 +139,8 @@ describe("选远端：地址 → 令牌 → 要不要记住 → 连", () => {
     await waitUntilRenderFlush();
     screen.stdin.write("\u001b[B");
     await waitUntilRenderFlush();
+    screen.stdin.write("\u001b[B");
+    await waitUntilRenderFlush();
     screen.stdin.write(ENTER);
     await until(() => screen.frame().includes("宿主地址"), "地址那一屏");
     screen.stdin.write("wss://ai-zen.example.com");
@@ -148,6 +170,8 @@ describe("选远端：地址 → 令牌 → 要不要记住 → 连", () => {
     await waitUntilRenderFlush();
     screen.stdin.write("\u001b[B");
     await waitUntilRenderFlush();
+    screen.stdin.write("\u001b[B");
+    await waitUntilRenderFlush();
     screen.stdin.write(ENTER);
     await until(() => screen.frame().includes("宿主地址"), "地址那一屏");
     screen.stdin.write("ftp://example.com");
@@ -169,6 +193,8 @@ describe("选远端：地址 → 令牌 → 要不要记住 → 连", () => {
       },
     });
 
+    await waitUntilRenderFlush();
+    screen.stdin.write("\u001b[B");
     await waitUntilRenderFlush();
     screen.stdin.write("\u001b[B");
     await waitUntilRenderFlush();

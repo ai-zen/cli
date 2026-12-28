@@ -201,17 +201,17 @@ describe("Esc / Ctrl+C：折回连接屏，不退出程序", () => {
 
   it("失败之后按 Esc → 折回时带的是那句**真原因**（不是一句空话）", async () => {
     const { connect } = scriptedConnect([
-      { stages: ["resolving"], reason: "起不来宿主：它的输出在 logs/acp-spawn.log" },
+      { stages: ["resolving"], reason: "起不来宿主：它的输出在 logs/app.log" },
     ]);
     const screen = mountScreen(connect);
 
-    await until(() => screen.frame().includes("acp-spawn.log"), "失败原因上屏");
+    await until(() => screen.frame().includes("logs/app.log"), "失败原因上屏");
     await waitUntilRenderFlush();
     screen.stdin.write("\u001b");
     await until(() => screen.results.length > 0, "Esc 被处理成「折回」");
 
     expect(screen.results).toEqual([
-      { kind: "fallback", reason: "起不来宿主：它的输出在 logs/acp-spawn.log" },
+      { kind: "fallback", reason: "起不来宿主：它的输出在 logs/app.log" },
     ]);
     screen.unmount();
   });

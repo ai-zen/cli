@@ -1,5 +1,5 @@
 import { pathsFor, translatorFor } from "@ai-zen/agents-sdk";
-import { connectHost, localToken, readHostFile } from "@ai-zen/agents-sdk/server-client";
+import { connectHost, localHostOf, localToken } from "@ai-zen/agents-sdk/server-client";
 
 import type { CliEnv } from "./env.js";
 import { getLocale, t } from "./i18n/index.js";
@@ -15,29 +15,51 @@ export type HostStatus =
 
 export async function readHostStatus(env: CliEnv): Promise<HostStatus> {
   const paths = pathsFor(env.aiZenDir);
-  const url = env.serverUrl ?? readHostFile(paths.hostFile)?.url;
-  if (url === undefined) {
-    return {
-      running: false,
-      reason: t("host.discovery.fileMissing", { hostFile: paths.hostFile }),
-    };
-  }
-
-  let token = env.serverToken;
-  if (token === undefined) {
-    if (!isLoopbackHost(url)) {
+  let url: string;
+  let token: string;
+  if (env.serverUrl !== undefined) {
+    url = env.serverUrl;
+    if (env.serverToken !== undefined) {
+      token = env.serverToken;
+    } else if (!isLoopbackHost(url)) {
       return { running: false, reason: remoteTokenReason(url, paths.tokenFile) };
+    } else {
+      token = localToken(paths.tokenFile);
+      if (token === "") {
+        return {
+          running: false,
+          reason: t("host.token.unreadable", { tokenFile: paths.tokenFile }),
+        };
+      }
     }
-    const local = localToken(paths.tokenFile);
-    if (local === "") {
-      return {
-        running: false,
-        reason: t("host.token.unreadable", {
-          tokenFile: paths.tokenFile,
-        }),
-      };
+  } else {
+    const found = localHostOf(paths, env.serverToken);
+    if (!found.ok) {
+      if (found.problem === "missing") {
+        return {
+          running: false,
+          reason: t("host.discovery.fileMissing", { hostFile: paths.hostFile }),
+        };
+      }
+      if (found.problem === "no-token") {
+        return {
+          running: false,
+          reason: t("host.token.unreadable", { tokenFile: paths.tokenFile }),
+        };
+      }
+      if (found.problem === "dead") {
+        return {
+          running: false,
+          reason: t("host.discovery.dead", {
+            pid: String(found.info.pid),
+            hostFile: paths.hostFile,
+          }),
+        };
+      }
+      return { running: false, reason: sentenceOf(found.cause) };
     }
-    token = local;
+    url = found.info.url;
+    token = found.token;
   }
 
   let connected: Awaited<ReturnType<typeof connectHost>>;
@@ -84,8 +106,8 @@ export async function waitForHostReturn(
 ): Promise<HostReturn> {
   const timeoutMs = options.timeoutMs ?? HOST_RETURN_TIMEOUT_MS;
   const pollMs = options.pollMs ?? HOST_RETURN_POLL_MS;
-  const startedAt = Date.now();
-  const deadline = startedAt + timeoutMs;
+  const started_at = Date.now();
+  const deadline = started_at + timeoutMs;
   let sawDown = false;
   for (;;) {
     const status = await readHostStatus(env);
@@ -96,7 +118,7 @@ export async function waitForHostReturn(
       sawDown = true;
     }
     const now = Date.now();
-    if (now >= deadline) return { kind: "never-returned", waitedMs: now - startedAt };
+    if (now >= deadline) return { kind: "never-returned", waitedMs: now - started_at };
     await new Promise((resolve) => setTimeout(resolve, Math.min(pollMs, deadline - now)));
   }
 }

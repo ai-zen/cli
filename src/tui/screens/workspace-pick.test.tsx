@@ -18,7 +18,7 @@ function hostWith(
   return fakeHost({ reply: (procedure, params) => handler(procedure, params) });
 }
 
-const row = (id: string, cwd: string) => ({ id, name: id, cwd, createdAt: 0 });
+const row = (id: string, cwd: string) => ({ id, name: id, cwd, created_at: 0 });
 
 function mountScreen(connection: ReturnType<typeof hostWith>) {
   const results: WorkspacePickResult[] = [];

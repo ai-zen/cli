@@ -47,37 +47,37 @@ export function renderNewEndpointStep(ctx: WizardContext): ReactNode {
           const next = { ...draft, name };
           setDraft(next);
           setError(null);
-          setStep({ kind: "new-endpoint", field: "baseUrl", draft: next });
+          setStep({ kind: "new-endpoint", field: "base_url", draft: next });
         }}
         onCancel={() => go({ kind: "endpoints" })}
       />
     );
   }
 
-  if (field === "baseUrl") {
+  if (field === "base_url") {
     return (
       <PromptScreen
-        key="new:baseUrl"
+        key="new:base_url"
         columns={cols}
         rows={rows}
         title={t("wiz.newEndpoint.baseUrlTitle")}
         details={[t("wiz.newEndpoint.baseUrlDesc")]}
-        initialValue={draft.baseUrl}
+        initialValue={draft.base_url}
         error={error}
         hints={[
           ["Enter", t("ui.next")],
           ["Esc", t("ui.back")],
         ]}
         onSubmit={(value) => {
-          const baseUrl = value.trim();
-          if (!/^https?:\/\//i.test(baseUrl)) {
+          const base_url = value.trim();
+          if (!/^https?:\/\//i.test(base_url)) {
             setError(t("err.baseUrlScheme"));
             return;
           }
-          const next = { ...draft, baseUrl };
+          const next = { ...draft, base_url };
           setDraft(next);
           setError(null);
-          setStep({ kind: "new-endpoint", field: "apiKey", draft: next });
+          setStep({ kind: "new-endpoint", field: "api_key", draft: next });
         }}
         onCancel={() => {
           setError(null);
@@ -87,17 +87,17 @@ export function renderNewEndpointStep(ctx: WizardContext): ReactNode {
     );
   }
 
-  const guide = apiKeyGuide(draft.baseUrl);
+  const guide = apiKeyGuide(draft.base_url);
   return (
     <PromptScreen
-      key="new:apiKey"
+      key="new:api_key"
       columns={cols}
       rows={rows}
       title={t("wiz.newEndpoint.apiKeyTitle")}
       details={[
-        t("wiz.apiKey.endpointLine", { name: draft.name, url: draft.baseUrl }),
+        t("wiz.api_key.endpointLine", { name: draft.name, url: draft.base_url }),
         t("wiz.newEndpoint.apiKeyOptional"),
-        guide.url ? t("wiz.apiKey.guideUrl", { vendor: guide.vendor, url: guide.url }) : undefined,
+        guide.url ? t("wiz.api_key.guideUrl", { vendor: guide.vendor, url: guide.url }) : undefined,
       ].filter((line): line is string => Boolean(line))}
       mask
       error={error}
@@ -107,23 +107,23 @@ export function renderNewEndpointStep(ctx: WizardContext): ReactNode {
         ["Esc", t("ui.back")],
       ]}
       onSubmit={(value) => {
-        const apiKey = value.trim();
+        const api_key = value.trim();
         const id = uniqueEndpointId(config, draft.name);
         const after: WizardStep =
-          props.onboarding === true ? { kind: "new-model", endpointId: id } : { kind: "endpoints" };
+          props.onboarding === true ? { kind: "new-model", endpoint_id: id } : { kind: "endpoints" };
         void runWrite(
           () =>
             addEndpoint(
               {
                 id,
                 name: draft.name,
-                baseUrl: draft.baseUrl,
-                apiKey,
+                base_url: draft.base_url,
+                api_key,
               },
               t("wiz.newEndpoint.created", {
                 name: draft.name,
                 id,
-                suffix: apiKey ? "" : t("wiz.newEndpoint.keyPending"),
+                suffix: api_key ? "" : t("wiz.newEndpoint.keyPending"),
               }),
             ),
           after,
@@ -131,7 +131,7 @@ export function renderNewEndpointStep(ctx: WizardContext): ReactNode {
       }}
       onCancel={() => {
         setError(null);
-        setStep({ kind: "new-endpoint", field: "baseUrl", draft });
+        setStep({ kind: "new-endpoint", field: "base_url", draft });
       }}
     />
   );

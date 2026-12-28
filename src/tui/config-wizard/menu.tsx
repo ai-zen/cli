@@ -39,8 +39,8 @@ export function MenuStep({
     if (key.escape || (key.ctrl && char === "c")) onClose();
   });
 
-  const imageModels = config.imageModels ?? [];
-  const defaultImage = imageModels.find((model) => model.id === config.defaultImageModel);
+  const image_models = config.image_models ?? [];
+  const defaultImage = image_models.find((model) => model.id === config.default_image_model);
   const items: SelectItem<string>[] = [
     {
       label: t("wiz.menu.endpoints"),
@@ -53,11 +53,11 @@ export function MenuStep({
       hint: t("wiz.menu.count", { n: config.models.length }),
     },
     {
-      label: t("wiz.menu.imageModels"),
-      value: "imageModels",
+      label: t("wiz.menu.image_models"),
+      value: "image_models",
       hint: t("wiz.menu.imageModelsSummary", {
-        n: imageModels.length,
-        name: defaultImage?.name ?? config.defaultImageModel ?? t("common.unsetPlain"),
+        n: image_models.length,
+        name: defaultImage?.name ?? config.default_image_model ?? t("common.unsetPlain"),
       }),
     },
     ...(mcpUsable

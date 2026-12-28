@@ -17,6 +17,7 @@ import {
   LOGO_COMPACT,
   contrastRatio,
   readableTextOn,
+  sessionStateTone,
 } from "./theme.js";
 
 describe("颜色工具", () => {
@@ -160,5 +161,42 @@ describe("syntax 色板（默认不写死近白 / 近黑）", () => {
       expect(style.color, scope).not.toBe("#ffffff");
       expect(style.color, scope).not.toBe("#000000");
     }
+  });
+});
+
+describe("sessionStateTone（会话列表状态指示器的配色）", () => {
+  it("运行中蓝、待处理琥珀、空闲绿", () => {
+    expect(sessionStateTone("working", true)).toBe(theme.running);
+    expect(sessionStateTone("pending", true)).toBe(theme.warn);
+    expect(sessionStateTone("idle", true)).toBe(theme.ok);
+  });
+
+  it("死掉/未运行用灰，不抢报错的红", () => {
+    expect(sessionStateTone("idle", false)).toBe(theme.dim);
+    expect(sessionStateTone(null, false)).toBe(theme.dim);
+  });
+
+  it("报错的会话用红；未知/连接中用淡灰", () => {
+    expect(sessionStateTone("idle", true, true)).toBe(theme.error);
+    expect(sessionStateTone(null, true, true)).toBe(theme.error);
+    expect(sessionStateTone(null, true)).toBe(theme.faint);
+    expect(sessionStateTone(null, null)).toBe(theme.faint);
+    expect(sessionStateTone(undefined, true)).toBe(theme.faint);
+  });
+
+  it("各档颜色互不相同，且都取自现有主题色板", () => {
+    const tones = [
+      sessionStateTone("working", true),
+      sessionStateTone("pending", true),
+      sessionStateTone("idle", true),
+      sessionStateTone("idle", false),
+      sessionStateTone("idle", true, true),
+      sessionStateTone(null, null),
+    ];
+    expect(new Set(tones).size).toBe(6);
+    const palette = Object.values(theme).flatMap((value) =>
+      typeof value === "string" ? [value] : [...value],
+    );
+    for (const tone of tones) expect(palette).toContain(tone);
   });
 });

@@ -74,13 +74,13 @@ async function makeBench(): Promise<Bench> {
     script: [{ role: "assistant", content: REPLY, usage: { inputTokens: 3, outputTokens: 2 } }],
   });
   seedEntities(pathsFor(dataRoot).databaseFile, {
-    endpoints: [{ id: "fake", name: "假端点", apiKey: "fake-key", baseUrl: fake.baseUrl }],
-    models: [{ id: "fake-model", name: "假模型", endpointId: "fake", modelName: "fake-model" }],
+    endpoints: [{ id: "fake", name: "假端点", api_key: "fake-key", base_url: fake.baseUrl }],
+    models: [{ id: "fake-model", name: "假模型", endpoint_id: "fake", model_name: "fake-model" }],
   });
   await writeSettingsFile(pathsFor(dataRoot).settingsFile, {
-    defaultModel: "fake-model",
-    defaultAgent: "default",
-    autoTitle: false,
+    default_model: "fake-model",
+    default_agent: "default",
+    auto_title: false,
   });
 
   const bench: Bench = { root, dataRoot, fake };

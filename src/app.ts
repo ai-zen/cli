@@ -74,7 +74,7 @@ export class CliApp {
     this.cwd = deps.cwd;
     this.readStdin = deps.readStdin;
 
-    this.badServerUrl = needsHost(this.invocation) ? serverUrlError(this.env) : null;
+    this.badServerUrl = addressProblemOf(this.invocation, this.env);
   }
 
   async run(): Promise<number> {
@@ -156,6 +156,13 @@ function needsHost(invocation: Invocation): boolean {
   return (
     invocation.kind === "stdio" || invocation.kind === "tui" || invocation.kind === "server-status"
   );
+}
+
+// `--server` 没跟值：命令本身写错了，哪一档都当场说；地址不合法是宿主那边的事，
+// 只有把地址当必需品的管道那一档拦，进界面那一档交给连接屏
+function addressProblemOf(invocation: Invocation, env: CliEnv): string | null {
+  if (needsHost(invocation) && env.serverUrl === "") return serverUrlError(env);
+  return invocation.kind === "stdio" ? serverUrlError(env) : null;
 }
 
 function serverUrlFlagOf(invocation: Invocation): string | undefined {

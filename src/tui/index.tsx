@@ -1,7 +1,6 @@
 import { render, type Instance } from "ink";
 
-import { agentListOf } from "../agents-store.js";
-import { preferencesOf, readConfig as readSettingsConfig, readViewMode } from "../settings.js";
+import { preferencesOf, readViewMode } from "../settings.js";
 import type { CliEnv } from "../env.js";
 import { failureText } from "../failure.js";
 import { initLocale, syncLocaleToHost } from "../i18n/preferences.js";
@@ -10,7 +9,9 @@ import { SessionRegistry } from "../sessions-registry.js";
 import { enterWorkspace, rememberWorkspace, workspaceHost } from "../workspace.js";
 import type { WorkspaceHost, WorkspaceSnapshot } from "../workspace.js";
 import type { HostHandles } from "../server-client/index.js";
-import type { AgentNS } from "@ai-zen/agents-core";
+import { planTarget, type ChatTarget } from "./boot.js";
+import { publishFatalNotice } from "./fatal-notices.js";
+import { offlineHost } from "./offline-host.js";
 import { ensureBootCredential, type BootCredential } from "./boot-credential.js";
 import { reconnectLocalHost, settleConnection } from "./connection-gate.js";
 import { keyDebugStart } from "./key-debug.js";
@@ -74,35 +75,14 @@ function mount(
   });
 }
 
-interface ChatTarget {
-  agentId?: string;
-  workspaceId: string;
-  messages?: readonly AgentNS.Message[];
-  sessionId?: string;
-  resume?: boolean;
-}
-
-async function resolveTarget(host: HostHandles, workspaceId: string): Promise<ChatTarget> {
-  const [config, { agents }] = await Promise.all([
-    readSettingsConfig(host.client),
-    host.client.agents.list.query(),
-  ]);
-  const list = agentListOf(agents, config);
-  const agentId = list.defaultAgentId;
-  if (agentId === null) {
-    throw new Error(list.agents.length === 0 ? t("app.noAgents") : t("app.noDefaultAgent"));
-  }
-  return { agentId, workspaceId };
-}
-
 async function openTargetSession(
   sessions: SessionRegistry,
   target: ChatTarget,
 ): Promise<{ session: Awaited<ReturnType<SessionRegistry["open"]>> } | { bootError: string }> {
   try {
     const session = await sessions.open({
-      ...(target.agentId === undefined ? {} : { agentId: target.agentId }),
-      workspaceId: target.workspaceId,
+      ...(target.agent_id === undefined ? {} : { agent_id: target.agent_id }),
+      workspace_id: target.workspace_id,
       ...(target.resume === undefined ? {} : { resume: target.resume }),
     });
     return { session };
@@ -119,7 +99,7 @@ type ChatRunOptions = Pick<RunTuiOptions, "initialPrompt"> & {
 type ChatOutcome =
   | { kind: "done" }
   | { kind: "host-closed"; reason: string }
-  | { kind: "host-lost"; sessionId?: string; viewMode?: MessageViewMode };
+  | { kind: "host-lost"; session_id?: string; view_mode?: MessageViewMode };
 
 async function runChat(
   host: HostHandles,
@@ -142,10 +122,10 @@ async function runChat(
   while (true) {
     const result = await mount(
       <Chat
-        agentId={current.agentId}
-        workspaceId={current.workspaceId}
+        agent_id={current.agent_id}
+        workspace_id={current.workspace_id}
         messages={messages}
-        sessionId={current.sessionId}
+        session_id={current.session_id}
         resume={resume}
         bootError={bootError}
         deps={{ connection: host, commandApi, sessions, logger: warn }}
@@ -167,8 +147,8 @@ async function runChat(
     if (value.reconnectHost !== undefined) {
       return {
         kind: "host-lost",
-        ...(value.sessionId === undefined ? {} : { sessionId: value.sessionId }),
-        ...(value.viewMode === undefined ? {} : { viewMode: value.viewMode }),
+        ...(value.session_id === undefined ? {} : { session_id: value.session_id }),
+        ...(value.view_mode === undefined ? {} : { view_mode: value.view_mode }),
       };
     }
     if (value.backToConnect !== undefined)
@@ -176,13 +156,13 @@ async function runChat(
     if (value.load !== undefined) {
       current = {
         ...current,
-        ...(value.load.sessionId === undefined ? {} : { sessionId: value.load.sessionId }),
+        ...(value.load.session_id === undefined ? {} : { session_id: value.load.session_id }),
       };
       messages = value.messages;
       initialInput = undefined;
       initialAssetIds = undefined;
       initialNotice = value.notice;
-      if (value.viewMode !== undefined) initialViewMode = value.viewMode;
+      if (value.view_mode !== undefined) initialViewMode = value.view_mode;
       continue;
     }
     if (value.restart === true) {
@@ -190,10 +170,10 @@ async function runChat(
       initialInput = value.initialInput;
       initialAssetIds = value.initialAssetIds;
       initialNotice = value.notice;
-      if (value.sessionId !== undefined) {
-        current = { ...current, sessionId: value.sessionId };
+      if (value.session_id !== undefined) {
+        current = { ...current, session_id: value.session_id };
       }
-      if (value.viewMode !== undefined) initialViewMode = value.viewMode;
+      if (value.view_mode !== undefined) initialViewMode = value.view_mode;
       continue;
     }
     return { kind: "done" };
@@ -222,155 +202,50 @@ export async function runTui(options: RunTuiOptions): Promise<number> {
   let closeConnection: (() => void) | null = null;
 
   try {
-    const gate = await settleConnection({
-      env: options.env,
-      warn,
-      showConnect: (input) =>
-        mount(
-          <ConnectScreen
-            initial={input.initial}
-            {...(input.reason === undefined ? {} : { reason: input.reason })}
-            connect={input.connect}
-          />,
-        ).then((result) => (result as ConnectScreenResult | undefined) ?? { kind: "exit" }),
-      showHostDownload: (input) =>
-        mount(<HostDownloadScreen connect={input.connect} />, { clear: false }).then(
-          (result) =>
-            (result as HostDownloadScreenResult | undefined) ?? {
-              kind: "fallback",
-              reason: t("download.cancelled"),
-            },
-        ),
-    });
-    if (gate.kind === "exited") {
-      farewell();
-      return 0;
-    }
-    if (gate.kind === "failed") {
-      process.stderr.write(`ai: ${gate.reason}\n`);
-      return 1;
-    }
-    let host = gate.host;
-    closeConnection = () => void host.close();
+    let pending: { readonly reason: string } | undefined;
+    for (;;) {
+      const gate = await settleConnection({
+        env: options.env,
+        warn,
+        ...(pending === undefined ? {} : { pending }),
+        showConnect: (input) =>
+          mount(
+            <ConnectScreen
+              initial={input.initial}
+              {...(input.reason === undefined ? {} : { reason: input.reason })}
+              connect={input.connect}
+            />,
+          ).then((result) => (result as ConnectScreenResult | undefined) ?? { kind: "exit" }),
+        showHostDownload: (input) =>
+          mount(<HostDownloadScreen connect={input.connect} />, { clear: false }).then(
+            (result) =>
+              (result as HostDownloadScreenResult | undefined) ?? {
+                kind: "fallback",
+                reason: t("download.cancelled"),
+              },
+          ),
+      });
+      if (gate.kind === "exited") break;
 
-    await syncLocaleToHost(
-      {
-        read: async () => preferencesOf((await host.client.settings.get.query()).settings).language,
-        write: async (locale) => {
-          await host.client.settings.set.mutate({ key: "language", value: locale });
-        },
-      },
-      warn,
-    );
-    const initialViewMode = await readViewMode(host.client, warn);
-
-    let sessions = new SessionRegistry(host, warn);
-    try {
-      const hostKey = workspaceHost(host);
-      let workspace: WorkspaceSnapshot | null = null;
-      try {
-        workspace = await enterWorkspace({
-          host,
-          workspaceHost: hostKey,
-          cwd: process.cwd(),
-          warn,
-        });
-      } catch (error) {
-        process.stderr.write(`\n${t("app.bootFailed", { error: failureText(error) })}\n`);
-      }
-      if (workspace === null) {
-        workspace = await pickWorkspace(host, hostKey, warn);
-        if (workspace === null) {
-          farewell();
-          return 0;
-        }
-      }
-
-      let target: ChatTarget | null = null;
-      try {
-        target = await resolveTarget(host, workspace.id);
-      } catch (error) {
-        process.stderr.write(`\n${t("app.bootFailed", { error: failureText(error) })}\n`);
-      }
-      if (target === null) return 1;
-      if (options.newSession !== true) target = { ...target, resume: true };
-
-      let credential: BootCredential;
-      try {
-        credential = await ensureBootCredential({
-          host,
-          workspaceId: workspace.id,
-          ...(target.agentId === undefined ? {} : { agentId: target.agentId }),
-          mount,
-        });
-      } catch (error) {
-        process.stderr.write(`\n${t("app.bootFailed", { error: failureText(error) })}\n`);
-        return 1;
-      }
-      if (credential.kind === "cancelled") {
-        farewell();
-        return 0;
-      }
-
-      const opened = await openTargetSession(sessions, target);
-      let bootError: string | undefined;
-      if ("bootError" in opened) {
-        bootError = opened.bootError;
-      } else {
-        const onboarded = credential.kind === "onboarded" ? credential.modelId : undefined;
-        if (onboarded !== undefined && onboarded !== opened.session.modelId) {
-          try {
-            await opened.session.setModel({ modelId: onboarded });
-          } catch (error) {
-            process.stderr.write(
-              `\n${t("app.modelSwitchFailed", { error: failureText(error) })}\n`,
-            );
-          }
-        }
-        target = { ...target, sessionId: opened.session.sessionId, resume: undefined };
-      }
-
-      let initialPrompt = options.initialPrompt;
-      let viewModeNow = initialViewMode;
-      let initialNotice: string | undefined;
-      let outcome: ChatOutcome;
-      for (;;) {
-        outcome = await runChat(
-          host,
-          host.client,
-          sessions,
-          target,
-          {
-            ...(initialPrompt === undefined ? {} : { initialPrompt }),
-            ...(initialNotice === undefined ? {} : { initialNotice }),
-            initialViewMode: viewModeNow,
-          },
-          warn,
-          bootError,
-        );
-        initialPrompt = undefined;
-        initialNotice = undefined;
-        bootError = undefined;
-        if (outcome.kind !== "host-lost") break;
-
-        sessions.disposeAll();
-        await host.close().catch(() => {});
-        try {
-          host = await reconnectLocalHost({ env: options.env, host });
-        } catch (error) {
-          process.stderr.write(`\n${t("host.reconnect.failed", { error: failureText(error) })}\n`);
-          return 1;
-        }
-        sessions = new SessionRegistry(host, warn);
-        if (outcome.sessionId !== undefined) target = { ...target, sessionId: outcome.sessionId };
-        if (outcome.viewMode !== undefined) viewModeNow = outcome.viewMode;
-        initialNotice = t("host.reconnected");
-      }
+      const host =
+        gate.kind === "offline"
+          ? offlineHost({
+              mode: gate.plan.mode,
+              ...(gate.plan.mode === "remote" ? { url: gate.plan.url } : {}),
+            })
+          : gate.host;
+      const connected = gate.kind === "connected";
+      closeConnection = connected ? () => void host.close() : null;
+      const outcome = await runWithHost(host, options, warn);
+      if (connected) await host.close().catch(() => {});
+      closeConnection = null;
+      if (outcome.kind === "host-lost") continue;
       if (outcome.kind === "host-closed") {
-        process.stderr.write(`\n${outcome.reason}\n`);
+        // 用户刚把宿主关掉或换掉：回连接屏且不自动再拉，下一步由他在屏上选
+        pending = { reason: outcome.reason };
+        continue;
       }
-    } finally {
-      sessions.disposeAll();
+      break;
     }
     farewell();
   } finally {
@@ -380,6 +255,154 @@ export async function runTui(options: RunTuiOptions): Promise<number> {
   }
 
   return 0;
+}
+
+type HostOutcome =
+  { kind: "done" } | { kind: "host-closed"; reason: string } | { kind: "host-lost" };
+
+interface HostBoot {
+  readonly target: ChatTarget;
+  readonly bootError?: string;
+  readonly cancelled: boolean;
+}
+
+// 连上之后的那一程：工作区、助手、凭据、会话。哪一步不成都是「一句提示 + 空态」，不拦界面
+async function bootForHost(
+  host: HostHandles,
+  options: RunTuiOptions,
+  sessions: SessionRegistry,
+  warn: (line: string) => void,
+): Promise<HostBoot> {
+  const hostKey = workspaceHost(host);
+  let workspace: WorkspaceSnapshot | null = null;
+  try {
+    workspace = await enterWorkspace({ host, workspaceHost: hostKey, cwd: process.cwd(), warn });
+  } catch (error) {
+    warn(t("app.bootFailed", { error: failureText(error) }));
+  }
+  if (workspace === null) {
+    workspace = await pickWorkspace(host, hostKey, warn);
+    if (workspace === null) return { target: { workspace_id: "" }, cancelled: true };
+  }
+
+  const planned = await planTarget({
+    host,
+    workspace_id: workspace.id,
+    resume: options.newSession !== true,
+  });
+  const target = planned.target;
+  if (planned.bootError !== undefined) {
+    return { target, bootError: planned.bootError, cancelled: false };
+  }
+
+  let credential: BootCredential = { kind: "ready" };
+  try {
+    credential = await ensureBootCredential({
+      host,
+      workspace_id: workspace.id,
+      ...(target.agent_id === undefined ? {} : { agent_id: target.agent_id }),
+      mount,
+    });
+  } catch (error) {
+    return { target, bootError: failureText(error), cancelled: false };
+  }
+  if (credential.kind === "cancelled") return { target, cancelled: true };
+
+  const opened = await openTargetSession(sessions, target);
+  if ("bootError" in opened) return { target, bootError: opened.bootError, cancelled: false };
+
+  const onboarded = credential.kind === "onboarded" ? credential.model_id : undefined;
+  let switchNotice: string | undefined;
+  if (onboarded !== undefined && onboarded !== opened.session.model_id) {
+    try {
+      await opened.session.setModel({ model_id: onboarded });
+    } catch (error) {
+      switchNotice = t("app.modelSwitchFailed", { error: failureText(error) });
+    }
+  }
+  return {
+    target: { ...target, session_id: opened.session.session_id, resume: undefined },
+    ...(switchNotice === undefined ? {} : { bootError: switchNotice }),
+    cancelled: false,
+  };
+}
+
+// 宿主在不在、能不能用都只影响这一程：起不来的东西当缺省/空态摆出来，界面与命令照旧
+async function runWithHost(
+  initial: HostHandles,
+  options: RunTuiOptions,
+  warn: (line: string) => void,
+): Promise<HostOutcome> {
+  let host = initial;
+  const offline = host.offline === true;
+  let initialViewMode: MessageViewMode = "detailed";
+  let handshakeNotice: string | undefined;
+  if (!offline) {
+    await syncLocaleToHost(
+      {
+        read: async () => preferencesOf((await host.client.settings.get.query()).settings).language,
+        write: async (locale) => {
+          await host.client.settings.set.mutate({ key: "language", value: locale });
+        },
+      },
+      warn,
+    );
+    initialViewMode = await readViewMode(host.client, warn);
+    handshakeNotice =
+      host.handshakeError === undefined
+        ? undefined
+        : t("host.handshakeFailed", { error: host.handshakeError });
+  }
+
+  let sessions = new SessionRegistry(host, warn);
+  try {
+    // 没连上：不进工作区、不开会话，界面与管宿主的命令照常
+    const booted: HostBoot = offline
+      ? { target: { workspace_id: "" }, cancelled: false }
+      : await bootForHost(host, options, sessions, warn);
+    if (booted.cancelled) return { kind: "done" };
+    let target: ChatTarget = booted.target;
+    let bootError: string | undefined = booted.bootError;
+
+    let initialPrompt = options.initialPrompt;
+    let viewModeNow = initialViewMode;
+    let initialNotice: string | undefined = handshakeNotice;
+    for (;;) {
+      const outcome = await runChat(
+        host,
+        host.client,
+        sessions,
+        target,
+        {
+          ...(initialPrompt === undefined ? {} : { initialPrompt }),
+          ...(initialNotice === undefined ? {} : { initialNotice }),
+          initialViewMode: viewModeNow,
+        },
+        warn,
+        bootError,
+      );
+      initialPrompt = undefined;
+      initialNotice = undefined;
+      bootError = undefined;
+      if (outcome.kind === "host-closed") return { kind: "host-closed", reason: outcome.reason };
+      if (outcome.kind !== "host-lost") return { kind: "done" };
+
+      sessions.disposeAll();
+      await host.close().catch(() => {});
+      try {
+        host = await reconnectLocalHost({ env: options.env, host });
+      } catch (error) {
+        warn(t("host.reconnect.failed", { error: failureText(error) }));
+        return { kind: "host-lost" };
+      }
+      sessions = new SessionRegistry(host, warn);
+      if (outcome.session_id !== undefined) target = { ...target, session_id: outcome.session_id };
+      if (outcome.view_mode !== undefined) viewModeNow = outcome.view_mode;
+      initialNotice = t("host.reconnected");
+    }
+  } finally {
+    sessions.disposeAll();
+  }
 }
 
 function installSignalSafety(): () => void {
@@ -407,9 +430,7 @@ function installSignalSafety(): () => void {
     process.exit(143);
   };
   const onFatal = (error: unknown) => {
-    restore();
-    process.stderr.write(`\n${t("app.unexpected", { error: failureText(error) })}\n`);
-    process.exit(1);
+    publishFatalNotice(t("app.unexpected", { error: failureText(error) }));
   };
 
   process.on("SIGINT", onSigint);

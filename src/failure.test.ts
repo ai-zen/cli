@@ -30,13 +30,13 @@ afterEach(() => setLocale(DEFAULT_LOCALE));
 describe("failureText：一句能上屏、同时带着原文的失败", () => {
   it("宿主的失败帧：分类、哪一步、句子与原文都在明面上", () => {
     const error = hostFrame(
-      "宿主返回的数据不符合契约，这是宿主自己的问题：0.nameSource: Invalid option",
+      "宿主返回的数据不符合契约，这是宿主自己的问题：0.name_source: Invalid option",
       {
         hostCode: "output_invalid",
         path: "session.list",
-        original: '0.nameSource: Invalid option: expected one of "openai"|"anthropic"',
+        original: '0.name_source: Invalid option: expected one of "openai"|"anthropic"',
         errorName: "ZodError",
-        issues: ['0.nameSource: Invalid option: expected one of "openai"|"anthropic"'],
+        issues: ['0.name_source: Invalid option: expected one of "openai"|"anthropic"'],
       },
     );
 
@@ -47,7 +47,7 @@ describe("failureText：一句能上屏、同时带着原文的失败", () => {
     expect(text).toContain("output_invalid");
     expect(text).toContain("session.list");
     expect(printed).toContain(text);
-    expect(printed).toContain("0.nameSource: Invalid option: expected one of");
+    expect(printed).toContain("0.name_source: Invalid option: expected one of");
     expect(printed).toContain("分类：internal");
     expect(printed).not.toContain("分类：output_invalid");
 
@@ -57,7 +57,7 @@ describe("failureText：一句能上屏、同时带着原文的失败", () => {
     expect(failure.path).toBe("session.list");
     expect(failure.errorName).toBe("ZodError");
     expect(failure.original).toBe(
-      '0.nameSource: Invalid option: expected one of "openai"|"anthropic"',
+      '0.name_source: Invalid option: expected one of "openai"|"anthropic"',
     );
     expect(failure.issues).toHaveLength(1);
   });

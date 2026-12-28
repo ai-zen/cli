@@ -19,52 +19,53 @@ interface FakeCall {
 interface FakeHostOptions {
   sessions?: readonly FakeSessionRow[];
   reply?: (procedure: string, params: unknown) => unknown;
-  newSessionId?: string;
+  new_session_id?: string;
 }
 
 export interface FakeHost {
   readonly handles: HostHandles;
   readonly calls: readonly FakeCall[];
   procedures(): string[];
-  emit(sessionId: string, update: SessionUpdate): void;
-  endStream(sessionId: string, kind: "lost" | "completed", cause?: unknown): void;
+  emit(session_id: string, update: SessionUpdate): void;
+  endStream(session_id: string, kind: "lost" | "completed", cause?: unknown): void;
   setGone(gone: boolean): void;
   streams(): string[];
-  row(sessionId: string): FakeSessionRow | undefined;
+  row(session_id: string): FakeSessionRow | undefined;
   putRow(row: FakeSessionRow): void;
 }
 
 export function sessionRow(id = "sess-1", overrides: Partial<FakeSessionRow> = {}): FakeSessionRow {
   return {
     id,
-    workspaceId: "ws-1",
+    workspace_id: "ws-1",
     name: "会话一",
-    nameSource: "default",
+    name_source: "default",
     pinned: false,
-    agentId: "default",
-    modelId: "test-model",
-    thinkingLevel: null,
+    agent_id: "default",
+    model_id: "test-model",
+    reasoning_level: null,
     lineage: null,
-    createdAt: Date.parse("2026-01-01T00:00:00.000Z"),
-    updatedAt: Date.parse("2026-01-01T00:00:00.000Z"),
+    created_at: Date.parse("2026-01-01T00:00:00.000Z"),
+    updated_at: Date.parse("2026-01-01T00:00:00.000Z"),
     ext: {},
-    autoHandoff: false,
-    handoffThreshold: null,
-    guardThreshold: null,
+    auto_handoff: "smart",
+    handoff_threshold: null,
+    guard_threshold: null,
     alive: true,
     state: "idle",
     queued: 0,
-    inputPaused: false,
-    outputPaused: false,
-    handingOff: false,
+    input_paused: false,
+    output_paused: false,
+    handing_off: false,
+    attended: false,
     ...overrides,
   };
 }
 
-export function formRow(id = "q-1", message = "要交接吗？", sessionId = "sess-1"): FakeFormRow {
+export function formRow(id = "q-1", message = "要交接吗？", session_id = "sess-1"): FakeFormRow {
   return {
     id,
-    sessionId,
+    session_id,
     message,
     requestedSchema: {
       type: "object",
@@ -72,13 +73,13 @@ export function formRow(id = "q-1", message = "要交接吗？", sessionId = "se
       required: ["mode"],
     },
     blocking: true,
-    createdAt: Date.parse("2026-01-01T00:00:00.000Z"),
+    created_at: Date.parse("2026-01-01T00:00:00.000Z"),
   };
 }
 
 export function noticeRow(
   id = "n-1",
-  sessionId?: string | null,
+  session_id?: string | null,
   message = `通知 ${id}`,
   level: FakeNoticeRow["level"] = "info",
 ): FakeNoticeRow {
@@ -87,10 +88,10 @@ export function noticeRow(
     level,
     code: "notice.test",
     message,
-    durationMs: null,
-    createdAt: Date.parse("2026-01-01T00:00:00.000Z"),
+    duration_ms: null,
+    created_at: Date.parse("2026-01-01T00:00:00.000Z"),
   };
-  return sessionId === undefined ? row : { ...row, sessionId };
+  return session_id === undefined ? row : { ...row, session_id };
 }
 
 // 每条过程挂哪个动词：照真路由表来，叶子才只长它自己的那一个。
@@ -134,56 +135,66 @@ export function fakeHost(options: FakeHostOptions = {}): FakeHost {
   const defaultAnswer = async (procedure: string, params: unknown): Promise<unknown> => {
     switch (procedure) {
       case "session.list": {
-        const { workspaceId } = params as { workspaceId?: string };
+        const { workspace_id } = params as { workspace_id?: string };
         return {
           sessions: [...rows.values()].filter(
-            (row) => workspaceId === undefined || row.workspaceId === workspaceId,
+            (row) => workspace_id === undefined || row.workspace_id === workspace_id,
           ),
         };
       }
       case "session.open": {
-        const { sessionId } = params as { sessionId: string };
-        const row = rows.get(sessionId);
+        const { session_id } = params as { session_id: string };
+        const row = rows.get(session_id);
         if (row === undefined) {
-          throw hostError(`会话「${sessionId}」不在库里`, "session-missing", "not-found");
+          throw hostError(`会话「${session_id}」不在库里`, "session-missing", "not-found");
         }
         return { session: row, messages: [], inbox: [] };
       }
       case "session.create": {
-        const { workspaceId, agentId } = params as { workspaceId: string; agentId?: string };
-        const id = options.newSessionId ?? "sess-new";
+        const { workspace_id, agent_id } = params as { workspace_id: string; agent_id?: string };
+        const id = options.new_session_id ?? "sess-new";
         const row = sessionRow(id, {
-          workspaceId,
-          agentId: agentId ?? "default",
+          workspace_id,
+          agent_id: agent_id ?? "default",
           alive: false,
           state: undefined,
           queued: 0,
-          inputPaused: undefined,
-          outputPaused: undefined,
+          input_paused: undefined,
+          output_paused: undefined,
         });
         rows.set(id, row);
         return { session: row };
       }
       case "session.wake": {
-        const { sessionId } = params as { sessionId: string };
-        const row = rows.get(sessionId);
+        const { session_id } = params as { session_id: string };
+        const row = rows.get(session_id);
         if (row === undefined) {
-          throw hostError(`会话「${sessionId}」不在库里`, "session-missing", "not-found");
+          throw hostError(`会话「${session_id}」不在库里`, "session-missing", "not-found");
         }
         const next: FakeSessionRow = {
           ...row,
           alive: true,
           state: "idle",
           queued: 0,
-          inputPaused: false,
-          outputPaused: false,
+          input_paused: false,
+          output_paused: false,
         };
-        rows.set(sessionId, next);
+        rows.set(session_id, next);
         return { session: next };
       }
       case "session.push": {
-        const { sessionId } = params as { sessionId: string };
-        return { sessionId, messageId: `${sessionId}-u-new` };
+        const { session_id } = params as { session_id: string };
+        return { session_id, message_id: `${session_id}-u-new` };
+      }
+      case "session.attend": {
+        const { session_id, attended } = params as { session_id: string; attended: boolean };
+        const row = rows.get(session_id);
+        if (row === undefined) {
+          throw hostError(`会话「${session_id}」不在库里`, "session-missing", "not-found");
+        }
+        const next: FakeSessionRow = { ...row, attended };
+        rows.set(session_id, next);
+        return { session: next };
       }
       case "form.list":
         return { forms: [] };
@@ -208,8 +219,8 @@ export function fakeHost(options: FakeHostOptions = {}): FakeHost {
     calls.push({ procedure, verb: "subscribe", params });
     const fromTest = options.reply?.(procedure, params);
     if (fromTest instanceof Error) throw fromTest;
-    const { sessionId } = params as { sessionId: string };
-    const row = rows.get(sessionId);
+    const { session_id } = params as { session_id: string };
+    const row = rows.get(session_id);
     const onFrame = observer.onData ?? (() => {});
     const onError = observer.onError ?? (() => {});
     const onComplete = observer.onComplete ?? (() => {});
@@ -220,7 +231,7 @@ export function fakeHost(options: FakeHostOptions = {}): FakeHost {
       queueMicrotask(() => {
         if (stopped) return;
         onError(
-          hostError(`会话「${sessionId}」没有运行中的执行体`, "session-missing", "not-found"),
+          hostError(`会话「${session_id}」没有运行中的执行体`, "session-missing", "not-found"),
         );
       });
       return {
@@ -238,19 +249,19 @@ export function fakeHost(options: FakeHostOptions = {}): FakeHost {
       },
       stopped: false,
     };
-    streams.set(sessionId, stream);
+    streams.set(session_id, stream);
     queueMicrotask(() => {
       if (stream.stopped) return;
       observer.onStarted?.();
       onFrame({
-        sessionId,
-        update: { sessionUpdate: "state_update", state: wireStateOf(row) },
+        session_id,
+        update: { sessionUpdate: "state_update", state: row.state ?? "idle" },
       });
     });
     return {
       unsubscribe: () => {
         stream.stopped = true;
-        if (streams.get(sessionId) === stream) streams.delete(sessionId);
+        if (streams.get(session_id) === stream) streams.delete(session_id);
       },
     };
   };
@@ -288,29 +299,23 @@ export function fakeHost(options: FakeHostOptions = {}): FakeHost {
     } as unknown as HostHandles,
     calls,
     procedures: () => calls.map((call) => call.procedure),
-    emit: (sessionId, update) => {
-      const stream = streams.get(sessionId);
+    emit: (session_id, update) => {
+      const stream = streams.get(session_id);
       if (stream === undefined || stream.stopped) return;
-      stream.onFrame({ sessionId, update });
+      stream.onFrame({ session_id, update });
     },
-    endStream: (sessionId, kind, cause) => {
-      const stream = streams.get(sessionId);
+    endStream: (session_id, kind, cause) => {
+      const stream = streams.get(session_id);
       if (stream === undefined || stream.stopped) return;
       stream.stopped = true;
-      streams.delete(sessionId);
+      streams.delete(session_id);
       stream.end(kind, cause);
     },
     setGone: (value) => {
       gone = value;
     },
     streams: () => [...streams.keys()],
-    row: (sessionId) => rows.get(sessionId),
+    row: (session_id) => rows.get(session_id),
     putRow: (row) => void rows.set(row.id, row),
   };
-}
-
-function wireStateOf(row: FakeSessionRow): "running" | "pending" | "idle" {
-  if (row.state === "working") return "running";
-  if (row.state === "pending") return "pending";
-  return "idle";
 }
