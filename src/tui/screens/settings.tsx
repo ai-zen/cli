@@ -193,7 +193,10 @@ export function SettingsScreen(props: SettingsScreenProps) {
         columns={columns}
         rows={rows}
         title={rowTitle(row)}
-        details={[...(description === undefined ? [] : [description]), ...(range === null ? [] : [range])]}
+        details={[
+          ...(description === undefined ? [] : [description]),
+          ...(range === null ? [] : [range]),
+        ]}
         initialValue={row.value === null || row.value === undefined ? "" : String(row.value)}
         error={failure}
         hints={[
@@ -281,8 +284,7 @@ function SettingsList(props: {
     ...(warning ? textRows(`✖ ${warning}`, columns, theme.error) : []),
   ];
   const maxLines = Math.max(1, usableFrameRows(rows) - (headerRows.length + 3));
-  const contentLines =
-    headerRows.length + 1 + Math.max(Math.min(items.length, maxLines), 1) + 1;
+  const contentLines = headerRows.length + 1 + Math.max(Math.min(items.length, maxLines), 1) + 1;
 
   return (
     <WizardFrame columns={columns} rows={rows} contentLines={contentLines}>

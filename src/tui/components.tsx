@@ -142,7 +142,11 @@ export function SelectList<T>({
                 {raw.tone === undefined ? "  " : "▌ "}
               </Text>
             ) : null}
-            <Text bold={selected} color={selected ? theme.highlight : theme.assistant} wrap="truncate">
+            <Text
+              bold={selected}
+              color={selected ? theme.highlight : theme.assistant}
+              wrap="truncate"
+            >
               {item.label}
             </Text>
             {item.hint ? (

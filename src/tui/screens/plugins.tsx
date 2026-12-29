@@ -162,9 +162,7 @@ export function PluginsScreen(props: PluginsScreenProps) {
     layout,
   })}`;
 
-  const blocks = plugins.map((row, at) =>
-    pluginLines(row, columns, at === current, layout),
-  );
+  const blocks = plugins.map((row, at) => pluginLines(row, columns, at === current, layout));
   const tableChrome = headerRows.length + (plugins.length > 0 ? 2 : 0);
   const budget = Math.max(1, usableFrameRows(rows) - (tableChrome + 3));
   let from = current < 0 ? 0 : current;
