@@ -176,6 +176,17 @@ export function toolSpans(name: string, args: string): Span[] {
   return spans;
 }
 
+function isJsonText(text: string): boolean {
+  const trimmed = text.trim();
+  if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) return false;
+  try {
+    JSON.parse(trimmed);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function contentLines(kind: LineKind, key: string, text: string, width: number): RLine[] {
   const out: RLine[] = [];
   let n = 0;
@@ -185,7 +196,7 @@ export function contentLines(kind: LineKind, key: string, text: string, width: n
       const open = seg.lang ? `\`\`\`${seg.lang}` : "```";
       out.push(spanLine(`${key}-${n++}`, kind, [{ text: open, color: theme.dim }]));
     }
-    const lang = isCode ? seg.lang : "markdown";
+    const lang = isCode ? seg.lang : isJsonText(seg.text) ? "json" : "markdown";
     for (const rowTokens of splitTokenLines(highlightCode(seg.text, lang))) {
       for (const rowSpans of wrapSpans(tokensToSpans(rowTokens), width, !isCode)) {
         out.push(spanLine(`${key}-${n++}`, kind, rowSpans));

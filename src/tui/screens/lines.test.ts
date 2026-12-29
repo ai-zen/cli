@@ -76,3 +76,25 @@ describe("contentLines：CRLF 与单独的 CR 也按换行切，且不带进渲�
     for (const row of [...crlf, ...cr]) expect(row).not.toContain("\r");
   });
 });
+
+describe("contentLines 裸 JSON 正文", () => {
+  it("没有围栏、整段是 JSON 时按 JSON 高亮（键、值带色）", () => {
+    const lines = contentLines(
+      "user-text",
+      "k",
+      '{"task":"async_exec","task_id":"async_exec-1"}',
+      100,
+    );
+    expect(lines).toHaveLength(1);
+    const spans = lines[0]!.spans ?? [];
+    expect(spans.some((span) => span.color !== undefined)).toBe(true);
+    expect(spans.map((span) => span.text).join("")).toBe(
+      '{"task":"async_exec","task_id":"async_exec-1"}',
+    );
+  });
+
+  it("普通正文照常按 markdown 走", () => {
+    const lines = contentLines("user-text", "k", "这不是 JSON", 100);
+    expect(lines.map((line) => line.text).join("")).toContain("这不是 JSON");
+  });
+});
