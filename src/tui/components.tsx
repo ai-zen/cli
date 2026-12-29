@@ -512,9 +512,7 @@ export function AsyncTasksLine({
   const width = inboxAreaWidth(columns);
   return (
     <Box flexDirection="row" width={width} flexShrink={0}>
-      <Box width={INBOX_BAR_WIDTH} flexShrink={0}>
-        <Box height={1} backgroundColor={theme.tool} />
-      </Box>
+      <Box width={INBOX_BAR_WIDTH} height={1} flexShrink={0} backgroundColor={theme.tool} />
       <Box
         flexDirection="row"
         width={width - INBOX_BAR_WIDTH}
