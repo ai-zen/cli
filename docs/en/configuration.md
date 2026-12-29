@@ -27,6 +27,8 @@ Run `/config` to open the configuration centre: pick a group, edit what it shows
 | Settings | Preferences: language, automatic naming, tool output limit, defaults (agent, model, image model, migration model, naming model), display mode, idle bell, etc. |
 | Plugins | Enable / disable factory and user plugins (factory plugins cannot be disabled; changes take effect after the host restarts) |
 
+In the Settings group, the row under the focused one shows that setting's description.
+
 When the host has no usable model or key at first start, the client goes straight into the first-run setup (the same wizard in its shortest form): choose a provider and enter its API key; after saving, the primary model of that endpoint becomes the default model.
 
 Long text fields (the system prompt) open in an external editor when `Enter` is pressed. Validation runs before saving: a name cannot be empty, the model name under an endpoint cannot be empty, the Base URL must start with `http://` or `https://`, the API key cannot be empty, and an MCP server name cannot be the same as an existing server.

@@ -105,7 +105,7 @@ export function SelectList<T>({
     { isActive },
   );
 
-  const heights = items.map((item) => (item.description ? 2 : 1));
+  const heights = items.map((item, i) => (i === safeIndex && item.description ? 2 : 1));
   const totalLines = heights.reduce((sum, one) => sum + one, 0);
   const { from, to } = lineViewport(heights, safeIndex, Math.max(1, maxRows ?? totalLines));
   const withTone = items.some((item) => item.tone !== undefined);
@@ -154,7 +154,7 @@ export function SelectList<T>({
                 </Text>
               ) : null}
             </Box>
-            {raw.description ? (
+            {selected && raw.description ? (
               <Text color={theme.dim} wrap="truncate">
                 {" ".repeat(2 + toneWidth)}
                 {raw.description}

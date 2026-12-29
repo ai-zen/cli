@@ -43,26 +43,38 @@ function mount(
   return { ...view, written, onBack };
 }
 
-describe("设置那一屏：一格一行，只有短名和值，不印说明", () => {
-  it("十一格都在屏上：短名都在，那一行说明一句都不出现", async () => {
+describe("设置那一屏：一格一行，聚焦那一格带一行说明", () => {
+  it("十一格短名都在；只有聚焦那一格的说明上屏", async () => {
     const { lastFrame, unmount } = mount();
     await waitUntilRenderFlush();
     const frame = lastFrame() ?? "";
-    for (const row of settingRows()) {
-      expect(frame).toContain(row.title!);
-      expect(frame).not.toContain(row.label);
-    }
+    const rows = settingRows();
+    for (const row of rows) expect(frame).toContain(row.title!);
+    expect(frame).toContain(rows[0]!.label);
+    for (const row of rows.slice(1)) expect(frame).not.toContain(row.label);
     unmount();
   });
 
-  it("短名同一行摆着现在的值，说明不上屏", async () => {
+  it("聚焦挪到下一格，说明跟着换", async () => {
+    const { stdin, lastFrame, unmount } = mount();
+    await waitUntilRenderFlush();
+    const rows = settingRows();
+    stdin.write(DOWN);
+    await waitUntilRenderFlush();
+    const frame = lastFrame() ?? "";
+    expect(frame).toContain(rows[1]!.label);
+    expect(frame).not.toContain(rows[0]!.label);
+    unmount();
+  });
+
+  it("短名同一行摆着现在的值，说明另起一行摆在下面", async () => {
     const { lastFrame, unmount } = mount({ settings: [row("auto_title")] });
     await waitUntilRenderFlush();
     const frame = lastFrame() ?? "";
     const lines = frame.split("\n");
     const at = lines.findIndex((line) => line.includes("自动命名"));
     expect(lines[at]).toContain(t("settings.on"));
-    expect(frame).not.toContain("新会话首次回复后是否自动生成会话名称");
+    expect(frame).toContain("新会话首次回复后是否自动生成会话名称");
     unmount();
   });
 

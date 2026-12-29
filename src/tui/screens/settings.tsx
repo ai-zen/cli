@@ -208,6 +208,9 @@ export function SettingsScreen(props: SettingsScreenProps) {
         label: rowTitle(row),
         value: row.key,
         hint: rowNote(row),
+        ...(row.title !== undefined && row.label !== undefined && row.label !== row.title
+          ? { description: row.label }
+          : {}),
       }))}
       onPick={(key) => {
         const row = settings.find((one) => one.key === key);
@@ -262,7 +265,7 @@ function SettingsList(props: {
     ...(warning ? textRows(`✖ ${warning}`, columns, theme.error) : []),
   ];
   const maxLines = Math.max(1, usableFrameRows(rows) - (headerRows.length + 3));
-  const totalLines = items.reduce((sum, item) => sum + (item.description ? 2 : 1), 0);
+  const totalLines = items.length + (items.some((item) => item.description) ? 1 : 0);
   const contentLines = headerRows.length + 1 + Math.max(Math.min(totalLines, maxLines), 1) + 1;
 
   return (
