@@ -614,7 +614,7 @@ describe("忙闲：阶段行、排队区与状态栏", () => {
   });
 
   it("异步任务行摆在排队区后面：有任务才出现，没有就不显示", async () => {
-    const label = t("asyncTasks.line", { list: "" });
+    const label = t("asyncTasks.running", { n: 2 });
     const rig = makeRig();
     const { lastFrame, unmount } = mountChat({ rig });
     await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
@@ -640,19 +640,16 @@ describe("忙闲：阶段行、排队区与状态栏", () => {
         { kind: "timeout", task_id: "async_timeout-2", ms: 30_000 },
       ],
     });
-    await waitFor(() => (lastFrame() ?? "").includes("pnpm test"));
+    await waitFor(() => (lastFrame() ?? "").includes(label));
 
-    const expected = t("asyncTasks.line", {
-      list: `async_exec-1 pnpm test · async_timeout-2 ${t("asyncTasks.timer", { ms: 30_000 })}`,
-    });
     const frame = lastFrame() ?? "";
-    expect(frame).toContain(expected);
-    const tasksRow = rowOf(frame, expected);
+    expect(frame).toContain(label);
+    const tasksRow = rowOf(frame, label);
     expect(tasksRow).toBeGreaterThan(rowOf(frame, "还有一句"));
     expect(tasksRow).toBeLessThan(inputRowOf(frame));
 
     rig.emit({ sessionUpdate: "_async_tasks", tasks: [] });
-    await waitFor(() => !(lastFrame() ?? "").includes("pnpm test"));
+    await waitFor(() => !(lastFrame() ?? "").includes(label));
     expect(lastFrame() ?? "").not.toContain(label);
     unmount();
   });

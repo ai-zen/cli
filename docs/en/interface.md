@@ -8,7 +8,7 @@ The interface occupies one terminal window, arranged from the bottom up: the inp
 |---|---|---|
 | Bottom | Status bar | Model and thinking level, gate indicators (`inbox` / `taking`, each `open` or `paused`), usage and rate, and keyboard hints. When the width is insufficient, a whole block moves to the next line rather than being split |
 | Above it | Input area | A hint row and an input row. The hint row changes with the state (see the table below) |
-| Above it | Async tasks row | Async tasks currently running (`async_exec` / `async_timeout`), each shown as its task id and its command or label; the row is hidden when nothing is running |
+| Above it | Async tasks row | How many async tasks are currently running (e.g. `2 async tasks running`), styled like the inbox area; hidden when nothing is running |
 | Above it | Inbox area | Entries the Agent has not yet taken, prefixed `pending`. When the entries take more than three lines, only the first two are shown and one further line reports `{n} more waiting` |
 | Above it | Phase row | The operation the Agent is currently performing |
 | Above it | Bottom menu | Command candidates when `/` is entered and file candidates when `@` is entered; both share this area |

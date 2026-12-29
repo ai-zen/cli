@@ -501,24 +501,31 @@ export function InboxArea({
 
 export function AsyncTasksLine({
   tasks,
+  columns,
   dim,
 }: {
   tasks: readonly AsyncTaskItem[];
+  columns: number;
   dim?: boolean;
 }) {
   if (tasks.length === 0) return null;
-  const list = tasks
-    .map((task) =>
-      task.kind === "exec"
-        ? `${task.task_id} ${task.command}`
-        : `${task.task_id} ${task.label ?? t("asyncTasks.timer", { ms: task.ms })}`,
-    )
-    .join(" · ");
+  const width = inboxAreaWidth(columns);
   return (
-    <Box paddingLeft={2}>
-      <Text color={theme.tool} wrap="truncate" dimColor={dim}>
-        {t("asyncTasks.line", { list })}
-      </Text>
+    <Box flexDirection="row" width={width} flexShrink={0}>
+      <Box width={INBOX_BAR_WIDTH} flexShrink={0}>
+        <Box height={1} backgroundColor={theme.tool} />
+      </Box>
+      <Box
+        flexDirection="row"
+        width={width - INBOX_BAR_WIDTH}
+        paddingLeft={INBOX_PADDING_X}
+        paddingRight={INBOX_PADDING_X}
+        backgroundColor={theme.surfaceRaised}
+      >
+        <Text color={theme.reasoning} wrap="truncate" dimColor={dim}>
+          {t("asyncTasks.running", { n: tasks.length })}
+        </Text>
+      </Box>
     </Box>
   );
 }

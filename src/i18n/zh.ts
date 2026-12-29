@@ -44,8 +44,7 @@ export const zh: Record<string, string> = {
 
   "inbox.pending": "排队中",
   "inbox.more": "另有 {n} 条",
-  "asyncTasks.line": "异步任务：{list}",
-  "asyncTasks.timer": "等待 {ms}ms",
+  "asyncTasks.running": "当前有 {n} 个异步任务正在执行",
 
   "notice.reloaded": "已应用新配置（消息已保留）",
   "notice.draftSaved": "输入已暂存（按 Ctrl+S 恢复）",

@@ -1401,7 +1401,7 @@ export function Chat(props: ChatScreenProps) {
 
             <InboxArea items={inboxItems} columns={cols} dim={overlayOpen} />
 
-            <AsyncTasksLine tasks={asyncTasks} dim={overlayOpen} />
+            <AsyncTasksLine tasks={asyncTasks} columns={cols} dim={overlayOpen} />
 
             <Box ref={footBoxRef} flexDirection="column">
               <Box flexDirection="row" width={cols - 4}>
