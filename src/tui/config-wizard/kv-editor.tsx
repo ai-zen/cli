@@ -137,7 +137,7 @@ export function KvEditorScreen({
   setCursorPosition(undefined);
 
   const headerRows: Row[] = [
-    ...textRows(title, columns, theme.highlight, true),
+    ...textRows(title, columns, theme.accent, true),
     ...(subtitle ? textRows(subtitle, columns, theme.dim) : []),
     ...(notice ? textRows(`✔ ${notice}`, columns, theme.ok) : []),
     ...(error ? textRows(`✖ ${error}`, columns, theme.error) : []),
@@ -152,7 +152,7 @@ export function KvEditorScreen({
   return (
     <WizardFrame columns={columns} rows={rows} contentLines={contentLines}>
       <Header rows={headerRows} />
-      <Box marginTop={1} flexDirection="column">
+      <Box marginTop={1} flexDirection="column" paddingX={1}>
         <Text wrap="truncate">
           <Text color={safeIndex === 0 ? theme.brand[0] : theme.faint}>
             {safeIndex === 0 ? "❯ " : "  "}

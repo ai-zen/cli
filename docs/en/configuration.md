@@ -25,7 +25,7 @@ Run `/config` to open the configuration centre: pick a group, edit what it shows
 | MCP servers | Transport, command and arguments, environment variables, request headers, enabled state |
 | Agents | Name, description, bound model, thinking effort, handoff threshold, guard threshold, system prompt, permissions (`tools` / `skills` / `mcps`) |
 | Settings | Preferences: language, automatic naming, tool output limit, defaults (agent, model, image model, migration model, naming model), display mode, idle bell, etc. |
-| Plugins | Enable / disable factory and user plugins (factory plugins cannot be disabled; changes take effect after the host restarts) |
+| Plugins | Enable / disable built-in and user plugins (built-in plugins cannot be disabled; changes take effect after the host restarts) |
 
 Each row of the Settings list shows only the short name and the current value; press `Enter` to open that setting's secondary screen, where its description and the choices are shown (switches, enumerations, numbers and text are all changed on the secondary screen). The plugin list is laid out in aligned columns showing the plugin ID, origin, enabled state and this run's state; press `Enter` on a user plugin to enable or disable it, and changes take effect after the host restarts.
 

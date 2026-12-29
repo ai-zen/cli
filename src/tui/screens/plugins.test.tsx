@@ -46,8 +46,8 @@ function mount(
   return { ...view, toggled, onBack };
 }
 
-describe("插件那一屏：出厂只读、用户带开关", () => {
-  it("一份表进来：两行都在，出厂那行印只读、用户那行印开关与本次结果", async () => {
+describe("插件那一屏：内置只读、用户带开关", () => {
+  it("一份表进来：两行都在，内置那行印只读、用户那行印开关与本次结果，来源写「内置」", async () => {
     const { lastFrame, unmount } = mount();
     await waitUntilRenderFlush();
     const frame = lastFrame() ?? "";
@@ -61,7 +61,7 @@ describe("插件那一屏：出厂只读、用户带开关", () => {
     unmount();
   });
 
-  it("出厂那行按 Enter 不发调用；用户那行按 Enter 发的是它自己那一颗的新愿望", async () => {
+  it("内置那行按 Enter 不发调用；用户那行按 Enter 发的是它自己那一颗的新愿望", async () => {
     const { stdin, toggled, unmount } = mount();
     await waitUntilRenderFlush();
     stdin.write(ENTER);

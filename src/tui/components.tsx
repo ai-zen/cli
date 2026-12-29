@@ -588,7 +588,7 @@ export function Panel({ tone, title, width, hints, children }: PanelProps) {
 
 export function KeyHints({ hints }: { hints: [string, string][] }) {
   return (
-    <Box paddingLeft={2} gap={2}>
+    <Box paddingLeft={1} gap={2}>
       {hints.map(([key, label]) => (
         <Text key={key} color={theme.faint} wrap="truncate">
           <Text color={theme.dim} wrap="truncate">

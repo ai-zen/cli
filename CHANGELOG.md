@@ -43,6 +43,7 @@ of options.
 - Handoff, handoff-target and workspace state are read from the host (`handing_off`, the session's `workspace_id`) instead of a locally remembered timestamp or override; `Notice` loses the unread `origin` / `seq` fields; failures in resync, `/lang` and the wizard's session count are reported instead of swallowed, and a failed local kill or an ACP attach error no longer reports success. Clearing notices is best-effort and its failure is not reported; an error whose cause carries only a number (tRPC's `{ code: 1006 }`) reads `WebSocket closed (code 1006)` instead of a bare number.
 - A row above the inbox area lists the async tasks currently running (`_async_tasks` from the host): each task shows its id and its command or timer label; the row is hidden when nothing is running.
 - The Settings list shows only each setting's short name and current value; pressing `Enter` opens a secondary screen that shows the description and the choices (a switch included: it is chosen there instead of toggling in the list). The Plugins list is a column-aligned table (plugin, origin, enabled, state) with notes under the row for a pending restart and installation failures.
+- Configuration-centre pages share one title style (plain page names; the `◆` prefix is gone) and one left inset for titles, lists, fields and key hints; the origin of a factory plugin reads `built-in`.
 
 ## [1.0.2] - 2026-11-09
 

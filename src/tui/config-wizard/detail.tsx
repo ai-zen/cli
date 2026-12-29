@@ -285,7 +285,7 @@ export function DetailStep({
   }
 
   const headerRows: Row[] = [
-    ...textRows(title, columns, theme.highlight, true),
+    ...textRows(title, columns, theme.accent, true),
     ...(details ?? []).flatMap((detail) => textRows(detail, columns, theme.dim)),
     ...(notice ? textRows(`✔ ${notice}`, columns, theme.ok) : []),
     ...(error ? textRows(`✖ ${error}`, columns, theme.error) : []),
@@ -352,7 +352,7 @@ export function DetailStep({
   return (
     <WizardFrame columns={columns} rows={rows} contentLines={contentLines}>
       <Header rows={headerRows} />
-      <Box marginTop={1} flexDirection="column">
+      <Box marginTop={1} flexDirection="column" paddingX={1}>
         {fields.map((f, i) => {
           const selected = i === index;
           const active = editing && selected;

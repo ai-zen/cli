@@ -95,7 +95,7 @@ export function MenuStep({
   ];
 
   const headerRows: Row[] = [
-    ...textRows(t("wiz.menu.title"), columns, theme.highlight, true),
+    ...textRows(t("wiz.menu.title"), columns, theme.accent, true),
     ...(notice ? textRows(`✔ ${notice}`, columns, theme.ok) : []),
   ];
   const contentLines = headerRows.length + 1 + items.length + 1;
@@ -103,7 +103,7 @@ export function MenuStep({
   return (
     <WizardFrame columns={columns} rows={rows} contentLines={contentLines}>
       <Header rows={headerRows} />
-      <Box marginTop={1}>
+      <Box marginTop={1} paddingX={1}>
         <SelectList items={items} onSelect={onPick} columns={columns} />
       </Box>
       <KeyHints

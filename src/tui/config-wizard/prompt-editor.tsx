@@ -136,7 +136,7 @@ export function PromptEditorScreen({
   }
 
   const headerRows: Row[] = [
-    ...textRows(title, columns, theme.highlight, true),
+    ...textRows(title, columns, theme.accent, true),
     ...(subtitle ? textRows(subtitle, columns, theme.dim) : []),
     ...(notice ? textRows(`✔ ${notice}`, columns, theme.ok) : []),
     ...(hint ? textRows(`· ${hint}`, columns, theme.dim) : []),

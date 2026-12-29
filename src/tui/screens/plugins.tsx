@@ -147,7 +147,7 @@ export function PluginsScreen(props: PluginsScreenProps) {
   });
 
   const headerRows: Row[] = [
-    ...textRows(t("plugins.title"), columns, theme.highlight, true),
+    ...textRows(t("plugins.title"), columns, theme.accent, true),
     ...(stateError ? textRows(stateError, columns, theme.error) : []),
     ...(notice ? textRows(notice, columns, theme.dim) : []),
     ...(failure ? textRows(`✖ ${failure}`, columns, theme.error) : []),

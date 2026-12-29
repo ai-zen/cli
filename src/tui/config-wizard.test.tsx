@@ -594,7 +594,7 @@ describe("端点", () => {
     stdin.write(ENTER);
     await until(() => !(lastFrame() ?? "").includes("仍有 1 个模型使用该端点"), "回到详情屏");
     expect(calls).toEqual([]);
-    expect(lastFrame() ?? "").toContain("◆ 端点 · DeepSeek");
+    expect(lastFrame() ?? "").toContain("端点 · DeepSeek");
     unmount();
   });
 
@@ -877,7 +877,7 @@ describe("模型", () => {
     stdin.write(ENTER);
     await until(() => !(lastFrame() ?? "").includes("默认模型将被清空"), "回到详情屏");
     expect(calls).toEqual([]);
-    expect(lastFrame() ?? "").toContain("◆ 模型 · 我的模型");
+    expect(lastFrame() ?? "").toContain("模型 · 我的模型");
     unmount();
   });
 

@@ -274,7 +274,7 @@ function SettingsList(props: {
   });
 
   const headerRows: Row[] = [
-    ...textRows(title, columns, theme.highlight, true),
+    ...textRows(title, columns, theme.accent, true),
     ...(description === undefined ? [] : textRows(description, columns, theme.dim)),
     ...(notice ? textRows(notice, columns, theme.dim) : []),
     ...(said ? textRows(`✔ ${said}`, columns, theme.ok) : []),
@@ -287,7 +287,7 @@ function SettingsList(props: {
   return (
     <WizardFrame columns={columns} rows={rows} contentLines={contentLines}>
       <Header rows={headerRows} />
-      <Box marginTop={1} flexDirection="column">
+      <Box marginTop={1} flexDirection="column" paddingX={1}>
         {items.length > 0 ? (
           <SelectList
             key={title}
