@@ -51,13 +51,16 @@ function shownValue(row: SettingCellWithLayer): string {
   return String(value);
 }
 
-function optionLabel(row: SettingCellWithLayer, value: string): string {
-  if (row.type === "boolean") return value === "true" ? t("settings.on") : t("settings.off");
+function optionLabel(value: string): string {
   return value === "" ? t("settings.unset") : value;
 }
 
 function rowTitle(row: SettingCellWithLayer): string {
   return row.title ?? row.label;
+}
+
+function rowDescription(row: SettingCellWithLayer): string | undefined {
+  return row.title !== undefined && row.label !== row.title ? row.label : undefined;
 }
 
 function rowNote(row: SettingCellWithLayer): string {
@@ -86,8 +89,18 @@ function groupsOf(
   row: SettingCellWithLayer,
   choiceLists: SettingChoiceLists | undefined,
 ): readonly SettingChoiceGroup[] {
+  if (row.type === "boolean") {
+    return [
+      {
+        items: [
+          { label: t("settings.on"), value: "true" },
+          { label: t("settings.off"), value: "false" },
+        ],
+      },
+    ];
+  }
   if (row.values !== undefined && row.values.length > 0) {
-    return [{ items: row.values.map((value) => ({ label: optionLabel(row, value), value })) }];
+    return [{ items: row.values.map((value) => ({ label: optionLabel(value), value })) }];
   }
   if (row.choices === undefined) return [];
   return choiceLists?.[row.choices] ?? [];
@@ -124,6 +137,7 @@ export function SettingsScreen(props: SettingsScreenProps) {
         columns={columns}
         rows={rows}
         title={rowTitle(row)}
+        description={rowDescription(row)}
         warning={failure}
         items={groups.map((group, index) => ({
           label: group.label ?? "",
@@ -152,10 +166,15 @@ export function SettingsScreen(props: SettingsScreenProps) {
         columns={columns}
         rows={rows}
         title={groupLabel ? `${rowTitle(row)} · ${groupLabel}` : rowTitle(row)}
+        description={rowDescription(row)}
         warning={failure}
         items={[...(group?.items ?? []), { label: t("settings.reset"), value: RESET }]}
         onPick={(value) => {
-          void write(row, value === RESET ? null : value);
+          if (value === RESET) {
+            void write(row, null);
+            return;
+          }
+          void write(row, row.type === "boolean" ? value === "true" : value);
         }}
         onCancel={() => {
           backFrom(row);
@@ -167,13 +186,14 @@ export function SettingsScreen(props: SettingsScreenProps) {
   if (step.kind === "type") {
     const row = step.row;
     const range = rangeText(row);
+    const description = rowDescription(row);
     return (
       <PromptScreen
         key={row.key}
         columns={columns}
         rows={rows}
         title={rowTitle(row)}
-        details={range === null ? [] : [range]}
+        details={[...(description === undefined ? [] : [description]), ...(range === null ? [] : [range])]}
         initialValue={row.value === null || row.value === undefined ? "" : String(row.value)}
         error={failure}
         hints={[
@@ -208,9 +228,6 @@ export function SettingsScreen(props: SettingsScreenProps) {
         label: rowTitle(row),
         value: row.key,
         hint: rowNote(row),
-        ...(row.title !== undefined && row.label !== undefined && row.label !== row.title
-          ? { description: row.label }
-          : {}),
       }))}
       onPick={(key) => {
         const row = settings.find((one) => one.key === key);
@@ -218,11 +235,7 @@ export function SettingsScreen(props: SettingsScreenProps) {
         setFailure(null);
         setSaid(null);
         const control = controlOf(row);
-        if (control === "switch") {
-          void write(row, row.value !== true);
-          return;
-        }
-        if (control === "choice") {
+        if (control === "switch" || control === "choice") {
           const groups = groupsOf(row, choiceLists);
           if (groups.length > 1) {
             setStep({ kind: "groups", row, groups });
@@ -244,6 +257,7 @@ function SettingsList(props: {
   columns: number;
   rows: number;
   title: string;
+  description?: string;
   items: SelectItem<string>[];
   notice?: string | null;
   said?: string | null;
@@ -251,7 +265,8 @@ function SettingsList(props: {
   onPick: (value: string) => void;
   onCancel: () => void;
 }) {
-  const { columns, rows, title, items, notice, said, warning, onPick, onCancel } = props;
+  const { columns, rows, title, description, items, notice, said, warning, onPick, onCancel } =
+    props;
   const { setCursorPosition } = useCursor();
   setCursorPosition(undefined);
   useInput((char, key) => {
@@ -260,13 +275,14 @@ function SettingsList(props: {
 
   const headerRows: Row[] = [
     ...textRows(title, columns, theme.highlight, true),
+    ...(description === undefined ? [] : textRows(description, columns, theme.dim)),
     ...(notice ? textRows(notice, columns, theme.dim) : []),
     ...(said ? textRows(`✔ ${said}`, columns, theme.ok) : []),
     ...(warning ? textRows(`✖ ${warning}`, columns, theme.error) : []),
   ];
   const maxLines = Math.max(1, usableFrameRows(rows) - (headerRows.length + 3));
-  const totalLines = items.length + (items.some((item) => item.description) ? 1 : 0);
-  const contentLines = headerRows.length + 1 + Math.max(Math.min(totalLines, maxLines), 1) + 1;
+  const contentLines =
+    headerRows.length + 1 + Math.max(Math.min(items.length, maxLines), 1) + 1;
 
   return (
     <WizardFrame columns={columns} rows={rows} contentLines={contentLines}>

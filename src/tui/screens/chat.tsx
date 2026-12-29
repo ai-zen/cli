@@ -20,6 +20,7 @@ import {
   BottomMenu,
   PastedImagesBar,
   InboxArea,
+  AsyncTasksLine,
   type MenuItem,
   type StatusBarProps,
   type StatusBlock,
@@ -178,6 +179,7 @@ function stepOf(previous: SessionMirrorSnapshot | null, next: SessionMirrorSnaps
   if (previous.output_paused !== next.output_paused) return true;
   if (previous.inbox.length !== next.inbox.length) return true;
   if (previous.forms.length !== next.forms.length) return true;
+  if (previous.async_tasks.length !== next.async_tasks.length) return true;
   return previous.notices.length !== next.notices.length;
 }
 
@@ -1255,6 +1257,7 @@ export function Chat(props: ChatScreenProps) {
   const attachmentCount = pastedImages.length + restoredAssetIds.length;
 
   const inboxItems = session?.inbox ?? [];
+  const asyncTasks = session?.async_tasks ?? [];
 
   const layout = computeChatLayout({ transcript, viewTop, visibleRows: chrome.transcript });
   layoutRef.current = layout;
@@ -1397,6 +1400,8 @@ export function Chat(props: ChatScreenProps) {
             ) : null}
 
             <InboxArea items={inboxItems} columns={cols} dim={overlayOpen} />
+
+            <AsyncTasksLine tasks={asyncTasks} dim={overlayOpen} />
 
             <Box ref={footBoxRef} flexDirection="column">
               <Box flexDirection="row" width={cols - 4}>

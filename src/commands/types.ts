@@ -7,7 +7,6 @@ export interface SelectItem<T> {
   value: T;
   hint?: string;
   icon?: string;
-  description?: string;
   /** 行首 1 列状态指示器的颜色；不给则列表不占这一列。 */
   tone?: string;
 }

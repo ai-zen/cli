@@ -43,38 +43,51 @@ function mount(
   return { ...view, written, onBack };
 }
 
-describe("设置那一屏：一格一行，聚焦那一格带一行说明", () => {
-  it("十一格短名都在；只有聚焦那一格的说明上屏", async () => {
+describe("设置那一屏：一格一行只摆短名与值，说明进二级屏才显示", () => {
+  it("十一格短名都在；列表里一句说明都不印", async () => {
     const { lastFrame, unmount } = mount();
     await waitUntilRenderFlush();
     const frame = lastFrame() ?? "";
     const rows = settingRows();
-    for (const row of rows) expect(frame).toContain(row.title!);
-    expect(frame).toContain(rows[0]!.label);
-    for (const row of rows.slice(1)) expect(frame).not.toContain(row.label);
+    for (const row of rows) {
+      expect(frame).toContain(row.title!);
+      expect(frame).not.toContain(row.label);
+    }
     unmount();
   });
 
-  it("聚焦挪到下一格，说明跟着换", async () => {
+  it("聚焦挪到下一格：列表照旧不印说明", async () => {
     const { stdin, lastFrame, unmount } = mount();
     await waitUntilRenderFlush();
     const rows = settingRows();
     stdin.write(DOWN);
     await waitUntilRenderFlush();
     const frame = lastFrame() ?? "";
-    expect(frame).toContain(rows[1]!.label);
     expect(frame).not.toContain(rows[0]!.label);
+    expect(frame).not.toContain(rows[1]!.label);
     unmount();
   });
 
-  it("短名同一行摆着现在的值，说明另起一行摆在下面", async () => {
+  it("按回车进二级屏：那一格的说明在二级屏上", async () => {
+    const { stdin, lastFrame, unmount } = mount({ settings: [row("auto_title")] });
+    await waitUntilRenderFlush();
+    expect(lastFrame() ?? "").not.toContain("新会话首次回复后是否自动生成会话名称");
+    stdin.write(ENTER);
+    await until(
+      () => (lastFrame() ?? "").includes("新会话首次回复后是否自动生成会话名称"),
+      "二级屏上显示那一格的说明",
+    );
+    unmount();
+  });
+
+  it("短名同一行摆着现在的值，列表不再另起一行", async () => {
     const { lastFrame, unmount } = mount({ settings: [row("auto_title")] });
     await waitUntilRenderFlush();
     const frame = lastFrame() ?? "";
     const lines = frame.split("\n");
     const at = lines.findIndex((line) => line.includes("自动命名"));
     expect(lines[at]).toContain(t("settings.on"));
-    expect(frame).toContain("新会话首次回复后是否自动生成会话名称");
+    expect(frame).not.toContain("新会话首次回复后是否自动生成会话名称");
     unmount();
   });
 
@@ -113,8 +126,20 @@ describe("设置那一屏：一格一行，聚焦那一格带一行说明", () =
     unmount();
   });
 
-  it("开关：一下就是另一档（不必再进一层屏）", async () => {
-    const { stdin, written, unmount } = mount({ settings: [row("auto_title")] });
+  it("开关：回车先进二级屏（说明在上），挑「关」才写", async () => {
+    const { stdin, written, lastFrame, unmount } = mount({ settings: [row("auto_title")] });
+    await waitUntilRenderFlush();
+    stdin.write(ENTER);
+    await until(
+      () => (lastFrame() ?? "").includes("新会话首次回复后是否自动生成会话名称"),
+      "二级屏带说明",
+    );
+    expect(written).toEqual([]);
+    const frame = lastFrame() ?? "";
+    expect(frame).toContain(t("settings.on"));
+    expect(frame).toContain(t("settings.off"));
+    expect(frame).toContain(t("settings.reset"));
+    stdin.write(DOWN);
     await waitUntilRenderFlush();
     stdin.write(ENTER);
     await until(() => written.length > 0, "写那一格落地");
@@ -217,7 +242,15 @@ describe("设置那一屏：一格一行，聚焦那一格带一行说明", () =
     });
     await waitUntilRenderFlush();
     stdin.write(ENTER);
+    await until(
+      () => (lastFrame() ?? "").includes("新会话首次回复后是否自动生成会话名称"),
+      "二级屏带说明",
+    );
+    stdin.write(DOWN);
+    await waitUntilRenderFlush();
+    stdin.write(ENTER);
     await until(() => (lastFrame() ?? "").includes("只能收 true 或 false"), "宿主那一句原话上屏");
+    expect(lastFrame() ?? "").toContain("新会话首次回复后是否自动生成会话名称");
     unmount();
   });
 

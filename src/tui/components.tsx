@@ -8,7 +8,7 @@ import { packSegments, type StatusSegment } from "./status-segments.js";
 import { t } from "../i18n/index.js";
 import { thinkingView } from "../reasoning-effort.js";
 import type { SelectItem } from "../commands/types.js";
-import type { InboxItem } from "../session.js";
+import type { AsyncTaskItem, InboxItem } from "../session.js";
 
 import type { StatusBlock } from "../status-blocks.js";
 export type { StatusBlock };
@@ -105,9 +105,12 @@ export function SelectList<T>({
     { isActive },
   );
 
-  const heights = items.map((item, i) => (i === safeIndex && item.description ? 2 : 1));
-  const totalLines = heights.reduce((sum, one) => sum + one, 0);
-  const { from, to } = lineViewport(heights, safeIndex, Math.max(1, maxRows ?? totalLines));
+  const totalLines = items.length;
+  const { from, to } = lineViewport(
+    items.map(() => 1),
+    safeIndex,
+    Math.max(1, maxRows ?? totalLines),
+  );
   const withTone = items.some((item) => item.tone !== undefined);
   const toneWidth = withTone ? SELECT_TONE_WIDTH : 0;
   const rows = alignColumns(
@@ -130,34 +133,22 @@ export function SelectList<T>({
               ? "↓ "
               : "  ";
         return (
-          <Box key={`${i}-${raw.label}`} flexDirection="column">
-            <Box>
-              <Text color={selected ? theme.brand[0] : theme.faint} wrap="truncate">
-                {marker}
+          <Box key={`${i}-${raw.label}`}>
+            <Text color={selected ? theme.brand[0] : theme.faint} wrap="truncate">
+              {marker}
+            </Text>
+            {withTone ? (
+              <Text color={raw.tone} wrap="truncate">
+                {raw.tone === undefined ? "  " : "▌ "}
               </Text>
-              {withTone ? (
-                <Text color={raw.tone} wrap="truncate">
-                  {raw.tone === undefined ? "  " : "▌ "}
-                </Text>
-              ) : null}
-              <Text
-                bold={selected}
-                color={selected ? theme.highlight : theme.assistant}
-                wrap="truncate"
-              >
-                {item.label}
-              </Text>
-              {item.hint ? (
-                <Text color={theme.dim} wrap="truncate">
-                  {"  "}
-                  {item.hint}
-                </Text>
-              ) : null}
-            </Box>
-            {selected && raw.description ? (
+            ) : null}
+            <Text bold={selected} color={selected ? theme.highlight : theme.assistant} wrap="truncate">
+              {item.label}
+            </Text>
+            {item.hint ? (
               <Text color={theme.dim} wrap="truncate">
-                {" ".repeat(2 + toneWidth)}
-                {raw.description}
+                {"  "}
+                {item.hint}
               </Text>
             ) : null}
           </Box>
@@ -504,6 +495,30 @@ export function InboxArea({
           </Text>
         ) : null}
       </Box>
+    </Box>
+  );
+}
+
+export function AsyncTasksLine({
+  tasks,
+  dim,
+}: {
+  tasks: readonly AsyncTaskItem[];
+  dim?: boolean;
+}) {
+  if (tasks.length === 0) return null;
+  const list = tasks
+    .map((task) =>
+      task.kind === "exec"
+        ? `${task.task_id} ${task.command}`
+        : `${task.task_id} ${task.label ?? t("asyncTasks.timer", { ms: task.ms })}`,
+    )
+    .join(" · ");
+  return (
+    <Box paddingLeft={2}>
+      <Text color={theme.tool} wrap="truncate" dimColor={dim}>
+        {t("asyncTasks.line", { list })}
+      </Text>
     </Box>
   );
 }

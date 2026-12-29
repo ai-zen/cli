@@ -2,6 +2,7 @@ import { render, waitUntilRenderFlush } from "../../test-support/ink.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DEFAULT_LOCALE, setLocale, t } from "../../i18n/index.js";
+import { displayWidth } from "../text.js";
 import { PluginsScreen } from "./plugins.js";
 import { until } from "../../test-support/clock.js";
 import { pluginRows, pluginsListing } from "../../test-support/plugins.js";
@@ -74,6 +75,24 @@ describe("插件那一屏：出厂只读、用户带开关", () => {
     unmount();
   });
 
+  it("列头与每一行对齐：来源、启用、状态三列各从同一格开始", async () => {
+    const { lastFrame, unmount } = mount();
+    await waitUntilRenderFlush();
+    const lines = (lastFrame() ?? "").split("\n");
+    const header = lines.find((line) => line.includes(t("plugins.col.origin")))!;
+    const factory = lines.find((line) => line.includes("handoff"))!;
+    const user = lines.find((line) => line.includes("smoke"))!;
+    const at = (line: string, text: string): number =>
+      displayWidth(line.slice(0, line.indexOf(text)));
+    expect(at(factory, t("plugins.origin.factory"))).toBe(at(header, t("plugins.col.origin")));
+    expect(at(user, t("plugins.origin.user"))).toBe(at(header, t("plugins.col.origin")));
+    expect(at(factory, t("plugins.readonly"))).toBe(at(header, t("plugins.col.enabled")));
+    expect(at(user, t("plugins.enabled"))).toBe(at(header, t("plugins.col.enabled")));
+    expect(at(factory, t("plugins.state.installed"))).toBe(at(header, t("plugins.col.state")));
+    expect(at(user, t("plugins.state.installed"))).toBe(at(header, t("plugins.col.state")));
+    unmount();
+  });
+
   it("state 的本次结果照宿主给的画：failed 那一行把 reason 原样摆上来（不再译一遍）", async () => {
     const reason = "「smoke」装不上：入口 index.mjs 读不出来";
     const { lastFrame, unmount } = mount({
@@ -88,25 +107,29 @@ describe("插件那一屏：出厂只读、用户带开关", () => {
 });
 
 describe("两格分开：enabled 是愿望、state 是本次启动的结果", () => {
-  it("已停用但本次仍在跑（愿望关、实际 installed）：说重启宿主后生效", async () => {
+  it("已停用但本次仍在跑（愿望关、实际 installed）：行里写已停用与正在运行，下面说重启宿主后生效", async () => {
     const { lastFrame, unmount } = mount({
       plugins: pluginRows({ smoke: { enabled: false, state: "installed" } }),
     });
     await waitUntilRenderFlush();
-    const frame = lastFrame() ?? "";
-    expect(frame).toContain(t("plugins.pending.disable"));
-    expect(frame).not.toContain(t("plugins.pending.enable"));
+    const lines = (lastFrame() ?? "").split("\n");
+    const at = lines.findIndex((line) => line.includes("smoke"));
+    expect(lines[at]).toContain(t("plugins.disabled"));
+    expect(lines[at]).toContain(t("plugins.state.installed"));
+    expect(lines[at + 1]).toContain(t("plugins.pending"));
     unmount();
   });
 
-  it("已启用但本次没装（愿望开、实际 disabled）：另一个方向同样说重启宿主后生效", async () => {
+  it("已启用但本次没装（愿望开、实际 disabled）：行里写已启用与本次未运行，下面同样说重启宿主后生效", async () => {
     const { lastFrame, unmount } = mount({
       plugins: pluginRows({ smoke: { enabled: true, state: "disabled" } }),
     });
     await waitUntilRenderFlush();
-    const frame = lastFrame() ?? "";
-    expect(frame).toContain(t("plugins.pending.enable"));
-    expect(frame).not.toContain(t("plugins.pending.disable"));
+    const lines = (lastFrame() ?? "").split("\n");
+    const at = lines.findIndex((line) => line.includes("smoke"));
+    expect(lines[at]).toContain(t("plugins.enabled"));
+    expect(lines[at]).toContain(t("plugins.state.disabled"));
+    expect(lines[at + 1]).toContain(t("plugins.pending"));
     unmount();
   });
 
@@ -114,8 +137,7 @@ describe("两格分开：enabled 是愿望、state 是本次启动的结果", ()
     const { lastFrame, unmount } = mount();
     await waitUntilRenderFlush();
     const frame = lastFrame() ?? "";
-    expect(frame).not.toContain(t("plugins.pending.enable"));
-    expect(frame).not.toContain(t("plugins.pending.disable"));
+    expect(frame).not.toContain(t("plugins.pending"));
     unmount();
   });
 });

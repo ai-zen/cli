@@ -10,6 +10,8 @@ type NoticeRow = Extract<SessionUpdate, { sessionUpdate: "_notice" }>["notice"];
 
 type FormRow = Extract<SessionUpdate, { sessionUpdate: "_form" }>["forms"][number];
 
+type AsyncTaskRow = Extract<SessionUpdate, { sessionUpdate: "_async_tasks" }>["tasks"][number];
+
 export type MirrorState = Omit<
   Extract<SessionUpdate, { sessionUpdate: "state_update" }>,
   "sessionUpdate"
@@ -40,6 +42,7 @@ export interface SessionMirrorSnapshot {
   readonly handing_off: boolean;
   readonly inbox: readonly InboxEntry[];
   readonly forms: readonly FormRow[];
+  readonly async_tasks: readonly AsyncTaskRow[];
   readonly notices: readonly NoticeRow[];
   readonly open_request: string | null;
   readonly end: StreamEnd | null;
@@ -56,6 +59,7 @@ export class SessionMirror {
   private handingOffValue = false;
   private inboxValue: InboxEntry[] = [];
   private formsValue: FormRow[] = [];
+  private asyncTasksValue: AsyncTaskRow[] = [];
   private noticesValue: NoticeRow[] = [];
   private openRequestValue: string | null = null;
   private endValue: StreamEnd | null = null;
@@ -79,6 +83,10 @@ export class SessionMirror {
 
   get forms(): readonly FormRow[] {
     return this.formsValue;
+  }
+
+  get async_tasks(): readonly AsyncTaskRow[] {
+    return this.asyncTasksValue;
   }
 
   get notices(): readonly NoticeRow[] {
@@ -161,6 +169,7 @@ export class SessionMirror {
       handing_off: this.handingOffValue,
       inbox: this.inboxValue,
       forms: this.formsValue,
+      async_tasks: this.asyncTasksValue,
       notices: this.noticesValue,
       open_request: this.openRequestValue,
       end: this.endValue,
@@ -210,6 +219,9 @@ export class SessionMirror {
         return;
       case "_form":
         this.formsValue = [...update.forms];
+        return;
+      case "_async_tasks":
+        this.asyncTasksValue = [...update.tasks];
         return;
       default: {
         // 分派表要与变体一起长：漏一个变体类型上不报错，界面只是少点东西
@@ -279,6 +291,7 @@ export class SessionMirror {
       this.streamsValue.clear();
       this.inboxValue = [];
       this.formsValue = [];
+      this.asyncTasksValue = [];
       this.openRequestValue = null;
       return;
     }

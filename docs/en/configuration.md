@@ -27,7 +27,7 @@ Run `/config` to open the configuration centre: pick a group, edit what it shows
 | Settings | Preferences: language, automatic naming, tool output limit, defaults (agent, model, image model, migration model, naming model), display mode, idle bell, etc. |
 | Plugins | Enable / disable factory and user plugins (factory plugins cannot be disabled; changes take effect after the host restarts) |
 
-In the Settings group, the row under the focused one shows that setting's description.
+Each row of the Settings list shows only the short name and the current value; press `Enter` to open that setting's secondary screen, where its description and the choices are shown (switches, enumerations, numbers and text are all changed on the secondary screen). The plugin list is laid out in aligned columns showing the plugin ID, origin, enabled state and this run's state; press `Enter` on a user plugin to enable or disable it, and changes take effect after the host restarts.
 
 When the host has no usable model or key at first start, the client goes straight into the first-run setup (the same wizard in its shortest form): choose a provider and enter its API key; after saving, the primary model of that endpoint becomes the default model.
 

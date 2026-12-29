@@ -44,6 +44,8 @@ export const en: Record<string, string> = {
 
   "inbox.pending": "pending",
   "inbox.more": "{n} more waiting",
+  "asyncTasks.line": "Async tasks: {list}",
+  "asyncTasks.timer": "waiting {ms}ms",
 
   "notice.reloaded": "New settings applied (messages retained)",
   "notice.draftSaved": "Input saved (Ctrl+S to restore)",

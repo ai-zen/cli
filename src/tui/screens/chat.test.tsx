@@ -613,6 +613,50 @@ describe("忙闲：阶段行、排队区与状态栏", () => {
     unmount();
   });
 
+  it("异步任务行摆在排队区后面：有任务才出现，没有就不显示", async () => {
+    const label = t("asyncTasks.line", { list: "" });
+    const rig = makeRig();
+    const { lastFrame, unmount } = mountChat({ rig });
+    await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
+    expect(lastFrame() ?? "").not.toContain(label);
+
+    rig.emit({ sessionUpdate: "state_update", state: "working" });
+    rig.emit({
+      sessionUpdate: "_inbox",
+      entries: [
+        {
+          message_id: "i-1",
+          source: { kind: "user" },
+          created_at: 1,
+          priority: "high",
+          content: "还有一句",
+        },
+      ],
+    });
+    rig.emit({
+      sessionUpdate: "_async_tasks",
+      tasks: [
+        { kind: "exec", task_id: "async_exec-1", command: "pnpm test" },
+        { kind: "timeout", task_id: "async_timeout-2", ms: 30_000 },
+      ],
+    });
+    await waitFor(() => (lastFrame() ?? "").includes("pnpm test"));
+
+    const expected = t("asyncTasks.line", {
+      list: `async_exec-1 pnpm test · async_timeout-2 ${t("asyncTasks.timer", { ms: 30_000 })}`,
+    });
+    const frame = lastFrame() ?? "";
+    expect(frame).toContain(expected);
+    const tasksRow = rowOf(frame, expected);
+    expect(tasksRow).toBeGreaterThan(rowOf(frame, "还有一句"));
+    expect(tasksRow).toBeLessThan(inputRowOf(frame));
+
+    rig.emit({ sessionUpdate: "_async_tasks", tasks: [] });
+    await waitFor(() => !(lastFrame() ?? "").includes("pnpm test"));
+    expect(lastFrame() ?? "").not.toContain(label);
+    unmount();
+  });
+
   it("键位提示：前面空一行，自己落在整帧最后一行（底下不留空行）", async () => {
     const { lastFrame, unmount } = mountChat();
     await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));

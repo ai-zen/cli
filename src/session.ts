@@ -53,6 +53,8 @@ interface HandoffOptions {
 
 type FormRow = SessionMirrorSnapshot["forms"][number];
 
+export type AsyncTaskItem = SessionMirrorSnapshot["async_tasks"][number];
+
 export interface UploadFile {
   readonly name: string;
   readonly mime: string;
@@ -212,6 +214,10 @@ export class ChatSession {
 
   get forms(): readonly FormRow[] {
     return this.mirror.forms;
+  }
+
+  get async_tasks(): readonly AsyncTaskItem[] {
+    return this.mirror.async_tasks;
   }
 
   get notices(): SessionMirrorSnapshot["notices"] {

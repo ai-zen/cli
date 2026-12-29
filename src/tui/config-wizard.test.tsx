@@ -1789,11 +1789,11 @@ describe("插件那一屏（经配置向导）", () => {
       { method: "userPlugins.setEnabled", params: { plugin_id: "smoke", enabled: false } },
     ]);
     await until(
-      () => (lastFrame() ?? "").includes(t("plugins.pending.disable")),
+      () => (lastFrame() ?? "").includes(t("plugins.pending")),
       "插件那一行换成停用后的状态",
     );
     expect(lastFrame() ?? "").toContain("smoke");
-    expect(lastFrame() ?? "").toContain(t("plugins.pending.disable"));
+    expect(lastFrame() ?? "").toContain(t("plugins.pending"));
     unmount();
   });
 
