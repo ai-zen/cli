@@ -253,7 +253,7 @@ export const zh: Record<string, string> = {
   "cmd.sessions.title": "会话（选中即切换，运行中的会话继续运行）",
   "cmd.sessions.badArg":
     "无法识别参数「{arg}」：/ps 与 /load 只接受 m（主会话）、s（子会话）、a（跨工作区）",
-  "cmd.sessions.onlyOne": "只有当前会话，无可切换",
+  "cmd.sessions.onlyOne": "只有当前会话，无其他会话可切换",
   "cmd.sessions.cancelled": "已取消会话切换",
   "cmd.sessions.already": "已是当前会话",
   "cmd.sessions.idle": "空闲",
