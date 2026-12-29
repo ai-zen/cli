@@ -40,6 +40,8 @@ of options.
 - `/migrate` is gone: `/handoff [self|summary] [doc|swap]` covers both outcomes, asking with a picker for whatever is left out (`doc` writes the document only, `swap` switches to a new context afterwards).
 - `/back`, `/save`, `/effort`, `/form` and `/ws` are gone: revert is `/revert` only, rename is `/rename` only, thinking effort is `/think` only, and the form debug page and the workspace command were removed; `/ps` and `/load` with `a` replace switching workspaces inside the terminal.
 - The client maintains attendance: the session currently shown in the terminal is marked attended on the host with `session.attend`, selecting another session or dropping the chat releases it, and the flag is sent again after a reconnect.
+- A pushed message shows its source in the transcript header — the session name or the system label it was pushed with — instead of "You"; the message's own source label is used verbatim. Message sections are `text` and `asset`: a queued item's preview writes `[图片]` for image assets and `[文件]` for the rest by mime type, the `file` section rendering and the `msg.file` / `msg.inlineFile` texts are gone.
+- Handoff, handoff-target and workspace state are read from the host (`handing_off`, the session's `workspace_id`) instead of a locally remembered timestamp or override; `Notice` loses the unread `origin` / `seq` fields; failures in resync, notice clearing, `/lang` and the wizard's session count are reported instead of swallowed, and a failed local kill or an ACP attach error no longer reports success.
 
 ## [1.0.2] - 2026-11-09
 
