@@ -118,7 +118,7 @@ After adding files to a capability directory or modifying `mcp.json`, run `/relo
 
 Each command in the command tables carries the following attributes, which control its behaviour:
 
-- **Needs idle** (`/model`, `/think`, `/revert`, `/handoff`): while the session is running, the command is refused directly and reported as "unavailable while busy". These commands modify settings that the session is currently using; changing them mid-run causes tool-call formats to become inconsistent or is rejected by the host immediately
+- **Needs idle** (`/model`, `/think`, `/revert`, `/handoff`): while the session is answering a round, the command is refused directly and reported as "unavailable while busy"; entries still queued do not matter
 - **Blocks input** (`/title`, `/handoff`): during execution the host needs to call a model, which may take tens of seconds. The input box is locked for this period; otherwise any further input would be written silently into a hidden buffer, with no interface feedback
 
 Both attributes belong to the commands themselves rather than to a host-side whitelist.

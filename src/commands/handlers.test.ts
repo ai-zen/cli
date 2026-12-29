@@ -1276,14 +1276,14 @@ describe("忙时禁用", () => {
     expect(calls).toEqual([]);
   });
 
-  it("有活压着没跑（state 是 pending）时同样拦：不是「闲着」", async () => {
+  it("排队区有活（state 是 pending）不拦：这不是在回答", async () => {
     for (const [name, raw] of [
       ["revert", "/revert"],
       ["handoff", "/handoff"],
       ["model", "/model"],
       ["think", "/think"],
     ] as const) {
-      const { host, calls, notices } = createHost({
+      const { host, notices } = createHost({
         session: {
           state: "pending",
           messages: [{ id: "u-1", created_at: 1, role: AgentNS.Role.User, content: "第一句" }],
@@ -1292,8 +1292,7 @@ describe("忙时禁用", () => {
 
       await runCommand(name, raw, host);
 
-      expect(calls).toEqual([]);
-      expect(texts(notices)).toBe(t("cmd.needsIdle", { name: `/${name}` }));
+      expect(texts(notices)).not.toContain(t("cmd.needsIdle", { name: `/${name}` }));
     }
   });
 

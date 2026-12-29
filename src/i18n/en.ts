@@ -115,7 +115,7 @@ export const en: Record<string, string> = {
   "cmd.config.desc": "Open the configuration center: endpoints, models",
   "cmd.menuNeedsIdle": "unavailable while busy",
   "cmd.needsIdle":
-    "{name} requires an idle session: a response is in progress. Switching models or reasoning effort during a response would mix settings in the same request, and revert and handoff will also be refused",
+    "{name} needs an idle session: a response is in progress; wait for it to finish or abort it first",
   "cmd.model.desc": "Session/a agent/g global/r same-model sessions",
   "cmd.agent.desc": "Set the default agent (new sessions only)",
   "cmd.reload.desc": "Rediscover tools, skills and MCP servers",

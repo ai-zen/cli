@@ -43,7 +43,7 @@ The notice bar never enters the session transcript; `Ctrl+X` clears this session
 
 ## Commands refused
 
-"Unavailable while busy": `/model`, `/think`, `/revert` and `/handoff` carry this mark in the slash menu, and running one reports `/{name} requires an idle session: …`. These commands modify settings that the session is currently using, so they do not run while the Agent is running. Please wait for the current answer to finish, or press `Ctrl+C` to interrupt.
+"Unavailable while busy": `/model`, `/think`, `/revert` and `/handoff` carry this mark in the slash menu, and running one reports `/{name} needs an idle session: …`. These commands do not run while the session is answering a round; entries still queued do not matter. Wait for the current answer to finish, or press `Ctrl+C` to abort.
 
 The input box is locked during `/title` and `/handoff`: these commands need to call a model and may take tens of seconds. Content entered during this period does not take effect; it is not lost, but is held temporarily.
 

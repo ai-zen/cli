@@ -104,8 +104,7 @@ export const zh: Record<string, string> = {
   "cmd.low.empty": "没有可发送的正文。用法：/low <正文>",
   "cmd.config.desc": "打开配置中心：端点、模型、助手定义",
   "cmd.menuNeedsIdle": "处理中不可用",
-  "cmd.needsIdle":
-    "{name} 需要会话空闲：当前正在处理一轮回答。在回答期间切换模型或思考强度会使本次请求的模型与思考强度不一致，撤回与交接也会被拒绝",
+  "cmd.needsIdle": "{name} 需要会话空闲：当前正在处理一轮回答，请等这一轮结束或先中止",
   "cmd.model.desc": "本会话/a 助手/g 全局/r 同模型会话",
   "cmd.agent.desc": "设置默认助手定义（仅影响新会话）",
   "cmd.reload.desc": "重新加载工具、技能与 MCP 服务器",

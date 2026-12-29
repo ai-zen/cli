@@ -172,9 +172,7 @@ export class ChatSession {
 
   get state(): SessionState | null {
     if (this.alive !== true) return null;
-    const reported = this.mirror.status?.state;
-    if (reported === "working" || reported === "pending") return reported;
-    return this.mirror.inbox.length > 0 ? "pending" : "idle";
+    return this.mirror.status?.state ?? null;
   }
 
   get alive(): boolean | null {

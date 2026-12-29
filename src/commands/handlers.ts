@@ -1506,7 +1506,7 @@ export async function runCommand(name: string, raw: string, host: ChatCommandHos
     return;
   } // 忙闲读 state，不读 status：status 的 unknown 不是「闲」，拿它判会把看不见的会话放行、然后被宿主拒
   const state = host.session?.state ?? null;
-  if (commandNeedsIdle(canonical) && state !== "idle" && state !== null) {
+  if (commandNeedsIdle(canonical) && state === "working") {
     host.notice(t("cmd.needsIdle", { name: `/${canonical}` }), "error");
     return;
   }
