@@ -94,6 +94,15 @@ describe("failureText：一句能上屏、同时带着原文的失败", () => {
     expect(text).toContain("abnormal");
   });
 
+  it("tRPC 的 abandonedEvent（只有 code 1006）：报出是连接断了，不把一串数字当错误信息", () => {
+    const error = Object.assign(new Error("Unknown error"), {
+      name: "TRPCClientError",
+      cause: { code: 1006 },
+    });
+
+    expect(failureText(error)).toBe("WebSocket closed (code 1006)");
+  });
+
   it("普通对象 cause 也挑得出字段；真没字段就给 JSON，不落成 [object Object]", () => {
     expect(failureOf(withCause("坏了", { code: "E_ICS", message: "冰面崩了" })).causes).toEqual([
       "冰面崩了 E_ICS",

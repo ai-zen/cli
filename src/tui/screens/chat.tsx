@@ -661,11 +661,7 @@ export function Chat(props: ChatScreenProps) {
     noticeChannel.clear();
     const session_id = sessionRef.current?.session_id;
     if (!session_id) return;
-    void clearSessionNotices({ client: deps.connection.client }, session_id).catch(
-      (error: unknown) => {
-        noticeChannel.push(t("notice.deleteAllFailed", { error: failureText(error) }), "error");
-      },
-    );
+    void clearSessionNotices({ client: deps.connection.client }, session_id).catch(() => undefined);
   };
 
   const runSubmit = async (text: string, options: { asMessage?: boolean } = {}) => {
@@ -789,11 +785,7 @@ export function Chat(props: ChatScreenProps) {
     noticeChannel.clear();
     const session_id = sessionRef.current?.session_id;
     if (!session_id) return;
-    void clearSessionNotices({ client: deps.connection.client }, session_id).catch(
-      (error: unknown) => {
-        noticeChannel.push(t("notice.deleteAllFailed", { error: failureText(error) }), "error");
-      },
-    );
+    void clearSessionNotices({ client: deps.connection.client }, session_id).catch(() => undefined);
   };
   const clearNoticesKeys = { clear: clearNotices };
 
@@ -801,11 +793,7 @@ export function Chat(props: ChatScreenProps) {
     let all: readonly NoticeView[];
     try {
       all = (await deps.connection.client.notice.list.query({})).notices;
-    } catch (error) {
-      noticeChannel.push(
-        t("notice.deleteAllAllListFailed", { error: failureText(error) }),
-        "error",
-      );
+    } catch {
       return;
     }
     const answer = await pushPicker(t("notice.deleteAllAllTitle", { n: all.length }), [
@@ -818,8 +806,7 @@ export function Chat(props: ChatScreenProps) {
     }
     try {
       await deps.connection.client.notice.clear.mutate({});
-    } catch (error) {
-      noticeChannel.push(t("notice.deleteAllAllFailed", { error: failureText(error) }), "error");
+    } catch {
       return;
     }
     noticeChannel.clear();

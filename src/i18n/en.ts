@@ -63,7 +63,6 @@ export const en: Record<string, string> = {
   "notice.pressCtrlDAgain": "Press Ctrl+D again to exit",
   "notice.languageChanged": "Interface language switched to English",
   "notice.deleteAllHint": "Ctrl+X clears this session's notices · Ctrl+G clears all",
-  "notice.deleteAllFailed": "Could not clear the notices: {error}",
   "notice.mentionNoWorkspace": "No workspace entered yet: @ completion is unavailable",
   "notice.deleteAllAllTitle":
     "Clear all {n} notices? This includes global notices and unseen notices from other sessions. This cannot be undone.",
@@ -72,9 +71,6 @@ export const en: Record<string, string> = {
   "notice.deleteAllAllDone":
     "Cleared all {n} notices (including global notices and notices from other sessions)",
   "notice.deleteAllAllCancelled": "No notices were cleared",
-  "notice.deleteAllAllFailed": "Could not clear all notices: {error}",
-  "notice.deleteAllAllListFailed":
-    "Could not read the notice list, so nothing was cleared: {error}",
   "notice.imagePickTitle": "Select an image to open with the system default program",
   "notice.imagePickItem": "Message {message} · image {image}",
   "notice.imagePickEmpty":

@@ -134,7 +134,9 @@ function describeUnknown(value: unknown): string {
   const parts = ["message", "description", "type", "name", "code", "reason"]
     .map((key) => scalarOf(record[key]))
     .filter((part): part is string => part !== null);
-  if (parts.length > 0) return parts.join(" ");
+  if (parts.some((part) => !/^\d+$/.test(part))) return parts.join(" ");
+  const code = scalarOf(record["code"]);
+  if (code !== null) return `WebSocket closed (code ${code})`;
   try {
     const json = JSON.stringify(value);
     return json === undefined || json === "{}" ? String(value) : json;

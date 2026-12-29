@@ -1019,7 +1019,7 @@ describe("通知栏", () => {
     unmount();
   });
 
-  it("Ctrl+X 被宿主拒了：失败那句上屏（清不掉不等于清掉了）", async () => {
+  it("Ctrl+X 被宿主拒了：不弹错误（清通知失败不是非报不可的事）", async () => {
     const rig = makeRig({
       reply: (procedure) => {
         if (procedure === "notice.clear") throw new Error("宿主不认这个方法");
@@ -1029,9 +1029,9 @@ describe("通知栏", () => {
     const { stdin, lastFrame, unmount } = mountChat({ rig });
     await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     stdin.write("\u0018");
-    await waitFor(() =>
-      (lastFrame() ?? "").includes(t("notice.deleteAllFailed", { error: "宿主不认这个方法" })),
-    );
+    await waitFor(() => rig.procedures().includes("notice.clear"));
+    await waitUntilRenderFlush();
+    expect(lastFrame() ?? "").not.toContain("宿主不认这个方法");
     unmount();
   });
 
