@@ -2,7 +2,7 @@ export const zh: Record<string, string> = {
   "input.placeholder": "输入消息，/ 命令，@ 文件…",
   "input.hint.ready": "Enter 发送 · Ctrl+J 换行 · / 命令 · PgUp 看历史",
   "input.hint.paused": "Ctrl+R 继续受理 · Enter 发送 · PgUp 看历史",
-  "input.hint.working": "Esc 中断 · PgUp 看历史",
+  "input.hint.working": "Esc 中断 · Enter 发送 · Ctrl+J 换行 · / 命令 · PgUp 看历史",
   "input.hint.scrolling": "↕ 正在查看历史 · PgUp/PgDn 翻页 · 发送后返回底部",
   "input.hint.initializing": "初始化中…",
   "mention.scanning": "正在读取工作区文件…",

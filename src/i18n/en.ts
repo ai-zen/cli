@@ -2,7 +2,8 @@ export const en: Record<string, string> = {
   "input.placeholder": "Type a message, / commands, @ files…",
   "input.hint.ready": "Enter send · Ctrl+J newline · / commands · PgUp history",
   "input.hint.paused": "Ctrl+R resumes taking input · Enter sends · PgUp for history",
-  "input.hint.working": "Esc interrupts · PgUp for history",
+  "input.hint.working":
+    "Esc interrupts · Enter sends · Ctrl+J newline · / commands · PgUp for history",
   "input.hint.scrolling": "↕ browsing history · PgUp/PgDn pages · sending jumps back to the bottom",
   "input.hint.initializing": "Initializing…",
   "mention.scanning": "Reading workspace files…",

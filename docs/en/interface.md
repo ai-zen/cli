@@ -21,7 +21,7 @@ The hint row of the input area changes with the state:
 | State | Hint row |
 |---|---|
 | Ready | `Enter send · Ctrl+J newline · / commands · PgUp history` |
-| Generating | `Esc interrupts · PgUp for history` |
+| Generating | `Esc interrupts · Enter sends · Ctrl+J newline · / commands · PgUp for history` (a sent message enters the inbox) |
 | Output paused | `Ctrl+R resumes taking input · Enter sends · PgUp for history` |
 | Reviewing history | `↕ browsing history · PgUp/PgDn pages · sending jumps back to the bottom` |
 | With notices present | `Ctrl+X clears this session's notices · Ctrl+G clears all` is appended at the end |
