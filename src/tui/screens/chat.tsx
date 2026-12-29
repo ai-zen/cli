@@ -22,7 +22,6 @@ import {
   InboxArea,
   AsyncTasksLine,
   type MenuItem,
-  type StatusBarProps,
   type StatusBlock,
 } from "../components.js";
 import {
@@ -46,7 +45,7 @@ import { phaseLine, type PhaseFacts } from "../../session-phase.js";
 import { SessionRateSampler, sessionStatusOf } from "../../session-status.js";
 import type { ChatSession, FileEntry, SessionState } from "../../session.js";
 import type { SessionRegistry, SessionSink } from "../../sessions-registry.js";
-import { workspaceHost } from "../../workspace.js";
+import { tildePath, workspaceHost } from "../../workspace.js";
 import type { HostHandles, SessionMirrorSnapshot } from "../../server-client/index.js";
 import {
   CommandHint,
@@ -223,6 +222,23 @@ export function Chat(props: ChatScreenProps) {
   const session = sessionRef.current;
   const workspaceIdRef = useRef<string | null>(props.workspace_id ?? null);
   if (session?.workspace_id != null) workspaceIdRef.current = session.workspace_id;
+  const [workspaceCwd, setWorkspaceCwd] = useState<string | null>(null);
+  const currentWorkspaceId = session?.workspace_id ?? props.workspace_id ?? null;
+  useEffect(() => {
+    setWorkspaceCwd(null);
+    if (currentWorkspaceId === null) return;
+    let alive = true;
+    void deps.connection.client.workspace.list
+      .query()
+      .then(({ workspaces }) => {
+        if (!alive) return;
+        setWorkspaceCwd(workspaces.find((row) => row.id === currentWorkspaceId)?.cwd ?? null);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [deps.connection.client, currentWorkspaceId]);
   const state = session?.state ?? null;
   const handing_off = session?.handing_off ?? false;
   const messages = session?.messages ?? [];
@@ -1221,21 +1237,17 @@ export function Chat(props: ChatScreenProps) {
           rate: samplerRef.current!.sample(session),
         });
 
-  const statusProps: StatusBarProps = {
-    blocks: status?.blocks ?? [],
-    hint: !ready
-      ? t("input.hint.initializing")
-      : session === null
-        ? t("chat.noSession")
-        : working
-          ? t("input.hint.working")
-          : session?.output_paused === true && !handing_off
-            ? t("input.hint.paused")
-            : viewTop != null
-              ? t("input.hint.scrolling")
-              : t("input.hint.ready"),
-    columns: cols,
-  };
+  const hint = !ready
+    ? t("input.hint.initializing")
+    : session === null
+      ? t("chat.noSession")
+      : working
+        ? t("input.hint.working")
+        : session?.output_paused === true && !handing_off
+          ? t("input.hint.paused")
+          : viewTop != null
+            ? t("input.hint.scrolling")
+            : t("input.hint.ready");
   const phaseText =
     working || handing_off ? workingSpinnerLabel(phaseFacts, blockingCommand) : null;
   const phaseBlock: StatusBlock | null =
@@ -1243,12 +1255,12 @@ export function Chat(props: ChatScreenProps) {
       ? null
       : { id: "phase", facts: { spinner: spinnerGlyph(tick), label: phaseText } };
   const metaBlocks: StatusBlock[] = [
-    ...statusProps.blocks.filter((block) => block.id !== "keys"),
+    ...(status?.blocks ?? []).filter((block) => block.id !== "keys"),
     ...(phaseBlock === null ? [] : [phaseBlock]),
   ];
   const metaColumns = Math.max(12, cols - 6);
   const hintTexts = [
-    ...(statusProps.hint === undefined ? [] : [statusProps.hint]),
+    workspaceCwd === null ? hint : `${tildePath(workspaceCwd)} · ${hint}`,
     ...(noticeBar.lines.length === 0 ? [] : [t("notice.deleteAllHint")]),
   ];
   const hintLines = hintTexts.flatMap((text) => wrapText(text, Math.max(8, cols - 6)));

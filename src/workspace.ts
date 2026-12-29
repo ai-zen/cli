@@ -1,3 +1,4 @@
+import { homedir } from "node:os";
 import { join } from "node:path";
 
 import { pathsFor } from "@ai-zen/agents-sdk";
@@ -87,6 +88,16 @@ export async function workspaceById(
 export function workspaceHint(workspace: WorkspaceSnapshot): string {
   const missing = workspace.folder.exists === false ? t("ws.folderMissing") : "";
   return `${workspace.folder.cwd}${missing}`;
+}
+
+export function tildePath(cwd: string, home: string = homedir()): string {
+  const base = home.replace(/[\\/]+$/, "");
+  if (base === "") return cwd;
+  if (cwd === base) return "~";
+  for (const sep of ["/", "\\"]) {
+    if (cwd.startsWith(`${base}${sep}`)) return `~${cwd.slice(base.length)}`;
+  }
+  return cwd;
 }
 
 export async function recallWorkspace(host: WorkspaceHost, warn: Warn): Promise<string | null> {

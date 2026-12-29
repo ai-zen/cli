@@ -1,4 +1,5 @@
 import { rm } from "node:fs/promises";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathsFor } from "@ai-zen/agents-sdk";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -326,6 +327,25 @@ describe("就绪与渲染", () => {
     expect(frame).toContain("输入消息");
     expect(frame).toContain(MODEL_NAME);
     expect(frame).not.toContain(MODEL_ID);
+    unmount();
+  });
+
+  it("提示行以当前工作区路径开头，家目录下的路径缩为 ~", async () => {
+    const rig = makeRig({
+      reply: (procedure) =>
+        procedure === "workspace.list"
+          ? {
+              workspaces: [
+                { id: "ws-1", cwd: join(homedir(), "proj"), name: "proj", created_at: 0 },
+              ],
+            }
+          : undefined,
+    });
+    const { lastFrame, unmount } = mountChat({ rig });
+    await waitReady(lastFrame);
+    const frame = lastFrame() ?? "";
+    expect(frame).toContain("~/proj");
+    expect(frame).toContain(t("input.hint.ready"));
     unmount();
   });
 

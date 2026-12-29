@@ -26,6 +26,8 @@ The hint row of the input area changes with the state:
 | Reviewing history | `↕ browsing history · PgUp/PgDn pages · sending jumps back to the bottom` |
 | With notices present | `Ctrl+X clears this session's notices · Ctrl+G clears all` is appended at the end |
 
+The hint row starts with the current workspace path, followed by the key hints for the state; a path under the home directory is written `~/…`.
+
 Phase row values: `Working…`, `Connecting…`, `Awaiting first token…`, `Thinking…`, `Calling tool…`, `Waiting for the tool…`, `Streaming…`, `Handing off…` (tool names are not shown).
 
 The usage section of the status bar shows `this answer {n}` (shown as `context {n}%` when the model declares a context window) and `total {n}`; while generating it shows the live rate `⚡ {rate}`, and when idle the average rate `⚡ avg {rate}`, in tok/s.

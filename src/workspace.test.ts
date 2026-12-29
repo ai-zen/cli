@@ -13,6 +13,7 @@ import {
   recallWorkspace,
   rememberSession,
   rememberWorkspace,
+  tildePath,
   useOrRegisterWorkspace,
   workspaceById,
   workspaceHint,
@@ -352,5 +353,22 @@ describe("workspaceHint：只在宿主给的事实上排版", () => {
   it("目录还在就只给路径，不在就补一句", () => {
     expect(workspaceHint(view("ws-1", "/work/proj"))).toBe("/work/proj");
     expect(workspaceHint(view("ws-1", "/work/proj", false))).toBe("/work/proj（目录不存在）");
+  });
+});
+
+describe("tildePath：家目录下的路径缩成 ~", () => {
+  it("家目录本身与它下面的路径都换掉前缀", () => {
+    expect(tildePath("/home/u", "/home/u")).toBe("~");
+    expect(tildePath("/home/u/projects/a", "/home/u")).toBe("~/projects/a");
+  });
+
+  it("前缀像但不是子目录的、家目录外的原样不动", () => {
+    expect(tildePath("/home/u2/projects", "/home/u")).toBe("/home/u2/projects");
+    expect(tildePath("/srv/repo", "/home/u")).toBe("/srv/repo");
+  });
+
+  it("家目录带尾斜杠照样认；根目录做家目录时不乱缩", () => {
+    expect(tildePath("/home/u/projects/a", "/home/u/")).toBe("~/projects/a");
+    expect(tildePath("/srv/repo", "/")).toBe("/srv/repo");
   });
 });
