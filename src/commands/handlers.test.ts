@@ -1,7 +1,4 @@
-import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { rmSync } from "node:fs";
-import { pathsFor } from "@ai-zen/agents-sdk";
 import { AgentNS } from "@ai-zen/agents-core";
 import type { SessionView, TitleOutcome } from "@ai-zen/agents-sdk";
 import { runCommand, moveAfterGone, type ChatCommandHost } from "./handlers.js";
@@ -393,7 +390,6 @@ function createHost(
     doExit: vi.fn(async () => {}),
     pick: vi.fn(async () => null),
     showDetail: vi.fn(async () => {}),
-    askForm: vi.fn(async () => ({ action: "cancel" as const })),
     newSession: vi.fn(async () => "conv-new"),
     liveSessions: options.liveSessions ?? [],
     dropSession: vi.fn(),
@@ -401,7 +397,6 @@ function createHost(
     refreshLocale: vi.fn(),
     localHost: options.localHost ?? true,
     hostMode: options.hostMode ?? "local",
-    enterWorkspace: vi.fn(async () => {}),
     ...(options.modules === undefined ? {} : { modules: options.modules }),
   };
   return { host, session, calls, notices, logs };
@@ -547,8 +542,7 @@ describe("/sessions：列会话与切换", () => {
             sessionView({ id: "s-1", name: "在跑的那段", state: "working" }),
             sessionView({ id: "s-2", name: "等活的那段", state: "pending", queued: 2 }),
             sessionView({ id: "s-3", name: "闲着的那段", state: "idle" }),
-            sessionView({ id: "s-4", name: "没起来的那段", alive: false }),
-            sessionView({ id: "s-5", name: "正在交接的那段", state: "idle", handing_off: true }),
+            sessionView({ id: "s-4", name: "正在交接的那段", state: "idle", handing_off: true }),
           ],
         }),
       },
@@ -561,15 +555,11 @@ describe("/sessions：列会话与切换", () => {
     expect(seen.hints[1]).toContain(t("cmd.sessions.queued"));
     expect(seen.hints[1]).toContain(t("cmd.sessions.inboxPending", { n: 2 }));
     expect(seen.hints[2]).toContain(t("cmd.sessions.idle"));
-    expect(seen.hints[2]).not.toContain(t("cmd.sessions.dead"));
-    expect(seen.hints[3]).toContain(t("cmd.sessions.dead"));
-    expect(seen.hints[3]).not.toContain(t("cmd.sessions.idle"));
-    expect(seen.hints[3]).not.toContain(t("cmd.sessions.inboxPending"));
-    expect(seen.hints[4]).toContain(t("phase.handoff"));
-    expect(seen.tones).toEqual([theme.running, theme.warn, theme.ok, theme.dim, theme.ok]);
+    expect(seen.hints[3]).toContain(t("phase.handoff"));
+    expect(seen.tones).toEqual([theme.running, theme.warn, theme.ok, theme.ok]);
   });
 
-  it("列表每行左侧带状态颜色：死掉灰、报错红，其余按 state 取色，未知给淡灰", async () => {
+  it("列表每行左侧带状态颜色：报错红，其余按 state 取色，未知给淡灰", async () => {
     const { host } = createHost({
       routes: {
         "session.list": () => ({
@@ -577,7 +567,6 @@ describe("/sessions：列会话与切换", () => {
             sessionView({ id: "s-1", name: "在跑", state: "working" }),
             sessionView({ id: "s-2", name: "待处理", state: "pending" }),
             sessionView({ id: "s-3", name: "空闲", state: "idle" }),
-            sessionView({ id: "s-4", name: "没了", state: "idle", alive: false }),
             sessionView({ id: "s-5", name: "未知" }),
             sessionView({ id: "s-6", name: "报错", state: "idle" }),
           ],
@@ -599,14 +588,7 @@ describe("/sessions：列会话与切换", () => {
 
     await runCommand("sessions", "/sessions", host);
 
-    expect(seen.tones).toEqual([
-      theme.running,
-      theme.warn,
-      theme.ok,
-      theme.dim,
-      theme.faint,
-      theme.error,
-    ]);
+    expect(seen.tones).toEqual([theme.running, theme.warn, theme.ok, theme.faint, theme.error]);
   });
 
   it("本地那一段带着 `phaseText` 就优先用它那句；不在本进程里的行退回通用的「处理中」", async () => {
@@ -835,35 +817,23 @@ describe("/sessions：列会话与切换", () => {
     }
   });
 
-  it("死掉的那一段也在列表里（切过去只是看，要发话才会重新叫起来）", async () => {
+  it("未运行的会话不进这张表（去 /load 找）", async () => {
     const { host } = createHost({
       routes: {
         "session.list": () => ({
           sessions: [
             sessionView({ id: "sess-1", name: "会话一" }),
-            sessionView({ id: "sess-2", name: "会话二", alive: false }),
+            sessionView({ id: "s-2", name: "跑着的那段", state: "idle" }),
+            sessionView({ id: "s-3", name: "没起来的那段", alive: false }),
           ],
         }),
       },
-      liveSessions: [
-        {
-          session_id: "sess-2",
-          name: "会话二",
-          state: null,
-          alive: false,
-          errored: false,
-          phaseText: null,
-          inboxPending: 3,
-        },
-      ],
     });
     const seen = capturePick(host, null);
 
     await runCommand("sessions", "/sessions", host);
 
-    expect(seen.hints[1]).toContain(t("cmd.sessions.dead"));
-    expect(seen.hints[1]).not.toContain(t("cmd.sessions.idle"));
-    expect(seen.hints[1]).toContain(t("cmd.sessions.inboxPending", { n: 3 }));
+    expect(seen.values).toEqual(["sess-1", "s-2"]);
   });
 
   it("别名 /ps 与 /sessions 是同一条（斜杠菜单也只列一次）", async () => {
@@ -876,14 +846,71 @@ describe("/sessions：列会话与切换", () => {
       expect(seen.title).toBe(t("cmd.sessions.title"));
     }
   });
+
+  it("默认只列存活的主会话；\`s\` 只列子会话，\`ms\` 两者都要，\`msa\` 跨工作区", async () => {
+    const sessions = [
+      sessionView({ id: "m-1", name: "主会话", state: "idle", workspace_id: "ws-1" }),
+      sessionView({
+        id: "c-1",
+        name: "子会话",
+        lineage: "m-1",
+        state: "idle",
+        workspace_id: "ws-1",
+      }),
+      sessionView({ id: "m-2", name: "别处主会话", state: "idle", workspace_id: "ws-2" }),
+    ];
+    for (const [raw, expected] of [
+      ["/ps", ["m-1"]],
+      ["/ps s", ["c-1"]],
+      ["/ps ms", ["m-1", "c-1"]],
+      ["/ps msa", ["m-1", "c-1", "m-2"]],
+    ] as const) {
+      const { host } = createHost({
+        routes: {
+          "session.list": (params) => {
+            const wanted = (params as { workspace_id?: string }).workspace_id;
+            return {
+              sessions:
+                wanted === undefined
+                  ? sessions
+                  : sessions.filter((row) => row.workspace_id === wanted),
+            };
+          },
+          "workspace.list": () => ({
+            workspaces: [
+              workspaceRow("ws-1", "/tmp/one", "项目一"),
+              workspaceRow("ws-2", "/tmp/two", "项目二"),
+            ],
+          }),
+        },
+      });
+      const seen = capturePick(host, null);
+
+      await runCommand("sessions", raw, host);
+
+      expect(seen.values).toEqual([...expected]);
+    }
+  });
+
+  it("认不出的字母：回显它并指路，一条会话过程都不发", async () => {
+    const { host, calls, notices } = createHost();
+
+    await runCommand("sessions", "/ps x", host);
+
+    expect(calls).toEqual([]);
+    expect(notices.at(-1)).toEqual({
+      text: t("cmd.sessions.badArg", { arg: "x" }),
+      tone: "error",
+    });
+  });
 });
 
-describe("/back：按消息 id 撤回，内容回填输入框", () => {
+describe("/revert：按消息 id 撤回，内容回填输入框", () => {
   it("只列用户消息、最近的在最前，选中的是**消息 id** 不是下标", async () => {
     const { host } = createHost();
     const seen = capturePick(host, null);
 
-    await runCommand("back", "/back", host);
+    await runCommand("revert", "/revert", host);
 
     expect(seen.values).toEqual(["u-2", "u-1"]);
     expect(seen.labels).toEqual(["第二条", "第一条"]);
@@ -894,7 +921,7 @@ describe("/back：按消息 id 撤回，内容回填输入框", () => {
     const { host, session } = createHost();
     capturePick(host, "u-2");
 
-    await runCommand("back", "/back", host);
+    await runCommand("revert", "/revert", host);
 
     expect(session.rewind).toHaveBeenCalledWith("u-2");
     expect(host.exit).toHaveBeenCalledWith({
@@ -902,7 +929,7 @@ describe("/back：按消息 id 撤回，内容回填输入框", () => {
       session_id: "sess-1",
       initialInput: "第二条",
       initialAssetIds: [],
-      notice: t("cmd.back.done", { n: 2 }),
+      notice: t("cmd.revert.done", { n: 2 }),
     });
   });
 
@@ -935,14 +962,14 @@ describe("/back：按消息 id 撤回，内容回填输入框", () => {
     }));
     capturePick(host, "u-1");
 
-    await runCommand("back", "/back", host);
+    await runCommand("revert", "/revert", host);
 
     expect(host.exit).toHaveBeenCalledWith({
       restart: true,
       session_id: "sess-1",
       initialInput: "看这两张",
       initialAssetIds: ["a-1", "a-2"],
-      notice: t("cmd.back.done", { n: 1 }),
+      notice: t("cmd.revert.done", { n: 1 }),
     });
   });
 
@@ -950,11 +977,11 @@ describe("/back：按消息 id 撤回，内容回填输入框", () => {
     const { host, session, notices } = createHost();
     capturePick(host, null);
 
-    await runCommand("back", "/back", host);
+    await runCommand("revert", "/revert", host);
 
     expect(session.rewind).not.toHaveBeenCalled();
     expect(host.exit).not.toHaveBeenCalled();
-    expect(texts(notices)).toBe(t("cmd.back.cancelled"));
+    expect(texts(notices)).toBe(t("cmd.revert.cancelled"));
   });
 
   it("没有用户消息：报「还没有可撤回的消息」，不弹选择器", async () => {
@@ -965,10 +992,10 @@ describe("/back：按消息 id 撤回，内容回填输入框", () => {
     });
     const seen = capturePick(host, "u-1");
 
-    await runCommand("back", "/back", host);
+    await runCommand("revert", "/revert", host);
 
     expect(seen.title).toBe("");
-    expect(notices.at(-1)).toEqual({ text: t("cmd.back.empty"), tone: "error" });
+    expect(notices.at(-1)).toEqual({ text: t("cmd.revert.empty"), tone: "error" });
   });
 
   it("候选一条不丢：怎么滚动是渲染层的事，命令层把全部消息都交上去", async () => {
@@ -981,24 +1008,25 @@ describe("/back：按消息 id 撤回，内容回填输入框", () => {
     const { host } = createHost({ session: { messages } });
     const seen = capturePick(host, null);
 
-    await runCommand("back", "/back", host);
+    await runCommand("revert", "/revert", host);
 
     expect(seen.values).toHaveLength(40);
   });
-
-  it("`/revert` 是别名：落到同一个处理器", async () => {
-    const { host, session } = createHost();
-    capturePick(host, "u-2");
-
-    await runCommand("revert", "/revert", host);
-
-    expect(session.rewind).toHaveBeenCalledWith("u-2");
-  });
 });
 
-describe("/load：列表来自 session.list，选中后换会话", () => {
+describe("/load：只列未运行的会话，列表来自 session.list", () => {
+  const dead = (overrides: Partial<SessionView> = {}): SessionView =>
+    sessionView({ alive: false, ...overrides });
+  const deadRoutes = (sessions: SessionView[]): Routes => ({
+    "session.list": () => ({ sessions }),
+  });
   it("按当前项目问列表，读的是宿主给的顺序（不自己排）", async () => {
-    const { host, calls } = createHost();
+    const { host, calls } = createHost({
+      routes: deadRoutes([
+        dead({ id: "sess-1", name: "会话一" }),
+        dead({ id: "sess-2", name: "会话二" }),
+      ]),
+    });
     const seen = capturePick(host, "sess-2");
 
     await runCommand("load", "/load", host);
@@ -1011,7 +1039,12 @@ describe("/load：列表来自 session.list，选中后换会话", () => {
 
   it("默认选中当前这一段：把当前会话的 id 作为 `initialValue` 交给选择器", async () => {
     for (const raw of ["/load", "/load a"]) {
-      const { host } = createHost();
+      const { host } = createHost({
+        routes: deadRoutes([
+          dead({ id: "sess-1", name: "会话一" }),
+          dead({ id: "sess-2", name: "会话二" }),
+        ]),
+      });
       const seen = capturePick(host, "sess-1");
 
       await runCommand("load", raw, host);
@@ -1022,14 +1055,7 @@ describe("/load：列表来自 session.list，选中后换会话", () => {
 
   it("当前那一段不在列表里时：`initialValue` 依旧是它，而它不在 `values` 里（选择器退回第一行）", async () => {
     const { host } = createHost({
-      routes: {
-        "session.list": () => ({
-          sessions: [
-            sessionView({ id: "s-1", name: "一号" }),
-            sessionView({ id: "s-2", name: "二号" }),
-          ],
-        }),
-      },
+      routes: deadRoutes([dead({ id: "s-1", name: "一号" }), dead({ id: "s-2", name: "二号" })]),
     });
     const seen = capturePick(host, null);
 
@@ -1039,56 +1065,23 @@ describe("/load：列表来自 session.list，选中后换会话", () => {
     expect(seen.values).not.toContain(seen.options?.initialValue);
   });
 
-  it("每行也带状态颜色：死掉灰、报错红，其余按 state 取色，没有 live 记录不标错", async () => {
+  it("每行都是未运行那一档的灰色", async () => {
     const { host } = createHost({
-      routes: {
-        "session.list": () => ({
-          sessions: [
-            sessionView({ id: "s-1", name: "一号", state: "working" }),
-            sessionView({ id: "s-2", name: "二号", state: "pending" }),
-            sessionView({ id: "s-3", name: "三号", state: "idle" }),
-            sessionView({ id: "s-4", name: "四号", state: "idle", alive: false }),
-            sessionView({ id: "s-5", name: "五号" }),
-            sessionView({ id: "s-6", name: "六号", state: "idle" }),
-          ],
-        }),
-      },
-      liveSessions: [
-        {
-          session_id: "s-6",
-          name: "六号",
-          state: "idle",
-          alive: true,
-          errored: true,
-          phaseText: null,
-          inboxPending: 0,
-        },
-      ],
+      routes: deadRoutes([dead({ id: "s-1", name: "一号" }), dead({ id: "s-2", name: "二号" })]),
     });
     const seen = capturePick(host, null);
 
     await runCommand("load", "/load", host);
 
-    expect(seen.tones).toEqual([
-      theme.running,
-      theme.warn,
-      theme.ok,
-      theme.dim,
-      theme.faint,
-      theme.error,
-    ]);
+    expect(seen.labels).toEqual(["一号", "二号"]);
   });
 
   it("`a`：一次不带项目的 `session.list` 就是全仓（宿主没有「全库列会话」这条口的年代过去了）", async () => {
     const { host, calls } = createHost({
-      routes: {
-        "session.list": () => ({
-          sessions: [
-            sessionView({ id: "s-1", name: "一号", workspace_id: "ws-1" }),
-            sessionView({ id: "s-2", name: "二号", workspace_id: "ws-2" }),
-          ],
-        }),
-      },
+      routes: deadRoutes([
+        dead({ id: "s-1", name: "一号", workspace_id: "ws-1" }),
+        dead({ id: "s-2", name: "二号", workspace_id: "ws-2" }),
+      ]),
     });
     const seen = capturePick(host, null);
 
@@ -1128,7 +1121,12 @@ describe("/load：列表来自 session.list，选中后换会话", () => {
   });
 
   it("选中后交给上层换会话（只给 id，消息与助手定义由新的会话自己取）", async () => {
-    const { host } = createHost();
+    const { host } = createHost({
+      routes: deadRoutes([
+        dead({ id: "sess-1", name: "会话一" }),
+        dead({ id: "sess-2", name: "会话二" }),
+      ]),
+    });
     capturePick(host, "sess-2");
 
     await runCommand("load", "/load", host);
@@ -1138,14 +1136,10 @@ describe("/load：列表来自 session.list，选中后换会话", () => {
 
   it("交接另起的那段存档会话出现在候选里（列表每次现问 `session.list`，不缓存）", async () => {
     const { host, calls } = createHost({
-      routes: {
-        "session.list": () => ({
-          sessions: [
-            sessionView({ id: "s-1", name: "现在的", name_source: "user" }),
-            sessionView({ id: "s-2", name: "上一段", name_source: "handoff" }),
-          ],
-        }),
-      },
+      routes: deadRoutes([
+        dead({ id: "s-1", name: "现在的", name_source: "user" }),
+        dead({ id: "s-2", name: "上一段", name_source: "handoff" }),
+      ]),
     });
     const seen = capturePick(host, null);
 
@@ -1170,7 +1164,7 @@ describe("/load：列表来自 session.list，选中后换会话", () => {
 
   it("会话很多也全部交给选择器（不截断，标题不再说「只显示前几条」）", async () => {
     const sessions = Array.from({ length: 60 }, (_, index) =>
-      sessionView({ id: `s-${index}`, name: `会话 ${index}` }),
+      dead({ id: `s-${index}`, name: `会话 ${index}` }),
     );
     const { host } = createHost({ routes: { "session.list": () => ({ sessions }) } });
     const seen = capturePick(host, null);
@@ -1183,7 +1177,7 @@ describe("/load：列表来自 session.list，选中后换会话", () => {
 
   it("`a` 一样全量交上去，标题说清「所有工作区」", async () => {
     const sessions = Array.from({ length: 60 }, (_, index) =>
-      sessionView({ id: `s-${index}`, name: `会话 ${index}` }),
+      dead({ id: `s-${index}`, name: `会话 ${index}` }),
     );
     const { host } = createHost({ routes: { "session.list": () => ({ sessions }) } });
     const seen = capturePick(host, null);
@@ -1193,10 +1187,55 @@ describe("/load：列表来自 session.list，选中后换会话", () => {
     expect(seen.values).toHaveLength(60);
     expect(seen.title).toBe(t("cmd.load.titleAll"));
   });
+  it("默认只列主会话；\`s\` 只列子会话，\`ms\` 两者都要", async () => {
+    const sessions = [
+      dead({ id: "m-1", name: "主会话" }),
+      dead({ id: "c-1", name: "子会话", lineage: "m-1" }),
+    ];
+    for (const [raw, expected] of [
+      ["/load", ["m-1"]],
+      ["/load s", ["c-1"]],
+      ["/load ms", ["m-1", "c-1"]],
+    ] as const) {
+      const { host } = createHost({ routes: deadRoutes(sessions) });
+      const seen = capturePick(host, null);
+
+      await runCommand("load", raw, host);
+
+      expect(seen.values).toEqual([...expected]);
+    }
+  });
+
+  it("\`msa\`：跨工作区，主子都要", async () => {
+    const sessions = [
+      dead({ id: "m-1", name: "主会话", workspace_id: "ws-1" }),
+      dead({ id: "c-1", name: "子会话", lineage: "m-1", workspace_id: "ws-2" }),
+    ];
+    const { host, calls } = createHost({ routes: deadRoutes(sessions) });
+    const seen = capturePick(host, null);
+
+    await runCommand("load", "/load msa", host);
+
+    expect(calls).toEqual([{ method: "session.list", verb: "query", params: {} }]);
+    expect(seen.values).toEqual(["m-1", "c-1"]);
+    expect(seen.title).toBe(t("cmd.load.titleAll"));
+  });
+
+  it("认不出的字母：回显它并指路，一条会话过程都不发", async () => {
+    const { host, calls, notices } = createHost();
+
+    await runCommand("load", "/load x", host);
+
+    expect(calls).toEqual([]);
+    expect(notices.at(-1)).toEqual({
+      text: t("cmd.sessions.badArg", { arg: "x" }),
+      tone: "error",
+    });
+  });
 });
 
 describe("忙时禁用", () => {
-  it("`/back` 处理中不可用：不弹选择器，一个 procedure 都不发", async () => {
+  it("`/revert` 处理中不可用：不弹选择器，一个 procedure 都不发", async () => {
     const { host, calls, notices } = createHost({
       session: {
         state: "working",
@@ -1204,18 +1243,15 @@ describe("忙时禁用", () => {
       },
     });
 
-    await runCommand("back", "/back", host);
+    await runCommand("revert", "/revert", host);
 
     expect(host.pick).not.toHaveBeenCalled();
     expect(calls).toEqual([]);
-    expect(texts(notices)).toBe(t("cmd.needsIdle", { name: "/back" }));
+    expect(texts(notices)).toBe(t("cmd.needsIdle", { name: "/revert" }));
   });
 
-  it("`/handoff` 与 `/migrate` 处理中不可用：宿主本来就会拒，别让人先走完选择器", async () => {
-    for (const [name, raw] of [
-      ["handoff", "/handoff"],
-      ["migrate", "/migrate"],
-    ] as const) {
+  it("`/handoff` 处理中不可用：宿主本来就会拒，别让人先走完选择器", async () => {
+    for (const [name, raw] of [["handoff", "/handoff"]] as const) {
       const { host, calls, notices } = createHost({
         session: {
           state: "working",
@@ -1242,7 +1278,7 @@ describe("忙时禁用", () => {
 
   it("有活压着没跑（state 是 pending）时同样拦：不是「闲着」", async () => {
     for (const [name, raw] of [
-      ["back", "/back"],
+      ["revert", "/revert"],
       ["handoff", "/handoff"],
       ["model", "/model"],
       ["think", "/think"],
@@ -1267,16 +1303,6 @@ describe("忙时禁用", () => {
     await runCommand("clear", "/clear", host);
 
     expect(host.clearTranscript).toHaveBeenCalledTimes(1);
-  });
-
-  it("`/ws` 忙时照旧可用（换的是「下一段会话开在哪」）", async () => {
-    const { host, notices } = createHost({ session: { state: "working" } });
-    const seen = capturePick(host, "ws-1");
-
-    await runCommand("ws", "/ws", host);
-
-    expect(seen.values).toEqual(["ws-1"]);
-    expect(texts(notices)).toContain(t("cmd.ws.switched", { name: "项目一", path: "/tmp/one" }));
   });
 });
 
@@ -1420,10 +1446,10 @@ describe("/model：三档作用级别各写各的那一层", () => {
     });
   });
 
-  it("--agent / -a：写助手定义，客户端不再自己刷这一段", async () => {
+  it("a：写助手定义，客户端不再自己刷这一段", async () => {
     const { host, session, calls } = createHost();
 
-    await runCommand("model", "/model -a m2", host);
+    await runCommand("model", "/model a m2", host);
 
     expect(calls.filter((call) => call.method === "agents.update")).toEqual([
       {
@@ -1436,10 +1462,10 @@ describe("/model：三档作用级别各写各的那一层", () => {
     expect(session.reload).not.toHaveBeenCalled();
   });
 
-  it("--global / -g：仅生成全局兜底（`default_model`），同样不刷这一段", async () => {
+  it("g：仅生成全局兜底（`default_model`），同样不刷这一段", async () => {
     const { host, session, calls } = createHost();
 
-    await runCommand("model", "/model -g m2", host);
+    await runCommand("model", "/model g m2", host);
 
     expect(calls.filter((call) => call.method === "settings.set")).toEqual([
       {
@@ -1597,7 +1623,7 @@ describe("/model：供应商没配密钥时先配，配不成就不切", () => {
   });
 });
 
-describe("/model -r：把所有与当前会话同模型的会话一并换掉", () => {
+describe("/model r：把所有与当前会话同模型的会话一并换掉", () => {
   const routesWith = (sessions: SessionView[]): Routes => ({
     "session.list": () => ({ sessions }),
     "session.setModel": (params) => ({
@@ -1617,7 +1643,7 @@ describe("/model -r：把所有与当前会话同模型的会话一并换掉", (
       ]),
     });
 
-    await runCommand("model", "/model -r m2", host);
+    await runCommand("model", "/model r m2", host);
 
     expect(session.setModel).toHaveBeenCalledWith({ model_id: "m2" });
     expect(
@@ -1638,7 +1664,7 @@ describe("/model -r：把所有与当前会话同模型的会话一并换掉", (
       ]),
     });
 
-    await runCommand("model", "/model -r m2", host);
+    await runCommand("model", "/model r m2", host);
 
     expect(session.setModel).not.toHaveBeenCalled();
     expect(
@@ -1663,7 +1689,7 @@ describe("/model -r：把所有与当前会话同模型的会话一并换掉", (
       routes: routesWith([sessionView({ id: "sess-1", model_id: "m1", alive: true })]),
     });
 
-    await runCommand("model", "/model -r m1", host);
+    await runCommand("model", "/model r m1", host);
 
     expect(session.setModel).not.toHaveBeenCalled();
     expect(calls.some((call) => call.verb === "mutate")).toBe(false);
@@ -1682,7 +1708,7 @@ describe("/model -r：把所有与当前会话同模型的会话一并换掉", (
     });
     const seen = capturePicks(host, ["ep-main", "m2"]);
 
-    await runCommand("model", "/model -r", host);
+    await runCommand("model", "/model r", host);
 
     expect(seen[0]!.title).toContain(t("cmd.model.scope.matching"));
     expect(session.setModel).toHaveBeenCalledWith({ model_id: "m2" });
@@ -1710,10 +1736,10 @@ describe("/think：会话行与助手定义两个作用级别", () => {
     expect(session.setModel).toHaveBeenCalledWith({ reasoning_level: null });
   });
 
-  it("-a / --agent：写助手定义，客户端不再自己刷这一段", async () => {
+  it("a：写助手定义，客户端不再自己刷这一段", async () => {
     const { host, session, calls } = createHost({ routes: effortRoutes(agentDoc()) });
 
-    await runCommand("think", "/think -a high", host);
+    await runCommand("think", "/think a high", host);
 
     expect(calls.filter((call) => call.method === "agents.update")).toEqual([
       {
@@ -1777,7 +1803,7 @@ describe("/think：会话行与助手定义两个作用级别", () => {
     const { host: hostAgent } = createHost({ routes: effortRoutes(agentDoc()) });
     const agentScope = capturePicks(hostAgent, [null]);
 
-    await runCommand("think", "/think -a", hostAgent);
+    await runCommand("think", "/think a", hostAgent);
 
     expect(agentScope[0]!.values).toEqual(["__clear__", "low", "high"]);
   });
@@ -1785,7 +1811,7 @@ describe("/think：会话行与助手定义两个作用级别", () => {
   it("标题印出作用级别：会话级是「这一段」、助手定义级是「这个助手定义」", async () => {
     for (const [raw, key] of [
       ["/think", "cmd.think.titleSession"],
-      ["/think -a", "cmd.think.titleAgent"],
+      ["/think a", "cmd.think.titleAgent"],
     ] as const) {
       const { host } = createHost({ routes: effortRoutes(agentDoc()) });
       const seen = capturePicks(host, [null]);
@@ -1800,7 +1826,7 @@ describe("/think：会话行与助手定义两个作用级别", () => {
     const { host } = createHost({ routes: effortRoutes(agentDoc()) });
     const seen = capturePicks(host, [null]);
 
-    await runCommand("think", "/think -a", host);
+    await runCommand("think", "/think a", host);
 
     expect(seen[0]!.labels[0]).toContain(t("cmd.think.followDefault"));
     expect(seen[0]!.hints[0]).toBe(t("cmd.think.clearHintAgent"));
@@ -1812,7 +1838,7 @@ describe("/think：会话行与助手定义两个作用级别", () => {
     });
     capturePicks(host, ["__clear__"]);
 
-    await runCommand("think", "/think -a", host);
+    await runCommand("think", "/think a", host);
 
     expect(calls.filter((call) => call.method === "agents.update")).toEqual([
       {
@@ -1831,7 +1857,7 @@ describe("/think：会话行与助手定义两个作用级别", () => {
     });
     capturePicks(host, ["__clear__"]);
 
-    await runCommand("think", "/think -a", host);
+    await runCommand("think", "/think a", host);
 
     expect(calls.some((call) => call.method === "agents.update")).toBe(true);
   });
@@ -2076,123 +2102,82 @@ describe("/lang：语言是用户的属性，不是连接的属性", () => {
   });
 });
 
-describe("/handoff 与 /migrate：同一条过程，两种后续，不写 mode 就先问一句", () => {
-  it("/handoff 不写 mode：先弹本地选择器问一句，选 `self` 后显式发 mode，回执「开始了」", async () => {
-    const { host, session, notices } = createHost();
-    const seen = capturePick(host, "self");
+describe("/handoff：doc 只出文档，swap 切到新上下文；缺哪项就问哪项", () => {
+  const messages = [{ id: "u-1", created_at: 1, role: AgentNS.Role.User, content: "第一句" }];
+
+  it("不带参数：先问交接方式，再问交接后做什么，回执「开始生成文档」", async () => {
+    const { host, session, notices } = createHost({ session: { messages } });
+    const picks = capturePicks(host, ["self", "document"]);
 
     await runCommand("handoff", "/handoff", host);
 
-    expect(seen.title).toBe(t("cmd.handoff.modeTitle"));
-    expect(seen.labels).toEqual([t("cmd.handoff.modeSelf"), t("cmd.handoff.modeSummary")]);
-    expect(seen.values).toEqual(["self", "summary"]);
+    expect(picks.map((one) => one.title)).toEqual([
+      t("cmd.handoff.modeTitle"),
+      t("cmd.handoff.kindTitle"),
+    ]);
+    expect(picks[1]!.values).toEqual(["document", "swap"]);
     expect(session.handoffStart).toHaveBeenCalledWith({ kind: "document", mode: "self" });
     expect(notices.at(-1)).toEqual({ text: t("cmd.handoff.started"), tone: "info" });
-    expect(host.exit).not.toHaveBeenCalled();
   });
 
-  it("/handoff 不写 mode：选 `summary` 时发的是独立交接，且不再套第二次问", async () => {
-    const { host, session } = createHost();
-    const picks = capturePicks(host, ["summary"]);
+  it("选 `swap`：发换手那一档，回执说明该会话会切到新上下文", async () => {
+    const { host, session, notices } = createHost({ session: { messages } });
+    capturePicks(host, ["summary", "swap"]);
 
     await runCommand("handoff", "/handoff", host);
 
-    expect(picks).toHaveLength(1);
-    expect(session.handoffStart).toHaveBeenCalledWith({ kind: "document", mode: "summary" });
+    expect(session.handoffStart).toHaveBeenCalledWith({ kind: "swap", mode: "summary" });
+    expect(notices.at(-1)).toEqual({ text: t("cmd.handoff.swapStarted"), tone: "info" });
   });
 
-  it("/handoff 不写 mode：选择器按 Esc 就等于取消 —— 一次交接都不调", async () => {
-    const { host, session, notices } = createHost();
-    capturePick(host, null);
+  it("两样都写：一个选择器都不弹，直接发", async () => {
+    const { host, session } = createHost({ session: { messages } });
 
-    await runCommand("handoff", "/handoff", host);
-
-    expect(session.handoffStart).not.toHaveBeenCalled();
-    expect(notices.at(-1)).toEqual({ text: t("cmd.handoff.cancelled"), tone: "info" });
-  });
-
-  it("/handoff 选好执行者（`self` / `summary`）：显式发 mode，不问选择器，回执「开始了」", async () => {
-    const { host, session, notices } = createHost();
-
-    await runCommand("handoff", "/handoff summary", host);
+    await runCommand("handoff", "/handoff summary swap", host);
 
     expect(host.pick).not.toHaveBeenCalled();
-    expect(session.handoffStart).toHaveBeenCalledWith({ kind: "document", mode: "summary" });
-    expect(notices.at(-1)).toEqual({ text: t("cmd.handoff.started"), tone: "info" });
-  });
-
-  it("/migrate 走同一条过程，但发的是换手那一档（显式给的 mode 照发）", async () => {
-    const { host, session, notices } = createHost();
-
-    await runCommand("migrate", "/migrate self", host);
-
-    expect(host.pick).not.toHaveBeenCalled();
-    expect(session.handoffStart).toHaveBeenCalledWith({ kind: "swap", mode: "self" });
-    expect(notices.at(-1)).toEqual({ text: t("cmd.migrate.started"), tone: "info" });
-  });
-
-  it("/migrate 不写 mode 时也先问一句：选完发的是 `swap` + 选的那一档", async () => {
-    const { host, session } = createHost();
-    capturePick(host, "summary");
-
-    await runCommand("migrate", "/migrate", host);
-
     expect(session.handoffStart).toHaveBeenCalledWith({ kind: "swap", mode: "summary" });
   });
 
-  it("/migrate 不写 mode 时按 Esc：一次交接都不调", async () => {
-    const { host, session, notices } = createHost();
-    capturePick(host, null);
+  it("只写交接方式：只补问交接后做什么；只写交接后做什么：只补问交接方式", async () => {
+    const first = createHost({ session: { messages } });
+    const picksOne = capturePicks(first.host, ["swap"]);
+    await runCommand("handoff", "/handoff self", first.host);
+    expect(picksOne.map((one) => one.title)).toEqual([t("cmd.handoff.kindTitle")]);
+    expect(first.session.handoffStart).toHaveBeenCalledWith({ kind: "swap", mode: "self" });
 
-    await runCommand("migrate", "/migrate", host);
-
-    expect(session.handoffStart).not.toHaveBeenCalled();
-    expect(notices.at(-1)).toEqual({ text: t("cmd.handoff.cancelled"), tone: "info" });
+    const second = createHost({ session: { messages } });
+    const picksTwo = capturePicks(second.host, ["summary"]);
+    await runCommand("handoff", "/handoff doc", second.host);
+    expect(picksTwo.map((one) => one.title)).toEqual([t("cmd.handoff.modeTitle")]);
+    expect(second.session.handoffStart).toHaveBeenCalledWith({ kind: "document", mode: "summary" });
   });
 
-  it("真失败：报失败原因，且不重置显示起点", async () => {
-    const { host, session, notices } = createHost();
-    session.handoffStart = vi.fn(async () => {
-      throw new Error("没有活物，交接开不了");
-    });
+  it("选择器按 Esc 就等于取消 —— 一次交接都不调", async () => {
+    for (const answers of [["self", null], [null]] as const) {
+      const { host, session, notices } = createHost({ session: { messages } });
+      capturePicks(host, [...answers]);
 
-    await runCommand("handoff", "/handoff summary", host);
+      await runCommand("handoff", "/handoff", host);
 
-    expect(notices.at(-1)).toEqual({
-      text: t("cmd.failed", { name: "handoff", error: "没有活物，交接开不了" }),
-      tone: "error",
-    });
-    expect(host.exit).not.toHaveBeenCalled();
+      expect(session.handoffStart).not.toHaveBeenCalled();
+      expect(notices.at(-1)).toEqual({ text: t("cmd.handoff.cancelled"), tone: "info" });
+    }
   });
 
-  it("真失败：报失败原因，且不重置显示起点", async () => {
-    const { host, session, notices } = createHost();
-    session.handoffStart = vi.fn(async () => {
-      throw new Error("没有活物，交接开不了");
-    });
-
-    await runCommand("handoff", "/handoff summary", host);
-
-    expect(notices.at(-1)).toEqual({
-      text: t("cmd.failed", { name: "handoff", error: "没有活物，交接开不了" }),
-      tone: "error",
-    });
-    expect(host.exit).not.toHaveBeenCalled();
-  });
-
-  it("执行者参数非法：完全不调交接", async () => {
-    const { host, session, notices } = createHost();
+  it("参数非法：完全不调交接", async () => {
+    const { host, session, notices } = createHost({ session: { messages } });
 
     await runCommand("handoff", "/handoff other", host);
 
     expect(session.handoffStart).not.toHaveBeenCalled();
     expect(notices.at(-1)).toEqual({
-      text: t("cmd.handoff.unknownMode", { who: "other" }),
+      text: t("cmd.handoff.badArg", { arg: "other" }),
       tone: "error",
     });
   });
 
-  it("没有可交接的内容：一次交接都不调", async () => {
+  it("没有可交接的内容：一次交接都不调，也不弹选择器", async () => {
     const { host, session, notices } = createHost({
       session: {
         messages: [{ id: "a-1", created_at: 1, role: AgentNS.Role.Assistant, content: "答一" }],
@@ -2201,8 +2186,24 @@ describe("/handoff 与 /migrate：同一条过程，两种后续，不写 mode �
 
     await runCommand("handoff", "/handoff", host);
 
+    expect(host.pick).not.toHaveBeenCalled();
     expect(session.handoffStart).not.toHaveBeenCalled();
     expect(notices.at(-1)).toEqual({ text: t("cmd.handoff.empty"), tone: "error" });
+  });
+
+  it("真失败：报失败原因，且不重置显示起点", async () => {
+    const { host, session, notices } = createHost({ session: { messages } });
+    session.handoffStart = vi.fn(async () => {
+      throw new Error("没有活物，交接开不了");
+    });
+
+    await runCommand("handoff", "/handoff summary doc", host);
+
+    expect(notices.at(-1)).toEqual({
+      text: t("cmd.failed", { name: "handoff", error: "没有活物，交接开不了" }),
+      tone: "error",
+    });
+    expect(host.exit).not.toHaveBeenCalled();
   });
 });
 
@@ -2216,7 +2217,7 @@ describe("/help：说明就是命令表里的本地词条", () => {
     const text = texts(notices);
     expect(text).toContain(t("cmd.help.title"));
     expect(text).toContain(t("cmd.new.desc"));
-    expect(text).toMatch(/\/back \/revert/);
+    expect(text).toContain("/revert");
     expect(text).toContain(t("cmd.group.session"));
     expect(text).toContain(t("cmd.group.other"));
     expect(text).toContain(t("cmd.help.footer"));
@@ -2236,8 +2237,8 @@ describe("/help：说明就是命令表里的本地词条", () => {
     expect(text).toContain(t("cmd.help.needsIdle"));
     expect(text).not.toContain(t("cmd.help.footer"));
 
-    await runCommand("help", "/help effort", host);
-    expect(texts(notices)).toContain(t("cmd.help.aliases", { list: "/effort" }));
+    await runCommand("help", "/help sessions", host);
+    expect(texts(notices)).toContain(t("cmd.help.aliases", { list: "/ps" }));
   });
 
   it("`/help <未知>` 报未知命令（错误调）", async () => {
@@ -2470,282 +2471,6 @@ describe("宿主拒绝：一条通知，不是一条未处理的 rejection", () 
   });
 });
 
-describe("/ws：列 / 选 / 新建", () => {
-  beforeEach(() => {
-    rmSync(join(pathsFor(zen.dir).generationDir, "cli"), { recursive: true, force: true });
-  });
-
-  it("无参：列出宿主的工作区（目录来自宿主），选中就交给上层（本机记忆 + 下一段会话的项目）", async () => {
-    const { host, calls, notices } = createHost();
-    const seen = capturePick(host, "ws-1");
-
-    await runCommand("ws", "/ws", host);
-
-    expect(calls).toEqual([{ method: "workspace.list", verb: "query", params: {} }]);
-    expect(seen.values).toEqual(["ws-1"]);
-    expect(seen.hints).toEqual(["/tmp/one"]);
-    expect(host.enterWorkspace).toHaveBeenCalledWith("ws-1");
-    expect(texts(notices)).toContain(t("cmd.ws.switched", { name: "项目一", path: "/tmp/one" }));
-  });
-
-  it("当前那一段挂着的项目标一句「现在」", async () => {
-    const { host } = createHost({
-      routes: {
-        "workspace.list": () => ({
-          workspaces: [
-            workspaceRow("ws-1", "/tmp/one", "项目一"),
-            workspaceRow("ws-2", "/tmp/two", "项目二"),
-          ],
-        }),
-      },
-    });
-    const seen = capturePick(host, null);
-
-    await runCommand("ws", "/ws", host);
-
-    expect(seen.labels[0]).toBe(`项目一${t("common.current")}`);
-    expect(seen.labels[1]).toBe("项目二");
-  });
-
-  it("无参 + 取消：什么都不切", async () => {
-    const { host, notices } = createHost();
-    capturePick(host, null);
-
-    await runCommand("ws", "/ws", host);
-
-    expect(host.enterWorkspace).not.toHaveBeenCalled();
-    expect(notices.at(-1)).toEqual({ text: t("cmd.ws.cancelled"), tone: "info" });
-  });
-
-  it("无参 + 宿主上一个都没有：说清怎么建（本机 / 远端两句话不一样）", async () => {
-    for (const [localHost, key] of [
-      [true, "cmd.ws.newHintLocal"],
-      [false, "cmd.ws.newHintRemote"],
-    ] as const) {
-      const { host, notices } = createHost({
-        localHost,
-        routes: { "workspace.list": () => ({ workspaces: [] }) },
-      });
-
-      await runCommand("ws", "/ws", host);
-
-      expect(notices).toEqual([
-        { text: t("cmd.ws.none"), tone: "error" },
-        { text: t(key), tone: "info" },
-      ]);
-    }
-  });
-
-  it("`new` 本机不带路径：用当前目录去认（`workspace.ensure` 一躺往返就够）", async () => {
-    const { host, calls, notices } = createHost();
-
-    await runCommand("ws", "/ws new", host);
-
-    expect(calls).toEqual([
-      { method: "workspace.ensure", verb: "mutate", params: { cwd: process.cwd() } },
-    ]);
-    expect(host.enterWorkspace).toHaveBeenCalledWith("ws-9");
-    expect(texts(notices)).toContain(t("cmd.ws.switched", { name: "新项目", path: "/tmp/new" }));
-  });
-
-  it("`new` 远端不带路径：拒绝并指路（绝不拿本机目录凑一个）", async () => {
-    const { host, calls, notices } = createHost({ localHost: false });
-
-    await runCommand("ws", "/ws new", host);
-
-    expect(calls).toEqual([]);
-    expect(notices.at(-1)).toEqual({ text: t("cmd.ws.newNeedsPath"), tone: "error" });
-  });
-
-  it("`new <绝对路径>` 远端：就登记宿主上的那个目录", async () => {
-    const { host, calls } = createHost({ localHost: false });
-
-    await runCommand("ws", "/ws new /srv/app", host);
-
-    expect(calls).toEqual([
-      { method: "workspace.ensure", verb: "mutate", params: { cwd: "/srv/app" } },
-    ]);
-  });
-
-  it("`new` 被宿主拒绝：一句对症的话，不是一条未处理的 rejection", async () => {
-    const { host, notices } = createHost({
-      routes: {
-        "workspace.ensure": () => {
-          throw new Error("目录不存在");
-        },
-      },
-    });
-
-    await runCommand("ws", "/ws new /srv/gone", host);
-
-    expect(notices.at(-1)).toEqual({
-      text: t("cmd.failed", { name: "ws", error: "目录不存在" }),
-      tone: "error",
-    });
-  });
-
-  it("不认识的参数：回显它，并给用法", async () => {
-    const { host, calls, notices } = createHost();
-
-    await runCommand("ws", "/ws nope", host);
-
-    expect(calls).toEqual([]);
-    expect(notices.at(-1)).toEqual({
-      text: t("cmd.ws.unknownArg", { arg: "nope" }),
-      tone: "error",
-    });
-  });
-});
-
-describe("/ws delete：先摆代价、再一次确认、连带删会话", () => {
-  const routesWithSessions = () => ({
-    "workspace.list": () => ({ workspaces: [workspaceRow("ws-1", "/tmp/one", "项目一")] }),
-    "session.list": () => ({
-      sessions: [
-        sessionView({ id: "sess-1", workspace_id: "ws-1" }),
-        sessionView({ id: "s-2", workspace_id: "ws-1" }),
-      ],
-    }),
-    "workspace.remove": () => ({ sessions: ["sess-1", "s-2"], message_count: 4, inbox_count: 0 }),
-  });
-
-  it("确认之前一次写都没有，选「否」就说一句", async () => {
-    const { host, calls, notices } = createHost({ routes: routesWithSessions() });
-    capturePick(host, "no");
-
-    await runCommand("ws", "/ws delete 项目一", host);
-
-    expect(methods(calls)).toEqual(["workspace.list", "session.list"]);
-    expect(host.dropSession).not.toHaveBeenCalled();
-    expect(notices.at(-1)).toEqual({ text: t("cmd.ws.deleteCancelled"), tone: "info" });
-  });
-
-  it("代价里带着名下会话的段数，并点到那个目录", async () => {
-    const { host } = createHost({ routes: routesWithSessions() });
-    const seen = capturePick(host, null);
-
-    await runCommand("ws", "/ws delete 项目一", host);
-
-    expect(seen.title).toBe(
-      t("cmd.ws.deleteTitle", { name: "项目一", path: "/tmp/one", sessions: 2 }),
-    );
-    expect(seen.values).toEqual(["yes", "no"]);
-  });
-
-  it("参数认名字也认 ID", async () => {
-    const { host } = createHost({ routes: routesWithSessions() });
-    const seen = capturePick(host, null);
-
-    await runCommand("ws", "/ws delete ws-1", host);
-
-    expect(seen.title).toContain("项目一");
-  });
-
-  it("认不出来就指路（一次写都没有）", async () => {
-    const { host, calls, notices } = createHost({ routes: routesWithSessions() });
-
-    await runCommand("ws", "/ws delete 没有这个", host);
-
-    expect(methods(calls)).toEqual(["workspace.list"]);
-    expect(notices.at(-1)).toEqual({
-      text: t("cmd.ws.deleteUnknown", { arg: "没有这个" }),
-      tone: "error",
-    });
-  });
-
-  it("不带参数：给用法，一条过程都不发", async () => {
-    const { host, calls, notices } = createHost();
-
-    await runCommand("ws", "/ws delete", host);
-
-    expect(calls).toEqual([]);
-    expect(notices.at(-1)).toEqual({ text: t("cmd.ws.deleteUsage"), tone: "error" });
-  });
-
-  it("删的是别的项目：登记里那几段照样摘掉，这一屏不受影响", async () => {
-    const { host, notices } = createHost({
-      routes: {
-        ...routesWithSessions(),
-        "workspace.list": () => ({
-          workspaces: [
-            workspaceRow("ws-2", "/tmp/two", "项目二"),
-            workspaceRow("ws-1", "/tmp/one", "项目一"),
-          ],
-        }),
-        "session.list": () => ({ sessions: [sessionView({ id: "sess-1", workspace_id: "ws-1" })] }),
-        "workspace.remove": () => ({ sessions: ["s-x"], messages: 1, inbox: 0 }),
-      },
-      session: { view: sessionView({ id: "sess-1", workspace_id: "ws-1" }) },
-    });
-    capturePick(host, "yes");
-
-    await runCommand("ws", "/ws delete 项目二", host);
-
-    expect(host.dropSession).toHaveBeenCalledWith("s-x");
-    expect(host.exit).not.toHaveBeenCalled();
-    expect(texts(notices)).toContain(
-      t("cmd.ws.deleteDone", { name: "项目二", sessions: 1, path: "/tmp/two" }),
-    );
-  });
-
-  it("删的是当前这一段所在的项目：换到别的项目里最近的一段", async () => {
-    const { host } = createHost({
-      routes: {
-        ...routesWithSessions(),
-        "session.list": () => ({
-          sessions: [sessionView({ id: "s-other", workspace_id: "ws-2" })],
-        }),
-        "workspace.remove": () => ({ sessions: ["sess-1"], messages: 2, inbox: 0 }),
-      },
-    });
-    capturePick(host, "yes");
-
-    await runCommand("ws", "/ws delete 项目一", host);
-
-    expect(host.exit).toHaveBeenCalledWith({
-      load: { session_id: "s-other" },
-      notice: expect.stringContaining(t("cmd.delete.switched", { name: "会话一" })),
-    });
-  });
-
-  it("删的是当前这一段所在的项目、别处一段都不剩：回连接屏并说清可以用 /new", async () => {
-    const { host } = createHost({
-      routes: {
-        ...routesWithSessions(),
-        "session.list": () => ({ sessions: [] }),
-        "workspace.remove": () => ({ sessions: ["sess-1"], messages: 2, inbox: 0 }),
-      },
-    });
-    capturePick(host, "yes");
-
-    await runCommand("ws", "/ws delete 项目一", host);
-
-    expect(host.exit).toHaveBeenCalledWith({
-      backToConnect: expect.stringContaining(t("cmd.ws.deleteNoSessionLeft")),
-    });
-  });
-
-  it("宿主把删除拒了：原话上屏，登记一个字不动", async () => {
-    const { host, notices } = createHost({
-      routes: {
-        ...routesWithSessions(),
-        "workspace.remove": () => {
-          throw new Error("busy: 还有会话在用");
-        },
-      },
-    });
-    capturePick(host, "yes");
-
-    await runCommand("ws", "/ws delete 项目一", host);
-
-    expect(host.dropSession).not.toHaveBeenCalled();
-    expect(notices.at(-1)).toEqual({
-      text: t("cmd.failed", { name: "ws", error: "busy: 还有会话在用" }),
-      tone: "error",
-    });
-  });
-});
-
 describe("moveAfterGone：一段会话没了之后往哪儿去", () => {
   it("同一项目里还有别的段：换过去，并说一句这一段已经被删掉了", async () => {
     const { host, notices } = createHost({
@@ -2815,7 +2540,7 @@ describe("moveAfterGone：一段会话没了之后往哪儿去", () => {
     expect(notices.map((notice) => notice.text)).toEqual(["已删除", "用 /new 开一段"]);
   });
 
-  it("跨项目找（`/ws delete` 那一路）：一次全仓 `session.list`，顺序照宿主给的", async () => {
+  it("跨项目找：一次全仓 `session.list`，顺序照宿主给的", async () => {
     const { host, calls } = createHost({
       routes: {
         "session.list": () => ({
@@ -3331,14 +3056,6 @@ describe("/rename：给这一段起个自己能认出的名字（PRD 1.5）", ()
       tone: "info",
     });
   });
-
-  it("`/save <名字>` 走同一条路（旧肌肉记忆，那半动作还在）", async () => {
-    const { host, session } = createHost();
-
-    await runCommand("save", "/save 新名字", host);
-
-    expect(session.rename).toHaveBeenCalledWith("新名字");
-  });
 });
 
 describe("/title：让模型给这一段重新起个名字", () => {
@@ -3389,53 +3106,12 @@ describe("/title：让模型给这一段重新起个名字", () => {
   });
 });
 
-describe("/form：把每一种表单项摆出来（调试入口）", () => {
-  it("七种字段都在表里：文本 / 邮箱 / 单选 / 数字 / 整数 / 布尔 / 多选", async () => {
-    const { host } = createHost();
-    const seen: Array<string[]> = [];
-    host.askForm = async (_title, schema) => {
-      seen.push(Object.keys(schema.properties ?? {}));
-      return null;
-    };
-
-    await runCommand("form", "/form", host);
-
-    expect(seen).toEqual([["title", "mail", "mode", "count", "whole", "flag", "tags"]]);
-  });
-
-  it("填完了：把内容念一遍（多选用 / 连起来，空的写「（空）」）", async () => {
-    const { host, notices } = createHost();
-    host.askForm = async () => ({
-      action: "accept" as const,
-      content: { title: "", mode: "self", tags: ["a", "b"] },
-    });
-
-    await runCommand("form", "/form", host);
-
-    expect(notices.at(-1)).toEqual({
-      text: t("cmd.form.done", {
-        fields: [
-          `${t("cmd.form.fieldText")}=${t("cmd.form.empty")}`,
-          `${t("cmd.form.fieldEnum")}=self`,
-          `${t("cmd.form.fieldMulti")}=a/b`,
-        ].join(" · "),
-      }),
-      tone: "info",
-    });
-  });
-
-  it("关掉面板：说一句没填，不编一份空内容出来", async () => {
-    const { host, notices } = createHost();
-
-    await runCommand("form", "/form", host);
-
-    expect(notices.at(-1)).toEqual({ text: t("cmd.form.skipped"), tone: "info" });
-  });
-});
-
-describe("/delete-history：按天数与主/子清掉过期会话", () => {
+describe("/delete-history：按最后活动时间与主/子清掉没有活动的会话", () => {
   const DAY = 86_400_000;
   const ago = (days: number) => Date.now() - days * DAY;
+  const old = (days: number) => ({ created_at: ago(days), updated_at: ago(days) });
+  const dead = (overrides: Partial<SessionView> = {}): SessionView =>
+    sessionView({ alive: false, ...overrides });
   const routesFor = (sessions: SessionView[]): Routes => ({
     "session.list": () => ({ sessions }),
     "session.delete": (params) => ({
@@ -3451,13 +3127,13 @@ describe("/delete-history：按天数与主/子清掉过期会话", () => {
       .filter((call) => call.method === "session.delete")
       .map((call) => String(call.params.session_id));
 
-  it("不带参数：只清三天前的子会话，主会话与近期的子会话都不动", async () => {
+  it("不带参数：只清三天前就没有活动的子会话，主会话与近期动过的子会话都不动", async () => {
     const { host, calls, notices } = createHost({
       routes: routesFor([
-        sessionView({ id: "s-root-old", created_at: ago(10) }),
-        sessionView({ id: "s-root-new", created_at: ago(1) }),
-        sessionView({ id: "s-child-old", lineage: "s-root-old", created_at: ago(5) }),
-        sessionView({ id: "s-child-new", lineage: "s-root-old", created_at: ago(1) }),
+        dead({ id: "s-root-old", ...old(10) }),
+        dead({ id: "s-root-new", ...old(1) }),
+        dead({ id: "s-child-old", lineage: "s-root-old", ...old(5) }),
+        dead({ id: "s-child-new", lineage: "s-root-old", ...old(1) }),
       ]),
     });
     capturePick(host, "yes");
@@ -3474,10 +3150,10 @@ describe("/delete-history：按天数与主/子清掉过期会话", () => {
 
   it("天数与标记：`7 m` 只清七天前的主会话，`sm` 两种都清，`ms` 同理", async () => {
     const sessions = [
-      sessionView({ id: "s-root-old", created_at: ago(10) }),
-      sessionView({ id: "s-root-new", created_at: ago(4) }),
-      sessionView({ id: "s-child-old", lineage: "s-root-old", created_at: ago(10) }),
-      sessionView({ id: "s-child-new", lineage: "s-root-old", created_at: ago(4) }),
+      dead({ id: "s-root-old", ...old(10) }),
+      dead({ id: "s-root-new", ...old(4) }),
+      dead({ id: "s-child-old", lineage: "s-root-old", ...old(10) }),
+      dead({ id: "s-child-new", lineage: "s-root-old", ...old(4) }),
     ];
 
     const mainOnly = createHost({ routes: routesFor(sessions) });
@@ -3498,7 +3174,7 @@ describe("/delete-history：按天数与主/子清掉过期会话", () => {
 
   it("确认之前一次删除都没有；选「否」只说一句", async () => {
     const { host, calls, notices } = createHost({
-      routes: routesFor([sessionView({ id: "s-child-old", lineage: "s-root", created_at: ago(5) })]),
+      routes: routesFor([dead({ id: "s-child-old", lineage: "s-root", ...old(5) })]),
     });
     capturePick(host, "no");
 
@@ -3520,7 +3196,7 @@ describe("/delete-history：按天数与主/子清掉过期会话", () => {
 
   it("没有符合范围的会话：说一句，不问确认也不删", async () => {
     const { host, calls, notices } = createHost({
-      routes: routesFor([sessionView({ id: "s-child-new", lineage: "s-root", created_at: ago(1) })]),
+      routes: routesFor([dead({ id: "s-child-new", lineage: "s-root", ...old(1) })]),
     });
     const seen = capturePick(host, "yes");
 
@@ -3534,11 +3210,44 @@ describe("/delete-history：按天数与主/子清掉过期会话", () => {
     });
   });
 
+  it("活着的会话再老也不清", async () => {
+    const { host, calls } = createHost({
+      routes: routesFor([
+        sessionView({ id: "s-child-live", lineage: "s-root", ...old(10) }),
+        dead({ id: "s-child-old", lineage: "s-root", ...old(10) }),
+      ]),
+    });
+    capturePick(host, "yes");
+
+    await runCommand("delete-history", "/delete-history", host);
+
+    expect(deletedIds(calls)).toEqual(["s-child-old"]);
+  });
+
+  it("按最后活动时间：创建很久但最近还在动的子会话保留", async () => {
+    const { host, calls } = createHost({
+      routes: routesFor([
+        dead({
+          id: "s-child-active",
+          lineage: "s-root",
+          created_at: ago(30),
+          updated_at: ago(1),
+        }),
+        dead({ id: "s-child-idle", lineage: "s-root", ...old(30) }),
+      ]),
+    });
+    capturePick(host, "yes");
+
+    await runCommand("delete-history", "/delete-history", host);
+
+    expect(deletedIds(calls)).toEqual(["s-child-idle"]);
+  });
+
   it("清掉了当前会话：摘掉登记后换到宿主上剩下的会话", async () => {
     const { host, calls } = createHost({
       routes: routesFor([
-        sessionView({ id: "sess-1", name: "当前这段", created_at: ago(5) }),
-        sessionView({ id: "s-other", name: "剩下的这段", created_at: ago(1) }),
+        dead({ id: "sess-1", name: "当前这段", ...old(5) }),
+        dead({ id: "s-other", name: "剩下的这段", ...old(1) }),
       ]),
     });
     capturePick(host, "yes");
@@ -3556,7 +3265,9 @@ describe("/delete-history：按天数与主/子清掉过期会话", () => {
 
 describe("/gc：立即回收空闲的非主子会话", () => {
   it("调 `session.gc`，把回收数报出来", async () => {
-    const { host, calls, notices } = createHost({ routes: { "session.gc": () => ({ reclaimed: 3 }) } });
+    const { host, calls, notices } = createHost({
+      routes: { "session.gc": () => ({ reclaimed: 3 }) },
+    });
 
     await runCommand("gc", "/gc", host);
 

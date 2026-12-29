@@ -62,8 +62,6 @@ export const en: Record<string, string> = {
   "notice.resumeFailed": "Could not resume this session: {error}",
   "notice.pressCtrlDAgain": "Press Ctrl+D again to exit",
   "notice.languageChanged": "Interface language switched to English",
-  "notice.languageHostFailed":
-    "The host side still uses the old language: {error} (this machine has switched)",
   "notice.deleteAllHint": "Ctrl+X clears this session's notices · Ctrl+G clears all",
   "notice.deleteAllFailed": "Could not clear the notices: {error}",
   "notice.mentionNoWorkspace": "No workspace entered yet: @ completion is unavailable",
@@ -89,29 +87,14 @@ export const en: Record<string, string> = {
     "The image was retrieved, but no open command is available on this machine (tried {command}): the file is at {path}",
   "notice.imageOpenFailed":
     "The image could not be opened ({command} exited {code}): the file is at {path}",
-  "cmd.load.desc": "Open a saved session (a: all workspaces)",
-  "cmd.sessions.desc": "List sessions and switch (a crosses workspaces)",
-  "cmd.ws.desc": "Workspace: list, pick, create, delete",
+  "cmd.load.desc":
+    "Open a session that is not running (main sessions by default; s child sessions, ms both; a crosses workspaces)",
+  "cmd.sessions.desc":
+    "List running sessions and switch (main sessions by default; s child sessions, ms both; a crosses workspaces)",
   "cmd.pin.desc": "Pin the current session, or unpin it",
   "cmd.new.desc": "Start a new session",
-  "cmd.back.desc": "Take back the last message to edit and resend",
+  "cmd.revert.desc": "Take back the last message to edit and resend",
   "cmd.title.desc": "Have the model rename this session",
-  "cmd.form.desc": "Debug: show every kind of form field at once",
-  "cmd.form.title": "Form fields (↑↓ switch field, ←→ switch option, space toggles, Enter submits)",
-  "cmd.form.fieldText": "Text (required)",
-  "cmd.form.fieldTextHint": "40 chars max",
-  "cmd.form.fieldEmail": "Email (format: email)",
-  "cmd.form.fieldEnum": "Single choice (required)",
-  "cmd.form.enumSelf": "First",
-  "cmd.form.enumSummary": "Second",
-  "cmd.form.enumNo": "Third",
-  "cmd.form.fieldNumber": "Number (1-10)",
-  "cmd.form.fieldInteger": "Integer",
-  "cmd.form.fieldBoolean": "Boolean",
-  "cmd.form.fieldMulti": "Multi-select (max 2)",
-  "cmd.form.empty": "(empty)",
-  "cmd.form.done": "Form content: {fields}",
-  "cmd.form.skipped": "Nothing entered; the form was closed",
   "cmd.rename.desc": "Rename this session",
   "cmd.rename.usage": "Current name: {name}. Usage: /rename <name>",
   "cmd.rename.done": 'Renamed to "{name}"',
@@ -133,21 +116,21 @@ export const en: Record<string, string> = {
   "cmd.menuNeedsIdle": "unavailable while busy",
   "cmd.needsIdle":
     "{name} requires an idle session: a response is in progress. Switching models or reasoning effort during a response would mix settings in the same request, and revert and handoff will also be refused",
-  "cmd.model.desc": "Session/-a agent/-g global/-r same-model sessions",
+  "cmd.model.desc": "Session/a agent/g global/r same-model sessions",
   "cmd.agent.desc": "Set the default agent (new sessions only)",
   "cmd.reload.desc": "Rediscover tools, skills and MCP servers",
   "cmd.upgrade.desc": "Move the host to the highest release tag",
   "cmd.mcp.desc": "Manage MCP servers: add, remove, edit, toggle",
   "cmd.lang.desc": "Switch interface language",
-  "cmd.think.desc": "Thinking effort: session; -a agent definition",
+  "cmd.think.desc": "Thinking effort: session; a agent definition",
   "cmd.key.desc": "Set the endpoint's API key",
-  "cmd.handoff.desc": "Write the handoff document only (no context swap)",
-  "cmd.migrate.desc": "Write the document and switch to a new context",
+  "cmd.handoff.desc": "Generate a handoff document, optionally switching to a new context",
   "cmd.version.desc": "Show version information",
   "cmd.help.desc": "Show this help",
   "cmd.kill.desc": "Kill this session's agent (history stays)",
   "cmd.deleteHistory.desc": "Delete expired history sessions (records, messages and assets)",
-  "cmd.gc.desc": "Reclaim idle leaf child sessions now (only stops agents in memory; records and history stay)",
+  "cmd.gc.desc":
+    "Reclaim idle leaf child sessions now (only stops agents in memory; records and history stay)",
   "cmd.autoHandoff.desc": "Set the automatic handoff switch of this session (off / on / smart)",
   "cmd.autoHandoff.syntax": "[off|on|smart]",
   "cmd.autoHandoff.help":
@@ -240,15 +223,12 @@ export const en: Record<string, string> = {
   "cmd.group.control": "Run control",
   "cmd.group.config": "Configuration and models",
   "cmd.group.other": "Other",
-  "cmd.load.syntax": "[a]",
+  "cmd.load.syntax": "[m|s|ms][a]",
   "cmd.load.help":
-    "a lists and picks across all workspaces; without it only the current workspace's sessions are listed.",
-  "cmd.sessions.syntax": "[a]",
+    "By default only the current workspace's main sessions that are not running are listed; add a to cross workspaces. m selects main sessions, s child sessions, ms both; the letters may also be given separately.",
+  "cmd.sessions.syntax": "[m|s|ms][a]",
   "cmd.sessions.help":
-    "a lists and switches across all workspaces; without it only the current workspace's sessions are listed.",
-  "cmd.ws.syntax": "[new [path] | delete <name or ID>]",
-  "cmd.ws.help":
-    "Without arguments: open the workspace picker.\n/ws new [path]: create a workspace for that directory and switch to it (the current directory when no path is given).\n/ws delete <name or ID>: delete the workspace and the sessions under it; the directory contents are untouched.",
+    "By default only the current workspace's main sessions that are running are listed; add a to cross workspaces. m selects main sessions, s child sessions, ms both; the letters may also be given separately.",
   "cmd.pin.syntax": "[on|off]",
   "cmd.pin.help":
     "Without arguments: toggle whether the current session is pinned; on pins it, off unpins it.",
@@ -258,12 +238,12 @@ export const en: Record<string, string> = {
   "cmd.low.syntax": "<text>",
   "cmd.low.help":
     "The text is delivered at low priority: it is taken only after the current answer finishes, behind normal messages.",
-  "cmd.model.syntax": "[-a|-g|-r] [model id]",
+  "cmd.model.syntax": "[a|g|r] [model id]",
   "cmd.model.help":
-    "Without a model id a picker opens (endpoint first, then model); with a model id it switches directly.\n-a: writes to the agent definition and applies to sessions created from that agent afterwards.\n-g: writes the global default model used as the fallback for agents without a model.\n-r: switches every session on the host whose model equals this session's; sessions that are running are left alone.",
-  "cmd.think.syntax": "[-a] [level]",
+    "Without a model id a picker opens (endpoint first, then model); with a model id it switches directly.\na: writes to the agent definition and applies to sessions created from that agent afterwards.\ng: writes the global default model used as the fallback for agents without a model.\nr: switches every session on the host whose model equals this session's; sessions that are running are left alone.",
+  "cmd.think.syntax": "[a] [level]",
   "cmd.think.help":
-    "Without a level a picker opens; Follow the model default clears the level on this session or on the agent definition.\nBy default the level is written to this session; -a writes it to the agent definition for sessions created afterwards.\nThe available levels come from the current model's reasoning_levels.",
+    "Without a level a picker opens; Follow the model default clears the level on this session or on the agent definition.\nBy default the level is written to this session; a writes it to the agent definition for sessions created afterwards.\nThe available levels come from the current model's reasoning_levels.",
   "cmd.agent.syntax": "[agent id]",
   "cmd.agent.help":
     "Without an id a picker opens; this changes the default agent definition and applies only to sessions created afterwards.",
@@ -272,12 +252,9 @@ export const en: Record<string, string> = {
     "user or workspace picks the scope to open (the older global / project spellings are still accepted); without an argument the wizard opens and asks for the scope.",
   "cmd.lang.syntax": "[zh|en]",
   "cmd.lang.help": "zh or en; without an argument it toggles between Chinese and English.",
-  "cmd.handoff.syntax": "[self|summary]",
+  "cmd.handoff.syntax": "[self|summary] [doc|swap]",
   "cmd.handoff.help":
-    "self: continue writing the handoff document in this session; summary: write it in a separate call.\nWithout a mode a picker opens first. Only the document is produced; the context is not switched.",
-  "cmd.migrate.syntax": "[self|summary]",
-  "cmd.migrate.help":
-    "Same modes as /handoff. After the document is written the session switches to a new context and the old context is kept as an archived session.",
+    "self: continue writing the handoff document in this session; summary: write it in a separate call.\ndoc: produce the document only and keep the context; swap: switch to a new context after writing it, keeping the old context as an archived session.\nWhatever is left out is asked for with a picker.",
   "cmd.error.syntax": "[index]",
   "cmd.error.help":
     "Without an index the latest failure is shown; with an index you can read the other failures that are kept. Details include the step, the original text, the class and the original error.",
@@ -287,29 +264,31 @@ export const en: Record<string, string> = {
   "cmd.kill.syntax": "[session name or ID]",
   "cmd.kill.help":
     "Without arguments the agent of the current session is killed; a session name or ID prefix targets another session. It asks for confirmation first, and messages still in the inbox are dropped.",
-  "cmd.gc.help": "Stops the agents of live leaf child sessions that are idle, unattended and not handing off (the same rule as automatic reclaim, but ignoring the time limit and the child_reclaim_minutes setting); session records, messages and history stay and the sessions can be woken again. Root sessions are not touched.",
+  "cmd.gc.help":
+    "Stops the agents of live leaf child sessions that are idle, unattended and not handing off (the same rule as automatic reclaim, but ignoring the time limit and the child_reclaim_minutes setting); session records, messages and history stay and the sessions can be woken again. Root sessions are not touched.",
   "cmd.deleteHistory.syntax": "[days] [s|m|sm]",
   "cmd.deleteHistory.help":
-    "Deletes sessions created more than the given number of days ago, together with their records, messages and assets; this cannot be undone. The number of days defaults to 3.\n"
-    + "Without a flag only child sessions are deleted: s child sessions, m main sessions, ms or sm both (separate tokens like s m work too).\n"
-    + "Examples: /delete-history 7 deletes child sessions older than seven days; /delete-history 3 m deletes main sessions older than three days; /delete-history 2 sm deletes all sessions older than two days.",
+    "Deletes sessions without activity for more than the given number of days (by last activity time), together with their records, messages and assets; this cannot be undone. Sessions that are still running are left alone. The number of days defaults to 3.\n" +
+    "Without a flag only child sessions are deleted: s child sessions, m main sessions, ms or sm both (separate tokens like s m work too).\n" +
+    "Examples: /delete-history 7 deletes child sessions inactive for more than seven days; /delete-history 3 m deletes main sessions inactive for more than three days; /delete-history 2 sm deletes all sessions inactive for more than two days.",
   "cmd.version.line": "cli {cli} · host {host} · sdk {sdk} (host side) · core {core} (host side)",
   "cmd.version.hostUnknown": "unknown",
   "cmd.new.started": "Started a new session",
-  "cmd.load.none": "No saved sessions yet",
+  "cmd.load.none": "No sessions that are not running",
   "cmd.load.titleReplacing": "Pick a session to open (this one keeps running in the background)",
   "cmd.load.titleAll":
     "Pick a session to open · all workspaces (this one keeps running in the background)",
   "cmd.load.hintAll": "workspace {workspace} · {id}",
   "cmd.load.cancelled": "Open cancelled",
   "cmd.sessions.title": "Sessions (pick one; whatever is running keeps running)",
-  "cmd.sessions.onlyOne": "This workspace has only this session — nothing else to switch to",
+  "cmd.sessions.badArg":
+    'Unknown argument "{arg}": /ps and /load accept m (main sessions), s (child sessions) and a (all workspaces)',
+  "cmd.sessions.onlyOne": "This is the only session; nothing to switch to",
   "cmd.sessions.cancelled": "Switch cancelled",
   "cmd.sessions.already": "Already on this session",
   "cmd.sessions.idle": "idle",
   "cmd.sessions.queued": "queued (messages waiting, not started yet)",
   "cmd.sessions.working": "working",
-  "cmd.sessions.dead": "not running (starts automatically when a message is sent)",
   "cmd.sessions.inboxPending": "{n} pending",
   "cmd.sessions.pinned": "pinned",
   "cmd.sessions.model": "model {id}",
@@ -318,37 +297,13 @@ export const en: Record<string, string> = {
   "cmd.sessions.untitled": "New session {time}",
   "cmd.sessions.archived": "{name} (archived)",
   "cmd.sessions.workspace": "workspace {name}",
-  "cmd.sessions.none": "No sessions in this workspace yet",
-  "cmd.sessions.noneAll": "No sessions yet",
-  "cmd.ws.title": "Switch workspace (new sessions are saved here)",
-  "cmd.ws.cancelled": "Workspace switch cancelled",
-  "cmd.ws.switched":
-    'Switched to workspace "{name}" ({path}) · the current session is unchanged; new sessions will be saved here',
-  "cmd.ws.none": "No workspaces yet",
-  "cmd.ws.newHintLocal": "Use /ws new to register the current directory as a workspace",
-  "cmd.ws.newHintRemote":
-    "Use /ws new <path on the host> to create one (~ stands for the home directory on the host; that directory is on the host machine)",
-  "cmd.ws.newNeedsPath":
-    "A remote host needs a path: /ws new <path> (a leading ~ means the host's home directory; the directory is on the host machine, so it cannot be guessed here)",
-  "cmd.ws.unknownArg":
-    "Unknown argument: {arg} (usage: /ws, /ws new [path], or /ws delete <workspace name or id>)",
-  "cmd.ws.deleteUsage": "Usage: /ws delete <workspace name or id> (/ws lists existing workspaces)",
-  "cmd.ws.deleteUnknown":
-    'No workspace named "{arg}": use /ws to list existing workspaces; name or ID both work',
-  "cmd.ws.deleteTitle":
-    'Delete workspace "{name}"? Its {sessions} sessions will be deleted as well (messages and assets cannot be recovered); the contents of {path} are not affected',
-  "cmd.ws.deleteConfirm": "Delete this workspace",
-  "cmd.ws.deleteCancel": "Cancel",
-  "cmd.ws.deleteCancelled": "Nothing deleted: the workspace is still present",
-  "cmd.ws.deleteDone":
-    'Deleted workspace "{name}" and its {sessions} sessions; the contents of {path} were not affected',
-  "cmd.ws.deleteNoSessionLeft": "No other sessions remain",
+  "cmd.sessions.none": "No running sessions in this workspace",
+  "cmd.sessions.noneAll": "No running sessions",
   "cmd.handoff.empty": "Nothing to hand off in this session",
-  "cmd.migrate.empty": "Nothing to migrate in this session",
-  "cmd.back.empty": "No messages to retract",
-  "cmd.back.title": "Pick the message to retract (everything after it is deleted)",
-  "cmd.back.cancelled": "Revert cancelled",
-  "cmd.back.done":
+  "cmd.revert.empty": "No messages to retract",
+  "cmd.revert.title": "Pick the message to retract (everything after it is deleted)",
+  "cmd.revert.cancelled": "Revert cancelled",
+  "cmd.revert.done":
     "Reverted: {n} messages deleted; the reverted message has been placed in the input",
   "cmd.pin.unknown": "Unknown argument: {value} (use on / off, or no argument to toggle)",
   "cmd.pin.done": 'Pinned "{name}"',
@@ -377,12 +332,13 @@ export const en: Record<string, string> = {
   "cmd.delete.switched": 'Switched to "{name}"',
   "cmd.delete.noOtherSession": "No other session in this workspace",
   "cmd.deleteHistory.title":
-    "Delete {count} sessions older than {days} days? Records, messages and assets are deleted with them, and this cannot be undone.",
+    "Delete {count} sessions inactive for more than {days} days? Records, messages and assets are deleted with them, and this cannot be undone.",
   "cmd.deleteHistory.confirm": "Delete these {count} sessions",
   "cmd.deleteHistory.cancel": "Cancel",
   "cmd.deleteHistory.cancelled": "Nothing deleted: the sessions are still present",
-  "cmd.deleteHistory.nothing": "No sessions older than {days} days match the selection",
-  "cmd.deleteHistory.done": "Deleted {sessions} sessions: {messages} messages and {assets} assets were deleted with them",
+  "cmd.deleteHistory.nothing": "No sessions inactive for more than {days} days match the selection",
+  "cmd.deleteHistory.done":
+    "Deleted {sessions} sessions: {messages} messages and {assets} assets were deleted with them",
   "cmd.deleteHistory.skipped": "{count} of them could not be deleted",
   "cmd.deleteHistory.noOther": "No other session is left on the host",
   "cmd.autoHandoff.title": "Automatic handoff switch of this session",
@@ -391,21 +347,18 @@ export const en: Record<string, string> = {
   "cmd.autoHandoff.on": "On",
   "cmd.autoHandoff.onHint": "Above the handoff line, start a self handoff directly",
   "cmd.autoHandoff.smart": "Smart",
-  "cmd.autoHandoff.smartHint": "Start a self handoff directly when unattended; ask when someone is attending",
+  "cmd.autoHandoff.smartHint":
+    "Start a self handoff directly when unattended; ask when someone is attending",
   "cmd.autoHandoff.done": "Automatic handoff set to: {mode}",
   "cmd.autoHandoff.cancelled": "Automatic handoff switch left unchanged",
   "cmd.autoHandoff.unknown": "Unknown value: {value} (use off / on / smart)",
   "cmd.gc.done": "Reclaimed {count} idle child sessions",
   "cmd.gc.none": "No idle child sessions to reclaim",
   "cmd.gc.usage": "Usage: /gc (no arguments)",
-  "cmd.deleteHistory.badArg": "Unknown argument \"{arg}\": /delete-history takes a number of days and s (child sessions) / m (main sessions) / ms (both)",
+  "cmd.deleteHistory.badArg":
+    'Unknown argument "{arg}": /delete-history takes a number of days and s (child sessions) / m (main sessions) / ms (both)',
   "cmd.shutdown.done":
     "The host has been shut down and all local connections were closed · returned to the connect screen; you can start it again or connect to another host",
-  "cmd.shutdown.notRunning":
-    "No host is running on this machine: the discovery file has no live host process, so there is nothing to shut down",
-  "cmd.shutdown.failed": "Could not stop the local host process: {error}",
-  "cmd.shutdown.remoteOffline":
-    "Not connected to that remote host ({error}): a remote host can only be shut down by itself once you are connected",
   "cmd.model.unknown": "Unknown model: {id} (available: {options})",
   "cmd.model.already": 'The "{scope}" model is already {id}',
   "cmd.model.done": 'Switched the "{scope}" model to {name} ({id})',
@@ -422,14 +375,19 @@ export const en: Record<string, string> = {
   "cmd.think.titleSession": "Reasoning effort · this session (current: {level})",
   "cmd.think.titleAgent":
     "Reasoning effort · this agent definition (affects sessions created later; current: {level})",
-  "cmd.handoff.unknownMode": "Unknown handoff mode: {who} (use self / summary)",
+  "cmd.handoff.badArg":
+    'Unknown argument "{arg}": handoff method self / summary, after-handoff action doc / swap',
   "cmd.handoff.modeTitle": "Choose a handoff method",
   "cmd.handoff.modeSelf": "Self handoff: continue writing the handoff document in this session",
   "cmd.handoff.modeSummary": "Separate handoff: write the handoff document in a separate call",
+  "cmd.handoff.kindTitle": "After the handoff",
+  "cmd.handoff.kindDocument": "Write the document only (the context stays)",
+  "cmd.handoff.kindSwap":
+    "Write it and switch to a new context (the old context is kept as an archived session)",
   "cmd.handoff.cancelled": "Handoff cancelled",
   "cmd.handoff.started":
     "Document generation started · the document path will be provided when finished · this session is unaffected",
-  "cmd.migrate.started":
+  "cmd.handoff.swapStarted":
     "Handoff started · this session will switch to a new context when finished · the original session will be saved as a new session",
   "cmd.unknown": "Unknown command: {cmd} (type /help to see them all)",
   "cmd.needsSession":
@@ -498,13 +456,11 @@ export const en: Record<string, string> = {
 
   "connect.title": "Connect to a host",
   "connect.firstRunHint": "Select which host to connect to (local or remote)",
-  "connect.offline": "Do not connect, go straight to the interface",
-  "connect.offlineHint":
-    "The interface and the commands that manage the local host (/upgrade, /shutdown) keep working",
   "connect.local": "Local",
   "connect.localHint": "Start the host on this machine (downloads it first if necessary)",
   "connect.remote": "Remote",
   "connect.remoteHint": "Enter an address and a token",
+  "connect.handshakeMismatch": "The host handshake does not match: {error}",
   "connect.retry": "Retry",
   "connect.exit": "Exit",
   "connect.exitHint": "Do not connect for now",
@@ -526,6 +482,35 @@ export const en: Record<string, string> = {
   "connect.rememberYesHint": "No need to enter it next time",
   "connect.rememberNo": "Do not remember",
   "connect.rememberNoHint": "Use it once; enter it again next time",
+  "diagnose.title": "Host diagnostics",
+  "diagnose.reason": "The local host did not connect: {reason}",
+  "diagnose.facts": "Process: {pid} · {state} · Version: {version}",
+  "diagnose.pidNone": "none",
+  "diagnose.running": "running",
+  "diagnose.notRunning": "not running",
+  "diagnose.versionUnknown": "unknown",
+  "diagnose.retry": "Retry",
+  "diagnose.retryHint": "Start the host on this machine again (downloading if needed) and connect",
+  "diagnose.restart": "Restart the host",
+  "diagnose.restartHint": "Stop the local host process, start it again and connect",
+  "diagnose.kill": "Kill the host",
+  "diagnose.killHint": "Only stop the local host process, without starting it again",
+  "diagnose.upgrade": "Upgrade the host",
+  "diagnose.upgradeHint":
+    "Pick the highest version among the release tags, use it on the next start and restart",
+  "diagnose.back": "Back to connect",
+  "diagnose.backHint": "Choose local or remote on the connect screen",
+  "diagnose.exit": "Exit",
+  "diagnose.exitHint": "Do not connect now",
+  "diagnose.keys": "↑↓ select · Enter confirm · Esc back to connect",
+  "diagnose.retrying": "Connecting to the local host…",
+  "diagnose.restarting": "Stopping and restarting the local host…",
+  "diagnose.stopping": "Stopping the local host process…",
+  "diagnose.upgrading": "Looking up and installing the new version…",
+  "diagnose.killed": "Stopped the local host process (pid {pid})",
+  "diagnose.killNothing": "No local host is running, nothing to stop",
+  "diagnose.killFailed": "Could not stop the local host process: {error}",
+  "diagnose.upgraded": "Recorded v{version} for the next start, starting and connecting…",
 
   "ws.folderMissing": " (directory no longer exists)",
   "ws.title": "Select a workspace",
@@ -589,10 +574,6 @@ export const en: Record<string, string> = {
     'Session "{id}" no longer exists (it was deleted): cannot read its workspace',
   "session.disconnected":
     "The connection to the host is gone; it will not receive any further updates",
-  "host.notConnected": "Not connected to a host",
-  "host.offline":
-    "Not connected to a host: the interface keeps working, /upgrade upgrades and /shutdown stops the local host",
-  "host.offlineState": "Not connected",
   "host.reconnect.localOnly":
     "Only a local host can reconnect automatically: a remote address must be reconnected manually",
   "host.reconnect.failed": "Cannot reconnect to the host: {error}",

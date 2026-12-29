@@ -64,3 +64,15 @@ describe("clipSpans 裁剪（字素簇）", () => {
     expect(text.endsWith("…")).toBe(true);
   });
 });
+
+describe("contentLines：CRLF 与单独的 CR 也按换行切，且不带进渲染文本", () => {
+  it("三行文本（CRLF / LF / CR）切出的行与内容一致，没有 \\r 残留", () => {
+    const lf = contentLines("content", "k", "第一行\n第二行\n第三行", 40).map((l) => l.text);
+    expect(lf).toEqual(["第一行", "第二行", "第三行"]);
+    const crlf = contentLines("content", "k", "第一行\r\n第二行\r\n第三行", 40).map((l) => l.text);
+    expect(crlf).toEqual(lf);
+    const cr = contentLines("content", "k", "第一行\r第二行\r第三行", 40).map((l) => l.text);
+    expect(cr).toEqual(lf);
+    for (const row of [...crlf, ...cr]) expect(row).not.toContain("\r");
+  });
+});

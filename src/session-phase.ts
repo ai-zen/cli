@@ -26,7 +26,10 @@ function formatPhaseOf(message: AgentNS.Message, stream: MessageStream | undefin
   return null;
 }
 
-export function isRequestOpened(message: AgentNS.Message, opened_message_id: string | null): boolean {
+export function isRequestOpened(
+  message: AgentNS.Message,
+  opened_message_id: string | null,
+): boolean {
   return message.id !== undefined && opened_message_id !== null && message.id === opened_message_id;
 }
 

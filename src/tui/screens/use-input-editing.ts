@@ -63,16 +63,17 @@ export function useInputEditing({
   historySource,
   restoreAttachments,
 }: InputEditingDeps): InputEditing {
-  const [input, setInput] = useState(initialText ?? "");
-  const [cursor, setCursor] = useState(graphemes(initialText ?? "").length);
+  const [input, setInput] = useState(newLine(initialText ?? ""));
+  const [cursor, setCursor] = useState(graphemes(newLine(initialText ?? "")).length);
   const historyIndex = useRef(-1);
   const killRingRef = useRef<string[]>([]);
   const undoStackRef = useRef<EditState[]>([]);
   const stashRef = useRef<EditState | null>(null);
 
   const setInputText = (text: string) => {
-    setInput(text);
-    setCursor(graphemes(text).length);
+    const clean = newLine(text);
+    setInput(clean);
+    setCursor(graphemes(clean).length);
   };
 
   const clampCursor = () => {
@@ -82,8 +83,9 @@ export function useInputEditing({
 
   const insertAtCursor = (text: string) => {
     const { chars, cp } = clampCursor();
-    setInput(chars.slice(0, cp).join("") + text + chars.slice(cp).join(""));
-    setCursor(cp + graphemes(text).length);
+    const clean = newLine(text);
+    setInput(chars.slice(0, cp).join("") + clean + chars.slice(cp).join(""));
+    setCursor(cp + graphemes(clean).length);
   };
 
   const deleteBeforeCursor = () => {
@@ -110,9 +112,10 @@ export function useInputEditing({
     const { chars } = clampCursor();
     const from = Math.max(0, Math.min(start, chars.length));
     const to = Math.max(from, Math.min(end, chars.length));
+    const clean = newLine(text);
     applyEdit({
-      text: chars.slice(0, from).join("") + text + chars.slice(to).join(""),
-      cursor: from + graphemes(text).length,
+      text: chars.slice(0, from).join("") + clean + chars.slice(to).join(""),
+      cursor: from + graphemes(clean).length,
     });
   };
 
@@ -241,4 +244,9 @@ export function useInputEditing({
     historyNext,
     clearDraft,
   };
+}
+
+// 草稿只认 LF：CRLF 里的 CR 会被字素切成一个独立簇，换行会被画成「行尾吞字」
+function newLine(text: string): string {
+  return text.replace(/\r\n?/g, "\n");
 }

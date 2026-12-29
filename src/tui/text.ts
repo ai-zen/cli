@@ -7,7 +7,7 @@ export { stripCwdNote, truncate } from "../text.js";
 export function wrapText(text: string, limit: number): string[] {
   const width = Math.max(1, limit);
   const out: string[] = [];
-  for (const raw of text.split("\n")) {
+  for (const raw of text.replace(/\r\n?/g, "\n").split("\n")) {
     if (raw === "") {
       out.push("");
       continue;
@@ -65,7 +65,7 @@ export function layoutInput(text: string, cursor: number, width: number): InputL
   };
   mark();
   for (const ch of chars) {
-    if (ch === "\n") {
+    if (ch === "\n" || ch === "\r\n" || ch === "\r") {
       lines.push(line);
       line = "";
       lineWidth = 0;

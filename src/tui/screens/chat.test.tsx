@@ -23,12 +23,14 @@ import type { CommandClient } from "../../commands/types.js";
 import type { ClipboardTextResult } from "../../clipboard.js";
 import { Chat, type ChatDeps, type ChatScreenProps } from "./chat.js";
 import { publishFatalNotice } from "../fatal-notices.js";
-import { offlineHost } from "../offline-host.js";
 import { cachedMessageToLines, messageToLines } from "./messages-view.js";
 import { benchClock, until as benchUntil, type BenchClock } from "../../test-support/clock.js";
 import { settingRows } from "../../test-support/settings.js";
 import { fakeClient } from "../../test-support/fake-client.js";
 import { hostError } from "../../test-support/host-error.js";
+import { ansiCells, withAnsiColors } from "../../test-support/ansi.js";
+import { chatInputWidth } from "./input.js";
+import { theme } from "../theme.js";
 
 const zen = useTempAiZenDir("aiz-chat-test-");
 
@@ -281,8 +283,7 @@ const waitReady = async (lastFrame: () => string | undefined) => {
       frame.includes(t("input.hint.working")) ||
       frame.includes(t("input.hint.paused")) ||
       frame.includes(t("input.hint.scrolling")) ||
-      frame.includes(t("chat.noSession")) ||
-      frame.includes(t("host.offlineState"))
+      frame.includes(t("chat.noSession"))
     );
   });
 };
@@ -381,23 +382,6 @@ describe("就绪与渲染", () => {
     stdin.write("\r");
     await waitUntilRenderFlush();
     expect(rig.procedures()).not.toContain("session.push");
-    unmount();
-  });
-
-  it("没连上宿主（offline）：界面照在，状态栏说未连接，也不去开一次会话", async () => {
-    const rig = makeRig();
-    const { stdin, lastFrame, unmount } = mountChat({
-      rig,
-      deps: { connection: offlineHost({ mode: "local" }) },
-    });
-    await waitFor(() => (lastFrame() ?? "").includes(t("host.offlineState")));
-
-    expect(lastFrame() ?? "").toContain("输入消息");
-    expect(rig.procedures()).not.toContain("session.create");
-    expect(rig.procedures()).not.toContain("session.open");
-
-    stdin.write("/up");
-    await waitFor(() => (lastFrame() ?? "").includes("/upgrade"));
     unmount();
   });
 
@@ -723,11 +707,11 @@ describe("忙闲：阶段行、排队区与状态栏", () => {
     rig.emit({ sessionUpdate: "state_update", state: "working" });
     await waitUntilRenderFlush();
 
-    stdin.write("/bac");
-    await waitFor(() => (lastFrame() ?? "").includes("/back"));
+    stdin.write("/rev");
+    await waitFor(() => (lastFrame() ?? "").includes("/revert"));
     const frame = lastFrame() ?? "";
     expect(frame).toContain(t("cmd.menuNeedsIdle"));
-    expect(frame).toContain(t("cmd.back.desc"));
+    expect(frame).toContain(t("cmd.revert.desc"));
     unmount();
   });
 
@@ -1399,7 +1383,7 @@ describe("撤回回填带图的那条", () => {
   });
 
   it("撤回之后：新屏上说清删掉几条（`initialNotice` 那一句）", async () => {
-    const said = t("cmd.back.done", { n: 3 });
+    const said = t("cmd.revert.done", { n: 3 });
     const { lastFrame, unmount } = mountChat({
       props: { initialInput: "第二条", initialNotice: said },
     });
@@ -2712,6 +2696,107 @@ describe("空闲响铃（bell_on_idle）", () => {
     rig.emit({ sessionUpdate: "_form", forms: [form()] });
     await waitFor(() => ringBell.mock.calls.length === 1);
     expect(ringBell).toHaveBeenCalledTimes(1);
+    unmount();
+  });
+});
+
+describe("多行草稿：CRLF 收成 LF，换行被画成两行", () => {
+  it("直达的 \\r\\n 不留在草稿里：光标在第二行行首时两行前缀一样宽，发出的正文只有 \\n", async () => {
+    const rig = makeRig();
+    const { stdin, lastFrame, unmount } = mountChat({ rig });
+    await waitReady(lastFrame);
+
+    stdin.write("第一行\r\n第二行");
+    await waitFor(() => (lastFrame() ?? "").includes("第二行"));
+    stdin.write("\u001b[H");
+    await waitUntilRenderFlush();
+
+    const rows = normalised(lastFrame() ?? "").split("\n");
+    const at = rows.findIndex((row) => row.includes("第一行"));
+    const indent = (row: string): number => row.length - row.trimStart().length;
+    expect(rows[at]).toContain("第一行");
+    expect(rows[at + 1]).toContain("第二行");
+    expect(indent(rows[at + 1]!)).toBe(indent(rows[at]!));
+    expect(rows[at + 1]).not.toContain("\r");
+
+    stdin.write("\r");
+    await waitFor(() => rig.procedures().includes("session.push"));
+    expect(rig.lastParams("session.push")).toMatchObject({ content: "第一行\n第二行" });
+    unmount();
+  });
+});
+
+describe("括号粘贴多行：整段进草稿，一行不少、一字不吞", () => {
+  it("外部复制的 CRLF 多行文本：草稿三行都在，发出去只有 LF", async () => {
+    const rig = makeRig();
+    const { stdin, lastFrame, unmount } = mountChat({ rig });
+    await waitReady(lastFrame);
+
+    stdin.write("\u001b[200~甲行一\r\n乙行二\r\n丙行三\u001b[201~");
+    await waitFor(() => (lastFrame() ?? "").includes("丙行三"));
+    await waitUntilRenderFlush();
+
+    const rows = normalised(lastFrame() ?? "").split("\n");
+    for (const needle of ["甲行一", "乙行二", "丙行三"]) {
+      const at = rows.findIndex((row) => row.includes(needle));
+      expect(at).toBeGreaterThanOrEqual(0);
+      expect(rows[at]).not.toContain("\r");
+    }
+
+    stdin.write("\r");
+    await waitFor(() => rig.procedures().includes("session.push"));
+    expect(rig.lastParams("session.push")).toMatchObject({ content: "甲行一\n乙行二\n丙行三" });
+    unmount();
+  });
+});
+
+describe("输入行渲染：光标格落在算出来的那一格，行满时不挤掉行首的字", () => {
+  it("硬换行后光标在第二行行首：光标底色格就是第二行的第一个字", async () => {
+    await withAnsiColors(async () => {
+      const rig = makeRig();
+      const { stdin, lastFrame, unmount } = mountChat({ rig });
+      await waitReady(lastFrame);
+      stdin.write("第一行");
+      await waitFor(() => (lastFrame() ?? "").includes("第一行"));
+      stdin.write("\u000a");
+      await waitUntilRenderFlush();
+      stdin.write("第二行");
+      await waitFor(() => (lastFrame() ?? "").includes("第二行"));
+      stdin.write("\u001b[H");
+      await waitUntilRenderFlush();
+
+      const rows = normalised(lastFrame() ?? "").split("\n");
+      const at = rows.findIndex((row) => row.replace(/\u001b\[[0-9;]*m/g, "").includes("第二行"));
+      expect(at).toBeGreaterThan(0);
+      const cells = ansiCells(rows[at]!);
+      const first = cells.find((cell) => cell.ch === "第");
+      expect(first?.bg).toBe(theme.brand[0]);
+      unmount();
+    });
+  });
+
+  it("一行写满后：行首的字一个不丢，光标独占下一行；再敲一个字才折到第二行", async () => {
+    const rig = makeRig();
+    const { stdin, lastFrame, unmount } = mountChat({ rig });
+    await waitReady(lastFrame);
+    const width = chatInputWidth(100);
+    const filled = "a".repeat(width);
+    stdin.write(filled);
+    await waitFor(() => (lastFrame() ?? "").includes(filled));
+    await waitUntilRenderFlush();
+
+    const rowsOf = () => normalised(lastFrame() ?? "").split("\n");
+    const lineAt = () => rowsOf().find((row) => row.includes("aaaa")) ?? "";
+    expect(lineAt().split("a").length - 1).toBe(width);
+
+    stdin.write("b");
+    await waitFor(() => (lastFrame() ?? "").includes("b"));
+    await waitUntilRenderFlush();
+    const rows = rowsOf();
+    const head = rows.findIndex((row) => row.includes("aaaa"));
+    expect(rows[head]!.split("a").length - 1).toBe(width);
+    expect(rows[head] ?? "").not.toContain("b");
+    expect(rows[head + 1]).toContain("b");
     unmount();
   });
 });

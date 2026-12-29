@@ -110,7 +110,9 @@ export function renderNewEndpointStep(ctx: WizardContext): ReactNode {
         const api_key = value.trim();
         const id = uniqueEndpointId(config, draft.name);
         const after: WizardStep =
-          props.onboarding === true ? { kind: "new-model", endpoint_id: id } : { kind: "endpoints" };
+          props.onboarding === true
+            ? { kind: "new-model", endpoint_id: id }
+            : { kind: "endpoints" };
         void runWrite(
           () =>
             addEndpoint(

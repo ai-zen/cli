@@ -6,10 +6,19 @@ import { failureText } from "../failure.js";
 import { openHost } from "../server-client/index.js";
 import type { HostHandles, OpenHostOptions } from "../server-client/index.js";
 import { hostEntry } from "../stdio.js";
+import {
+  localHostFacts,
+  stopLocalHostProcess,
+  upgradeLocalHost,
+  type LocalHostUpgrade,
+} from "../local-host-control.js";
+import type { HostDiagnoseConnect } from "./screens/host-diagnose.js";
+import type { LocalHostFacts, LocalHostStop } from "../local-host-control.js";
 import type { ConnectAttempt, ConnectScreenResult } from "./screens/connect.js";
+import type { HostDiagnoseResult } from "./screens/host-diagnose.js";
 import type { HostDownloadScreenResult, HostLaunchHooks } from "./screens/host-download.js";
 
-export type { ConnectScreenResult, HostDownloadScreenResult };
+export type { ConnectScreenResult, HostDiagnoseResult, HostDownloadScreenResult };
 
 type ShowConnectScreen = (input: {
   reason?: string;
@@ -21,20 +30,28 @@ type ShowHostDownloadScreen = (input: {
   connect: (hooks: HostLaunchHooks) => Promise<string | null>;
 }) => Promise<HostDownloadScreenResult>;
 
+type ShowDiagnoseScreen = (input: {
+  reason: string;
+  facts: () => LocalHostFacts;
+  connect: HostDiagnoseConnect;
+  stop: () => Promise<LocalHostStop>;
+  upgrade: () => Promise<LocalHostUpgrade>;
+}) => Promise<HostDiagnoseResult>;
+
 export interface ConnectionGateDeps {
   env: CliEnv;
   warn: (line: string) => void;
   showConnect: ShowConnectScreen;
   showHostDownload: ShowHostDownloadScreen;
+  showDiagnose: ShowDiagnoseScreen;
   open?: (options: OpenHostOptions) => Promise<HostHandles>;
+  upgrade?: () => Promise<LocalHostUpgrade>;
   // 刚关掉或换掉宿主：先摆连接屏并带上这句话，不自动去拉
   pending?: { readonly reason: string };
 }
 
 type ConnectionGateResult =
-  | { readonly kind: "connected"; readonly host: HostHandles }
-  | { readonly kind: "offline"; readonly plan: ConnectPlan }
-  | { readonly kind: "exited" };
+  { readonly kind: "connected"; readonly host: HostHandles } | { readonly kind: "exited" };
 
 const RECONNECT_DELAYS_MS = [0, 500, 1_000, 2_000, 4_000] as const;
 
@@ -69,12 +86,31 @@ export async function reconnectLocalHost(deps: ReconnectLocalDeps): Promise<Host
 export async function settleConnection(deps: ConnectionGateDeps): Promise<ConnectionGateResult> {
   const open = deps.open ?? openHost;
 
+  const connectOnce = async (
+    plan: ConnectPlan,
+    hooks: Partial<HostLaunchHooks> = {},
+  ): Promise<ConnectAttempt> => {
+    try {
+      const host = await open(openOptionsOf(deps.env, plan, hooks));
+      if (plan.mode === "local" && host.handshakeError !== undefined) {
+        await host.close().catch(() => {});
+        return {
+          ok: false,
+          reason: t("connect.handshakeMismatch", { error: host.handshakeError }),
+        };
+      }
+      return { ok: true, host };
+    } catch (error) {
+      return { ok: false, reason: failureText(error) };
+    }
+  };
+
   const attempt = async (plan: ConnectPlan): Promise<ConnectAttempt> => {
-    if (plan.mode !== "local") return await connect(plan);
+    if (plan.mode !== "local") return await connectOnce(plan);
     let connected: HostHandles | null = null;
     const outcome = await deps.showHostDownload({
       connect: async (hooks) => {
-        const attempted = await connect(plan, hooks);
+        const attempted = await connectOnce(plan, hooks);
         if (!attempted.ok) return attempted.reason;
         connected = attempted.host;
         return null;
@@ -85,46 +121,55 @@ export async function settleConnection(deps: ConnectionGateDeps): Promise<Connec
     return { ok: true, host: connected };
   };
 
-  const connect = async (
-    plan: ConnectPlan,
-    hooks: Partial<HostLaunchHooks> = {},
-  ): Promise<ConnectAttempt> => {
-    try {
-      return { ok: true, host: await open(openOptionsOf(deps.env, plan, hooks)) };
-    } catch (error) {
-      return { ok: false, reason: failureText(error) };
-    }
-  };
-
   const plan = await resolveConnectPlan(deps.env, deps.warn);
-  let lastPlan: ConnectPlan = plan;
   let reason: string | undefined = deps.pending?.reason;
+  let diagnose = false;
   if (deps.pending === undefined) {
     const first = await attempt(plan);
     if (first.ok) return { kind: "connected", host: first.host };
     reason = first.reason;
+    diagnose = plan.mode === "local";
   }
 
   const stored = await readConnection(deps.env, deps.warn);
   while (true) {
+    if (diagnose) {
+      const outcome = await deps.showDiagnose({
+        reason: reason ?? "",
+        facts: localHostFacts,
+        connect: (hooks) =>
+          connectOnce({ mode: "local" }, hooks).then((attempted) =>
+            attempted.ok ? attempted.host : attempted.reason,
+          ),
+        stop: stopLocalHostProcess,
+        upgrade: deps.upgrade ?? (() => upgradeLocalHost()),
+      });
+      if (outcome.kind === "exit") return { kind: "exited" };
+      if (outcome.kind === "connected") {
+        await saveConnection(deps.env, { mode: "local" }, false, deps.warn);
+        return { kind: "connected", host: outcome.host };
+      }
+      diagnose = false;
+      continue;
+    }
+
     const outcome = await deps.showConnect({
       ...(reason === undefined ? {} : { reason }),
       initial: stored,
-      connect: (chosen) => connect(chosen),
+      connect: (chosen) => connectOnce(chosen),
     });
     if (outcome.kind === "exit") return { kind: "exited" };
-    if (outcome.kind === "offline") return { kind: "offline", plan: lastPlan };
     if (outcome.kind === "connected") {
       await saveConnection(deps.env, outcome.plan, outcome.rememberToken === true, deps.warn);
       return { kind: "connected", host: outcome.host };
     }
-    lastPlan = outcome.plan;
     const attempted = await attempt(outcome.plan);
     if (attempted.ok) {
       await saveConnection(deps.env, { mode: "local" }, false, deps.warn);
       return { kind: "connected", host: attempted.host };
     }
     reason = attempted.reason;
+    diagnose = outcome.plan.mode === "local";
   }
 }
 

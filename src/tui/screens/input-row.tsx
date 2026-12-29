@@ -1,7 +1,7 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import { Box, measureElement, Text, type DOMElement } from "ink";
-import { clipCells, clipCellsStart, displayWidth } from "../text.js";
+import { displayWidth } from "../text.js";
 import { readableTextOn, theme } from "../theme.js";
 
 export interface CursorPosition {
@@ -12,95 +12,48 @@ export interface CursorPosition {
 interface CursorInputRowProps {
   tone?: string;
   dim?: boolean;
-  width?: number;
   before: string;
   at: string;
   after: string;
   onMeasure: (position: CursorPosition) => void;
 }
 
-interface FittedRow {
-  before: string;
-  at: string;
-  after: string;
-}
-
-function fitRow(before: string, at: string, after: string, width: number | null): FittedRow {
-  if (width === null) return { before, at, after };
-  const limit = Math.max(1, Math.floor(width));
-  const beforeWidth = displayWidth(before);
-  const atWidth = displayWidth(at);
-  const afterWidth = displayWidth(after);
-  if (beforeWidth + atWidth + afterWidth <= limit) return { before, at, after };
-  if (beforeWidth + atWidth > limit) {
-    return {
-      before: clipCellsStart(before, Math.max(0, limit - atWidth)),
-      at,
-      after: "",
-    };
-  }
-  return {
-    before,
-    at,
-    after: clipCells(after, Math.max(0, limit - beforeWidth - atWidth)),
-  };
-}
-
+// 一整行就一个 Text：光标是其中嵌套的一段底色字。宽度由布局层给准（每行 ≤ 输入宽度），这里不裁不缩
 export function CursorInputRow({
   tone = theme.brand[0],
   dim,
-  width,
   before,
   at,
   after,
   onMeasure,
 }: CursorInputRowProps) {
   const rowRef = useRef<DOMElement | null>(null);
-  const cursorRef = useRef<DOMElement | null>(null);
   const lastKeyRef = useRef<string | null>(null);
-  const [measuredWidth, setMeasuredWidth] = useState<number | null>(null);
-
-  const available = width ?? measuredWidth;
-  const fitted = fitRow(before, at, after, available);
+  const cursorForeground = readableTextOn(tone);
+  const beforeWidth = displayWidth(before);
 
   useLayoutEffect(() => {
     const row = rowRef.current;
     if (!row) return;
-    if (width === undefined) {
-      const rowWidth = measureElement(row).width;
-      if (rowWidth > 0 && rowWidth !== measuredWidth) {
-        setMeasuredWidth(rowWidth);
-        return;
-      }
-    }
-    const node = cursorRef.current;
-    if (!node) return;
-    const { x, y } = measureElement(node);
-    const key = `${x}:${y}`;
+    const box = measureElement(row);
+    const position = { x: box.x + beforeWidth, y: box.y };
+    const key = `${position.x}:${position.y}`;
     if (key === lastKeyRef.current) return;
     lastKeyRef.current = key;
-    onMeasure({ x, y });
-  }, [tone, before, at, after, onMeasure, width, measuredWidth]);
-
-  const cursorForeground = readableTextOn(tone);
+    onMeasure(position);
+  }, [tone, before, at, after, onMeasure, beforeWidth]);
 
   return (
-    <Box ref={rowRef} flexDirection="row" width="100%">
-      <Box flexShrink={1} minWidth={0}>
-        <Text color={theme.assistant} dimColor={dim}>
-          {fitted.before}
-        </Text>
-      </Box>
-      <Box ref={cursorRef} flexShrink={0}>
-        <Text color={cursorForeground} backgroundColor={tone}>
-          {fitted.at}
-        </Text>
-      </Box>
-      <Box flexShrink={1} minWidth={0}>
-        <Text color={theme.assistant} dimColor={dim}>
-          {fitted.after}
-        </Text>
-      </Box>
+    <Box ref={rowRef} flexShrink={0}>
+      <Text color={theme.assistant} dimColor={dim}>
+        {before}
+      </Text>
+      <Text color={cursorForeground} backgroundColor={tone}>
+        {at}
+      </Text>
+      <Text color={theme.assistant} dimColor={dim}>
+        {after}
+      </Text>
     </Box>
   );
 }

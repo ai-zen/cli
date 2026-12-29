@@ -35,7 +35,6 @@ The notice bar never enters the session transcript; `Ctrl+X` clears this session
 | Notice | Meaning |
 |---|---|
 | `✖ Cannot start the session: {error}` | Wake failed: the definition cannot be read, the model cannot be resolved, or the history structure is incorrect |
-| `Not connected to a host: the interface keeps working, /upgrade upgrades and /shutdown stops the local host` | You entered the interface without connecting: the input row and the commands that manage the local host keep working; anything that needs the host answers `Not connected to a host` |
 | `Could not resume this session: {error}` | Failed to resume from the session that was last open |
 | `A handoff is in progress, so this message was not sent. Press Esc to abort the handoff and restore the previous state` | Input is not accepted during a handoff; the second sentence states the next step |
 | `Handoff interrupted; the previous state has been restored` | `Esc` was pressed to abort the handoff |
@@ -44,9 +43,9 @@ The notice bar never enters the session transcript; `Ctrl+X` clears this session
 
 ## Commands refused
 
-"Unavailable while busy": `/model`, `/think`, `/back`, `/handoff` and `/migrate` carry this mark in the slash menu, and running one reports `/{name} requires an idle session: …`. These commands modify settings that the session is currently using, so they do not run while the Agent is running. Please wait for the current answer to finish, or press `Ctrl+C` to interrupt.
+"Unavailable while busy": `/model`, `/think`, `/revert` and `/handoff` carry this mark in the slash menu, and running one reports `/{name} requires an idle session: …`. These commands modify settings that the session is currently using, so they do not run while the Agent is running. Please wait for the current answer to finish, or press `Ctrl+C` to interrupt.
 
-The input box is locked during `/title`, `/handoff` and `/migrate`: these commands need to call a model and may take tens of seconds. Content entered during this period does not take effect; it is not lost, but is held temporarily.
+The input box is locked during `/title` and `/handoff`: these commands need to call a model and may take tens of seconds. Content entered during this period does not take effect; it is not lost, but is held temporarily.
 
 ## Newly added capabilities not taking effect
 

@@ -64,8 +64,7 @@ class Stdin extends EventEmitter {
       this.flushScheduled = true;
       queueMicrotask(() => {
         this.flushScheduled = false;
-        if (this.pending.length > 0 && this.listenerCount("readable") > 0)
-          this.emit("readable");
+        if (this.pending.length > 0 && this.listenerCount("readable") > 0) this.emit("readable");
       });
     }
     return this;

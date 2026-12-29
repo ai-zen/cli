@@ -12,7 +12,7 @@ import {
   parseCommandArgs,
   parseCommandInput,
 } from "./registry.js";
-import { DEFAULT_LOCALE, setLocale, t } from "../i18n/index.js";
+import { DEFAULT_LOCALE, setLocale } from "../i18n/index.js";
 
 beforeEach(() => setLocale("zh"));
 afterEach(() => setLocale(DEFAULT_LOCALE));
@@ -29,34 +29,21 @@ describe("会话命令元数据", () => {
     });
   });
 
-  it("忙时禁用的恰好是那五条，会话的新建与切换一个都不禁", () => {
+  it("忙时禁用的恰好是那四条，会话的新建与切换一个都不禁", () => {
     expect(COMMAND_REGISTRY.filter((command) => command.needsIdle).map((c) => c.name)).toEqual([
-      "back",
+      "revert",
       "model",
       "think",
       "handoff",
-      "migrate",
     ]);
-    for (const name of [
-      "new",
-      "load",
-      "sessions",
-      "ws",
-      "clear",
-      "free",
-      "low",
-      "agent",
-      "config",
-    ]) {
+    for (const name of ["new", "load", "sessions", "clear", "free", "low", "agent", "config"]) {
       expect(commandNeedsIdle(name), `${name} 不该被忙闲拦住`).toBe(false);
     }
-    expect(commandNeedsIdle("revert")).toBe(true);
-    expect(commandNeedsIdle("effort")).toBe(true);
   });
 
   it("菜单提示带着「处理中不可用」这一位（与入口那道门同一个判据）", () => {
     const byName = new Map(getCommandHints().map((hint) => [hint.name, hint]));
-    expect(byName.get("back")?.needsIdle).toBe(true);
+    expect(byName.get("revert")?.needsIdle).toBe(true);
     expect(byName.get("new")?.needsIdle).toBeUndefined();
     expect(byName.get("exit")).toEqual({
       name: "exit",
@@ -80,31 +67,9 @@ describe("会话命令元数据", () => {
     expect(getCommandHints().at(-1)!.description).toBe("退出程序（不关闭宿主）");
   });
 
-  it("`/handoff` 与 `/migrate` 的说明各说各的：一个仅生成文档，一个换成新上下文", () => {
-    for (const [locale, only, swap] of [
-      ["zh", "仅生成", "新上下文"],
-      ["en", "only", "new context"],
-    ] as const) {
-      setLocale(locale);
-      const handoff = findCommand("handoff")!;
-      const migrate = findCommand("migrate")!;
-      expect(t(handoff.descriptionKey)).toContain(only);
-      expect(t(migrate.descriptionKey)).toContain(swap);
-      expect(t(handoff.descriptionKey)).not.toBe(t(migrate.descriptionKey));
-    }
-    setLocale("zh");
-  });
-
   it("命令名与别名不重复（主名、别名各归一条）", () => {
     const names = COMMAND_REGISTRY.flatMap((command) => [command.name, ...(command.aliases ?? [])]);
     expect(new Set(names).size).toBe(names.length);
-  });
-
-  it("/save 是 /rename 的别名（改名这半还在，「保存会话」那半作废了）", () => {
-    expect(canonicalCommandName("save")).toBe("rename");
-    const mainNames = COMMAND_REGISTRY.map((command) => command.name);
-    expect(mainNames).toContain("rename");
-    expect(mainNames).not.toContain("save");
   });
 
   it("/search 不再注册（一阶段不做搜索）", () => {
@@ -123,11 +88,10 @@ describe("会话命令元数据", () => {
     }
   });
 
-  it("/back 为主名、/revert 为别名（两种写法归一到同一处理器）", () => {
-    expect(canonicalCommandName("back")).toBe("back");
-    expect(canonicalCommandName("REVERT")).toBe("back");
-    expect(findCommand("revert")?.name).toBe("back");
-    expect(findCommand("revert")?.aliases).toEqual(["revert"]);
+  it("/back 已注销：撤回只剩 /revert", () => {
+    expect(canonicalCommandName("back")).toBeUndefined();
+    expect(canonicalCommandName("REVERT")).toBe("revert");
+    expect(findCommand("revert")?.aliases).toBeUndefined();
   });
 
   it("/brief 已注册：菜单里能前缀命中，切档不按忙闲拦", () => {
@@ -219,16 +183,15 @@ describe("命令前缀匹配", () => {
   });
 
   it("按前缀过滤并保留说明", () => {
-    expect(matchCommandHints("bac")).toEqual([
+    expect(matchCommandHints("rev")).toEqual([
       {
-        name: "back",
-        aliases: ["revert"],
-        label: "/back /revert",
+        name: "revert",
+        aliases: [],
+        label: "/revert",
         description: "撤回上一条消息并重新编辑发送",
         needsIdle: true,
       },
     ]);
-    expect(matchCommandHints("rev")).toEqual(matchCommandHints("bac"));
   });
 
   it("别名同样参与匹配且大小写不敏感", () => {
@@ -277,30 +240,29 @@ describe("命令前缀匹配", () => {
 describe("命令名解析与元数据", () => {
   it("canonicalCommandName 把别名归一到主名（大小写不敏感）", () => {
     expect(canonicalCommandName("think")).toBe("think");
-    expect(canonicalCommandName("EFFORT")).toBe("think");
+    expect(canonicalCommandName("QUIT")).toBe("exit");
     expect(canonicalCommandName("quit")).toBe("exit");
     expect(canonicalCommandName("nope")).toBeUndefined();
   });
 
   it("parseCommandInput 拆出命令名与参数；只打一个 `/` 也算命令", () => {
-    expect(parseCommandInput("/migrate")).toEqual({ name: "migrate", args: [] });
-    expect(parseCommandInput("  /MIGRATE  self ")).toEqual({ name: "migrate", args: ["self"] });
+    expect(parseCommandInput("/handoff")).toEqual({ name: "handoff", args: [] });
+    expect(parseCommandInput("  /HANDOFF  self ")).toEqual({ name: "handoff", args: ["self"] });
     expect(parseCommandInput("/")).toEqual({ name: "", args: [] });
     expect(parseCommandInput("hello")).toBeNull();
     expect(parseCommandInput("")).toBeNull();
   });
 
   it("parseCommandArgs 与 parseCommandInput 的 args 同源（同一把尺子）", () => {
-    for (const raw of ["/migrate", "/migrate self", "  /MIGRATE  self ", "/handoff", "/"]) {
+    for (const raw of ["/handoff", "/handoff self", "  /HANDOFF  self ", "/revert", "/"]) {
       expect(parseCommandArgs(raw)).toEqual(parseCommandInput(raw)?.args ?? []);
     }
-    expect(parseCommandArgs("/migrate summary extra")).toEqual(["summary", "extra"]);
+    expect(parseCommandArgs("/handoff summary extra")).toEqual(["summary", "extra"]);
   });
 
   it("blocksInput 只有「会调用模型」的命令为真（别名同样生效）", () => {
-    expect(commandBlocksInput("migrate")).toBe(true);
     expect(commandBlocksInput("handoff")).toBe(true);
-    expect(commandBlocksInput("MIGRATE")).toBe(true);
+    expect(commandBlocksInput("MIGRATE")).toBe(false);
     expect(commandBlocksInput("help")).toBe(false);
     expect(commandBlocksInput("think")).toBe(false);
     expect(commandBlocksInput("nope")).toBe(false);
@@ -323,7 +285,7 @@ describe("按宿主的模块快照露入口", () => {
     const all = getCommandHints();
     expect(names(undefined).length).toBe(all.length);
     expect(names(undefined)).toEqual(names());
-    for (const name of ["mcp", "handoff", "migrate", "upgrade"]) {
+    for (const name of ["mcp", "handoff", "upgrade"]) {
       expect(names(undefined)).toContain(name);
     }
   });
@@ -332,12 +294,12 @@ describe("按宿主的模块快照露入口", () => {
     const visible = names(["mcp"]);
     expect(visible).toContain("mcp");
     expect(visible).not.toContain("handoff");
-    expect(visible).not.toContain("migrate");
+    expect(COMMAND_REGISTRY.map((c) => c.name)).not.toContain("migrate");
   });
 
   it("空快照（宿主上一颗模块都没装）：归模块的都不在；升级与关闭宿主不看宿主的自述", () => {
     const visible = names([]);
-    for (const name of ["mcp", "handoff", "migrate"]) {
+    for (const name of ["mcp", "handoff"]) {
       expect(visible, `/${name} 归模块，宿主没装那一颗就不该露`).not.toContain(name);
     }
     for (const name of ["help", "new", "exit", "config", "reload", "upgrade", "shutdown"]) {

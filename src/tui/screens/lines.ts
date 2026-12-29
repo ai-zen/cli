@@ -179,7 +179,7 @@ export function toolSpans(name: string, args: string): Span[] {
 export function contentLines(kind: LineKind, key: string, text: string, width: number): RLine[] {
   const out: RLine[] = [];
   let n = 0;
-  for (const seg of splitFences(text)) {
+  for (const seg of splitFences(text.replace(/\r\n?/g, "\n"))) {
     const isCode = seg.type === "code";
     if (isCode) {
       const open = seg.lang ? `\`\`\`${seg.lang}` : "```";

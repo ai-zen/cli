@@ -33,7 +33,7 @@ import type { ChatSession, WorkspaceReload } from "../session.js";
 import { openInSystemEditor, systemEditorCommand } from "../system-editor.js";
 import { readConfig } from "../settings.js";
 import { displayWidth, truncate } from "../text.js";
-import type { FormAnswerView, FormSchemaView, NoticeTone, ThinkingState } from "../types/index.js";
+import type { NoticeTone, ThinkingState } from "../types/index.js";
 import { compareVersions, pickNewest } from "../version-compare.js";
 import { CLI_VERSION } from "../version.js";
 import {
@@ -73,7 +73,6 @@ export interface ChatCommandHost {
     items: SelectItem<string>[],
     options?: PickOptions,
   ) => Promise<string | null>;
-  askForm: (title: string, schema: FormSchemaView) => Promise<FormAnswerView | null>;
   runNpm?: RunNpm;
   newSession: () => Promise<string>;
   dropSession: (session_id: string) => void;
@@ -85,11 +84,9 @@ export interface ChatCommandHost {
   hostMode: "local" | "remote";
   hostLauncher?: boolean;
   waitHost?: (target: string) => Promise<HostReturn>;
-  enterWorkspace: (workspace_id: string) => Promise<void>;
   restart?: () => void;
   modules?: readonly string[];
   // 这一趟没连上宿主：宿主过程一个都叫不动，管本机宿主的事由 cli 自己做
-  offline?: boolean;
 }
 
 export interface CommandExitValue {
@@ -187,31 +184,54 @@ export async function moveAfterGone(host: GoneHost, after: AfterGone): Promise<v
   });
 }
 
-const cmdLoad: CommandHandler = async ({
-  session,
-  client,
-  liveSessions,
-  push,
-  args,
-  exit,
-  pick,
-}) => {
-  const allWorkspaces = args[0]?.toLowerCase() === "a";
-  const sessions = allWorkspaces
-    ? await listSessionsEverywhere(client)
-    : (await client.session.list.query({ workspace_id: rowOf(session).workspace_id })).sessions;
+interface SessionPickFilter {
+  main: boolean;
+  child: boolean;
+  everywhere: boolean;
+}
+
+function sessionPickFilterOf(args: readonly string[]): SessionPickFilter | string {
+  let main = false;
+  let child = false;
+  let everywhere = false;
+  for (const arg of args) {
+    if (!/^[msa]+$/i.test(arg)) return t("cmd.sessions.badArg", { arg });
+    for (const letter of arg.toLowerCase()) {
+      if (letter === "m") main = true;
+      else if (letter === "s") child = true;
+      else everywhere = true;
+    }
+  }
+  if (!main && !child) main = true;
+  return { main, child, everywhere };
+}
+
+function lineageWanted(row: SessionView, filter: SessionPickFilter): boolean {
+  return row.lineage === null ? filter.main : filter.child;
+}
+
+const cmdLoad: CommandHandler = async ({ session, client, push, args, exit, pick }) => {
+  const filter = sessionPickFilterOf(args);
+  if (typeof filter === "string") {
+    push(filter, "error");
+    return;
+  }
+  const allWorkspaces = filter.everywhere;
+  const sessions = (
+    allWorkspaces
+      ? await listSessionsEverywhere(client)
+      : (await client.session.list.query({ workspace_id: rowOf(session).workspace_id })).sessions
+  ).filter((row) => !row.alive && lineageWanted(row, filter));
   if (sessions.length === 0) {
     push(t("cmd.load.none"), "error");
     return;
   }
-  const live = new Map(liveSessions.map((item) => [item.session_id, item]));
   const allItems: SelectItem<string>[] = sessions.map((item) => ({
     label: `${sessionLabel(item)}${item.id === session.session_id ? t("common.current") : ""}`,
     value: item.id,
     hint: allWorkspaces
       ? t("cmd.load.hintAll", { workspace: item.workspace_id, id: item.id })
       : item.id,
-    tone: sessionStateTone(item.state, item.alive, live.get(item.id)?.errored === true),
   }));
   const title = allWorkspaces ? t("cmd.load.titleAll") : t("cmd.load.titleReplacing");
   const choice = await pick(title, allItems, { initialValue: session.session_id });
@@ -239,21 +259,28 @@ const cmdSessions: CommandHandler = async ({
 }) => {
   const currentId = session.session_id;
   const currentWorkspaceId = rowOf(session).workspace_id;
-  const allWorkspaces = args[0]?.toLowerCase() === "a";
+  const filter = sessionPickFilterOf(args);
+  if (typeof filter === "string") {
+    push(filter, "error");
+    return;
+  }
+  const allWorkspaces = filter.everywhere;
   const live = new Map(liveSessions.map((item) => [item.session_id, item]));
-  const listed: SessionListRow[] = allWorkspaces
-    ? (await sessionsWithWorkspace(client)).map((item) => ({
-        session: item.session,
-        workspace_name: item.workspace_name,
-        live: live.get(item.session.id) ?? null,
-      }))
-    : (await client.session.list.query({ workspace_id: currentWorkspaceId })).sessions.map(
-        (row) => ({
-          session: row,
-          workspace_name: null,
-          live: live.get(row.id) ?? null,
-        }),
-      );
+  const listed: SessionListRow[] = (
+    allWorkspaces
+      ? (await sessionsWithWorkspace(client)).map((item) => ({
+          session: item.session,
+          workspace_name: item.workspace_name,
+          live: live.get(item.session.id) ?? null,
+        }))
+      : (await client.session.list.query({ workspace_id: currentWorkspaceId })).sessions.map(
+          (row) => ({
+            session: row,
+            workspace_name: null,
+            live: live.get(row.id) ?? null,
+          }),
+        )
+  ).filter((row) => row.session.alive && lineageWanted(row.session, filter));
 
   if (listed.length === 0) {
     push(t(allWorkspaces ? "cmd.sessions.noneAll" : "cmd.sessions.none"));
@@ -302,8 +329,7 @@ function sessionHint(row: SessionListRow): string {
 function activityHint(row: SessionListRow): string[] {
   const parts: string[] = [];
   const { session, live } = row;
-  if (!session.alive) parts.push(t("cmd.sessions.dead"));
-  else if (session.state === "working") {
+  if (session.state === "working") {
     parts.push(live?.phaseText ?? t("cmd.sessions.working"));
   } else if (session.state === "pending") parts.push(t("cmd.sessions.queued"));
   else if (session.state === "idle") parts.push(t("cmd.sessions.idle"));
@@ -333,149 +359,6 @@ function clockOf(at: number): string {
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
-
-async function enterWorkspaceBy(
-  host: {
-    enterWorkspace: ChatCommandHost["enterWorkspace"];
-    push: CommandContext["push"];
-  },
-  workspace: { id: string; name: string; cwd: string },
-): Promise<void> {
-  await host.enterWorkspace(workspace.id);
-  host.push(t("cmd.ws.switched", { name: workspace.name, path: workspace.cwd }));
-}
-
-async function cmdWsDelete(
-  ctx: Pick<ChatCommandHost, "client" | "notice" | "pick" | "exit" | "dropSession"> & {
-    session: ChatSession;
-    typed: string;
-  },
-): Promise<void> {
-  const { client, session, notice, pick, exit, dropSession, typed } = ctx;
-
-  if (typed === "") {
-    notice(t("cmd.ws.deleteUsage"), "error");
-    return;
-  }
-  const { workspaces } = await client.workspace.list.query();
-  const target =
-    workspaces.find((workspace) => workspace.id === typed) ??
-    workspaces.find((workspace) => workspace.name === typed);
-  if (target === undefined) {
-    notice(t("cmd.ws.deleteUnknown", { arg: typed }), "error");
-    return;
-  }
-
-  const sessions = (await client.session.list.query({ workspace_id: target.id })).sessions;
-
-  const choice = await pick(
-    t("cmd.ws.deleteTitle", {
-      name: target.name,
-      path: target.cwd,
-      sessions: sessions.length,
-    }),
-    [
-      { label: t("cmd.ws.deleteConfirm"), value: "yes" },
-      { label: t("cmd.ws.deleteCancel"), value: "no" },
-    ],
-  );
-  if (choice !== "yes") {
-    notice(t("cmd.ws.deleteCancelled"));
-    return;
-  }
-
-  const removed = await client.workspace.remove.mutate({ workspace_id: target.id });
-
-  for (const session_id of removed.sessions) dropSession(session_id);
-
-  const done = t("cmd.ws.deleteDone", {
-    name: target.name,
-    sessions: removed.sessions.length,
-    path: target.cwd,
-  });
-
-  if (rowOf(session).workspace_id !== target.id) {
-    notice(done);
-    return;
-  }
-  await moveAfterGone(
-    { client, notice, exit },
-    {
-      gone: removed.sessions,
-      scope: "anywhere",
-      notice: done,
-      emptyHint: t("cmd.ws.deleteNoSessionLeft"),
-      whenEmpty: "connect",
-    },
-  );
-}
-
-const cmdWs: CommandHandler = async ({
-  session,
-  client,
-  args,
-  push,
-  pick,
-  exit,
-  dropSession,
-  localHost,
-  enterWorkspace,
-}) => {
-  const sub = args[0]?.toLowerCase();
-
-  if (sub === "delete") {
-    await cmdWsDelete({
-      client,
-      session,
-      notice: push,
-      pick,
-      exit,
-      dropSession,
-      typed: args.slice(1).join(" ").trim(),
-    });
-    return;
-  }
-
-  if (sub === "new") {
-    const typed = args.slice(1).join(" ").trim();
-    if (typed === "" && !localHost) {
-      push(t("cmd.ws.newNeedsPath"), "error");
-      return;
-    }
-    const { workspace } = await client.workspace.ensure.mutate({
-      cwd: typed === "" ? process.cwd() : typed,
-    });
-    await enterWorkspaceBy({ enterWorkspace, push }, workspace);
-    return;
-  }
-
-  if (sub !== undefined) {
-    push(t("cmd.ws.unknownArg", { arg: args[0]! }), "error");
-    return;
-  }
-
-  const current = rowOf(session).workspace_id;
-  const { workspaces } = await client.workspace.list.query();
-  if (workspaces.length === 0) {
-    push(t("cmd.ws.none"), "error");
-    push(t(localHost ? "cmd.ws.newHintLocal" : "cmd.ws.newHintRemote"));
-    return;
-  }
-  const items: SelectItem<string>[] = workspaces.map((workspace) => ({
-    label: `${workspace.name}${workspace.id === current ? t("common.current") : ""}`,
-    value: workspace.id,
-    hint: workspace.cwd,
-  }));
-  const title = t("cmd.ws.title");
-  const choice = await pick(title, items);
-  if (choice == null) {
-    push(t("cmd.ws.cancelled"));
-    return;
-  }
-  const chosen = workspaces.find((workspace) => workspace.id === choice);
-  if (!chosen) return;
-  await enterWorkspaceBy({ enterWorkspace, push }, chosen);
-};
 
 const cmdPin: CommandHandler = async ({ session, push, args }) => {
   const raw = args[0]?.toLowerCase();
@@ -519,11 +402,11 @@ const cmdAutoHandoff: CommandHandler = async ({ session, push, pick, args }) => 
   push(t("cmd.autoHandoff.done", { mode: t(`cmd.autoHandoff.${mode}`) }));
 };
 
-const cmdBack: CommandHandler = async ({ session, push, exit, pick }) => {
+const cmdRevert: CommandHandler = async ({ session, push, exit, pick }) => {
   rowOf(session);
   const users = session.messages.filter((message) => message.role === AgentNS.Role.User);
   if (users.length === 0) {
-    push(t("cmd.back.empty"), "error");
+    push(t("cmd.revert.empty"), "error");
     return;
   }
   const allItems: SelectItem<string>[] = users
@@ -532,9 +415,9 @@ const cmdBack: CommandHandler = async ({ session, push, exit, pick }) => {
       value: message.id,
     }))
     .reverse();
-  const choice = await pick(t("cmd.back.title"), allItems);
+  const choice = await pick(t("cmd.revert.title"), allItems);
   if (choice == null) {
-    push(t("cmd.back.cancelled"));
+    push(t("cmd.revert.cancelled"));
     return;
   }
   const restored = await session.rewind(choice);
@@ -543,7 +426,7 @@ const cmdBack: CommandHandler = async ({ session, push, exit, pick }) => {
     session_id: session.session_id,
     initialInput: textOf(restored.content),
     initialAssetIds: [...restored.asset_ids],
-    notice: t("cmd.back.done", { n: restored.removed }),
+    notice: t("cmd.revert.done", { n: restored.removed }),
   });
 };
 
@@ -564,54 +447,6 @@ const cmdTitle: CommandHandler = async ({ session, push }) => {
     return;
   }
   push(t(outcome.why === "row-changed" ? "cmd.title.rowChanged" : "cmd.title.unchanged"));
-};
-
-const cmdForm: CommandHandler = async ({ askForm, push }) => {
-  const schema: FormSchemaView = {
-    type: "object",
-    properties: {
-      title: {
-        type: "string",
-        title: t("cmd.form.fieldText"),
-        description: t("cmd.form.fieldTextHint"),
-        maxLength: 40,
-      },
-      mail: { type: "string", title: t("cmd.form.fieldEmail"), format: "email" },
-      mode: {
-        type: "string",
-        title: t("cmd.form.fieldEnum"),
-        enum: ["self", "summary", "no"],
-        enumNames: [t("cmd.form.enumSelf"), t("cmd.form.enumSummary"), t("cmd.form.enumNo")],
-      },
-      count: { type: "number", title: t("cmd.form.fieldNumber"), minimum: 1, maximum: 10 },
-      whole: { type: "integer", title: t("cmd.form.fieldInteger") },
-      flag: { type: "boolean", title: t("cmd.form.fieldBoolean") },
-      tags: {
-        type: "array",
-        title: t("cmd.form.fieldMulti"),
-        items: { type: "string", enum: ["a", "b", "c"], enumNames: ["甲", "乙", "丙"] },
-        maxItems: 2,
-      },
-    },
-    required: ["title", "mode"],
-  };
-
-  const answer = await askForm(t("cmd.form.title"), schema);
-  if (answer === null || answer.action !== "accept") {
-    push(t("cmd.form.skipped"));
-    return;
-  }
-
-  const content = answer.content ?? {};
-  const parts = Object.keys(schema.properties)
-    .filter((name) => name in content)
-    .map((name) => {
-      const value = content[name];
-      const label = schema.properties[name]?.title ?? name;
-      const shown = Array.isArray(value) ? value.join("/") : String(value);
-      return `${label}=${shown === "" ? t("cmd.form.empty") : shown}`;
-    });
-  push(t("cmd.form.done", { fields: parts.join(" · ") }));
 };
 
 const cmdEditor: CommandHandler = async ({ suspendTerminal, setInputText }) => {
@@ -670,12 +505,9 @@ interface ModelSelection {
 }
 
 const MODEL_SCOPE_FLAGS: Record<string, ModelTarget> = {
-  "-a": "agent",
-  "--agent": "agent",
-  "-g": "global",
-  "--global": "global",
-  "-r": "matching",
-  "--replace": "matching",
+  a: "agent",
+  g: "global",
+  r: "matching",
 };
 
 // endpoint_id 缺了照宿主折成空串：不折的话这些模型各落一个 undefined 键，分组成谁也对不上的散条目
@@ -884,7 +716,7 @@ function sessionThinkingOf(
 const cmdThink: CommandHandler = async ({ session, client, push, args, pick }) => {
   const view = rowOf(session);
   const flag = args[0]?.toLowerCase();
-  const scope: ThinkScope = flag === "-a" || flag === "--agent" ? "agent" : "session";
+  const scope: ThinkScope = flag === "a" ? "agent" : "session";
   const direct = scope === "agent" ? args[1] : args[0];
 
   const config = await readConfig(client);
@@ -1047,7 +879,7 @@ const cmdMcp: CommandHandler = async ({ session, client, push, args, openWizard 
   await openWizard({ kind: "mcp", scope });
 };
 
-const cmdLang: CommandHandler = async ({ push, args, refreshLocale, client, logger, offline }) => {
+const cmdLang: CommandHandler = async ({ push, args, refreshLocale, client, logger }) => {
   const wanted = args[0]?.toLowerCase();
   const picked = SUPPORTED_LOCALES.find((locale) => locale === wanted);
   if (wanted && !picked) {
@@ -1055,15 +887,8 @@ const cmdLang: CommandHandler = async ({ push, args, refreshLocale, client, logg
     return;
   }
   const target = picked ?? (getLocale() === "zh" ? "en" : "zh");
-  let value: unknown = target;
-  try {
-    const { setting } = await client.settings.set.mutate({ key: "language", value: target });
-    value = setting.value;
-  } catch (error: unknown) {
-    // 没连上宿主：界面这一侧照换，宿主那一格等连上以后再同步；连得上而被拒就如实上屏
-    if (offline !== true) throw error;
-    push(t("notice.languageHostFailed", { error: failureText(error) }), "error");
-  }
+  const { setting } = await client.settings.set.mutate({ key: "language", value: target });
+  const value: unknown = setting.value;
   const applied = normalizeLocale(typeof value === "string" ? value : target);
   if (!applied) return;
   await persistLocale(applied, logger);
@@ -1199,6 +1024,7 @@ const cmdKey: CommandHandler = async ({ openKeyEditor }) => {
 };
 
 type HandoffMode = "self" | "summary";
+type HandoffKind = "document" | "swap";
 
 async function pickHandoffMode(pick: ChatCommandHost["pick"]): Promise<HandoffMode | null> {
   const picked = await pick(t("cmd.handoff.modeTitle"), [
@@ -1208,43 +1034,53 @@ async function pickHandoffMode(pick: ChatCommandHost["pick"]): Promise<HandoffMo
   return picked === "self" || picked === "summary" ? picked : null;
 }
 
-function handoffCommand(
-  kind: "document" | "swap",
-  texts: { empty: string; started: string },
-): CommandHandler {
-  return async ({ session, push, args, pick }) => {
-    const raw = args[0]?.toLowerCase();
-    let mode: HandoffMode | undefined = raw === "self" || raw === "summary" ? raw : undefined;
-    if (raw !== undefined && mode === undefined) {
-      push(t("cmd.handoff.unknownMode", { who: raw }), "error");
-      return;
-    }
-    if (!session.messages.some((message) => message.role === AgentNS.Role.User)) {
-      push(t(texts.empty), "error");
-      return;
-    }
-    if (mode === undefined) {
-      const picked = await pickHandoffMode(pick);
-      if (picked === null) {
-        push(t("cmd.handoff.cancelled"));
-        return;
-      }
-      mode = picked;
-    }
-    await session.handoffStart({ kind, mode });
-    push(t(texts.started));
-  };
+async function pickHandoffKind(pick: ChatCommandHost["pick"]): Promise<HandoffKind | null> {
+  const picked = await pick(t("cmd.handoff.kindTitle"), [
+    { label: t("cmd.handoff.kindDocument"), value: "document" },
+    { label: t("cmd.handoff.kindSwap"), value: "swap" },
+  ]);
+  return picked === "document" || picked === "swap" ? picked : null;
 }
 
-const cmdHandoff = handoffCommand("document", {
-  empty: "cmd.handoff.empty",
-  started: "cmd.handoff.started",
-});
-
-const cmdMigrate = handoffCommand("swap", {
-  empty: "cmd.migrate.empty",
-  started: "cmd.migrate.started",
-});
+const cmdHandoff: CommandHandler = async ({ session, push, args, pick }) => {
+  let mode: HandoffMode | undefined;
+  let kind: HandoffKind | undefined;
+  for (const arg of args) {
+    const token = arg.toLowerCase();
+    if (token === "self" || token === "summary") {
+      mode = token;
+      continue;
+    }
+    if (token === "doc" || token === "swap") {
+      kind = token === "doc" ? "document" : "swap";
+      continue;
+    }
+    push(t("cmd.handoff.badArg", { arg }), "error");
+    return;
+  }
+  if (!session.messages.some((message) => message.role === AgentNS.Role.User)) {
+    push(t("cmd.handoff.empty"), "error");
+    return;
+  }
+  if (mode === undefined) {
+    const picked = await pickHandoffMode(pick);
+    if (picked === null) {
+      push(t("cmd.handoff.cancelled"));
+      return;
+    }
+    mode = picked;
+  }
+  if (kind === undefined) {
+    const picked = await pickHandoffKind(pick);
+    if (picked === null) {
+      push(t("cmd.handoff.cancelled"));
+      return;
+    }
+    kind = picked;
+  }
+  await session.handoffStart({ kind, mode });
+  push(t(kind === "swap" ? "cmd.handoff.swapStarted" : "cmd.handoff.started"));
+};
 
 const cmdVersion: CommandHandler = async ({ push }) => {
   const unknown = t("cmd.version.hostUnknown");
@@ -1383,7 +1219,10 @@ const cmdDeleteHistory: CommandHandler = async ({
   const cutoff = Date.now() - days * 86_400_000;
   const rows = await listSessionsEverywhere(client);
   const targets = rows.filter(
-    (row) => row.created_at < cutoff && (row.lineage === null ? main : child),
+    (row) =>
+      row.updated_at < cutoff &&
+      !row.alive &&
+      lineageWanted(row, { main, child, everywhere: true }),
   );
   if (targets.length === 0) {
     push(t("cmd.deleteHistory.nothing", { days }));
@@ -1587,7 +1426,7 @@ async function killFacts(ctx: KillCtx, session_id: string): Promise<KillFacts> {
   return { alive: snapshot.session.alive, pending: snapshot.inbox.length };
 }
 
-const cmdShutdown: CommandHandler = async ({ client, push, pick, exit, hostMode, offline }) => {
+const cmdShutdown: CommandHandler = async ({ client, push, pick, exit }) => {
   const choice = await pick(t("cmd.shutdown.title"), [
     { label: t("cmd.shutdown.confirm"), value: "yes" },
     { label: t("cmd.shutdown.cancel"), value: "no" },
@@ -1596,25 +1435,7 @@ const cmdShutdown: CommandHandler = async ({ client, push, pick, exit, hostMode,
     push(t("cmd.shutdown.cancelled"));
     return;
   }
-  try {
-    await client.host.shutdown.mutate();
-  } catch (error: unknown) {
-    if (offline !== true) throw error;
-    // 没连上它：本机那一台按发现文件里的 pid 结束，别处的机器做不了
-    if (hostMode !== "local") {
-      push(t("cmd.shutdown.remoteOffline", { error: failureText(error) }), "error");
-      return;
-    }
-    const stopped = await stopLocalHostProcess();
-    if (stopped.kind === "not-running") {
-      push(t("cmd.shutdown.notRunning"), "error");
-      return;
-    }
-    if (stopped.kind === "failed") {
-      push(t("cmd.shutdown.failed", { error: stopped.why }), "error");
-      return;
-    }
-  }
+  await client.host.shutdown.mutate();
   exit({ backToConnect: t("cmd.shutdown.done") });
 };
 
@@ -1622,12 +1443,10 @@ const HANDLERS: Record<CommandName, CommandHandler> = {
   new: cmdNew,
   load: cmdLoad,
   sessions: cmdSessions,
-  ws: cmdWs,
   pin: cmdPin,
-  back: cmdBack,
+  revert: cmdRevert,
   rename: cmdRename,
   title: cmdTitle,
-  form: cmdForm,
   editor: cmdEditor,
   clear: cmdClear,
   free: cmdFree,
@@ -1644,7 +1463,6 @@ const HANDLERS: Record<CommandName, CommandHandler> = {
   upgrade: cmdUpgrade,
   lang: cmdLang,
   handoff: cmdHandoff,
-  migrate: cmdMigrate,
   version: cmdVersion,
   error: cmdError,
   help: cmdHelp,
@@ -1658,7 +1476,6 @@ const HANDLERS: Record<CommandName, CommandHandler> = {
 
 // 连不上会话时照样能用的那些：宿主的管理、界面本身与配置入口
 const SESSIONLESS: readonly CommandName[] = [
-  "form",
   "editor",
   "clear",
   "brief",

@@ -132,7 +132,9 @@ describe("missingCredential：什么时候算「还没配好」", () => {
 
   it("选中的那一台的端点没有密钥：没配好", () => {
     const config = factoryConfig();
-    expect(missingCredential({ ...config, default_model: "gpt-6.1-sol" }, undefined)).toBe("no-key");
+    expect(missingCredential({ ...config, default_model: "gpt-6.1-sol" }, undefined)).toBe(
+      "no-key",
+    );
     expect(missingCredential({ ...config, default_model: "" }, undefined)).toBe("no-model-chosen");
   });
 
@@ -170,7 +172,12 @@ describe("ensureBootCredential：开会话之前那一趟", () => {
     });
     const { mount, screens } = harness();
 
-    const pending = ensureBootCredential({ host, workspace_id: "ws-1", agent_id: "default", mount });
+    const pending = ensureBootCredential({
+      host,
+      workspace_id: "ws-1",
+      agent_id: "default",
+      mount,
+    });
     await until(() => screens.length === 1, "上手那一屏挂上来");
     await waitUntilRenderFlush();
 
@@ -204,7 +211,12 @@ describe("ensureBootCredential：开会话之前那一趟", () => {
     });
     const { mount, screens } = harness();
 
-    const pending = ensureBootCredential({ host, workspace_id: "ws-1", agent_id: "default", mount });
+    const pending = ensureBootCredential({
+      host,
+      workspace_id: "ws-1",
+      agent_id: "default",
+      mount,
+    });
     await until(() => screens.length === 1, "上手那一屏挂上来");
     await waitUntilRenderFlush();
     const screen = screens[0]!;
@@ -250,9 +262,11 @@ describe("ensureBootCredential：开会话之前那一趟", () => {
       "建模型那一笔落地",
     );
 
-    expect(calls.find((call) => call.method === "models.text_models.create")?.params).toMatchObject({
-      textModel: { id: "model", endpoint_id: "endpoint", primary: true },
-    });
+    expect(calls.find((call) => call.method === "models.text_models.create")?.params).toMatchObject(
+      {
+        textModel: { id: "model", endpoint_id: "endpoint", primary: true },
+      },
+    );
 
     await until(
       () => (screen.stdout.lastFrame() ?? "").includes(t("wiz.onboard.title")),
@@ -283,7 +297,12 @@ describe("ensureBootCredential：开会话之前那一趟", () => {
     });
     const { mount, screens } = harness();
 
-    const pending = ensureBootCredential({ host, workspace_id: "ws-1", agent_id: "default", mount });
+    const pending = ensureBootCredential({
+      host,
+      workspace_id: "ws-1",
+      agent_id: "default",
+      mount,
+    });
     await until(() => screens.length === 1, "上手那一屏挂上来");
     await waitUntilRenderFlush();
 
@@ -345,7 +364,12 @@ describe("ensureBootCredential：开会话之前那一趟", () => {
     );
     const { mount, screens } = harness();
 
-    const pending = ensureBootCredential({ host, workspace_id: "ws-1", agent_id: "default", mount });
+    const pending = ensureBootCredential({
+      host,
+      workspace_id: "ws-1",
+      agent_id: "default",
+      mount,
+    });
     await until(() => screens.length === 1, "上手那一屏挂上来");
     expect(calls.map((call) => call.method)).not.toContain("mcp.servers.list");
 

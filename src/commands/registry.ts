@@ -31,36 +31,21 @@ const REGISTRY_ENTRIES = [
     group: "session",
   },
   {
-    name: "ws",
-    descriptionKey: "cmd.ws.desc",
-    usageKey: "cmd.ws.syntax",
-    helpKey: "cmd.ws.help",
-    group: "session",
-  },
-  {
     name: "pin",
     descriptionKey: "cmd.pin.desc",
     usageKey: "cmd.pin.syntax",
     helpKey: "cmd.pin.help",
     group: "session",
   },
-  {
-    name: "back",
-    aliases: ["revert"],
-    descriptionKey: "cmd.back.desc",
-    group: "session",
-    needsIdle: true,
-  },
+  { name: "revert", descriptionKey: "cmd.revert.desc", group: "session", needsIdle: true },
   {
     name: "rename",
-    aliases: ["save"],
     descriptionKey: "cmd.rename.desc",
     usageKey: "cmd.rename.syntax",
     helpKey: "cmd.rename.help",
     group: "session",
   },
   { name: "title", descriptionKey: "cmd.title.desc", group: "session", blocksInput: true },
-  { name: "form", descriptionKey: "cmd.form.desc", group: "other" },
   { name: "editor", descriptionKey: "cmd.editor.desc", group: "other" },
   { name: "clear", descriptionKey: "cmd.clear.desc", group: "control" },
   { name: "free", descriptionKey: "cmd.free.desc", group: "control" },
@@ -83,7 +68,6 @@ const REGISTRY_ENTRIES = [
   },
   {
     name: "think",
-    aliases: ["effort"],
     descriptionKey: "cmd.think.desc",
     usageKey: "cmd.think.syntax",
     helpKey: "cmd.think.help",
@@ -126,15 +110,6 @@ const REGISTRY_ENTRIES = [
     descriptionKey: "cmd.handoff.desc",
     usageKey: "cmd.handoff.syntax",
     helpKey: "cmd.handoff.help",
-    group: "control",
-    blocksInput: true,
-    needsIdle: true,
-  },
-  {
-    name: "migrate",
-    descriptionKey: "cmd.migrate.desc",
-    usageKey: "cmd.migrate.syntax",
-    helpKey: "cmd.migrate.help",
     group: "control",
     blocksInput: true,
     needsIdle: true,
@@ -193,7 +168,6 @@ const GROUP_LABEL_KEY: Record<CommandGroup, string> = {
 const MODULE_OF: Partial<Record<CommandName, string>> = {
   mcp: "mcp",
   handoff: "handoff",
-  migrate: "handoff",
 };
 
 function visibleCommands(modules: readonly string[] | undefined): readonly CommandMeta[] {

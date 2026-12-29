@@ -50,7 +50,8 @@ const line = (
     opened_message_id?: string | null;
     streamOf?: PhaseFacts["streamOf"];
   },
-) => phaseLine({ handing_off: false, opened_message_id: null, streamOf: () => NO_STREAM, ...facts });
+) =>
+  phaseLine({ handing_off: false, opened_message_id: null, streamOf: () => NO_STREAM, ...facts });
 
 describe("phaseLine（契约事实 → 阶段那一句话）", () => {
   it("手上没活 → `null`（不占行）", () => {

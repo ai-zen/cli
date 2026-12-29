@@ -15,6 +15,7 @@ import {
   type ConnectionGateDeps,
 } from "./connection-gate.js";
 import type { ConnectAttempt, ConnectScreenResult } from "./screens/connect.js";
+import type { HostDiagnoseResult } from "./screens/host-diagnose.js";
 import type { HostDownloadScreenResult } from "./screens/host-download.js";
 
 let env: CliEnv;
@@ -65,10 +66,14 @@ function fakeScreens(
     download?: (
       input: Parameters<ConnectionGateDeps["showHostDownload"]>[0],
     ) => Promise<HostDownloadScreenResult>;
+    diagnose?: (
+      input: Parameters<ConnectionGateDeps["showDiagnose"]>[0],
+    ) => Promise<HostDiagnoseResult>;
   } = {},
 ) {
   const connectScreens: Array<Parameters<ConnectionGateDeps["showConnect"]>[0]> = [];
   const downloadScreens: Array<Parameters<ConnectionGateDeps["showHostDownload"]>[0]> = [];
+  const diagnoseScreens: Array<Parameters<ConnectionGateDeps["showDiagnose"]>[0]> = [];
 
   const showConnect: ConnectionGateDeps["showConnect"] = async (input) => {
     connectScreens.push(input);
@@ -81,7 +86,19 @@ function fakeScreens(
     const reason = await input.connect({ onStage: () => {}, signal: new AbortController().signal });
     return reason === null ? { kind: "connected" } : { kind: "fallback", reason };
   };
-  return { showConnect, showHostDownload, connectScreens, downloadScreens };
+  const showDiagnose: ConnectionGateDeps["showDiagnose"] = async (input) => {
+    diagnoseScreens.push(input);
+    if (script.diagnose !== undefined) return await script.diagnose(input);
+    return { kind: "back" };
+  };
+  return {
+    showConnect,
+    showHostDownload,
+    showDiagnose,
+    connectScreens,
+    downloadScreens,
+    diagnoseScreens,
+  };
 }
 
 function gateWith(
@@ -199,8 +216,8 @@ describe("连不上：屏上是那一句原话", () => {
     const result = await settleConnection({ env, warn, open, ...screens });
 
     expect(result).toEqual({ kind: "exited" });
-    expect(screens.connectScreens).toHaveLength(1);
-    expect(screens.connectScreens[0]!.reason).toBe(`[agent-missing]：${said}`);
+    expect(screens.diagnoseScreens).toHaveLength(1);
+    expect(screens.diagnoseScreens[0]!.reason).toBe(`[agent-missing]：${said}`);
   });
 
   it("本机那一串令牌读不到：那一句原话（它说清了是哪个数据根）", async () => {
@@ -213,7 +230,7 @@ describe("连不上：屏上是那一句原话", () => {
 
     await settleConnection({ env, warn, open, ...screens });
 
-    const reason = screens.connectScreens[0]?.reason ?? "";
+    const reason = screens.diagnoseScreens[0]?.reason ?? "";
     expect(reason).toContain("没有那一串令牌");
     expect(reason).toContain(env.aiZenDir);
   });
@@ -452,35 +469,94 @@ describe("本机宿主断了：重新 ensureHost 再连（远端不适用）", (
   });
 });
 
-describe("不连接也能取用界面", () => {
-  it("连接屏上选「不连接，先进界面」→ 交回 offline 与这一程最后试过的那一格", async () => {
+describe("本机宿主连不上 / 握手对不上：进诊断屏", () => {
+  it("初次就连不上本机：直接进诊断屏，reason 是那一句原话，连接屏一次都不摆", async () => {
     const { open } = fakeOpen(async () => {
       throw new Error("宿主没起来");
     });
-    const screens = fakeScreens({ connect: async () => ({ kind: "offline" }) });
-
-    const result = await settleConnection(
-      gateWith(screens, {
-        open,
-        env: { ...env, serverUrl: "wss://ai-zen.example.com/ai-zen", serverToken: "tok" },
-      }),
-    );
-
-    expect(result).toEqual({
-      kind: "offline",
-      plan: { mode: "remote", url: "wss://ai-zen.example.com/ai-zen", token: "tok" },
-    });
-  });
-
-  it("本机那一台连不上时选不连接：交回的是本机那一格", async () => {
-    const { open } = fakeOpen(async () => {
-      throw new Error("宿主没起来");
-    });
-    const screens = fakeScreens({ connect: async () => ({ kind: "offline" }) });
+    const screens = fakeScreens({ diagnose: async () => ({ kind: "exit" }) });
 
     const result = await settleConnection(gateWith(screens, { open }));
 
-    expect(result).toEqual({ kind: "offline", plan: { mode: "local" } });
+    expect(result).toEqual({ kind: "exited" });
+    expect(screens.diagnoseScreens).toHaveLength(1);
+    expect(screens.diagnoseScreens[0]!.reason).toContain("宿主没起来");
+    expect(screens.connectScreens).toHaveLength(0);
+  });
+
+  it("诊断屏里连上了：记下连的是本机，交回那条连接", async () => {
+    let attempts = 0;
+    const { open } = fakeOpen(async () => {
+      attempts += 1;
+      if (attempts === 1) throw new Error("宿主没起来");
+      return fakeHost;
+    });
+    const screens = fakeScreens({
+      diagnose: async (input) => {
+        const outcome = await input.connect({
+          onStage: () => {},
+          signal: new AbortController().signal,
+        });
+        return typeof outcome === "string"
+          ? { kind: "back" }
+          : { kind: "connected", host: outcome };
+      },
+    });
+
+    const result = await settleConnection(gateWith(screens, { open }));
+
+    expect(result).toEqual({ kind: "connected", host: fakeHost });
+    expect(readMemory()).toEqual({ mode: "local" });
+    expect(screens.connectScreens).toHaveLength(0);
+  });
+
+  it("诊断屏里按返回：回连接屏，带着失败那一句", async () => {
+    const { open } = fakeOpen(async () => {
+      throw new Error("宿主没起来");
+    });
+    const screens = fakeScreens({ diagnose: async () => ({ kind: "back" }) });
+
+    await settleConnection(gateWith(screens, { open }));
+
+    expect(screens.diagnoseScreens).toHaveLength(1);
+    expect(screens.connectScreens).toHaveLength(1);
+    expect(screens.connectScreens[0]!.reason).toContain("宿主没起来");
+  });
+
+  it("握手对不上（宿主的自述没拿到）算连不上：关掉那条连接，进诊断屏", async () => {
+    const mismatched = {
+      ...(fakeHost as unknown as Record<string, unknown>),
+      handshakeError: "协议版本对不上",
+    } as unknown as HostHandles;
+    const closed = { count: 0 };
+    const host = {
+      ...mismatched,
+      close: async () => {
+        closed.count += 1;
+      },
+    } as unknown as HostHandles;
+    const { open } = fakeOpen(async () => host);
+    const screens = fakeScreens({ diagnose: async () => ({ kind: "exit" }) });
+
+    const result = await settleConnection(gateWith(screens, { open }));
+
+    expect(result).toEqual({ kind: "exited" });
+    expect(screens.diagnoseScreens[0]!.reason).toContain("协议版本对不上");
+    expect(closed.count).toBe(1);
+  });
+
+  it("诊断屏拿得到停宿主与升级这两件事：`upgrade` 给了就用给的，没给就用默认那一条", async () => {
+    const { open } = fakeOpen(async () => {
+      throw new Error("宿主没起来");
+    });
+    const upgrade = async () => ({ version: "9.9.9" });
+    const screens = fakeScreens({ diagnose: async () => ({ kind: "exit" }) });
+
+    await settleConnection(gateWith(screens, { open, upgrade }));
+
+    expect(screens.diagnoseScreens[0]!.upgrade).toBe(upgrade);
+    expect(typeof screens.diagnoseScreens[0]!.stop).toBe("function");
+    expect(typeof screens.diagnoseScreens[0]!.facts).toBe("function");
   });
 });
 

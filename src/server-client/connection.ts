@@ -38,8 +38,6 @@ export interface HostHandles {
   readonly handshakeError?: string;
   // 断线判死/已关：这条连接不再作数
   readonly gone: boolean;
-  // 没连上宿主、只是界面在用的那一个空壳：过程一律挡回，管本机宿主的命令照旧
-  readonly offline?: boolean;
   // 本地宿主进程没了或发现文件换了地址/pid：交给上层重新 ensureHost 并重连。远端模式不提供。
   readonly watchLost?: (
     listener: (reason: HostLostReason) => void,

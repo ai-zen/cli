@@ -7,6 +7,11 @@ import {
 } from "@ai-zen/agents-sdk";
 
 import { cliEnv } from "./env.js";
+import { t } from "./i18n/index.js";
+import { readDistTags, runNpm as defaultRunNpm, type RunNpm } from "./npm.js";
+import { compareVersions, pickNewest } from "./version-compare.js";
+
+const HOST_PACKAGE = "@ai-zen/agents-host";
 
 export interface LocalHostFacts {
   readonly pid: number | null;
@@ -62,4 +67,26 @@ export function pinLocalHostVersion(version: string): void {
     version,
     requestedAt: new Date().toISOString(),
   });
+}
+
+export type LocalHostUpgrade = { readonly version: string } | { readonly reason: string };
+
+// 诊断屏里的「升级宿主」：查最新 tag、记下 startup 版本、停掉旧进程（回连时 ensureHost 按 pin 起新版）
+export async function upgradeLocalHost(runNpm: RunNpm = defaultRunNpm): Promise<LocalHostUpgrade> {
+  const tags = await readDistTags(runNpm, HOST_PACKAGE);
+  const target = tags === undefined ? undefined : pickNewest(Object.values(tags));
+  if (target === undefined) return { reason: t("cmd.upgrade.tagsFailed", { pkg: HOST_PACKAGE }) };
+
+  const current =
+    localHostFacts().version ?? pinnedLocalHostVersion() ?? t("diagnose.versionUnknown");
+  const order = compareVersions(target, current);
+  if (order !== null && order <= 0)
+    return { reason: t("cmd.upgrade.newest", { version: current }) };
+
+  pinLocalHostVersion(target);
+  const stopped = await stopLocalHostProcess();
+  if (stopped.kind === "failed") {
+    return { reason: t("cmd.upgrade.stopFailed", { version: target, error: stopped.why }) };
+  }
+  return { version: target };
 }

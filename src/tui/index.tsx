@@ -11,7 +11,6 @@ import type { WorkspaceHost, WorkspaceSnapshot } from "../workspace.js";
 import type { HostHandles } from "../server-client/index.js";
 import { planTarget, type ChatTarget } from "./boot.js";
 import { publishFatalNotice } from "./fatal-notices.js";
-import { offlineHost } from "./offline-host.js";
 import { ensureBootCredential, type BootCredential } from "./boot-credential.js";
 import { reconnectLocalHost, settleConnection } from "./connection-gate.js";
 import { keyDebugStart } from "./key-debug.js";
@@ -25,6 +24,8 @@ import type { ChatExitValue } from "./screens/chat.js";
 import type { MessageViewMode } from "./screens/index.js";
 import { ConnectScreen } from "./screens/connect.js";
 import type { ConnectScreenResult } from "./screens/connect.js";
+import { HostDiagnoseScreen } from "./screens/host-diagnose.js";
+import type { HostDiagnoseResult } from "./screens/host-diagnose.js";
 import { HostDownloadScreen } from "./screens/host-download.js";
 import type { HostDownloadScreenResult } from "./screens/host-download.js";
 import { WorkspacePickScreen } from "./screens/workspace-pick.js";
@@ -224,20 +225,23 @@ export async function runTui(options: RunTuiOptions): Promise<number> {
                 reason: t("download.cancelled"),
               },
           ),
+        showDiagnose: (input) =>
+          mount(
+            <HostDiagnoseScreen
+              reason={input.reason}
+              facts={input.facts}
+              connect={input.connect}
+              stop={input.stop}
+              upgrade={input.upgrade}
+            />,
+          ).then((result) => (result as HostDiagnoseResult | undefined) ?? { kind: "exit" }),
       });
       if (gate.kind === "exited") break;
 
-      const host =
-        gate.kind === "offline"
-          ? offlineHost({
-              mode: gate.plan.mode,
-              ...(gate.plan.mode === "remote" ? { url: gate.plan.url } : {}),
-            })
-          : gate.host;
-      const connected = gate.kind === "connected";
-      closeConnection = connected ? () => void host.close() : null;
+      const host = gate.host;
+      closeConnection = () => void host.close();
       const outcome = await runWithHost(host, options, warn);
-      if (connected) await host.close().catch(() => {});
+      await host.close().catch(() => {});
       closeConnection = null;
       if (outcome.kind === "host-lost") continue;
       if (outcome.kind === "host-closed") {
@@ -334,32 +338,26 @@ async function runWithHost(
   warn: (line: string) => void,
 ): Promise<HostOutcome> {
   let host = initial;
-  const offline = host.offline === true;
   let initialViewMode: MessageViewMode = "detailed";
   let handshakeNotice: string | undefined;
-  if (!offline) {
-    await syncLocaleToHost(
-      {
-        read: async () => preferencesOf((await host.client.settings.get.query()).settings).language,
-        write: async (locale) => {
-          await host.client.settings.set.mutate({ key: "language", value: locale });
-        },
+  await syncLocaleToHost(
+    {
+      read: async () => preferencesOf((await host.client.settings.get.query()).settings).language,
+      write: async (locale) => {
+        await host.client.settings.set.mutate({ key: "language", value: locale });
       },
-      warn,
-    );
-    initialViewMode = await readViewMode(host.client, warn);
-    handshakeNotice =
-      host.handshakeError === undefined
-        ? undefined
-        : t("host.handshakeFailed", { error: host.handshakeError });
-  }
+    },
+    warn,
+  );
+  initialViewMode = await readViewMode(host.client, warn);
+  handshakeNotice =
+    host.handshakeError === undefined
+      ? undefined
+      : t("host.handshakeFailed", { error: host.handshakeError });
 
   let sessions = new SessionRegistry(host, warn);
   try {
-    // 没连上：不进工作区、不开会话，界面与管宿主的命令照常
-    const booted: HostBoot = offline
-      ? { target: { workspace_id: "" }, cancelled: false }
-      : await bootForHost(host, options, sessions, warn);
+    const booted: HostBoot = await bootForHost(host, options, sessions, warn);
     if (booted.cancelled) return { kind: "done" };
     let target: ChatTarget = booted.target;
     let bootError: string | undefined = booted.bootError;

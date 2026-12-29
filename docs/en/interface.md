@@ -86,7 +86,7 @@ The notice bar shows failures, hints and command results; the corresponding key 
 
 While the Agent is running, you can still type in the input box, but only two kinds of keys take effect: aborting (`Ctrl+C`) and reviewing (scrolling, paging). Content that has been sent is not lost: it enters the inbox area and is taken once the current answer finishes.
 
-Commands that require an idle session (`/model`, `/think`, `/back`, `/handoff`, `/migrate`) are refused while the session is running, reporting "unavailable while busy": these commands modify settings that the session is currently using, and changing the model or thinking parameters mid-run would make tool-call formats inconsistent.
+Commands that require an idle session (`/model`, `/think`, `/revert`, `/handoff`) are refused while the session is running, reporting "unavailable while busy": these commands modify settings that the session is currently using, and changing the model or thinking parameters mid-run would make tool-call formats inconsistent.
 
 ## Overlays
 
@@ -95,8 +95,6 @@ The following overlays are drawn above the session transcript and share the same
 - **Pickers**: models, sessions, workspaces, thinking effort, handoff method, command candidates and file candidates. Use `↑↓` to select, `Enter` to confirm and `Esc` to cancel
 - **Forms**: shown when an MCP server requires additional parameters. Use `↑↓` to switch fields, `←→` to switch options, space to toggle a checkbox, `Enter` to submit and `Esc` to close. Field types include text, number, integer, boolean, single-choice and multi-choice; a text field can carry format validation for email, URL, date and date-time. A form with one required single-choice field and no buttons (such as the handoff-method question) is drawn as a picker
 - **Confirmations**: irreversible operations such as clearing all notices or upgrading the host require confirmation
-
-`/form` displays every type of form field at once, for checking rendering and key bindings.
 
 ## Session transcript details
 

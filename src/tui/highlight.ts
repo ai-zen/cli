@@ -74,7 +74,7 @@ export function splitFences(text: string): CodeSegment[] {
     }
     buf = [];
   };
-  for (const line of text.split("\n")) {
+  for (const line of text.replace(/\r\n?/g, "\n").split("\n")) {
     const m = FENCE_RE.exec(line);
     if (m) {
       flush();

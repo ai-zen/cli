@@ -11,14 +11,12 @@ function renderRow(input: {
   at: string;
   after: string;
   filler?: number;
-  width?: number;
   tone?: string;
   dim?: boolean;
-  rowWidth?: number;
 }) {
   const measured: CursorPosition[] = [];
   const frame = render(
-    <Box flexDirection="column" width={input.width ?? 40}>
+    <Box flexDirection="column" width={40}>
       {Array.from({ length: input.filler ?? 0 }, (_, i) => (
         <Text key={i}>{`L${i}`}</Text>
       ))}
@@ -26,7 +24,6 @@ function renderRow(input: {
         <CursorInputRow
           tone={input.tone}
           dim={input.dim}
-          width={input.rowWidth}
           before={input.before}
           at={input.at}
           after={input.after}
@@ -61,47 +58,27 @@ describe("CursorInputRow（渲染器实测的光标坐标）", () => {
     frame.unmount();
   });
 
-  it("超宽内容不会把行顶成两行（溢出让可截断的邻段吸收）", async () => {
-    const { measured, frame } = renderRow({ before: "x".repeat(60), at: "c", after: "zzz" });
-    await waitUntilRenderFlush();
-    const lines = (frame.lastFrame() ?? "").split("\n");
-    expect(lines).toHaveLength(1);
-    expect(measured.at(-1)?.x).toBeLessThanOrEqual(38);
-    expect(measured.at(-1)?.x).toBeGreaterThan(30);
-    frame.unmount();
+  it("整行就是一个 Text：光标格夹在前后文本中间，一格不多一格不少", async () => {
+    const text = await withAnsiColors(async () => {
+      const { frame } = renderRow({ before: "ab", at: "c", after: "de", tone: theme.brand[0] });
+      await waitUntilRenderFlush();
+      const rendered = frame.lastFrame() ?? "";
+      frame.unmount();
+      return rendered;
+    });
+    const cells = ansiCells(text).filter((cell) => cell.ch !== "\n" && cell.ch !== "");
+    const rowText = cells
+      .map((cell) => cell.ch)
+      .join("")
+      .trimEnd();
+    expect(rowText).toBe(" abcde");
+    expect(displayWidth(rowText)).toBe(6);
   });
 
   it("⚡ 这类宽符号按 Ink 的排版算（⚡ 占 2 列）", async () => {
     const { measured, frame } = renderRow({ before: "ab⚡cd", at: "e", after: "" });
     await waitUntilRenderFlush();
     expect(measured.at(-1)?.x).toBe(7);
-    frame.unmount();
-  });
-
-  it("超宽内容按显示宽裁掉、整簇裁切，结果里不出现省略号", async () => {
-    const { measured, frame } = renderRow({
-      before: "中⚡".repeat(25),
-      at: "文",
-      after: "⚡文".repeat(25),
-    });
-    await waitUntilRenderFlush();
-    const text = frame.lastFrame() ?? "";
-    expect(text).not.toContain("…");
-    expect(text.split("\n")).toHaveLength(1);
-    expect(displayWidth(text.trimEnd())).toBeLessThanOrEqual(39);
-    expect(measured.at(-1)?.x).toBeLessThanOrEqual(38);
-    expect(measured.at(-1)?.x).toBeGreaterThan(0);
-    frame.unmount();
-  });
-
-  it("光标落在行尾（at 是空格）时仍钳在可用区里，且不补省略号", async () => {
-    const { measured, frame } = renderRow({ before: "中".repeat(30), at: " ", after: "" });
-    await waitUntilRenderFlush();
-    const text = frame.lastFrame() ?? "";
-    expect(text).not.toContain("…");
-    expect(text.split("\n")).toHaveLength(1);
-    expect(measured.at(-1)?.x).toBeLessThanOrEqual(38);
-    expect(measured.at(-1)?.x).toBeGreaterThan(30);
     frame.unmount();
   });
 

@@ -125,7 +125,6 @@ function chatHostOf(input: {
     doExit: vi.fn(async () => {}),
     pick: vi.fn(async () => "yes"),
     showDetail: vi.fn(async () => {}),
-    askForm: vi.fn(async () => ({ action: "cancel" as const })),
     newSession: vi.fn(async () => "conv-new"),
     liveSessions: [],
     dropSession: vi.fn(),
@@ -134,7 +133,6 @@ function chatHostOf(input: {
     localHost: false,
     hostMode: input.handles.mode,
     ...(input.handles.launcher === undefined ? {} : { hostLauncher: input.handles.launcher }),
-    enterWorkspace: vi.fn(async () => {}),
     runNpm: fakeNpm(input.target),
   };
 }

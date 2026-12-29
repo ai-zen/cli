@@ -20,18 +20,19 @@ Run `ai` in any directory and follow the steps below:
 
 | Step | Screen | Action |
 |---|---|---|
-| 1 Connect to a host | Connect screen | `↑↓` to select, `Enter` to confirm, `Esc` to exit; choose "do not connect, go straight to the interface", Local or Remote |
+| 1 Connect to a host | Connect screen | `↑↓` to select, `Enter` to confirm, `Esc` to exit; choose Local or Remote |
 | 2 Prepare the host | Download progress (Local only) | The client looks up which version to download, downloads the host (slow the first time) and starts it; `Esc` or `Ctrl+C` cancels and returns to the connect screen |
 | 3 First-run setup | Setup wizard (only when the host has no usable model or key yet) | Choose a provider (or "New endpoint") and enter its API key; after saving, the primary model of that endpoint becomes the default model and you enter the chat directly |
 | 4 Enter the chat | Chat screen | Type in the input box at the bottom and press `Enter` to send |
 
-The three options of the connect screen:
+The two options of the connect screen:
 
 | Option | Description |
 |---|---|
-| Do not connect, go straight to the interface | You reach the main screen without a connection: the status line says "Not connected to a host", and the input row and commands keep working. `/upgrade` and `/shutdown` act on the local host without a live connection (they stop the process recorded in the discovery file and record the version for the next start); anything that needs the host (sessions, configuration) answers "Not connected to a host" until you connect |
 | Local | Start a host on this machine and connect to it. If the host is not yet installed, it is downloaded first; the download and startup progress is shown on screen |
 | Remote | Enter the host address and access token in turn; then choose "remember / don't remember" for the token. "Remember" writes it to `<data root>/v2/cli/connection.json` on this machine, so it is not needed again next time |
+
+When the local host cannot be reached, or connects but does not match the handshake (its self-report is missing), the **host diagnostics** screen opens: it shows the failure reason together with the local host's process id, running state and version, and offers retrying the connection, restarting the host, killing the host and upgrading the host (picking the highest version among the release tags and restarting); `Esc` returns to the connect screen to pick Remote instead.
 
 The address may be entered as `wss://example.com/ai-zen` or `10.0.0.5:8790`; when no scheme is given, it is treated as `ws://`. Leaving the token empty means using the local host's token (valid only for loopback addresses; generated automatically when the host starts and stored at `<data root>/v2/run/token`).
 
@@ -55,7 +56,7 @@ A session corresponds to a workspace directory on the host, in which the session
 - **Local host**: the directory `ai` was started in becomes the workspace; it is registered automatically and its session is resumed
 - **Remote host** (non-loopback address): the workspace remembered from last time is entered; when nothing is remembered yet (for example, the first connection to that host), the workspace picker opens, where you can pick one from the list or create a new one
 
-`/ws` lists, switches, creates and deletes workspaces at any time.
+A workspace is registered automatically from the directory `ai` starts in; to reach sessions in another project, pick across workspaces with `/load msa` or `/ps msa`.
 
 ## Asking from the command line
 

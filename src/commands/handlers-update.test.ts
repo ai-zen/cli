@@ -124,7 +124,6 @@ function createHost(scenario: Scenario = {}) {
     doExit: vi.fn(async () => {}),
     pick: vi.fn(async () => "yes"),
     showDetail: vi.fn(async () => {}),
-    askForm: vi.fn(async () => ({ action: "cancel" as const })),
     newSession: vi.fn(async () => "conv-new"),
     liveSessions: [],
     dropSession: vi.fn(),
@@ -134,7 +133,6 @@ function createHost(scenario: Scenario = {}) {
     hostMode: scenario.hostMode ?? "local",
     ...(scenario.hostLauncher === undefined ? {} : { hostLauncher: scenario.hostLauncher }),
     ...(scenario.waitHost === undefined ? {} : { waitHost: scenario.waitHost }),
-    enterWorkspace: vi.fn(async () => {}),
     runNpm: fakeNpm(scenario, npmCalls),
   };
   return {

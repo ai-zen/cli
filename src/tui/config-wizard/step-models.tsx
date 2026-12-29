@@ -387,7 +387,9 @@ export function renderModelsStep(ctx: WizardContext): ReactNode {
               setError(failure);
               return;
             }
-            go(props.onboarding === true ? { kind: "onboarding" } : { kind: "model", model_id: id });
+            go(
+              props.onboarding === true ? { kind: "onboarding" } : { kind: "model", model_id: id },
+            );
           })();
         }}
         onCancel={() => go({ kind: "models-of-endpoint", endpoint_id: activeStep.endpoint_id })}

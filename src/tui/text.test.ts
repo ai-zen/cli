@@ -132,6 +132,16 @@ describe("layoutInput：光标按字素簇定位", () => {
     expect(layoutInput("中文中文", 0, 4).lines).toEqual(["中文", "中文"]);
   });
 
+  it("CRLF 与单独的 CR 都算换行（字素簇会把 \\r\\n 合成一个簇）", () => {
+    expect(layoutInput("第一行\r\n第二行", 4, 40)).toMatchObject({
+      lines: ["第一行", "第二行"],
+      cursorRow: 1,
+      cursorCol: 0,
+    });
+    expect(layoutInput("第一行\r第二行", 4, 40).lines).toEqual(["第一行", "第二行"]);
+    expect(wrapText("第一行\r\n第二行", 40)).toEqual(["第一行", "第二行"]);
+  });
+
   it("光标跨行映射", () => {
     const layout = layoutInput("✌️✌️", 2, 3);
     expect(layout.cursorRow).toBe(1);

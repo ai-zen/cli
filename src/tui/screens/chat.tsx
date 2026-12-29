@@ -24,7 +24,14 @@ import {
   type StatusBarProps,
   type StatusBlock,
 } from "../components.js";
-import { clipCells, graphemes, layoutInput, usableFrameRows, wrapText } from "../text.js";
+import {
+  clipCells,
+  displayWidth,
+  graphemes,
+  layoutInput,
+  usableFrameRows,
+  wrapText,
+} from "../text.js";
 import type { NoticeView } from "../../types/index.js";
 import { toDefinition } from "../../agents-store.js";
 import type { AgentDefinition, AppConfig } from "../../config.js";
@@ -38,7 +45,7 @@ import { phaseLine, type PhaseFacts } from "../../session-phase.js";
 import { SessionRateSampler, sessionStatusOf } from "../../session-status.js";
 import type { ChatSession, FileEntry, SessionState } from "../../session.js";
 import type { SessionRegistry, SessionSink } from "../../sessions-registry.js";
-import { rememberWorkspace, workspaceHost } from "../../workspace.js";
+import { workspaceHost } from "../../workspace.js";
 import type { HostHandles, SessionMirrorSnapshot } from "../../server-client/index.js";
 import {
   CommandHint,
@@ -191,7 +198,6 @@ export function Chat(props: ChatScreenProps) {
     ...props.deps,
   };
   const commandModules: readonly string[] = deps.connection.modules;
-  const offline = deps.connection.offline === true;
 
   const { exit, suspendTerminal } = useApp();
   const { setCursorPosition } = useCursor();
@@ -223,7 +229,7 @@ export function Chat(props: ChatScreenProps) {
     .filter((m) => m.role === AgentNS.Role.Assistant)
     .map((m) => m.id ?? "");
   const [bootError, setBootError] = useState<string | null>(props.bootError ?? null);
-  const [ready, setReady] = useState(props.bootError !== undefined || offline);
+  const [ready, setReady] = useState(props.bootError !== undefined);
   const { viewTop, layoutRef, scrollByPage, scrollByLine, scrollByWheel, scrollToBottom } =
     useChatViewport();
 
@@ -308,11 +314,6 @@ export function Chat(props: ChatScreenProps) {
   const [notices, setNotices] = useState<readonly Notice[]>(noticeChannel.notices);
   useEffect(() => noticeChannel.subscribe(setNotices), [noticeChannel]);
   useEffect(() => subscribeFatalNotices((text) => noticeChannel.push(text, "error")), []);
-
-  // 没连上宿主：摆一句「未连接」，面板与管宿主的命令照旧
-  useEffect(() => {
-    if (offline) noticeChannel.push(t("host.offline"));
-  }, [offline]);
 
   const [appConfig, setAppConfig] = useState<AppConfig | null>(null);
   const [agentDefinition, setAgentDefinition] = useState<AgentDefinition | undefined>(undefined);
@@ -405,7 +406,7 @@ export function Chat(props: ChatScreenProps) {
 
   useEffect(() => {
     let disposed = false;
-    if (props.bootError !== undefined || offline) return () => frameBufferRef.current?.dispose();
+    if (props.bootError !== undefined) return () => frameBufferRef.current?.dispose();
 
     const closeAfterRemoved = async (session_id: string, workspace_id: string | null) => {
       try {
@@ -493,11 +494,10 @@ export function Chat(props: ChatScreenProps) {
 
   const resolvedAgentId = props.agent_id ?? session?.agent_id ?? null;
   useEffect(() => {
-    if (offline) return;
     void readConfig(resolvedAgentId).catch((error: unknown) => {
       noticeChannel.push(t("chat.configReadFailed", { error: failureText(error) }), "error");
     });
-  }, [resolvedAgentId, offline]);
+  }, [resolvedAgentId]);
 
   // 起不来的那一格（没有可用助手、会话打不开…）：摆成一句提示，面板与命令照旧可用
   useEffect(() => {
@@ -736,7 +736,6 @@ export function Chat(props: ChatScreenProps) {
     session: current,
     client: deps.commandApi,
     ...(commandModules === undefined ? {} : { modules: commandModules }),
-    ...(offline ? { offline: true } : {}),
     logger: deps.logger,
     notice: (text, tone) => noticeChannel.push(text, tone),
     clearTranscript,
@@ -755,9 +754,8 @@ export function Chat(props: ChatScreenProps) {
       return endpointHasKey(parseConfigDocument({ endpoints }), endpoint_id);
     },
     doExit,
-    ...(offline ? {} : { restart: () => exit({ restart: true }) }),
+    restart: () => exit({ restart: true }),
     pick: (title, items, options) => pushPicker(title, items, options),
-    askForm: (title, schema) => pushForm({ message: title, requestedSchema: schema }),
     newSession: () => deps.sessions.newSegment(),
     liveSessions: deps.sessions.list().map((live) => ({
       session_id: live.session_id,
@@ -775,10 +773,6 @@ export function Chat(props: ChatScreenProps) {
     localHost: hostKey.local,
     hostMode: deps.connection.mode,
     ...(deps.connection.launcher === undefined ? {} : { hostLauncher: deps.connection.launcher }),
-    enterWorkspace: async (workspace_id) => {
-      deps.sessions.selectWorkspace(workspace_id);
-      await rememberWorkspace(hostKey, workspace_id, deps.logger);
-    },
   });
 
   const scrollKeys = { scrollByWheel, scrollByPage, scrollByLine };
@@ -1240,9 +1234,7 @@ export function Chat(props: ChatScreenProps) {
     hint: !ready
       ? t("input.hint.initializing")
       : session === null
-        ? offline
-          ? t("host.offlineState")
-          : t("chat.noSession")
+        ? t("chat.noSession")
         : working
           ? t("input.hint.working")
           : session?.output_paused === true && !handing_off
@@ -1285,16 +1277,54 @@ export function Chat(props: ChatScreenProps) {
     inputWidth,
   );
   const bodyLines = inputLayout.lines;
-  const inputWin = inputWindow(bodyLines.length, inputLayout.cursorRow);
-  const shownLines = bodyLines.slice(inputWin.from, inputWin.to);
-
-  const cursorRowIndex = inputLayout.cursorRow - inputWin.from;
-  const cursorRowChars = graphemes(shownLines[cursorRowIndex] ?? "");
+  const cursorRowChars = graphemes(bodyLines[inputLayout.cursorRow] ?? "");
   const cursorColInRow = Math.min(inputLayout.cursorCol, cursorRowChars.length);
-  const cursorBefore = cursorRowChars.slice(0, cursorColInRow).join("");
-  const cursorAt = cursorRowChars[cursorColInRow] ?? " ";
-  const cursorAfter = cursorRowChars.slice(cursorColInRow + 1).join("");
-  const cursorKey = `${cursorRowIndex}\u0000${cursorBefore}\u0000${cursorAt}\u0000${cursorAfter}`;
+  const cursorAtEnd = cursorColInRow >= cursorRowChars.length;
+  // 光标在行尾且这行已满：光标块放不下，单占一行（不挤掉行首的字）
+  const cursorOwnRow =
+    !isPlaceholder &&
+    cursorAtEnd &&
+    displayWidth(bodyLines[inputLayout.cursorRow] ?? "") >= inputWidth;
+  interface InputRowView {
+    readonly text: string;
+    readonly cursor: boolean;
+    readonly before?: string;
+    readonly at?: string;
+    readonly after?: string;
+  }
+  const inputRows: InputRowView[] = bodyLines.map((line, index) => {
+    if (isPlaceholder || index !== inputLayout.cursorRow || cursorOwnRow) {
+      return { text: line, cursor: false };
+    }
+    return {
+      text: line,
+      cursor: true,
+      before: cursorRowChars.slice(0, cursorColInRow).join(""),
+      at: cursorRowChars[cursorColInRow] ?? " ",
+      after: cursorRowChars.slice(cursorColInRow + 1).join(""),
+    };
+  });
+  let cursorRowIndex = isPlaceholder
+    ? inputLayout.cursorRow
+    : inputRows.findIndex((row) => row.cursor);
+  if (cursorOwnRow) {
+    inputRows.splice(inputLayout.cursorRow + 1, 0, {
+      text: "",
+      cursor: true,
+      before: "",
+      at: " ",
+      after: "",
+    });
+    cursorRowIndex = inputLayout.cursorRow + 1;
+  }
+  const inputWin = inputWindow(inputRows.length, cursorRowIndex);
+  const shownRows = inputRows.slice(inputWin.from, inputWin.to);
+  const shownCursorIndex = cursorRowIndex - inputWin.from;
+  const cursorRow = inputRows[cursorRowIndex];
+  const cursorBefore = cursorRow?.before ?? "";
+  const cursorAt = cursorRow?.at ?? " ";
+  const cursorAfter = cursorRow?.after ?? "";
+  const cursorKey = `${shownCursorIndex}\u0000${cursorBefore}\u0000${cursorAt}\u0000${cursorAfter}`;
   const onCursorMeasure = (position: CursorPosition) => {
     setImePosition((prev) =>
       prev && prev.position.x === position.x && prev.position.y === position.y
@@ -1390,16 +1420,16 @@ export function Chat(props: ChatScreenProps) {
                   paddingBottom={1}
                   backgroundColor={theme.surface}
                 >
-                  {shownLines.map((line, i) => {
+                  {shownRows.map((row, i) => {
                     if (isPlaceholder) {
                       const placeholderRow = (
                         <Text dimColor={overlayOpen}>
                           <Text color={theme.dim} dimColor={overlayOpen}>
-                            {clipCells(line, inputWidth)}
+                            {clipCells(row.text, inputWidth)}
                           </Text>
                         </Text>
                       );
-                      return i === cursorRowIndex ? (
+                      return i === shownCursorIndex ? (
                         <CursorAnchor key={i} onMeasure={onCursorMeasure}>
                           {placeholderRow}
                         </CursorAnchor>
@@ -1409,23 +1439,22 @@ export function Chat(props: ChatScreenProps) {
                         </Box>
                       );
                     }
-                    if (i === cursorRowIndex) {
+                    if (i === shownCursorIndex) {
                       return (
                         <CursorInputRow
                           key={i}
                           tone={promptTone}
                           dim={overlayOpen}
-                          width={inputWidth}
-                          before={cursorBefore}
-                          at={cursorAt}
-                          after={cursorAfter}
+                          before={row.before ?? ""}
+                          at={row.at ?? " "}
+                          after={row.after ?? ""}
                           onMeasure={onCursorMeasure}
                         />
                       );
                     }
                     return (
                       <Text key={i} color={theme.assistant} dimColor={overlayOpen}>
-                        {clipCells(line, inputWidth)}
+                        {clipCells(row.text, inputWidth)}
                       </Text>
                     );
                   })}

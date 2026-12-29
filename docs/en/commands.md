@@ -1,6 +1,6 @@
 # Commands
 
-Enter `/` to open the candidate menu and `/help` to list all commands (grouped into session, run control, configuration and models, and other, each with its usage); `/help <command>` shows the usage, description and attributes of one command. Commands are handled by the client: the host provides only a method table and does not recognize command names such as `/back` or `/pin`. `/mcp`, `/handoff` and `/migrate` appear in the command list only when the host provides the corresponding capability (`mcp` / `handoff`); commands that manage the host, such as `/upgrade` and `/shutdown`, are always there, even when the host is unreachable, on another version, or missing fields.
+Enter `/` to open the candidate menu and `/help` to list all commands (grouped into session, run control, configuration and models, and other, each with its usage); `/help <command>` shows the usage, description and attributes of one command. Commands are handled by the client: the host provides only a method table and does not recognize command names such as `/revert` or `/pin`. `/mcp` and `/handoff` appear in the command list only when the host provides the corresponding capability (`mcp` / `handoff`); commands that manage the host, such as `/upgrade` and `/shutdown`, do not depend on the host module list and are always there.
 
 ## Common tasks
 
@@ -8,12 +8,13 @@ Enter `/` to open the candidate menu and `/help` to list all commands (grouped i
 /model glm-5.3            # switch the model (this session only)
 /think high               # raise the thinking effort (this session only)
 /low check the edge cases once more   # queue at low priority: taken after the current answer finishes
-/back                     # take back the last message, edit and resend
+/revert                   # take back the last message, edit and resend
 ```
 
 ```text
-/sessions                 # switch to another session (sub-sessions are listed too)
-/ws                       # switch or create a workspace
+/sessions                 # switch to another running main session
+/sessions ms              # include sub-sessions
+/load s                   # open a stopped sub-session
 /rename refactoring plan  # rename the current session
 /kill                     # terminate the Agent, keeping the session and its history
 ```
@@ -23,23 +24,24 @@ Enter `/` to open the candidate menu and `/help` to list all commands (grouped i
 | Command | Effect |
 |---|---|
 | `/new` | Create a new session |
-| `/load` | Open a saved session; `a` spans workspaces |
-| `/sessions` (`/ps`) | List sessions and switch between them; `a` spans workspaces |
-| `/ws` | Workspaces: list, switch, create and delete |
+| `/load` | Open a session that is not running (main sessions by default; `s` sub-sessions, `ms` both; `a` spans workspaces) |
+| `/sessions` (`/ps`) | List running sessions and switch between them (main sessions by default; `s` sub-sessions, `ms` both; `a` spans workspaces) |
 | `/pin` | Pin or unpin the current session |
-| `/rename <name>` (`/save`) | Rename the current session |
+| `/rename <name>` | Rename the current session |
 | `/title` | Have the model give the session a new name |
-| `/back` (`/revert`) | Take back the last message so it can be edited and sent again |
+| `/revert` | Take back the last message so it can be edited and sent again |
 | `/kill` | Terminate the current session's Agent while keeping its history |
-| `/delete-history` | Delete history sessions created more than the given number of days ago, together with their records, messages and assets |
+| `/delete-history` | Delete history sessions without activity for more than the given number of days, together with their records, messages and assets |
 | `/gc` | Reclaim idle leaf child sessions now (only stops agents in memory; records and history stay) |
 | `/delete` | Delete the current session, including its messages and assets |
 
-`/new`, `/load`, `/sessions` and `/ws` do not interrupt a running session: switching views does not interrupt the original session, which continues to run in the background.
+`/new`, `/load` and `/sessions` do not interrupt a running session: switching views does not interrupt the original session, which continues to run in the background.
+
+`/sessions` lists only running sessions and `/load` only sessions that are not running; both look at the current workspace's main sessions by default. Flags are letters: `m` main sessions, `s` sub-sessions, `ms` both, and adding `a` spans workspaces (for example `/ps msa`, `/load s`).
 
 `/kill` and `/delete` differ in whether data is retained: `/kill` only terminates the Agent, keeping both the history and the session record available after the next wake; `/delete` removes the session record, messages and assets, and cannot be undone.
 
-`/delete-history [days] [s|m|sm]` deletes sessions in bulk by creation time; this cannot be undone, and it lists how many sessions match and asks for confirmation first. Days default to 3 and the flag defaults to `s`: `s` deletes child sessions only, `m` main sessions only, and `ms` or `sm` both (separate tokens like `s m` work too). For example, `/delete-history 7` deletes child sessions older than seven days and `/delete-history 3 m` deletes main sessions older than three days.
+`/delete-history [days] [s|m|sm]` deletes sessions inactive for more than the given number of days, judged by last activity time; sessions that are still running are left alone. This cannot be undone, and it lists how many sessions match and asks for confirmation first. Days default to 3 and the flag defaults to `s`: `s` deletes child sessions only, `m` main sessions only, and `ms` or `sm` both (separate tokens like `s m` work too). For example, `/delete-history 7` deletes child sessions inactive for more than seven days and `/delete-history 3 m` deletes main sessions inactive for more than three days.
 
 `/gc` reclaims right away every non-root leaf child session that is idle, unattended and not handing off, regardless of the idle limit and of the host setting `child_reclaim_minutes` (that setting governs automatic reclaim every minute; `0` disables automatic reclaim). Root sessions are not touched, and session records, messages and history are kept so the sessions can be woken again.
 
@@ -53,20 +55,19 @@ Enter `/` to open the candidate menu and `/help` to list all commands (grouped i
 | `/free` | Clear the inbox (messages not yet sent) |
 | `/low <text>` | Send the text at **low priority**: it is taken only after the current answer finishes, behind normal messages |
 | `/brief` | Toggle the **brief / detailed** display modes (written to the host setting `view_mode`, retained across restarts): brief mode collapses thinking and tool calls into single echo lines and leaves one summary line when the round ends |
-| `/handoff` | Write the handoff document only, without switching context |
-| `/migrate` | Write the handoff document and switch to a new context |
+| `/handoff` | Generate the handoff document: `doc` writes it only, `swap` switches to a new context afterwards |
 
 `/clear` and `/free` serve different purposes: the former clears the display, while the latter clears messages that have not yet been sent.
 
-`/handoff` and `/migrate` correspond to two handoff methods: the former only exports the document and does not switch context; the latter switches context after writing the document and saves the original context separately as an archived session.
+`/handoff [self|summary] [doc|swap]` takes two optional parts, and whichever is missing is asked for with a picker: `self` continues writing the handoff document in this session, `summary` writes it in a separate call; `doc` produces the document only and keeps the context, `swap` switches to a new context after writing it and keeps the original context as an archived session.
 
 ## Configuration and models
 
 | Command | Effect |
 |---|---|
 | `/config` | Open the configuration centre: endpoints, models and agent definitions |
-| `/model` | Switch the model (this session by default; `-a` agent definition; `-g` global; `-r` same-model sessions) |
-| `/think` (`/effort`) | Switch thinking effort |
+| `/model` | Switch the model (this session by default; `a` agent definition; `g` global; `r` same-model sessions) |
+| `/think` | Switch thinking effort |
 | `/auto-handoff [off\|on\|smart]` | Set the automatic handoff switch of this session |
 | `/agent` | Set the default agent definition (affects new sessions only) |
 | `/key` | Set an endpoint's API key |
@@ -80,13 +81,13 @@ Enter `/` to open the candidate menu and `/help` to list all commands (grouped i
 | Form | Scope | Written to | Effect |
 |---|---|---|---|
 | `/model`, `/model <model id>` | This session | The session record's `model_id` | This session only |
-| `/model -a [model id]` (`--agent`) | Agent definition | The agent definition's `model_id` | All future sessions of that Agent |
-| `/model -g [model id]` (`--global`) | Global | `default_model` in `settings.json` (settings-domain field) | The fallback for Agents with no bound model |
-| `/model -r [model id]` (`--replace`) | Same-model sessions | Each session record's `model_id` | Every session on the host whose current model equals this session's (running sessions are skipped and reported) |
+| `/model a [model id]` | Agent definition | The agent definition's `model_id` | All future sessions of that Agent |
+| `/model g [model id]` | Global | `default_model` in `settings.json` (settings-domain field) | The fallback for Agents with no bound model |
+| `/model r [model id]` | Same-model sessions | Each session record's `model_id` | Every session on the host whose current model equals this session's (running sessions are skipped and reported) |
 
-Without a model id the command opens a picker (choose an endpoint, then a model under it); with a model id it switches directly. A session resolves and records its model when it is created, so changing the agent definition or the global default affects only sessions created afterwards; to move several existing sessions to the same model, use `/model -r` (rewrites every session on the current session's model) or run `/model` in each session.
+Without a model id the command opens a picker (choose an endpoint, then a model under it); with a model id it switches directly. A session resolves and records its model when it is created, so changing the agent definition or the global default affects only sessions created afterwards; to move several existing sessions to the same model, use `/model r` (rewrites every session on the current session's model) or run `/model` in each session.
 
-`/think` changes the level for this session by default (written to the session record's `reasoning_level`; choosing "follow model default" clears that field, after which the agent definition's level and then the model's default apply); with `-a` / `--agent` it changes `model_params.reasoning_level` on the agent definition instead, for example `/think -a high`. When resolving request parameters, the host takes the session's `reasoning_level` first, then the agent definition's `model_params.reasoning_level`, then the model's `default_params.reasoning_level`; see "Context and models" in the host documentation for the exact rules.
+`/think` changes the level for this session by default (written to the session record's `reasoning_level`; choosing "follow model default" clears that field, after which the agent definition's level and then the model's default apply); with `a` it changes `model_params.reasoning_level` on the agent definition instead, for example `/think a high`. When resolving request parameters, the host takes the session's `reasoning_level` first, then the agent definition's `model_params.reasoning_level`, then the model's `default_params.reasoning_level`; see "Context and models" in the host documentation for the exact rules.
 
 The available levels are the `reasoning_levels` field of the currently effective model intersected with the kernel list (`off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`): whichever levels the intersection lists are the levels you can choose. If it contains no `off`, there is no off level to choose.
 
@@ -101,7 +102,6 @@ The `/agent` command and the "agent definition" scope of `/model` serve differen
 | `/version` | Show the versions of the CLI, the host, and the host-side SDK and Core |
 | `/error` | Show the step, original message and category of the most recent failure |
 | `/help [command]` | Show help: all commands, or the usage and description of one command |
-| `/form` | Debugging: display every type of form field |
 | `/editor` | Compose a long message in an external editor |
 | `/shutdown` | Shut the host down and return to the connect screen |
 | `/exit` (`/quit`) | Exit the program without shutting the host down |
@@ -112,13 +112,13 @@ After adding files to a capability directory or modifying `mcp.json`, run `/relo
 
 `/version` prints the CLI, host, and host-side SDK and Core versions on one line. The last three come from the host's handshake reply (`versions` of `host.initialize`) and represent the **versions actually running on that machine**; a remote host may run packages different from those built into the client. When they cannot be obtained from the host, they are displayed as `unknown` rather than being replaced by the client's built-in versions.
 
-`/editor` opens an external editor on a temporary file (taken from `$EDITOR`, then `$VISUAL`; when neither is set, `notepad` on Windows and `vi` on other platforms). After you save and quit, the file's content is placed into the input box. `/form` shows every type of form field, for checking rendering and key bindings only.
+`/editor` opens an external editor on a temporary file (taken from `$EDITOR`, then `$VISUAL`; when neither is set, `notepad` on Windows and `vi` on other platforms). After you save and quit, the file's content is placed into the input box.
 
 ## Command attributes
 
 Each command in the command tables carries the following attributes, which control its behaviour:
 
-- **Needs idle** (`/model`, `/think`, `/back`, `/handoff`, `/migrate`): while the session is running, the command is refused directly and reported as "unavailable while busy". These commands modify settings that the session is currently using; changing them mid-run causes tool-call formats to become inconsistent or is rejected by the host immediately
-- **Blocks input** (`/title`, `/handoff`, `/migrate`): during execution the host needs to call a model, which may take tens of seconds. The input box is locked for this period; otherwise any further input would be written silently into a hidden buffer, with no interface feedback
+- **Needs idle** (`/model`, `/think`, `/revert`, `/handoff`): while the session is running, the command is refused directly and reported as "unavailable while busy". These commands modify settings that the session is currently using; changing them mid-run causes tool-call formats to become inconsistent or is rejected by the host immediately
+- **Blocks input** (`/title`, `/handoff`): during execution the host needs to call a model, which may take tens of seconds. The input box is locked for this period; otherwise any further input would be written silently into a hidden buffer, with no interface feedback
 
 Both attributes belong to the commands themselves rather than to a host-side whitelist.
