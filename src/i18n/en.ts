@@ -408,8 +408,6 @@ export const en: Record<string, string> = {
   "msg.imageSizeUnknown": "Size: unknown",
   "msg.imageName": "File name: {name}",
   "msg.imageSizeUnknownValue": "unknown size",
-  "msg.file": "[File: {name}]",
-  "msg.inlineFile": "inline file",
   "msg.userHeader": "You",
   "msg.aiHeader": "AI",
   "msg.pendingReply": "Replying…",

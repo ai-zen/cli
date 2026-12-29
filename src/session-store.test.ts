@@ -276,8 +276,8 @@ describe("ChatSession.send：投一句话", () => {
     const push = host.calls.filter((call) => call.procedure === "session.push").at(-1);
     expect((push?.params as { content: unknown }).content).toEqual([
       { type: "text", text: "看这两张" },
-      { type: "image", asset_id: "a-1" },
-      { type: "image", asset_id: "a-2" },
+      { type: "asset", asset_id: "a-1" },
+      { type: "asset", asset_id: "a-2" },
     ]);
     expect(host.procedures()).not.toContain("asset.upload");
     chat.dispose();
@@ -337,7 +337,7 @@ describe("ChatSession.waitForReply：等这一句有了下文", () => {
 });
 
 describe("ChatSession.inbox：排队区那一条的预览", () => {
-  it("长正文截到 120 字加省略号；段数组里图写 `[图片]`、别的写 `[文件]`；来源缺的是用户本人", async () => {
+  it("长正文截到 120 字加省略号；段数组里图片素材写 `[图片]`、别的写 `[文件]`；来源缺的是用户本人", async () => {
     const host = fakeHost();
     const chat = await open(host);
     const long = "字".repeat(200);
@@ -352,8 +352,8 @@ describe("ChatSession.inbox：排队区那一条的预览", () => {
           priority: "low",
           content: [
             { type: "text", text: "看这个" },
-            { type: "image", asset_id: "a-1" },
-            { type: "file", file_id: "f-1" },
+            { type: "asset", asset_id: "a-1", mime_type: "image/png" },
+            { type: "asset", asset_id: "a-2", mime_type: "application/pdf" },
           ],
         },
       ],
@@ -376,9 +376,9 @@ describe("ChatSession：动作各自落到哪一条过程上", () => {
           ? {
               content: [
                 { type: "text", text: "看这两张" },
-                { type: "image", asset_id: "a-1" },
-                { type: "image", asset_id: "a-2" },
-                { type: "image", asset_id: "a-1" },
+                { type: "asset", asset_id: "a-1" },
+                { type: "asset", asset_id: "a-2" },
+                { type: "asset", asset_id: "a-1" },
               ],
               removed: 3,
             }

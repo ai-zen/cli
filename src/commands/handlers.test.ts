@@ -943,8 +943,8 @@ describe("/revert：按消息 id 撤回，内容回填输入框", () => {
             role: AgentNS.Role.User,
             content: [
               { type: "text", text: "看这两张" },
-              { type: "image", asset_id: "a-1" },
-              { type: "image", asset_id: "a-2" },
+              { type: "asset", asset_id: "a-1" },
+              { type: "asset", asset_id: "a-2" },
             ],
           },
         ],
@@ -954,8 +954,8 @@ describe("/revert：按消息 id 撤回，内容回填输入框", () => {
     session.rewind = vi.fn(async () => ({
       content: [
         { type: "text", text: "看这两张" },
-        { type: "image", asset_id: "a-1" },
-        { type: "image", asset_id: "a-2" },
+        { type: "asset", asset_id: "a-1" },
+        { type: "asset", asset_id: "a-2" },
       ] as AgentNS.MessageContent,
       removed: 1,
       asset_ids: ["a-1", "a-2"] as readonly string[],

@@ -1274,7 +1274,7 @@ describe("粘贴：Ctrl+V 图片优先、无图回退文本", () => {
     expect(rig.lastParams("session.push")).toMatchObject({
       content: [
         { type: "text", text: "看图" },
-        { type: "image", asset_id: "a-new" },
+        { type: "asset", asset_id: "a-new" },
       ],
     });
     unmount();
@@ -1300,7 +1300,7 @@ describe("粘贴：Ctrl+V 图片优先、无图回退文本", () => {
         role: AgentNS.Role.User,
         content: [
           { type: "text", text: "看这张" },
-          { type: "image", asset_id: "a-new" },
+          { type: "asset", asset_id: "a-new" },
         ],
       },
     });
@@ -1317,7 +1317,7 @@ describe("粘贴：Ctrl+V 图片优先、无图回退文本", () => {
     expect(rig.lastParams("session.push")).toMatchObject({
       content: [
         { type: "text", text: "看这张" },
-        { type: "image", asset_id: "a-new" },
+        { type: "asset", asset_id: "a-new" },
       ],
     });
     unmount();
@@ -1375,8 +1375,8 @@ describe("撤回回填带图的那条", () => {
     expect(rig.lastParams("session.push")).toMatchObject({
       content: [
         { type: "text", text: "看这两张" },
-        { type: "image", asset_id: "a-1" },
-        { type: "image", asset_id: "a-2" },
+        { type: "asset", asset_id: "a-1" },
+        { type: "asset", asset_id: "a-2" },
       ],
     });
     unmount();
@@ -1404,8 +1404,8 @@ describe("撤回回填带图的那条", () => {
         role: AgentNS.Role.User,
         content: [
           { type: "text", text: "看这两张" },
-          { type: "image", asset_id: "a-1" },
-          { type: "image", asset_id: "a-2" },
+          { type: "asset", asset_id: "a-1" },
+          { type: "asset", asset_id: "a-2" },
         ],
       },
     });
@@ -1421,8 +1421,8 @@ describe("撤回回填带图的那条", () => {
     expect(rig.lastParams("session.push")).toMatchObject({
       content: [
         { type: "text", text: "看这两张" },
-        { type: "image", asset_id: "a-1" },
-        { type: "image", asset_id: "a-2" },
+        { type: "asset", asset_id: "a-1" },
+        { type: "asset", asset_id: "a-2" },
       ],
     });
     unmount();
@@ -1806,7 +1806,7 @@ describe("图片：占位说事实，Ctrl+O 用本机默认程序打开", () => 
     role: AgentNS.Role.User,
     content: [
       { type: "text" as const, text: "看这张" },
-      { type: "image" as const, asset_id: "a-1", ...extra },
+      { type: "asset" as const, asset_id: "a-1", ...extra },
     ],
   });
 
@@ -1823,7 +1823,7 @@ describe("图片：占位说事实，Ctrl+O 用本机默认程序打开", () => 
       message: {
         id: "u-img-2",
         role: AgentNS.Role.User,
-        content: [{ type: "image" as const, asset_id: "a-2" }],
+        content: [{ type: "asset" as const, asset_id: "a-2" }],
       } as AgentNS.Message,
     });
     await waitFor(() => (lastFrame() ?? "").includes("尺寸：800 × 600"));

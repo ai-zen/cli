@@ -7,7 +7,7 @@ const user = (content: unknown) =>
 const assistant = (content: unknown) =>
   ({ role: AgentNS.Role.Assistant, content }) as unknown as AgentNS.Message;
 
-const uploadedImage = (asset_id: string) => ({ type: "image" as const, asset_id });
+const uploadedImage = (asset_id: string) => ({ type: "asset" as const, asset_id });
 
 describe("userDrafts（↑ 历史 = messages 里的用户消息）", () => {
   it("只取用户消息，且保持发送顺序（最后一条最新）", () => {

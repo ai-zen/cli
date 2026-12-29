@@ -1193,7 +1193,7 @@ export function Chat(props: ChatScreenProps) {
             images.length > 0
               ? [
                   { type: "text" as const, text: pendingUser!.text },
-                  ...images.map(() => ({ type: "image" as const, asset_id: "" })),
+                  ...images.map(() => ({ type: "asset" as const, asset_id: "" })),
                 ]
               : pendingUser!.text,
         },

@@ -18,7 +18,7 @@ export type ImageSection = {
 
 function imageFactsOf(section: ImageSection): ImageFacts {
   const facts: ImageFacts = {};
-  const asset_id = section.type === "image" ? section.asset_id : undefined;
+  const asset_id = section.type === "asset" ? section.asset_id : undefined;
   if (typeof asset_id === "string" && asset_id.length > 0) facts.asset_id = asset_id;
   const width = section.width;
   const height = section.height;
@@ -58,7 +58,7 @@ export function openableImages(messages: readonly AgentNS.Message[]): OpenableIm
     if (content == null || typeof content === "string") return;
     let imageIndex = 0;
     for (const section of content) {
-      if (section.type !== "image") continue;
+      if (section.type !== "asset") continue;
       const facts = imageFactsOf(section as ImageSection);
       if (facts.asset_id !== undefined) {
         out.push({ messageIndex, imageIndex, asset_id: facts.asset_id, facts });

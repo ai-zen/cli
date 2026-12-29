@@ -1131,20 +1131,16 @@ describe("messageToLines（直接按 messages 渲染）", () => {
     expect(cachedMessageToLines(message, 80).some((l) => l.struck)).toBe(true);
   });
 
-  it("内容数组中的图片 / 文件以占位文本呈现", () => {
+  it("内容数组中的图片以占位文本呈现", () => {
     const lines = messageToLines(
       msg({
         role: AgentNS.Role.User,
-        content: [
-          { type: "image", asset_id: "a-1" },
-          { type: "file", file_id: "file-abc" },
-        ],
+        content: [{ type: "asset", asset_id: "a-1" }],
       } as unknown as Partial<AgentNS.Message> & { role: AgentNS.Role }),
       80,
     );
     const texts = lines.map((line) => line.text).join("\n");
     expect(texts).toContain("素材位于宿主");
-    expect(texts).toContain("[文件：file-abc]");
   });
 
   it("图片占位在转录里是真的几行：第几张 / 尺寸 / 文件名各一行", () => {
@@ -1153,7 +1149,7 @@ describe("messageToLines（直接按 messages 渲染）", () => {
         role: AgentNS.Role.User,
         content: [
           { type: "text", text: "看这张" },
-          { type: "image", asset_id: "a-1", width: 4, height: 5 },
+          { type: "asset", asset_id: "a-1", width: 4, height: 5 },
         ],
       } as unknown as Partial<AgentNS.Message> & { role: AgentNS.Role }),
       80,

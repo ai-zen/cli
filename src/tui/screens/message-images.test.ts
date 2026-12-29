@@ -16,7 +16,7 @@ afterEach(() => {
 });
 
 const assetPart = (asset_id: string, extra: Record<string, unknown> = {}) => ({
-  type: "image" as const,
+  type: "asset" as const,
   asset_id,
   ...extra,
 });

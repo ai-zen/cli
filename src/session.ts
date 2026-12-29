@@ -833,7 +833,9 @@ function inboxItemOf(entry: SessionMirrorSnapshot["inbox"][number]): InboxItem {
       : content
           .map((section) => {
             if (section.type === "text") return section.text;
-            return section.type === "image" ? "[图片]" : "[文件]";
+            return section.mime_type !== undefined && !section.mime_type.startsWith("image/")
+              ? "[文件]"
+              : "[图片]";
           })
           .join(" ");
   const collapsed = text.replace(/\s+/g, " ").trim();
@@ -867,7 +869,7 @@ function withAssets(
         ? []
         : [{ type: "text", text: content }]
       : [...content];
-  for (const asset_id of asset_ids) sections.push({ type: "image", asset_id });
+  for (const asset_id of asset_ids) sections.push({ type: "asset", asset_id });
   return sections;
 }
 

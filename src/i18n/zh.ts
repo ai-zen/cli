@@ -368,8 +368,6 @@ export const zh: Record<string, string> = {
   "msg.imageSizeUnknown": "尺寸：未知",
   "msg.imageName": "文件名：{name}",
   "msg.imageSizeUnknownValue": "未知",
-  "msg.file": "[文件：{name}]",
-  "msg.inlineFile": "内联文件",
   "msg.userHeader": "你",
   "msg.aiHeader": "AI",
   "msg.pendingReply": "正在回复…",

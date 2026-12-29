@@ -50,17 +50,11 @@ export function messageText(content: AgentNS.MessageContent | undefined): string
       afterImage = false;
       continue;
     }
-    if (part.type === "image") {
+    if (part.type === "asset") {
       imageIndex += 1;
       const block = imagePlaceholderLines(part as ImageSection, imageIndex).join("\n");
       out += out.length === 0 ? block : `\n${block}`;
       afterImage = true;
-      continue;
-    }
-    if (part.type === "file") {
-      const file = part as { file_id?: string; filename?: string };
-      out += t("msg.file", { name: file.file_id ?? file.filename ?? t("msg.inlineFile") });
-      afterImage = false;
     }
   }
   return out;

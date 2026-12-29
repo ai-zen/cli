@@ -531,9 +531,9 @@ describe("会话动作层", () => {
       expect(Array.isArray(sections)).toBe(true);
       const list = Array.isArray(sections) ? sections : [];
       expect(list[0]).toMatchObject({ type: "text", text: "看看这张" });
-      const image = list.find((section) => section.type === "image");
-      expect(image).toMatchObject({ type: "image" });
-      const asset_id = image !== undefined && image.type === "image" ? image.asset_id : "";
+      const image = list.find((section) => section.type === "asset");
+      expect(image).toMatchObject({ type: "asset" });
+      const asset_id = image !== undefined && image.type === "asset" ? image.asset_id : "";
       expect(asset_id).not.toBe("");
       const got = await host.client.asset.get.query({ asset_id });
       expect(got.mime).toBe("image/png");

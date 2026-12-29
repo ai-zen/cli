@@ -18,7 +18,7 @@ function toDraft(message: AgentNS.Message): HistoryEntry {
       texts.push(part.text);
       continue;
     }
-    if (part.type === "image" && part.asset_id.length > 0) asset_ids.push(part.asset_id);
+    if (part.type === "asset" && part.asset_id.length > 0) asset_ids.push(part.asset_id);
   }
   return { text: stripCwdNote(texts.join("")), asset_ids };
 }
