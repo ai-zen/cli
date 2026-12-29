@@ -345,7 +345,7 @@ export const zh: Record<string, string> = {
   "cmd.handoff.cancelled": "已取消交接",
   "cmd.handoff.started": "已开始交接 · 完成后该会话将切换到新上下文 · 原会话另存为存档会话",
   "cmd.unknown": "未知命令：{cmd}（输入 /help 查看可用命令）",
-  "cmd.needsSession": "当前没有会话，/{name} 用不了：先用 /new 新建一个，或 /load 打开一个",
+  "cmd.needsSession": "当前没有会话，/{name} 用不了：请使用 /new 新建或使用 /load 打开会话",
 
   "chat.configReadFailed": "无法读取配置：{error}",
   "chat.modelNoEndpoint": "模型 {id} 没有可用端点",
@@ -355,7 +355,7 @@ export const zh: Record<string, string> = {
   "chat.sessionCountFailed": "无法统计各助手的会话数：{error}（删除确认里不显示各助手的会话数）",
   "chat.bootFailed": "✖ 无法启动会话：{error}",
   "chat.sessionRemoved": "本会话已被删除",
-  "chat.noSession": "当前没有会话：先用 /new 新建一个，或 /load 打开一个",
+  "chat.noSession": "当前没有会话：请使用 /new 新建或使用 /load 打开会话",
   "welcome.tagline": "终端 AI 协作台",
   "msg.imageAssetHeader": "[图片 {n}] 素材位于宿主，终端不展开（Ctrl+O 打开）",
   "msg.imageSize": "尺寸：{width} × {height}",

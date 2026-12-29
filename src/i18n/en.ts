@@ -382,7 +382,7 @@ export const en: Record<string, string> = {
     "Handoff started · this session will switch to a new context when finished · the original session is kept as an archived session",
   "cmd.unknown": "Unknown command: {cmd} (type /help to see them all)",
   "cmd.needsSession":
-    "No session is open, so /{name} is unavailable: use /new to start one or /load to open one",
+    "No session is open, so /{name} is unavailable: use /new to create a session or /load to open a session",
 
   "chat.configReadFailed": "Could not read the config: {error}",
   "chat.modelNoEndpoint": "Model {id} has no usable endpoint",
@@ -393,7 +393,7 @@ export const en: Record<string, string> = {
     "Could not count the sessions of each agent: {error} (the delete confirmation will not show per-agent session counts)",
   "chat.bootFailed": "✖ Cannot start the session: {error}",
   "chat.sessionRemoved": "This session has been deleted",
-  "chat.noSession": "No session is open: use /new to start one or /load to open one",
+  "chat.noSession": "No session is open: use /new to create a session or /load to open a session",
   "welcome.tagline": "AI collaboration in your terminal",
   "msg.imageAssetHeader":
     "[image {n}] The asset is stored on the host and is not expanded in the terminal (Ctrl+O to open)",
