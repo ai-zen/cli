@@ -43,6 +43,45 @@ interface InputLayout {
   cursorCol: number;
 }
 
+const HINT_SEPARATOR = " · ";
+
+export function wrapHintLine(prefix: string | null, hint: string, limit: number): string[] {
+  const width = Math.max(1, limit);
+  if (prefix === null) return wrapHintItems(hint, width);
+  const joined = `${prefix}${HINT_SEPARATOR}${hint}`;
+  if (displayWidth(joined) <= width) return [joined];
+  if (displayWidth(hint) <= width) return [prefix, hint];
+  return [prefix, ...wrapHintItems(hint, width)];
+}
+
+function wrapHintItems(hint: string, width: number): string[] {
+  const lines: string[] = [];
+  let line = "";
+  const flush = () => {
+    if (line !== "") lines.push(line);
+    line = "";
+  };
+  for (const item of hint.split(HINT_SEPARATOR)) {
+    const candidate = line === "" ? item : `${line}${HINT_SEPARATOR}${item}`;
+    if (displayWidth(candidate) <= width) {
+      line = candidate;
+      continue;
+    }
+    if (line !== "") {
+      flush();
+      if (displayWidth(item) <= width) {
+        line = item;
+        continue;
+      }
+    }
+    const pieces = wrapText(item, width);
+    lines.push(...pieces.slice(0, -1));
+    line = pieces[pieces.length - 1] ?? "";
+  }
+  flush();
+  return lines.length > 0 ? lines : [""];
+}
+
 export function layoutInput(text: string, cursor: number, width: number): InputLayout {
   const limit = Math.max(1, width);
   const chars = graphemes(text);

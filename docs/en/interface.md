@@ -26,7 +26,7 @@ The hint row of the input area changes with the state:
 | Reviewing history | `↕ browsing history · PgUp/PgDn pages · sending jumps back to the bottom` |
 | With notices present | `Ctrl+X clears this session's notices · Ctrl+G clears all` is appended at the end |
 
-The hint row starts with the current workspace path, followed by the key hints for the state; a path under the home directory is written `~/…`.
+The hint row starts with the current workspace path, followed by the key hints for the state; a path under the home directory is written `~/…`. When the row does not fit, the key hints move to the next line as a whole; only when they still do not fit are they split between hints at `·`.
 
 Phase row values: `Working…`, `Connecting…`, `Awaiting first token…`, `Thinking…`, `Calling tool…`, `Waiting for the tool…`, `Streaming…`, `Handing off…` (tool names are not shown).
 

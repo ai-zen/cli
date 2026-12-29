@@ -44,7 +44,7 @@ of options.
 - A row with the same bar style as the inbox area shows how many async tasks are currently running (`_async_tasks` from the host, e.g. `2 async tasks running`); the row is hidden when none is running.
 - The Settings list shows only each setting's short name and current value; pressing `Enter` opens a secondary screen that shows the description and the choices (a switch included: it is chosen there instead of toggling in the list). The Plugins list is a column-aligned table (plugin, origin, enabled, state) with notes under the row for a pending restart and installation failures.
 - Configuration-centre pages share one title style (plain page names; the `◆` prefix is gone) and one left inset for titles, lists, fields and key hints; the origin of a factory plugin reads `built-in`.
-- The hint row starts with the current workspace path, with a path under the home directory written `~/…`.
+- The hint row starts with the current workspace path, with a path under the home directory written `~/…`; when the row is too narrow the key hints move to the next line as a whole, and only split between single hints when they still do not fit.
 
 ## [1.0.2] - 2026-11-09
 

@@ -349,6 +349,30 @@ describe("就绪与渲染", () => {
     unmount();
   });
 
+  it("窄屏下路径与键位提示分两行：提示整块挪到下一行，不拆到一半", async () => {
+    const rig = makeRig({
+      reply: (procedure) =>
+        procedure === "workspace.list"
+          ? {
+              workspaces: [
+                { id: "ws-1", cwd: join(homedir(), "proj"), name: "proj", created_at: 0 },
+              ],
+            }
+          : undefined,
+    });
+    const { lastFrame, unmount } = mountChat({
+      rig,
+      size: { columns: 60, rows: 20 },
+    });
+    await waitReady(lastFrame);
+    const rows = (lastFrame() ?? "").split("\n");
+    const pathRow = rows.find((row) => row.includes("~/proj"));
+    expect(pathRow).toBeDefined();
+    expect(pathRow).not.toContain("Enter");
+    expect(rows.some((row) => row.includes(t("input.hint.ready")))).toBe(true);
+    unmount();
+  });
+
   it("启动期已经知道开不出来（没有可用助手）：摆成一条提示，输入行照旧在，且不再去开一次会话", async () => {
     const rig = makeRig();
     const { lastFrame, unmount } = mountChat({

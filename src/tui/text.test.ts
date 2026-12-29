@@ -4,6 +4,7 @@ import {
   displayWidth,
   graphemes,
   layoutInput,
+  wrapHintLine,
   wrapText,
   clipWidth,
   clipCells,
@@ -175,6 +176,29 @@ describe("wrapText / displayWidth：纯文本折行（CJK 与换行）", () => {
     expect(displayWidth("中文")).toBe(4);
     expect(wrapText("中文中文中文", 4)).toEqual(["中文", "中文", "中文"]);
     expect(wrapText("a\nb", 10)).toEqual(["a", "b"]);
+  });
+});
+
+describe("wrapHintLine：键位提示优先整块换行", () => {
+  const HINT = "Enter 发送 · Ctrl+J 换行 · / 命令";
+
+  it("放得下就一行，前缀与提示用分隔符接上", () => {
+    expect(wrapHintLine("~/p", HINT, 80)).toEqual([`~/p · ${HINT}`]);
+  });
+
+  it("整行放不下、提示自己放得下：提示整体挪到下一行，不拆提示", () => {
+    expect(wrapHintLine("~/projects/ai-zen/cli", HINT, 40)).toEqual([
+      "~/projects/ai-zen/cli",
+      HINT,
+    ]);
+  });
+
+  it("没有前缀且提示超宽：按「 · 」分段折，单条不拆", () => {
+    expect(wrapHintLine(null, HINT, 30)).toEqual(["Enter 发送 · Ctrl+J 换行", "/ 命令"]);
+  });
+
+  it("单条自己超宽才按字符折", () => {
+    expect(wrapHintLine(null, "abcdefghij", 4)).toEqual(["abcd", "efgh", "ij"]);
   });
 });
 

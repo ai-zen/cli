@@ -30,7 +30,7 @@ import {
   graphemes,
   layoutInput,
   usableFrameRows,
-  wrapText,
+  wrapHintLine,
 } from "../text.js";
 import type { NoticeView } from "../../types/index.js";
 import { toDefinition } from "../../agents-store.js";
@@ -1259,11 +1259,13 @@ export function Chat(props: ChatScreenProps) {
     ...(phaseBlock === null ? [] : [phaseBlock]),
   ];
   const metaColumns = Math.max(12, cols - 6);
-  const hintTexts = [
-    workspaceCwd === null ? hint : `${tildePath(workspaceCwd)} · ${hint}`,
-    ...(noticeBar.lines.length === 0 ? [] : [t("notice.deleteAllHint")]),
+  const hintWidth = Math.max(8, cols - 6);
+  const hintLines = [
+    ...wrapHintLine(workspaceCwd === null ? null : tildePath(workspaceCwd), hint, hintWidth),
+    ...(noticeBar.lines.length === 0
+      ? []
+      : wrapHintLine(null, t("notice.deleteAllHint"), hintWidth)),
   ];
-  const hintLines = hintTexts.flatMap((text) => wrapText(text, Math.max(8, cols - 6)));
   const hintPadLines = hintLines.length > 0 ? 1 : 0;
 
   const attachmentCount = pastedImages.length + restoredAssetIds.length;
