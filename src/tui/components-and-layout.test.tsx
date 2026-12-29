@@ -884,7 +884,7 @@ describe("messageToLines（直接按 messages 渲染）", () => {
     expect(lines[2].text).toBe("你好");
   });
 
-  it("投递来的 user 消息：标题位置直接写来源标签，不是「你」", () => {
+  it("投递来的 user 消息：标题写「来自 X 自动推送」并跟 AI 同色，不是「你」", () => {
     const pushed = messageToLines(
       msg({
         role: AgentNS.Role.User,
@@ -893,7 +893,8 @@ describe("messageToLines（直接按 messages 渲染）", () => {
       }),
       80,
     );
-    expect(pushed[1].text).toBe("干活的");
+    expect(pushed[1].text).toBe("来自 干活的 自动推送");
+    expect(pushed[1].kind).toBe("ai-header");
 
     const own = messageToLines(
       msg({ role: AgentNS.Role.User, content: "我说的", source: { kind: "user" } }),

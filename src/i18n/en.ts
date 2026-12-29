@@ -412,6 +412,7 @@ export const en: Record<string, string> = {
   "msg.imageSizeUnknownValue": "unknown size",
   "msg.userHeader": "You",
   "msg.aiHeader": "AI",
+  "msg.pushedHeader": "Pushed automatically by {label}",
   "msg.pendingReply": "Replying…",
   "msg.briefThought": "Thought for {seconds}s",
   "msg.briefTools": "Called {tools} tools",
