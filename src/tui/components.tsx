@@ -221,7 +221,6 @@ function statusBlockSegments(block: StatusBlock, hint: string | undefined): Stat
     }
     case "gates": {
       const { status, input_paused, output_paused, alive } = block.facts;
-      if (status === null) return [];
       const badge = status === "pending" ? { text: t("status.queued"), color: theme.warn } : null;
       const segments: StatusSegment[] = badge === null ? [] : [badge];
       const pushGate = (text: string, color: string) => {

@@ -236,6 +236,13 @@ describe("StatusBar", () => {
 
     const dead = plainRows({ blocks: blocksOf({ alive: false }) }, 400).join("\n");
     expect(dead).toContain(t("status.dead"));
+
+    // 流收了场：status 被清空、alive 成 false，这个「已不在跑」不能被整块吞掉
+    const ended = plainRows(
+      { blocks: statusBlocksOf({ ...factsOf(), status: null, alive: false }) },
+      400,
+    ).join("\n");
+    expect(ended).toContain(t("status.dead"));
   });
 
   it("「处理中 / 空闲」不再上状态栏：在干什么由阶段那一格说，闲着就是没有那一格", () => {
@@ -875,6 +882,24 @@ describe("messageToLines（直接按 messages 渲染）", () => {
     expect(lines[0].kind).toBe("gap");
     expect(lines[1].text).toBe("你");
     expect(lines[2].text).toBe("你好");
+  });
+
+  it("投递来的 user 消息：标题位置直接写来源标签，不是「你」", () => {
+    const pushed = messageToLines(
+      msg({
+        role: AgentNS.Role.User,
+        content: "干完了",
+        source: { kind: "agent", label: "干活的" },
+      }),
+      80,
+    );
+    expect(pushed[1].text).toBe("干活的");
+
+    const own = messageToLines(
+      msg({ role: AgentNS.Role.User, content: "我说的", source: { kind: "user" } }),
+      80,
+    );
+    expect(own[1].text).toBe("你");
   });
 
   it("markdown 里的空行也占一行（空串的 `<Text>` 在 ink 里高度是 0 —— 排版把它算进预算了）", () => {

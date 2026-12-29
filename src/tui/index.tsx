@@ -2,7 +2,7 @@ import { render, type Instance } from "ink";
 
 import { preferencesOf, readViewMode } from "../settings.js";
 import type { CliEnv } from "../env.js";
-import { failureText } from "../failure.js";
+import { failureLogText, failureText } from "../failure.js";
 import { initLocale, syncLocaleToHost } from "../i18n/preferences.js";
 import { t } from "../i18n/index.js";
 import { SessionRegistry } from "../sessions-registry.js";
@@ -241,7 +241,9 @@ export async function runTui(options: RunTuiOptions): Promise<number> {
       const host = gate.host;
       closeConnection = () => void host.close();
       const outcome = await runWithHost(host, options, warn);
-      await host.close().catch(() => {});
+      await host.close().catch((error: unknown) => {
+        warn(`关闭宿主连接失败：${failureLogText(error)}`);
+      });
       closeConnection = null;
       if (outcome.kind === "host-lost") continue;
       if (outcome.kind === "host-closed") {
@@ -386,7 +388,9 @@ async function runWithHost(
       if (outcome.kind !== "host-lost") return { kind: "done" };
 
       sessions.disposeAll();
-      await host.close().catch(() => {});
+      await host.close().catch((error: unknown) => {
+        warn(`关闭宿主连接失败：${failureLogText(error)}`);
+      });
       try {
         host = await reconnectLocalHost({ env: options.env, host });
       } catch (error) {

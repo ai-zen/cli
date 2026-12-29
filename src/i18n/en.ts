@@ -398,6 +398,8 @@ export const en: Record<string, string> = {
   "chat.configUpdated": "Config updated: {line}",
   "chat.configUpdatedMulti": "Config updated:\n{lines}",
   "chat.sessionReloadFailed": "Could not apply the new settings: {error}",
+  "chat.sessionCountFailed":
+    "Could not count the sessions of each agent: {error} (the delete confirmation will not show per-agent session counts)",
   "chat.bootFailed": "✖ Cannot start the session: {error}",
   "chat.sessionRemoved": "This session has been deleted",
   "chat.noSession": "No session is open: use /new to start one or /load to open one",

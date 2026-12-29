@@ -13,5 +13,3 @@ export type {
   NoticeView,
   ThinkingState,
 } from "./session.js";
-
-export type NoticeOrigin = "log" | "app";

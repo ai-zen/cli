@@ -13,9 +13,8 @@ import { recentFailures } from "../failure-ledger.js";
 import { readHostStatus, waitForHostReturn, type HostReturn } from "../host-status.js";
 import {
   localHostFacts,
+  pinAndStopLocalHost,
   pinnedLocalHostVersion,
-  pinLocalHostVersion,
-  stopLocalHostProcess,
 } from "../local-host-control.js";
 import { SUPPORTED_LOCALES, getLocale, normalizeLocale, t } from "../i18n/index.js";
 import { persistLocale } from "../i18n/preferences.js";
@@ -890,7 +889,10 @@ const cmdLang: CommandHandler = async ({ push, args, refreshLocale, client, logg
   const { setting } = await client.settings.set.mutate({ key: "language", value: target });
   const value: unknown = setting.value;
   const applied = normalizeLocale(typeof value === "string" ? value : target);
-  if (!applied) return;
+  if (!applied) {
+    push(t("cmd.lang.unknown", { lang: String(value) }), "error");
+    return;
+  }
   await persistLocale(applied, logger);
   refreshLocale();
   push(t("notice.languageChanged"));
@@ -980,8 +982,7 @@ const cmdUpgrade: CommandHandler = async ({
       return;
     }
     // 本机这一台由 cli 替它做：记下下次启动的版本并把它停掉
-    pinLocalHostVersion(target);
-    const stopped = await stopLocalHostProcess();
+    const stopped = await pinAndStopLocalHost(target);
     if (stopped.kind === "failed") {
       push(t("cmd.upgrade.stopFailed", { version: target, error: stopped.why }), "error");
       return;

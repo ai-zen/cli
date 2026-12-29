@@ -76,7 +76,8 @@ export function useWizardHost({
         counts[session.agent_id] = (counts[session.agent_id] ?? 0) + 1;
       }
       return counts;
-    } catch {
+    } catch (error) {
+      notify(t("chat.sessionCountFailed", { error: failureText(error) }), "error");
       return null;
     }
   };

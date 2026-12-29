@@ -8,17 +8,12 @@ import {
   type Notice,
 } from "./notice.js";
 
-const notice = (text: string, tone: "info" | "error" = "info", seq = 1): Notice => ({
-  text,
-  tone,
-  origin: "app",
-  seq,
-});
+const notice = (text: string, tone: "info" | "error" = "info"): Notice => ({ text, tone });
 
 const texts = (lines: Array<{ text: string }>): string[] => lines.map((line) => line.text);
 
 describe("NoticeChannel（通知旁路通道）", () => {
-  it("push 广播**整份队列**（而非单个增量），seq 递增", () => {
+  it("push 广播**整份队列**（而非单个增量）", () => {
     const channel = new NoticeChannel();
     const seen: Array<readonly Notice[]> = [];
     channel.subscribe((queue) => seen.push(queue));
@@ -30,8 +25,6 @@ describe("NoticeChannel（通知旁路通道）", () => {
       ["已保存", "读取出错"],
     ]);
     expect(seen.map((queue) => queue.map((n) => n.tone))).toEqual([["info"], ["info", "error"]]);
-    const last = seen.at(-1)!;
-    expect(last[0]!.seq).toBeLessThan(last[1]!.seq);
   });
 
   it("队列只保留最近 MAX_NOTICE_HISTORY 条（进度流不会无限堆积）", () => {
@@ -66,25 +59,17 @@ describe("NoticeChannel（通知旁路通道）", () => {
     expect(spy).not.toHaveBeenCalled();
   });
 
-  it("发送那一刻调的 clear 把两档都清掉（log 与 app 一条不留）", () => {
+  it("发送那一刻调的 clear 把整条队列清空（不分语气）", () => {
     const channel = new NoticeChannel();
-    channel.push("记不住 last-session.json", "warn", "log");
+    channel.push("记不住 last-session.json", "warn");
     channel.push("宿主说的话", "info");
-    channel.push("又一条日志", "error", "log");
-
-    channel.clear();
-
-    expect(channel.notices).toEqual([]);
-  });
-
-  it("队列里只有 app 档时，clear 也清（不再只认 log 那一档）", () => {
-    const channel = new NoticeChannel();
-    channel.push("宿主说的话");
+    channel.push("又一条", "error");
     const spy = vi.fn();
     channel.subscribe(spy);
 
     channel.clear();
 
+    expect(channel.notices).toEqual([]);
     expect(spy).toHaveBeenCalledWith([]);
   });
 
@@ -98,11 +83,10 @@ describe("NoticeChannel（通知旁路通道）", () => {
     expect(spy).toHaveBeenCalledTimes(1);
   });
 
-  it("缺省 tone 为 info、origin 为 app（业务提示）", () => {
+  it("缺省 tone 为 info", () => {
     const channel = new NoticeChannel();
     channel.push("hi");
     expect(channel.notices[0]!.tone).toBe("info");
-    expect(channel.notices[0]!.origin).toBe("app");
   });
 });
 

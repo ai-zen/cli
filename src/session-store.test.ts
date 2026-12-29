@@ -138,9 +138,10 @@ describe("ChatSession：流上的片进镜像逐格", () => {
 
     host.emit(SESSION, { sessionUpdate: "_handoff", handing_off: true });
     expect(chat.handing_off).toBe(true);
-    expect(typeof chat.handoffSince).toBe("number");
+    expect(chat.snapshot.handing_off).toBe(true);
     host.emit(SESSION, { sessionUpdate: "_handoff", handing_off: false });
-    expect(chat.handoffSince).toBeNull();
+    expect(chat.handing_off).toBe(false);
+    expect(chat.snapshot.handing_off).toBe(false);
     chat.dispose();
   });
 

@@ -1,15 +1,11 @@
-import type { NoticeOrigin, NoticeTone } from "../../types/index.js";
+import type { NoticeTone } from "../../types/index.js";
 import { wrapText } from "../text.js";
 
 export type { NoticeTone };
 
-export type { NoticeOrigin };
-
 export interface Notice {
   text: string;
   tone: NoticeTone;
-  origin: NoticeOrigin;
-  seq: number;
 }
 
 type NoticeListener = (notices: readonly Notice[]) => void;
@@ -24,7 +20,6 @@ export interface NoticeLine {
 }
 
 export class NoticeChannel {
-  private seq = 0;
   private queue: Notice[] = [];
   private readonly listeners = new Set<NoticeListener>();
 
@@ -32,9 +27,9 @@ export class NoticeChannel {
     return [...this.queue];
   }
 
-  push(text: string, tone: NoticeTone = "info", origin: NoticeOrigin = "app"): void {
+  push(text: string, tone: NoticeTone = "info"): void {
     if (!text) return;
-    const notice: Notice = { text, tone, origin, seq: ++this.seq };
+    const notice: Notice = { text, tone };
     this.queue = [...this.queue, notice].slice(-MAX_NOTICE_HISTORY);
     this.broadcast();
   }

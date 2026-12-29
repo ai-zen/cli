@@ -359,6 +359,7 @@ export const zh: Record<string, string> = {
   "chat.configUpdated": "配置已更新：{line}",
   "chat.configUpdatedMulti": "配置已更新：\n{lines}",
   "chat.sessionReloadFailed": "无法应用新配置：{error}",
+  "chat.sessionCountFailed": "无法统计各助手的会话数：{error}（删除确认里不显示各助手的会话数）",
   "chat.bootFailed": "✖ 无法启动会话：{error}",
   "chat.sessionRemoved": "本会话已被删除",
   "chat.noSession": "当前没有会话：先用 /new 新建一个，或 /load 打开一个",

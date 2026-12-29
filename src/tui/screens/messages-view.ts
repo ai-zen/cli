@@ -129,9 +129,12 @@ function renderMessageLines(
   if (message.role === AgentNS.Role.User) {
     const text = stripCwdNote(messageText(message.content));
     if (!text.trim()) return [];
+    const source = message.source;
+    const header =
+      source === undefined || source.kind === "user" ? t("msg.userHeader") : source.label;
     return [
       { key: `${key}-gap`, kind: "gap", text: " " },
-      { key: `${key}-h`, kind: "user-header", text: t("msg.userHeader") },
+      { key: `${key}-h`, kind: "user-header", text: clipCells(header, width) },
       ...contentLines("user-text", `${key}-u`, text, width),
     ];
   }

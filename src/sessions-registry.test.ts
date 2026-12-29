@@ -157,17 +157,16 @@ describe("SessionRegistry：切走的那一段继续跑", () => {
     registry.disposeAll();
   });
 
-  it("`/new` 的那一段：用当前这一段那个项目开，旧那一段一个字节都不动", async () => {
+  it("`/new` 的那一段：开在当前这一段那个项目里，旧那一段一个字节都不动", async () => {
     const host = hostOf();
     const registry = new SessionRegistry(host.handles, warn);
     const first = await registry.enter({ session_id: "sess-1" }, screen().sink);
-    registry.selectWorkspace("ws-other");
 
     const newId = await registry.newSegment();
 
     expect(newId).toBe("sess-new");
     const created = host.calls.filter((call) => call.procedure === "session.create").at(-1);
-    expect(created?.params).toEqual({ workspace_id: "ws-other" });
+    expect(created?.params).toEqual({ workspace_id: WORKSPACE });
     expect(host.streams()).toContain("sess-new");
     expect(
       registry

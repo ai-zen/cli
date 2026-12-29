@@ -42,7 +42,6 @@ export class SessionRegistry {
   private readonly entries: Entry[] = [];
   private readonly opening = new Map<string, Promise<Entry>>();
   private current: Entry | null = null;
-  private nextWorkspaceId: string | null = null;
 
   constructor(
     private readonly host: HostHandles,
@@ -83,12 +82,8 @@ export class SessionRegistry {
     return session.id;
   }
 
-  selectWorkspace(workspace_id: string): void {
-    this.nextWorkspaceId = workspace_id;
-  }
-
   get currentWorkspaceId(): string | null {
-    return this.nextWorkspaceId ?? this.current?.chat.workspace_id ?? null;
+    return this.current?.chat.workspace_id ?? null;
   }
 
   list(): readonly LiveSession[] {

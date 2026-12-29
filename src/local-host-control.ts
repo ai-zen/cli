@@ -51,8 +51,8 @@ export async function stopLocalHostProcess(
   }
   try {
     process.kill(info.pid, "SIGKILL");
-  } catch {
-    return { kind: "stopped", pid: info.pid };
+  } catch (error) {
+    return { kind: "failed", why: error instanceof Error ? error.message : String(error) };
   }
   return { kind: "stopped", pid: info.pid };
 }
@@ -69,6 +69,12 @@ export function pinLocalHostVersion(version: string): void {
   });
 }
 
+// 升级前两件事固定连在一起：记下下次启动的版本，再停旧进程（停不掉按 failed 交回）
+export async function pinAndStopLocalHost(version: string): Promise<LocalHostStop> {
+  pinLocalHostVersion(version);
+  return await stopLocalHostProcess();
+}
+
 export type LocalHostUpgrade = { readonly version: string } | { readonly reason: string };
 
 // 诊断屏里的「升级宿主」：查最新 tag、记下 startup 版本、停掉旧进程（回连时 ensureHost 按 pin 起新版）
@@ -83,8 +89,7 @@ export async function upgradeLocalHost(runNpm: RunNpm = defaultRunNpm): Promise<
   if (order !== null && order <= 0)
     return { reason: t("cmd.upgrade.newest", { version: current }) };
 
-  pinLocalHostVersion(target);
-  const stopped = await stopLocalHostProcess();
+  const stopped = await pinAndStopLocalHost(target);
   if (stopped.kind === "failed") {
     return { reason: t("cmd.upgrade.stopFailed", { version: target, error: stopped.why }) };
   }

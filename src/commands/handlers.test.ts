@@ -2056,7 +2056,7 @@ describe("/lang：语言是用户的属性，不是连接的属性", () => {
     ]);
   });
 
-  it("回执里那一格是本版认不出的语言：不拿打算写的那个值顶上", async () => {
+  it("回执里那一格是本版认不出的语言：不拿打算写的那个值顶上，并且把认不出的值报出来", async () => {
     const { host, notices } = createHost({
       routes: {
         "settings.set": () => ({
@@ -2068,7 +2068,10 @@ describe("/lang：语言是用户的属性，不是连接的属性", () => {
     await runCommand("lang", "/lang en", host);
 
     expect(host.refreshLocale).not.toHaveBeenCalled();
-    expect(notices).toEqual([]);
+    expect(notices.at(-1)).toEqual({
+      text: t("cmd.lang.unknown", { lang: "fr" }),
+      tone: "error",
+    });
   });
 
   it("候选集外的语言当场拒绝，一个宿主往返都不发", async () => {

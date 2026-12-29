@@ -226,6 +226,22 @@ describe("useWizardHost", () => {
     p.unmount();
   });
 
+  it("会话数统计失败：照样进向导，并把失败报出来", async () => {
+    sessionsImpl = async () => {
+      throw new Error("session.list 挂了");
+    };
+    const p = await probe();
+    await p.press("o");
+    await until(
+      () => p.frame() === "step=menu config=loaded agents=1 servers=1 counts=null",
+      "向导接管（会话数没统计到也照进）",
+    );
+    expect(calls.notify).toEqual([
+      [t("chat.sessionCountFailed", { error: "session.list 挂了" }), "error"],
+    ]);
+    p.unmount();
+  });
+
   it("`/key`：当前模型没绑端点时提示，不进向导", async () => {
     configImpl = async () => ({
       config: {

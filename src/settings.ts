@@ -85,11 +85,12 @@ export function preferencesOf(
   const viewModeOf = (): ViewMode => {
     const value = cellOf("view_mode").value;
     if (value === undefined) return FALLBACK.view_mode;
-    if (value !== "detailed" && value !== "brief") {
+    const parsed = parseViewMode(value);
+    if (parsed === null) {
       void warn?.(t("settings.badViewMode", { value: String(value) }));
       return FALLBACK.view_mode;
     }
-    return value;
+    return parsed;
   };
   const idOf = (key: string): string | null => {
     const value = cellOf(key).value;
@@ -142,12 +143,17 @@ export async function readViewMode(
     const row = settings.find((one) => one.key === "view_mode");
     if (row === undefined) throw new Error(t("settings.fieldMissing", { key: "view_mode" }));
     const value = row.value;
-    if (value === "detailed" || value === "brief") return value;
+    const parsed = parseViewMode(value);
+    if (parsed !== null) return parsed;
     throw new Error(t("settings.badViewMode", { value: String(value) }));
   } catch (error) {
     warn(`无法读取宿主的显示模式设置：${failureLogText(error)}（将按详细模式启动）`);
     return "detailed";
   }
+}
+
+function parseViewMode(value: unknown): ViewMode | null {
+  return value === "detailed" || value === "brief" ? value : null;
 }
 
 function wrong(key: string, wanted: string, value: unknown): TypeError {

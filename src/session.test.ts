@@ -284,17 +284,14 @@ describe("会话动作层", () => {
       await until(() => assistantOf(chat)?.status === "completed", "等不到那一条定稿的回话");
 
       expect((await chat.handoffStatus()).handing_off).toBe(false);
-      expect(chat.handoffSince).toBeNull();
       const started = await chat.handoffStart({ kind: "document", mode: "summary" });
       expect(started.id).toBe(session_id);
 
       const seen: boolean[] = [];
-      const since: (number | null)[] = [];
       await until(
         () => {
           seen.push(chat.handing_off);
-          since.push(chat.handoffSince);
-          return seen.includes(true) && chat.handing_off === false && chat.handoffSince === null;
+          return seen.includes(true) && chat.handing_off === false;
         },
         "等不到 handing_off 一去一回",
         30_000,
@@ -302,10 +299,6 @@ describe("会话动作层", () => {
       expect(seen).toContain(true);
       expect(chat.handing_off).toBe(false);
       expect(chat.snapshot.handing_off).toBe(false);
-      const during = since.filter((at): at is number => typeof at === "number");
-      expect(during.length).toBeGreaterThan(0);
-      expect(Math.abs(during[0]! - Date.now())).toBeLessThan(60_000);
-      expect(chat.handoffSince).toBeNull();
       expect((await chat.handoffStatus()).handing_off).toBe(false);
 
       const { notices } = await host.client.notice.list.query({ session_id });

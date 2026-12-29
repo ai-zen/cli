@@ -11,6 +11,7 @@ import {
 import type { HostLaunchStage } from "@ai-zen/agents-sdk/server-client";
 import type { TRPCClient, TRPCWebSocketClient } from "@ai-zen/agents-sdk/server-client";
 
+import { failureLogText } from "../failure.js";
 import { getLocale, t } from "../i18n/index.js";
 import { isLoopbackHost, normalizeAddress, remoteTokenReason } from "../server-address.js";
 import { AGENTS_HOST_RANGE } from "../version.js";
@@ -82,47 +83,54 @@ export async function openHost(options: OpenHostOptions = {}): Promise<HostHandl
       }),
     );
   }
-  return await dial(
-    at.info.url,
+  return await connectHostHandles({
+    url: at.info.url,
     token,
     paths,
-    at.info.version,
-    "local",
-    options.onStage,
-    options.goneAfterMs,
-  );
+    version: at.info.version,
+    mode: "local",
+    ...(options.onStage === undefined ? {} : { onStage: options.onStage }),
+    ...(options.goneAfterMs === undefined ? {} : { goneAfterMs: options.goneAfterMs }),
+  });
 }
 
 async function openRemote(options: OpenHostOptions, paths: Paths): Promise<HostHandles> {
   const url = normalizeAddress(options.url ?? "");
   const token = options.token ?? (isLoopbackHost(url) ? localToken(paths.tokenFile) : "");
   if (token === "") throw new Error(remoteTokenReason(url, paths.tokenFile));
-  const connected = await connectedHostOf(url, token, options.goneAfterMs);
-  const handshake = await handshakeOf(connected);
-  options.onStage?.("connected");
-  return handlesOf({
-    connected,
-    handshake,
+  return await connectHostHandles({
     url,
-    version: handshake.version,
+    token,
     paths,
     mode: "remote",
+    ...(options.onStage === undefined ? {} : { onStage: options.onStage }),
+    ...(options.goneAfterMs === undefined ? {} : { goneAfterMs: options.goneAfterMs }),
   });
 }
 
-async function dial(
-  url: string,
-  token: string,
-  paths: Paths,
-  version: string,
-  mode: "local" | "remote",
-  onStage: ((stage: HostLaunchStage) => void) | undefined,
-  goneAfterMs?: number,
-): Promise<HostHandles> {
-  const connected = await connectedHostOf(url, token, goneAfterMs);
+interface ConnectInput {
+  readonly url: string;
+  readonly token: string;
+  readonly paths: Paths;
+  readonly mode: "local" | "remote";
+  // 不给就用握手报的版本；本机那条路手里有发现文件刚读到的版本
+  readonly version?: string;
+  readonly onStage?: (stage: HostLaunchStage) => void;
+  readonly goneAfterMs?: number;
+}
+
+async function connectHostHandles(input: ConnectInput): Promise<HostHandles> {
+  const connected = await connectedHostOf(input.url, input.token, input.goneAfterMs);
   const handshake = await handshakeOf(connected);
-  onStage?.("connected");
-  return handlesOf({ connected, handshake, url, version, paths, mode });
+  input.onStage?.("connected");
+  return handlesOf({
+    connected,
+    handshake,
+    url: input.url,
+    version: input.version ?? handshake.version,
+    paths: input.paths,
+    mode: input.mode,
+  });
 }
 
 interface Handshake {
@@ -149,12 +157,10 @@ async function connectedHostOf(
 ): Promise<Connected> {
   const { client, socket } = await connectHost(url, { token, t: translatorFor(getLocale()) });
   let gone = false;
-  let announced = false;
   const lossListeners = new Set<() => void>();
   const stopWatching = watchGone(socket, goneAfterMs, (value) => {
     gone = value;
-    if (!value || announced) return;
-    announced = true;
+    if (!value) return;
     for (const listener of [...lossListeners]) listener();
   });
   return {
@@ -164,7 +170,6 @@ async function connectedHostOf(
     },
     close: async () => {
       gone = true;
-      announced = true;
       stopWatching();
       await socket.close();
     },
@@ -299,11 +304,19 @@ export function watchLocalHostFile(
   const isAlive = options.isAlive ?? isProcessAlive;
   const read = () => {
     try {
-      return readHostFile(paths.hostFile);
-    } catch {
+      const info = readHostFile(paths.hostFile);
+      readProblem = null;
+      return info;
+    } catch (error) {
+      const text = failureLogText(error);
+      if (text !== readProblem) {
+        readProblem = text;
+        console.error(`cli: 无法读取发现文件 ${paths.hostFile}：${text}（继续按原状态监听）`);
+      }
       return undefined;
     }
   };
+  let readProblem: string | null = null;
   const baseline = read();
   let stopped = false;
   let fired = false;

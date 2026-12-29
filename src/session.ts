@@ -10,6 +10,7 @@ import type {
 } from "@ai-zen/agents-sdk";
 import { isTRPCClientError } from "@ai-zen/agents-sdk/server-client";
 
+import { failureLogText } from "./failure.js";
 import { SessionMirror } from "./server-client/index.js";
 import { t } from "./i18n/index.js";
 import type {
@@ -94,7 +95,6 @@ export class ChatSession {
   private retryWake: (() => void) | undefined;
   private baseline: ReadonlySet<string> | null = null;
   private readonly waiters = new Set<() => void>();
-  private handoffSinceValue: number | null = null;
   private attended = false;
 
   private constructor(
@@ -197,10 +197,6 @@ export class ChatSession {
     return this.mirror.handing_off;
   }
 
-  get handoffSince(): number | null {
-    return this.mirror.handing_off ? this.handoffSinceValue : null;
-  }
-
   get messages(): readonly AgentNS.Message[] {
     return this.mirror.messages;
   }
@@ -233,7 +229,7 @@ export class ChatSession {
     const main = this.mirror.messages;
     let total = { ...ZERO_USAGE };
     for (const message of main) if (message.usage) total = addUsage(total, message.usage);
-    return main.some(carriesUsage) ? total.total_tokens : null;
+    return main.some((message) => message.usage !== undefined) ? total.total_tokens : null;
   }
 
   get last_tokens(): number | null {
@@ -301,7 +297,6 @@ export class ChatSession {
     this.stream = undefined;
     this.mirror = new SessionMirror(this.session_id);
     this.baseline = null;
-    this.handoffSinceValue = null;
     await this.start();
   }
 
@@ -446,7 +441,7 @@ export class ChatSession {
       } catch (cause) {
         // 连接断了或已被判死时每个文件都会报同一个错：那不是这一个文件的事，直接抛上去
         if (hostCodeOf(cause) === undefined) throw cause;
-        warnings.push(`${file.name}：${messageOf(cause)}`);
+        warnings.push(`${file.name}：${cause instanceof Error ? cause.message : String(cause)}`);
       }
     }
     return { assets, warnings };
@@ -664,10 +659,12 @@ export class ChatSession {
     this.notify();
     await this.attach(gen);
     if (this.disposed || gen !== this.generation) return;
-    // 表单与通知不在 session.open 里：补读失败不挡订阅恢复
+    // 表单与通知不在 session.open 里：补读失败不挡订阅恢复，但要留下话
     try {
       this.applyForms((await this.client.form.list.query({ session_id: this.session_id })).forms);
-    } catch {}
+    } catch (error) {
+      console.error(`cli: 无法补读表单（${this.session_id}）：${failureLogText(error)}`);
+    }
     try {
       const { notices } = await this.client.notice.list.query({ session_id: this.session_id });
       for (const notice of notices) {
@@ -677,7 +674,9 @@ export class ChatSession {
         });
       }
       this.notify();
-    } catch {}
+    } catch (error) {
+      console.error(`cli: 无法补读通知（${this.session_id}）：${failureLogText(error)}`);
+    }
     this.attendAgain();
   }
 
@@ -689,8 +688,9 @@ export class ChatSession {
       if (this.disposed || gen !== this.generation || this.stream === undefined) return;
       this.mirror.applyOpen(opened);
       this.notify();
-    } catch {
+    } catch (error) {
       // 连接又断了或会话没在跑：留给下一次重订/恢复时补
+      console.error(`cli: 无法刷新会话快照（${this.session_id}）：${failureLogText(error)}`);
     }
   }
 
@@ -771,7 +771,6 @@ export class ChatSession {
 
   private notify(): void {
     if (this.disposed) return;
-    this.noteHandoffSince();
     this.signalAll();
     this.onUpdate(this.mirror.snapshot());
   }
@@ -784,16 +783,9 @@ export class ChatSession {
   private async pushAttendance(attended: boolean): Promise<void> {
     try {
       await this.client.session.attend.mutate({ session_id: this.session_id, attended });
-    } catch {}
-  }
-
-  // handoffSince 盖在 notify 不盖 dispatch：两处都盖会盖两次，后一次把真正的开始时刻顶掉
-  private noteHandoffSince(): void {
-    if (!this.mirror.handing_off) {
-      this.handoffSinceValue = null;
-      return;
+    } catch (error) {
+      console.error(`cli: 无法上报会话在场状态（${this.session_id}）：${failureLogText(error)}`);
     }
-    this.handoffSinceValue ??= Date.now();
   }
 }
 
@@ -819,10 +811,6 @@ function hostCodeOf(cause: unknown): string | undefined {
   if (typeof data !== "object" || data === null) return undefined;
   const code = (data as { hostCode?: unknown }).hostCode;
   return typeof code === "string" ? code : undefined;
-}
-
-function messageOf(cause: unknown): string {
-  return cause instanceof Error ? cause.message : String(cause);
 }
 
 function inboxItemOf(entry: SessionMirrorSnapshot["inbox"][number]): InboxItem {
@@ -876,8 +864,4 @@ function withAssets(
 function fileEntryOf(path: string): FileEntry {
   const at = path.lastIndexOf("/");
   return { path, name: at < 0 ? path : path.slice(at + 1), kind: "file" };
-}
-
-function carriesUsage(message: AgentNS.Message): boolean {
-  return message.usage !== undefined;
 }

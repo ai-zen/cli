@@ -100,15 +100,11 @@ function planFromAddress(
   }
 }
 
-function planFromEnv(env: CliEnv, warn: (line: string) => void): ConnectPlan | null {
-  return planFromAddress(env.serverUrl, env.serverToken, warn);
-}
-
 export async function resolveConnectPlan(
   env: CliEnv,
   warn: (line: string) => void,
 ): Promise<ConnectPlan> {
-  const explicit = planFromEnv(env, warn);
+  const explicit = planFromAddress(env.serverUrl, env.serverToken, warn);
   if (explicit !== null) return explicit;
   const stored = await readConnection(env, warn);
   if (stored === null || stored.mode === "local") return { mode: "local" };

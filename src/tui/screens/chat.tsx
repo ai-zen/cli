@@ -222,8 +222,7 @@ export function Chat(props: ChatScreenProps) {
   const workspaceIdRef = useRef<string | null>(props.workspace_id ?? null);
   if (session?.workspace_id != null) workspaceIdRef.current = session.workspace_id;
   const state = session?.state ?? null;
-  const handoffSince = session?.handoffSince ?? null;
-  const handing_off = handoffSince !== null;
+  const handing_off = session?.handing_off ?? false;
   const messages = session?.messages ?? [];
   const assistantIds = messages
     .filter((m) => m.role === AgentNS.Role.Assistant)
@@ -662,7 +661,11 @@ export function Chat(props: ChatScreenProps) {
     noticeChannel.clear();
     const session_id = sessionRef.current?.session_id;
     if (!session_id) return;
-    void clearSessionNotices({ client: deps.connection.client }, session_id).catch(() => {});
+    void clearSessionNotices({ client: deps.connection.client }, session_id).catch(
+      (error: unknown) => {
+        noticeChannel.push(t("notice.deleteAllFailed", { error: failureText(error) }), "error");
+      },
+    );
   };
 
   const runSubmit = async (text: string, options: { asMessage?: boolean } = {}) => {
