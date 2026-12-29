@@ -738,7 +738,8 @@ describe("SessionRegistry：值守跟着当前会话走", () => {
 
     await registry.enter({ session_id: "sess-1" }, screen().sink);
     expect(attendCalls().at(-1)).toEqual({ session_id: "sess-1", attended: true });
+    const sent = attendCalls().length;
     registry.disposeAll();
-    expect(attendCalls().at(-1)).toEqual({ session_id: "sess-1", attended: false });
+    expect(attendCalls()).toHaveLength(sent);
   });
 });

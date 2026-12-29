@@ -459,7 +459,8 @@ export class ChatSession {
 
   dispose(): void {
     if (this.disposed) return;
-    this.setAttended(false);
+    // 收摊时连接马上要关，宿主会随断线清掉在场，这里不再发 RPC
+    this.attended = false;
     this.disposed = true;
     this.generation += 1;
     this.cancelRetry();
