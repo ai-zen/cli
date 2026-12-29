@@ -1,5 +1,14 @@
 import { AgentNS } from "@ai-zen/agents-core";
-import { RLine, contentLines, clipSpans, toolSpans, spanLine, innerWidth } from "./lines.js";
+import {
+  RLine,
+  contentLines,
+  clipSpans,
+  isJsonText,
+  jsonLine,
+  toolSpans,
+  spanLine,
+  innerWidth,
+} from "./lines.js";
 import { clipCells, stripCwdNote } from "../text.js";
 import { t } from "../../i18n/index.js";
 import { imagePlaceholderLines, type ImageSection } from "./message-images.js";
@@ -139,7 +148,9 @@ function renderMessageLines(
         kind: pushed ? "ai-header" : "user-header",
         text: clipCells(header, width),
       },
-      ...contentLines("user-text", `${key}-u`, text, width),
+      ...(pushed && isJsonText(text)
+        ? [jsonLine("user-text", `${key}-u`, text, width)]
+        : contentLines("user-text", `${key}-u`, text, width)),
     ];
   }
 

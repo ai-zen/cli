@@ -1136,6 +1136,33 @@ describe("messageToLines（直接按 messages 渲染）", () => {
     ).toBe(true);
   });
 
+  it("工具结果的自动推送（JSON 正文）压成一行：来源头照常，正文只有一行（超宽截断）", () => {
+    const content = '{"task":"async_exec","task_id":"async_exec-1","message":"完成"}';
+    const lines = messageToLines(
+      msg({
+        role: AgentNS.Role.User,
+        content,
+        source: { kind: "system", label: "async_exec" },
+      }),
+      120,
+    );
+    expect(lines.map((line) => line.kind)).toEqual(["gap", "ai-header", "user-text"]);
+    expect(lines[1]!.text).toBe("来自 async_exec 自动推送");
+    expect(lines[2]!.text).toBe(content);
+    expect(lines[2]!.spans?.some((span) => span.color !== undefined)).toBe(true);
+
+    const narrow = messageToLines(
+      msg({
+        role: AgentNS.Role.User,
+        content,
+        source: { kind: "system", label: "async_exec" },
+      }),
+      40,
+    );
+    expect(narrow).toHaveLength(3);
+    expect(narrow[2]!.text.endsWith("…")).toBe(true);
+  });
+
   it("保留策略变化后缓存必须失效（删除线不能沿用旧结果）", () => {
     const aborted = msg({
       role: AgentNS.Role.Assistant,

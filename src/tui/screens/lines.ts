@@ -176,7 +176,7 @@ export function toolSpans(name: string, args: string): Span[] {
   return spans;
 }
 
-function isJsonText(text: string): boolean {
+export function isJsonText(text: string): boolean {
   const trimmed = text.trim();
   if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) return false;
   try {
@@ -185,6 +185,11 @@ function isJsonText(text: string): boolean {
   } catch {
     return false;
   }
+}
+
+export function jsonLine(kind: LineKind, key: string, text: string, width: number): RLine {
+  const compact = text.replace(/\s+/g, " ").trim();
+  return spanLine(key, kind, clipSpans(tokensToSpans(highlightJson(compact)), width));
 }
 
 export function contentLines(kind: LineKind, key: string, text: string, width: number): RLine[] {

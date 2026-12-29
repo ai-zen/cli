@@ -100,6 +100,7 @@ The following overlays are drawn above the session transcript and share the same
 
 - Tool call lines carry no `⚙` prefix; they show only the tool name and a summary of its result
 - Message header: a message the user sent reads "You"; a message pushed by another session or a plugin reads "Pushed automatically by <source label>" (in the same colour as "AI"), and hidden messages stay out of the transcript
+- A pushed message whose body is entirely JSON (such as an `async_exec` result) is shown on a single JSON-highlighted line and cut off when it is wider than the line
 - The virtual cursor in the input box uses the character's background colour (not an inverted block); input content is not truncated with `…`, and a line that does not fit wraps to the next line
 
 Delegation is performed only through sub-sessions (switched in `/sessions`): the interface does not provide sub-agent panes and has no agent-tabs layer.
