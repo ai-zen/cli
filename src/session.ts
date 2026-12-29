@@ -48,7 +48,6 @@ interface GateOptions {
 }
 
 interface HandoffOptions {
-  readonly kind?: "document" | "swap";
   readonly mode?: "self" | "summary";
 }
 
@@ -385,7 +384,6 @@ export class ChatSession {
   async handoffStart(request: HandoffOptions = {}): Promise<SessionView> {
     const { session } = await this.client.handoff.start.mutate({
       session_id: this.session_id,
-      ...(request.kind === undefined ? {} : { kind: request.kind }),
       ...(request.mode === undefined ? {} : { mode: request.mode }),
     });
     this.applyView(session);

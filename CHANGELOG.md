@@ -10,8 +10,7 @@ only its preferences, the last workspace, the last session and the connection, c
 
 What the terminal does now: an interactive interface and a pure stdio mode for scripts (one call,
 one answer on stdout, logs on stderr); all the session work — list, pick, rename, pin, delete,
-kill, handoff (write the document only) and migrate (write it and switch the memory now);
-workspaces with path completion; model and reasoning-effort pickers; a form panel for any question
+kill and handoff (write the document and switch the memory now); workspaces with path completion; model and reasoning-effort pickers; a form panel for any question
 the host asks; a status bar with both gates; deleting and killing with the price shown first;
 `/error`, `/version` and `/upgrade`; and every line translated from one dictionary in the
 interface's language.
@@ -37,7 +36,7 @@ of options.
 - The input row is rendered as plain text with the cursor inline (no more three-box shrinking plus after-the-fact clipping): a full row keeps its first character, the cursor at the end of a full row takes a line of its own, and the cursor cell always sits on the character the layout computed.
 - `/model` and `/think` take their scope flags without a dash: `/model a [model id]` (agent definition), `/model g [model id]` (global), `/model r [model id]` (same-model sessions) and `/think a [level]` (agent definition); the `-a` / `-g` / `-r` / `--agent` / `--global` / `--replace` spellings are gone.
 - `/ps` lists only running sessions and `/load` only sessions that are not running; both take letter flags: `m` main sessions, `s` child sessions, `ms` both, plus `a` to span workspaces (`/load` defaults to the current workspace's main sessions).
-- `/migrate` is gone: `/handoff [self|summary] [doc|swap]` covers both outcomes, asking with a picker for whatever is left out (`doc` writes the document only, `swap` switches to a new context afterwards).
+- `/migrate` is gone and `/handoff [self|summary]` writes the handoff document and switches to a new context (the method is asked for with a picker when left out).
 - `/back`, `/save`, `/effort`, `/form` and `/ws` are gone: revert is `/revert` only, rename is `/rename` only, thinking effort is `/think` only, and the form debug page and the workspace command were removed; `/ps` and `/load` with `a` replace switching workspaces inside the terminal.
 - The client maintains attendance: the session currently shown in the terminal is marked attended on the host with `session.attend`, selecting another session or dropping the chat releases it, and the flag is sent again after a reconnect.
 - A pushed message shows its source in the transcript header — the session name or the system label it was pushed with — instead of "You"; the message's own source label is used verbatim. Message sections are `text` and `asset`: a queued item's preview writes `[图片]` for image assets and `[文件]` for the rest by mime type, the `file` section rendering and the `msg.file` / `msg.inlineFile` texts are gone.

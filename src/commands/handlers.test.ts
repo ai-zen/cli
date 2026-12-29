@@ -218,7 +218,7 @@ interface SessionStub {
   setModel: (request: { model_id?: string; reasoning_level?: string | null }) => Promise<void>;
   setAutoHandoff: (mode: SessionView["auto_handoff"]) => Promise<void>;
   clearInbox: () => Promise<number>;
-  handoffStart: (options?: { kind?: "document" | "swap"; mode?: "self" | "summary" }) => Promise<{
+  handoffStart: (options?: { mode?: "self" | "summary" }) => Promise<{
     session_id: string;
   }>;
   cost: () => Promise<{ message_count: number; asset_count: number }>;
@@ -2104,67 +2104,38 @@ describe("/lang：语言是用户的属性，不是连接的属性", () => {
   });
 });
 
-describe("/handoff：doc 只出文档，swap 切到新上下文；缺哪项就问哪项", () => {
+describe("/handoff：生成交接文档并切换上下文；没写交接方式就问", () => {
   const messages = [{ id: "u-1", created_at: 1, role: AgentNS.Role.User, content: "第一句" }];
 
-  it("不带参数：先问交接方式，再问交接后做什么，回执「开始生成文档」", async () => {
+  it("不带参数：弹一次选择器问交接方式，回执「已开始交接」", async () => {
     const { host, session, notices } = createHost({ session: { messages } });
-    const picks = capturePicks(host, ["self", "document"]);
+    const picks = capturePicks(host, ["self"]);
 
     await runCommand("handoff", "/handoff", host);
 
-    expect(picks.map((one) => one.title)).toEqual([
-      t("cmd.handoff.modeTitle"),
-      t("cmd.handoff.kindTitle"),
-    ]);
-    expect(picks[1]!.values).toEqual(["document", "swap"]);
-    expect(session.handoffStart).toHaveBeenCalledWith({ kind: "document", mode: "self" });
+    expect(picks.map((one) => one.title)).toEqual([t("cmd.handoff.modeTitle")]);
+    expect(picks[0]!.values).toEqual(["self", "summary"]);
+    expect(session.handoffStart).toHaveBeenCalledWith({ mode: "self" });
     expect(notices.at(-1)).toEqual({ text: t("cmd.handoff.started"), tone: "info" });
   });
 
-  it("选 `swap`：发换手那一档，回执说明该会话会切到新上下文", async () => {
-    const { host, session, notices } = createHost({ session: { messages } });
-    capturePicks(host, ["summary", "swap"]);
-
-    await runCommand("handoff", "/handoff", host);
-
-    expect(session.handoffStart).toHaveBeenCalledWith({ kind: "swap", mode: "summary" });
-    expect(notices.at(-1)).toEqual({ text: t("cmd.handoff.swapStarted"), tone: "info" });
-  });
-
-  it("两样都写：一个选择器都不弹，直接发", async () => {
+  it("写了交接方式：一个选择器都不弹，直接发", async () => {
     const { host, session } = createHost({ session: { messages } });
 
-    await runCommand("handoff", "/handoff summary swap", host);
+    await runCommand("handoff", "/handoff summary", host);
 
     expect(host.pick).not.toHaveBeenCalled();
-    expect(session.handoffStart).toHaveBeenCalledWith({ kind: "swap", mode: "summary" });
-  });
-
-  it("只写交接方式：只补问交接后做什么；只写交接后做什么：只补问交接方式", async () => {
-    const first = createHost({ session: { messages } });
-    const picksOne = capturePicks(first.host, ["swap"]);
-    await runCommand("handoff", "/handoff self", first.host);
-    expect(picksOne.map((one) => one.title)).toEqual([t("cmd.handoff.kindTitle")]);
-    expect(first.session.handoffStart).toHaveBeenCalledWith({ kind: "swap", mode: "self" });
-
-    const second = createHost({ session: { messages } });
-    const picksTwo = capturePicks(second.host, ["summary"]);
-    await runCommand("handoff", "/handoff doc", second.host);
-    expect(picksTwo.map((one) => one.title)).toEqual([t("cmd.handoff.modeTitle")]);
-    expect(second.session.handoffStart).toHaveBeenCalledWith({ kind: "document", mode: "summary" });
+    expect(session.handoffStart).toHaveBeenCalledWith({ mode: "summary" });
   });
 
   it("选择器按 Esc 就等于取消 —— 一次交接都不调", async () => {
-    for (const answers of [["self", null], [null]] as const) {
-      const { host, session, notices } = createHost({ session: { messages } });
-      capturePicks(host, [...answers]);
+    const { host, session, notices } = createHost({ session: { messages } });
+    capturePicks(host, [null]);
 
-      await runCommand("handoff", "/handoff", host);
+    await runCommand("handoff", "/handoff", host);
 
-      expect(session.handoffStart).not.toHaveBeenCalled();
-      expect(notices.at(-1)).toEqual({ text: t("cmd.handoff.cancelled"), tone: "info" });
-    }
+    expect(session.handoffStart).not.toHaveBeenCalled();
+    expect(notices.at(-1)).toEqual({ text: t("cmd.handoff.cancelled"), tone: "info" });
   });
 
   it("参数非法：完全不调交接", async () => {
@@ -2199,7 +2170,7 @@ describe("/handoff：doc 只出文档，swap 切到新上下文；缺哪项就�
       throw new Error("没有活物，交接开不了");
     });
 
-    await runCommand("handoff", "/handoff summary doc", host);
+    await runCommand("handoff", "/handoff summary", host);
 
     expect(notices.at(-1)).toEqual({
       text: t("cmd.failed", { name: "handoff", error: "没有活物，交接开不了" }),

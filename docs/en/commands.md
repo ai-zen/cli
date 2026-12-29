@@ -55,11 +55,11 @@ Enter `/` to open the candidate menu and `/help` to list all commands (grouped i
 | `/free` | Clear the inbox (messages not yet sent) |
 | `/low <text>` | Send the text at **low priority**: it is taken only after the current answer finishes, behind normal messages |
 | `/brief` | Toggle the **brief / detailed** display modes (written to the host setting `view_mode`, retained across restarts): brief mode collapses thinking and tool calls into single echo lines and leaves one summary line when the round ends |
-| `/handoff` | Generate the handoff document: `doc` writes it only, `swap` switches to a new context afterwards |
+| `/handoff` | Generate the handoff document and switch to a new context |
 
 `/clear` and `/free` serve different purposes: the former clears the display, while the latter clears messages that have not yet been sent.
 
-`/handoff [self|summary] [doc|swap]` takes two optional parts, and whichever is missing is asked for with a picker: `self` continues writing the handoff document in this session, `summary` writes it in a separate call; `doc` produces the document only and keeps the context, `swap` switches to a new context after writing it and keeps the original context as an archived session.
+`/handoff [self|summary]` takes an optional handoff method, asked for with a picker when left out: `self` continues writing the handoff document in this session, `summary` writes it in a separate call. After the document is written the session switches to a new context and the original context is kept as an archived session.
 
 ## Configuration and models
 

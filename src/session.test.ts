@@ -275,6 +275,7 @@ describe("会话动作层", () => {
       REPLY_TURN,
       { role: "assistant", content: DOCUMENT },
       { role: "assistant", content: TITLE },
+      { role: "assistant", content: TITLE },
     ]);
     const host = await openOn(bench);
     const { session_id } = await createSession(host, bench.project);
@@ -284,7 +285,7 @@ describe("会话动作层", () => {
       await until(() => assistantOf(chat)?.status === "completed", "等不到那一条定稿的回话");
 
       expect((await chat.handoffStatus()).handing_off).toBe(false);
-      const started = await chat.handoffStart({ kind: "document", mode: "summary" });
+      const started = await chat.handoffStart({ mode: "summary" });
       expect(started.id).toBe(session_id);
 
       const seen: boolean[] = [];

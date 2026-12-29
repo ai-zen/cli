@@ -85,14 +85,14 @@ Enter `/` to open command candidates and `/help` to list every command. The comm
 | `/model` · `/think` | Switch the model (this session / `-a` agent definition / `-g` global / `-r` same-model sessions) · switch thinking effort |
 | `/back` | Take back the last message to edit and send again |
 | `/free` · `/clear` | Clear the inbox · clear the screen |
-| `/handoff` · `/migrate` | Write a handoff document · write a handoff document and switch memory (the old memory is archived) |
+| `/handoff` | Write a handoff document and switch to a new context (the old session is kept as an archived session) |
 | `/config` | Open the configuration centre: endpoints, models and agent definitions |
 | `/reload` | Reload tools, skills and MCP servers |
 | `/upgrade` | Upgrade the host to the highest version among the release tags |
 | `/version` · `/error` | Show host-side version information · show the step, original message and category of the most recent failure |
 | `/kill` · `/delete` · `/shutdown` · `/exit` | Terminate the Agent (history is retained) · delete the session · shut the host down · exit the program |
 
-`/model`, `/think`, `/back`, `/handoff` and `/migrate` are refused while the Agent is running: these commands modify settings that the session is using, and changing them mid-run would make tool-call formats inconsistent. The complete command list, the three scopes of `/model` and the two command attributes are documented in [Commands](docs/en/commands.md).
+`/model`, `/think`, `/back` and `/handoff` are refused while the Agent is running: these commands modify settings that the session is using, and changing them mid-run would make tool-call formats inconsistent. The complete command list, the three scopes of `/model` and the two command attributes are documented in [Commands](docs/en/commands.md).
 
 ## Configuration
 

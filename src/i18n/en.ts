@@ -124,7 +124,7 @@ export const en: Record<string, string> = {
   "cmd.lang.desc": "Switch interface language",
   "cmd.think.desc": "Thinking effort: session; a agent definition",
   "cmd.key.desc": "Set the endpoint's API key",
-  "cmd.handoff.desc": "Generate a handoff document, optionally switching to a new context",
+  "cmd.handoff.desc": "Write a handoff document and switch to a new context",
   "cmd.version.desc": "Show version information",
   "cmd.help.desc": "Show this help",
   "cmd.kill.desc": "Kill this session's agent (history stays)",
@@ -252,9 +252,9 @@ export const en: Record<string, string> = {
     "user or workspace picks the scope to open (the older global / project spellings are still accepted); without an argument the wizard opens and asks for the scope.",
   "cmd.lang.syntax": "[zh|en]",
   "cmd.lang.help": "zh or en; without an argument it toggles between Chinese and English.",
-  "cmd.handoff.syntax": "[self|summary] [doc|swap]",
+  "cmd.handoff.syntax": "[self|summary]",
   "cmd.handoff.help":
-    "self: continue writing the handoff document in this session; summary: write it in a separate call.\ndoc: produce the document only and keep the context; swap: switch to a new context after writing it, keeping the old context as an archived session.\nWhatever is left out is asked for with a picker.",
+    "self: continue writing the handoff document in this session; summary: write it in a separate call.\nAfter the document is written the session switches to a new context and the old session is kept as an archived session.\nWithout an argument a picker asks for the handoff method.",
   "cmd.error.syntax": "[index]",
   "cmd.error.help":
     "Without an index the latest failure is shown; with an index you can read the other failures that are kept. Details include the step, the original text, the class and the original error.",
@@ -375,20 +375,13 @@ export const en: Record<string, string> = {
   "cmd.think.titleSession": "Reasoning effort · this session (current: {level})",
   "cmd.think.titleAgent":
     "Reasoning effort · this agent definition (affects sessions created later; current: {level})",
-  "cmd.handoff.badArg":
-    'Unknown argument "{arg}": handoff method self / summary, after-handoff action doc / swap',
+  "cmd.handoff.badArg": 'Unknown argument "{arg}": handoff method self / summary',
   "cmd.handoff.modeTitle": "Choose a handoff method",
   "cmd.handoff.modeSelf": "Self handoff: continue writing the handoff document in this session",
   "cmd.handoff.modeSummary": "Separate handoff: write the handoff document in a separate call",
-  "cmd.handoff.kindTitle": "After the handoff",
-  "cmd.handoff.kindDocument": "Write the document only (the context stays)",
-  "cmd.handoff.kindSwap":
-    "Write it and switch to a new context (the old context is kept as an archived session)",
   "cmd.handoff.cancelled": "Handoff cancelled",
   "cmd.handoff.started":
-    "Document generation started · the document path will be provided when finished · this session is unaffected",
-  "cmd.handoff.swapStarted":
-    "Handoff started · this session will switch to a new context when finished · the original session will be saved as a new session",
+    "Handoff started · this session will switch to a new context when finished · the original session is kept as an archived session",
   "cmd.unknown": "Unknown command: {cmd} (type /help to see them all)",
   "cmd.needsSession":
     "No session is open, so /{name} is unavailable: use /new to start one or /load to open one",

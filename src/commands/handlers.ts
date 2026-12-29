@@ -1025,7 +1025,6 @@ const cmdKey: CommandHandler = async ({ openKeyEditor }) => {
 };
 
 type HandoffMode = "self" | "summary";
-type HandoffKind = "document" | "swap";
 
 async function pickHandoffMode(pick: ChatCommandHost["pick"]): Promise<HandoffMode | null> {
   const picked = await pick(t("cmd.handoff.modeTitle"), [
@@ -1035,25 +1034,12 @@ async function pickHandoffMode(pick: ChatCommandHost["pick"]): Promise<HandoffMo
   return picked === "self" || picked === "summary" ? picked : null;
 }
 
-async function pickHandoffKind(pick: ChatCommandHost["pick"]): Promise<HandoffKind | null> {
-  const picked = await pick(t("cmd.handoff.kindTitle"), [
-    { label: t("cmd.handoff.kindDocument"), value: "document" },
-    { label: t("cmd.handoff.kindSwap"), value: "swap" },
-  ]);
-  return picked === "document" || picked === "swap" ? picked : null;
-}
-
 const cmdHandoff: CommandHandler = async ({ session, push, args, pick }) => {
   let mode: HandoffMode | undefined;
-  let kind: HandoffKind | undefined;
   for (const arg of args) {
     const token = arg.toLowerCase();
     if (token === "self" || token === "summary") {
       mode = token;
-      continue;
-    }
-    if (token === "doc" || token === "swap") {
-      kind = token === "doc" ? "document" : "swap";
       continue;
     }
     push(t("cmd.handoff.badArg", { arg }), "error");
@@ -1071,16 +1057,8 @@ const cmdHandoff: CommandHandler = async ({ session, push, args, pick }) => {
     }
     mode = picked;
   }
-  if (kind === undefined) {
-    const picked = await pickHandoffKind(pick);
-    if (picked === null) {
-      push(t("cmd.handoff.cancelled"));
-      return;
-    }
-    kind = picked;
-  }
-  await session.handoffStart({ kind, mode });
-  push(t(kind === "swap" ? "cmd.handoff.swapStarted" : "cmd.handoff.started"));
+  await session.handoffStart({ mode });
+  push(t("cmd.handoff.started"));
 };
 
 const cmdVersion: CommandHandler = async ({ push }) => {
