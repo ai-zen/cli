@@ -973,6 +973,29 @@ describe("/revert：按消息 id 撤回，内容回填输入框", () => {
     });
   });
 
+  it("自动推送的消息不进列表：只列自己发的", async () => {
+    const { host } = createHost({
+      session: {
+        messages: [
+          { id: "u-1", created_at: 1, role: AgentNS.Role.User, content: "我发的" },
+          {
+            id: "p-1",
+            created_at: 2,
+            role: AgentNS.Role.User,
+            content: "工具推的",
+            source: { kind: "tool", label: "exec" },
+          },
+        ],
+      },
+    });
+    const seen = capturePick(host, null);
+
+    await runCommand("revert", "/revert", host);
+
+    expect(seen.values).toEqual(["u-1"]);
+    expect(seen.labels).toEqual(["我发的"]);
+  });
+
   it("取消选择：不调撤回、不重挂载", async () => {
     const { host, session, notices } = createHost();
     capturePick(host, null);

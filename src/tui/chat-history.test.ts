@@ -6,6 +6,12 @@ const user = (content: unknown) =>
   ({ role: AgentNS.Role.User, content }) as unknown as AgentNS.Message;
 const assistant = (content: unknown) =>
   ({ role: AgentNS.Role.Assistant, content }) as unknown as AgentNS.Message;
+const pushed = (content: unknown, kind: "agent" | "tool" | "system") =>
+  ({
+    role: AgentNS.Role.User,
+    content,
+    source: { kind, label: "推送方" },
+  }) as unknown as AgentNS.Message;
 
 const uploadedImage = (asset_id: string) => ({ type: "asset" as const, asset_id });
 
@@ -63,6 +69,18 @@ describe("userDrafts（↑ 历史 = messages 里的用户消息）", () => {
     ]);
     expect(drafts[0]!.text).toBe("上传过的图");
     expect(drafts[0]!.asset_ids).toEqual([]);
+  });
+
+  it("自动推送的消息不算：只留自己发的", () => {
+    const own = { ...user("显式标为自己发的"), source: { kind: "user" as const } };
+    const drafts = userDrafts([
+      user("我发的"),
+      pushed("工具推的", "tool"),
+      pushed("助手推的", "agent"),
+      pushed("系统推的", "system"),
+      own,
+    ]);
+    expect(drafts.map((d) => d.text)).toEqual(["我发的", "显式标为自己发的"]);
   });
 
   it("没有消息 / 全是助手消息时返回空数组", () => {

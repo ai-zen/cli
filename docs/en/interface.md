@@ -52,7 +52,8 @@ The usage section of the status bar shows `this answer {n}` (shown as `context {
 | `Ctrl+Backspace` / `Ctrl+Delete` | Delete the previous / next word |
 | `Ctrl+Y` | Restore the most recently deleted content |
 | `Ctrl+_` or `Ctrl+Shift+-` | Undo the last input edit |
-| `Ctrl+P` / `Ctrl+N` | Previous / next history entry; switches candidates while a menu is open |
+| `↑` / `↓` | Previous / next history entry (messages you sent only); moves the cursor first while the draft has multiple lines; switches candidates while a menu is open |
+| `Ctrl+P` / `Ctrl+N` | Same previous / next history entry; switches candidates while a menu is open |
 
 ## Interrupting, pausing and exiting
 

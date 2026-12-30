@@ -23,6 +23,13 @@ function toDraft(message: AgentNS.Message): HistoryEntry {
   return { text: stripCwdNote(texts.join("")), asset_ids };
 }
 
+export function isOwnUserMessage(message: AgentNS.Message): boolean {
+  return (
+    message.role === AgentNS.Role.User &&
+    (message.source === undefined || message.source.kind === "user")
+  );
+}
+
 export function userDrafts(messages: readonly AgentNS.Message[]): HistoryEntry[] {
-  return messages.filter((message) => message.role === AgentNS.Role.User).map(toDraft);
+  return messages.filter(isOwnUserMessage).map(toDraft);
 }

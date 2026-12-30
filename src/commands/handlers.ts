@@ -51,6 +51,7 @@ import type {
   WizardEntryStep,
 } from "./types.js";
 import type { MessageViewMode } from "../tui/screens/messages-view.js";
+import { isOwnUserMessage } from "../tui/chat-history.js";
 import { sessionStateTone } from "../tui/theme.js";
 
 export interface ChatCommandHost {
@@ -403,7 +404,7 @@ const cmdAutoHandoff: CommandHandler = async ({ session, push, pick, args }) => 
 
 const cmdRevert: CommandHandler = async ({ session, push, exit, pick }) => {
   rowOf(session);
-  const users = session.messages.filter((message) => message.role === AgentNS.Role.User);
+  const users = session.messages.filter(isOwnUserMessage);
   if (users.length === 0) {
     push(t("cmd.revert.empty"), "error");
     return;

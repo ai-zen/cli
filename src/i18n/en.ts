@@ -91,7 +91,7 @@ export const en: Record<string, string> = {
     "List running sessions and switch (main sessions by default; s child sessions, ms both; a crosses workspaces)",
   "cmd.pin.desc": "Pin the current session, or unpin it",
   "cmd.new.desc": "Start a new session",
-  "cmd.revert.desc": "Take back the last message to edit and resend",
+  "cmd.revert.desc": "Take back a message you sent to edit and resend",
   "cmd.title.desc": "Have the model rename this session",
   "cmd.rename.desc": "Rename this session",
   "cmd.rename.usage": "Current name: {name}. Usage: /rename <name>",

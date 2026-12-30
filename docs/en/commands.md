@@ -8,7 +8,7 @@ Enter `/` to open the candidate menu and `/help` to list all commands (grouped i
 /model glm-5.3            # switch the model (this session only)
 /think high               # raise the thinking effort (this session only)
 /low check the edge cases once more   # queue at low priority: taken after the current answer finishes
-/revert                   # take back the last message, edit and resend
+/revert                   # take back a message you sent, edit and resend
 ```
 
 ```text
@@ -29,7 +29,7 @@ Enter `/` to open the candidate menu and `/help` to list all commands (grouped i
 | `/pin` | Pin or unpin the current session |
 | `/rename <name>` | Rename the current session |
 | `/title` | Have the model give the session a new name |
-| `/revert` | Take back the last message so it can be edited and sent again |
+| `/revert` | Take back a message you sent so it can be edited and sent again |
 | `/kill` | Terminate the current session's Agent while keeping its history |
 | `/delete-history` | Delete history sessions without activity for more than the given number of days, together with their records, messages and assets |
 | `/gc` | Reclaim idle leaf child sessions now (only stops agents in memory; records and history stay) |

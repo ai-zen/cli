@@ -82,7 +82,7 @@ export const zh: Record<string, string> = {
   "cmd.sessions.desc": "列出运行中的会话并切换（默认主会话；s 子会话、ms 两者；a 跨工作区）",
   "cmd.pin.desc": "置顶或取消置顶当前会话",
   "cmd.new.desc": "新建会话",
-  "cmd.revert.desc": "撤回上一条消息并重新编辑发送",
+  "cmd.revert.desc": "撤回自己发送的消息并重新编辑发送",
   "cmd.title.desc": "由模型为该会话重新命名",
   "cmd.rename.desc": "重命名当前会话",
   "cmd.rename.usage": "当前名称：{name}。用法：/rename <名称>",
