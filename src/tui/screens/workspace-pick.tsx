@@ -143,7 +143,7 @@ export function WorkspacePickScreen(props: WorkspacePickScreenProps) {
       <Text> </Text>
       <SelectList
         items={items}
-        columns={columns}
+        columns={Math.max(8, columns - 2)}
         onSelect={(value) => {
           if (value === NEW_WORKSPACE) {
             setPathError(null);

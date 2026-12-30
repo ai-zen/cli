@@ -1688,11 +1688,11 @@ describe("Panel（浮层面板）", () => {
     panel.unmount();
   });
 
-  it("宽度自算：内容多宽就给多宽，夹在最小宽度与终端宽度 − 2 之间", () => {
+  it("宽度自算：内容多宽就给多宽，夹在最小宽度与终端宽度之间", () => {
     expect(panelWidth(80, 10)).toBe(28);
     expect(panelWidth(80, 40)).toBe(46);
-    expect(panelWidth(80, 200)).toBe(78);
-    expect(panelWidth(20, 200)).toBe(18);
+    expect(panelWidth(80, 200)).toBe(80);
+    expect(panelWidth(20, 200)).toBe(20);
   });
 });
 

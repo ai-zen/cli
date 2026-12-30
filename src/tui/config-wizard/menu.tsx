@@ -104,7 +104,7 @@ export function MenuStep({
     <WizardFrame columns={columns} rows={rows} contentLines={contentLines}>
       <Header rows={headerRows} />
       <Box marginTop={1} paddingX={1}>
-        <SelectList items={items} onSelect={onPick} columns={columns} />
+        <SelectList items={items} onSelect={onPick} columns={Math.max(8, columns - 2)} />
       </Box>
       <KeyHints
         hints={[

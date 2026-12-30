@@ -46,6 +46,8 @@ export type { SelectItem } from "../commands/types.js";
 
 export const SELECT_TONE_WIDTH = 2;
 
+const SELECT_MARKER_WIDTH = 2;
+
 interface SelectListProps<T> {
   items: SelectItem<T>[];
   onSelect: (value: T) => void;
@@ -115,7 +117,7 @@ export function SelectList<T>({
   const toneWidth = withTone ? SELECT_TONE_WIDTH : 0;
   const rows = alignColumns(
     items.slice(from, to),
-    Math.max(8, (columns ?? 0) - 4 - toneWidth),
+    Math.max(8, (columns ?? 0) - SELECT_MARKER_WIDTH - toneWidth),
     2,
     4,
   );
@@ -535,7 +537,7 @@ export const PANEL_CHROME_ROWS = 6;
 const PANEL_MIN_WIDTH = 28;
 
 export function panelWidth(columns: number, contentWidth: number): number {
-  const widest = Math.max(8, columns - 2);
+  const widest = Math.max(8, columns);
   const wanted = contentWidth + PANEL_BAR_WIDTH + PANEL_PADDING_X * 2;
   return Math.min(widest, Math.max(PANEL_MIN_WIDTH, wanted));
 }

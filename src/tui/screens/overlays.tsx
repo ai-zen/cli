@@ -31,11 +31,16 @@ const PICKER_MARKER_WIDTH = 2;
 
 function pickerContentWidth(items: readonly SelectItem<string>[]): number {
   const toneWidth = items.some((item) => item.tone !== undefined) ? SELECT_TONE_WIDTH : 0;
-  return items.reduce((max, item) => {
-    const label = displayWidth(item.icon ? `${item.icon} ${item.label}` : item.label);
-    const hint = item.hint === undefined ? 0 : 2 + displayWidth(item.hint);
-    return Math.max(max, PICKER_MARKER_WIDTH + toneWidth + label + hint);
-  }, 0);
+  let labelWidth = 0;
+  let hintWidth = 0;
+  for (const item of items) {
+    labelWidth = Math.max(
+      labelWidth,
+      displayWidth(item.icon ? `${item.icon} ${item.label}` : item.label),
+    );
+    if (item.hint !== undefined) hintWidth = Math.max(hintWidth, displayWidth(item.hint));
+  }
+  return PICKER_MARKER_WIDTH + toneWidth + labelWidth + (hintWidth === 0 ? 0 : 2 + hintWidth);
 }
 
 function formContentWidth(lines: readonly FormLine[]): number {
@@ -271,9 +276,9 @@ function translateKey(
   return undefined;
 }
 
-// 折行宽度 = 终端宽 − 8，与面板内宽对上：多折一列会切掉半个字
+// 折行宽度 = 终端宽 − 面板左右栏与内边距（2 + 2×2），面板可占满终端
 export function detailWindow(lines: readonly string[], columns: number): string[] {
-  return lines.flatMap((line) => wrapText(line, Math.max(8, columns - 8)));
+  return lines.flatMap((line) => wrapText(line, Math.max(8, columns - 6)));
 }
 
 export function DetailOverlay({

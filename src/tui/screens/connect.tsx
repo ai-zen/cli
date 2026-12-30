@@ -164,7 +164,7 @@ export function ConnectScreen(props: ConnectScreenProps) {
         <Text> </Text>
         <SelectList
           items={items}
-          columns={columns}
+          columns={Math.max(8, columns - 2)}
           onSelect={(remember) => {
             if (plan !== null) void submit(plan, remember);
           }}
@@ -204,7 +204,7 @@ export function ConnectScreen(props: ConnectScreenProps) {
       ) : (
         <SelectList
           items={items}
-          columns={columns}
+          columns={Math.max(8, columns - 2)}
           onSelect={(choice) => {
             if (choice === "local") {
               finish({ kind: "chosen", plan: { mode: "local" } } satisfies ConnectScreenResult);

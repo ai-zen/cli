@@ -94,6 +94,28 @@ describe("PickerOverlay", () => {
     unmount();
   });
 
+  it("放得下的长标签与长提示：列宽按全部选项算，整行原样画出、不提前截断（弹窗也用满终端宽度）", async () => {
+    const label = "L".repeat(30);
+    const hint = "H".repeat(40);
+    const { lastFrame, unmount } = render(
+      <PickerOverlay
+        title="选一个"
+        items={[
+          { label, value: "a" },
+          { label: "短项", value: "b", hint },
+        ]}
+        columns={80}
+        maxRows={10}
+        onPick={() => {}}
+      />,
+    );
+    await until(() => (lastFrame() ?? "").includes("选一个"), "选择器画出来了");
+    const frame = lastFrame() ?? "";
+    expect(frame).toContain(label);
+    expect(frame).toContain(hint);
+    unmount();
+  });
+
   it("长标题折行：末尾那一段不被裁掉", async () => {
     const tail = "TAIL";
     const { lastFrame, unmount } = render(

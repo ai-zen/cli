@@ -128,7 +128,7 @@ export function HostDiagnoseScreen(props: HostDiagnoseProps) {
       {busy === null ? (
         <SelectList
           items={items}
-          columns={columns}
+          columns={Math.max(8, columns - 2)}
           onSelect={(choice) => {
             if (choice === "back") finish({ kind: "back" } satisfies HostDiagnoseResult);
             else if (choice === "exit") finish({ kind: "exit" } satisfies HostDiagnoseResult);

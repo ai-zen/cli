@@ -50,7 +50,7 @@ export function ListStep<T>({
             key={title}
             items={items}
             onSelect={onPick}
-            columns={columns}
+            columns={Math.max(8, columns - 2)}
             maxRows={maxItems}
           />
         ) : (

@@ -295,7 +295,7 @@ function SettingsList(props: {
             key={title}
             items={items}
             onSelect={onPick}
-            columns={columns}
+            columns={Math.max(8, columns - 2)}
             maxRows={maxLines}
           />
         ) : (

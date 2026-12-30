@@ -48,6 +48,8 @@ of options.
 - The TUI adds auto / dark / light themes via `/theme` (a three-way picker when called without an argument). Auto detects the terminal background at startup with an OSC 11 query (short timeout; late replies are filtered out of the input stream and never reach the draft or command parsing), falls back to `COLORFGBG` and then dark, and non-TTY or non-interactive runs default to dark. The light palette covers surfaces, text, status colours and syntax highlighting with readable contrast; the choice is stored only in the CLI's local preferences (`theme`), a manual choice overrides detection, and switching redraws immediately without restarting the session or losing messages or current interface state.
 - Up/Down history and `/revert` only use messages you sent yourself: messages pushed automatically by an agent, a tool or the system are skipped.
 
+- Popup widths follow the content up to the full terminal width: pickers size their columns from the widest label and the widest hint across all items (previously one row's label and another row's hint were measured separately per row, clipping hints early), overlays use the full terminal width instead of leaving a two-column margin, the list marker width is no longer counted twice, and detail overlays wrap at the full panel inner width.
+
 ## [1.0.2] - 2026-11-09
 
 > The spinner no longer lies about what it is waiting for. A round can call several tools in
