@@ -114,7 +114,8 @@ export const en: Record<string, string> = {
   "cmd.menuNeedsIdle": "unavailable while busy",
   "cmd.needsIdle":
     "{name} needs an idle session: a response is in progress; wait for it to finish or abort it first",
-  "cmd.model.desc": "Session/a agent/g global/r same-model sessions",
+  "cmd.model.desc":
+    "Switch model: this session; a agent definition; g global; r same-model sessions",
   "cmd.agent.desc": "Set the default agent (new sessions only)",
   "cmd.reload.desc": "Rediscover tools, skills and MCP servers",
   "cmd.upgrade.desc": "Move the host to the highest release tag",

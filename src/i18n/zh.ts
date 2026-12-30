@@ -103,7 +103,7 @@ export const zh: Record<string, string> = {
   "cmd.config.desc": "打开配置中心：端点、模型、助手定义",
   "cmd.menuNeedsIdle": "处理中不可用",
   "cmd.needsIdle": "{name} 需要会话空闲：当前正在处理一轮回答，请等该轮回答结束或先中止",
-  "cmd.model.desc": "本会话/a 助手/g 全局/r 同模型会话",
+  "cmd.model.desc": "切换模型：本会话；a 助手定义；g 全局；r 同模型会话",
   "cmd.agent.desc": "设置默认助手定义（仅影响新会话）",
   "cmd.reload.desc": "重新加载工具、技能与 MCP 服务器",
   "cmd.upgrade.desc": "选择发布标签中的最高版本并升级宿主",
