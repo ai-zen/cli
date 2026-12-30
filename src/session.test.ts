@@ -68,10 +68,13 @@ describe("会话动作层", () => {
 
     const before = await host.client.session.open.query({ session_id });
     expect(before.session.alive).toBe(false);
-    expect(before.messages.map((message) => message.role)).toEqual(["system", "system"]);
+    expect(before.messages.map((message) => message.role)).toEqual(["system", "system", "system"]);
     expect(before.messages[0]?.source).toEqual({ kind: "system", label: "助手定义" });
     expect(before.messages[1]?.hidden).toBe(true);
     expect(before.messages[1]?.source).toEqual({ kind: "system", label: "记忆" });
+    expect(before.messages[2]?.hidden).toBe(true);
+    expect(before.messages[2]?.source).toEqual({ kind: "system", label: "会话标识" });
+    expect(before.messages[2]?.content).toContain(session_id);
     expect(before.messages.filter((message) => message.role !== "system")).toEqual([]);
     expect(before.inbox).toEqual([]);
 
@@ -203,7 +206,11 @@ describe("会话动作层", () => {
         () => chat.snapshot.messages.length === before.length - rewound.removed,
         "等不到 `_message_removed` 把那几条摘掉",
       );
-      expect(chat.snapshot.messages.map((message) => message.role)).toEqual(["system", "system"]);
+      expect(chat.snapshot.messages.map((message) => message.role)).toEqual([
+        "system",
+        "system",
+        "system",
+      ]);
     } finally {
       chat.dispose();
     }
@@ -221,12 +228,12 @@ describe("会话动作层", () => {
       const history = await host.client.session.history.query({ session_id });
       const cost = await chat.cost();
       expect(cost.message_count).toBe(history.messages.length);
-      expect(cost.message_count).toBe(4);
+      expect(cost.message_count).toBe(5);
       expect(cost.asset_count).toBe(0);
 
       const removed = await chat.remove();
       expect(removed).toEqual({
-        message_count: 4,
+        message_count: 5,
         asset_count: 0,
         inbox_count: 0,
         session_count: 1,
