@@ -182,7 +182,7 @@ describe("/upgrade：真远端 + 会按 pin 重拉它的启动方式", () => {
     };
 
     await launch(CURRENT);
-    token = running!.app.credentials.create("test").token;
+    token = (await running!.app.credentials.create("test")).token;
     const url = running!.url;
     applyCliEnv(
       resolveCliEnv({
@@ -235,7 +235,7 @@ describe("/upgrade：真远端 + 会按 pin 重拉它的启动方式", () => {
         throw new Error("没有启动方式的一台不该被叫去退出");
       },
     });
-    const token = running.app.credentials.create("test").token;
+    const token = (await running.app.credentials.create("test")).token;
     const url = running.url;
     applyCliEnv(
       resolveCliEnv({
