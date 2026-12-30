@@ -6,11 +6,11 @@ const SCREEN_INSET = 4;
 const BAR_WIDTH = 1;
 const PADDING_X = 2;
 
-const TONE_BAR: Record<NoticeTone, string> = {
-  info: theme.running,
-  warn: theme.warn,
-  error: theme.error,
-};
+function toneBarColor(tone: NoticeTone): string {
+  if (tone === "warn") return theme.warn;
+  if (tone === "error") return theme.error;
+  return theme.running;
+}
 
 export function noticeBarWidth(columns: number): number {
   return Math.max(8, columns - SCREEN_INSET);
@@ -29,7 +29,7 @@ export function NoticeBar({ lines, columns, dim }: NoticeBarProps) {
     <Box flexDirection="row" width={width} flexShrink={0}>
       <Box flexDirection="column" width={BAR_WIDTH} flexShrink={0}>
         {lines.map((line, i) => (
-          <Box key={i} height={1} backgroundColor={TONE_BAR[line.tone]} />
+          <Box key={i} height={1} backgroundColor={toneBarColor(line.tone)} />
         ))}
       </Box>
       <Box

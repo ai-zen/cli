@@ -5,7 +5,13 @@ import { runCommand, moveAfterGone, type ChatCommandHost } from "./handlers.js";
 import { failureText } from "../failure.js";
 import { forgetFailures, recentFailures } from "../failure-ledger.js";
 import { DEFAULT_LOCALE, setLocale, t } from "../i18n/index.js";
-import { theme } from "../tui/theme.js";
+import { readPreferences } from "../i18n/preferences.js";
+import {
+  applyThemePreference,
+  currentThemePreference,
+  setDetectedTheme,
+  theme,
+} from "../tui/theme.js";
 import { CLI_VERSION } from "../version.js";
 import type { AgentDefinition, AppConfig } from "../config.js";
 import type {
@@ -395,6 +401,7 @@ function createHost(
     dropSession: vi.fn(),
     setInputText: vi.fn(),
     refreshLocale: vi.fn(),
+    refreshTheme: vi.fn(),
     localHost: options.localHost ?? true,
     hostMode: options.hostMode ?? "local",
     ...(options.modules === undefined ? {} : { modules: options.modules }),
@@ -2124,6 +2131,90 @@ describe("/lang：语言是用户的属性，不是连接的属性", () => {
       tone: "error",
     });
     expect(host.refreshLocale).not.toHaveBeenCalled();
+  });
+});
+
+describe("/theme：只改 CLI 本地偏好与当前配色，不碰宿主", () => {
+  afterEach(() => {
+    setDetectedTheme({ mode: "dark" });
+    applyThemePreference("auto");
+  });
+
+  it("/theme light：切换浅色色板、通知、落盘，且一个宿主调用都没有", async () => {
+    const { host, calls, notices, logs } = createHost();
+
+    await runCommand("theme", "/theme light", host);
+
+    expect(calls).toEqual([]);
+    expect(theme.assistant).not.toBe("#e2e8f0");
+    expect(theme.surface).toBe("#eeeeee");
+    expect(host.refreshTheme).toHaveBeenCalledTimes(1);
+    expect(notices.at(-1)).toEqual({
+      text: t("cmd.theme.done", { mode: t("cmd.theme.light") }),
+      tone: "info",
+    });
+    expect((await readPreferences((line) => logs.push(line))).theme).toBe("light");
+  });
+
+  it("/theme auto：按已检测出的背景应用，并把 auto 写进偏好", async () => {
+    setDetectedTheme({ mode: "light", background: "#ffffff" });
+    const { host, logs } = createHost();
+
+    await runCommand("theme", "/theme auto", host);
+
+    expect(theme.assistant).not.toBe("#e2e8f0");
+    expect(theme.surface).toBe("#eeeeee");
+    expect((await readPreferences((line) => logs.push(line))).theme).toBe("auto");
+  });
+
+  it("无参：三档选择器带当前值，选中后应用", async () => {
+    applyThemePreference("dark");
+    const { host } = createHost();
+    const seen = capturePick(host, "light");
+
+    await runCommand("theme", "/theme", host);
+
+    expect(seen.title).toBe(t("cmd.theme.title"));
+    expect(seen.values).toEqual(["auto", "dark", "light"]);
+    expect(seen.labels).toEqual([t("cmd.theme.auto"), t("cmd.theme.dark"), t("cmd.theme.light")]);
+    expect(seen.options?.initialValue).toBe("dark");
+    expect(theme.assistant).not.toBe("#e2e8f0");
+  });
+
+  it("选择取消：不改主题、不刷新、不写偏好", async () => {
+    const { host, notices } = createHost();
+    capturePick(host, null);
+
+    await runCommand("theme", "/theme", host);
+
+    expect(currentThemePreference()).toBe("auto");
+    expect(host.refreshTheme).not.toHaveBeenCalled();
+    expect(notices.at(-1)).toEqual({ text: t("cmd.theme.cancelled"), tone: "info" });
+  });
+
+  it("未知取值：回显并列出可选值，不改也不刷新", async () => {
+    const { host, notices } = createHost();
+
+    await runCommand("theme", "/theme blue", host);
+
+    expect(currentThemePreference()).toBe("auto");
+    expect(host.refreshTheme).not.toHaveBeenCalled();
+    expect(notices.at(-1)).toEqual({
+      text: t("cmd.theme.unknown", { value: "blue" }),
+      tone: "error",
+    });
+  });
+
+  it("没有打开会话也能切换主题", async () => {
+    const { host, notices } = createHost();
+    host.session = null;
+
+    await runCommand("theme", "/theme dark", host);
+
+    expect(notices.at(-1)).toEqual({
+      text: t("cmd.theme.done", { mode: t("cmd.theme.dark") }),
+      tone: "info",
+    });
   });
 });
 

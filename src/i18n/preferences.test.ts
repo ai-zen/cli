@@ -5,7 +5,9 @@ import { join } from "node:path";
 import { DEFAULT_LOCALE, getLocale, setLocale } from "./index.js";
 import {
   initLocale,
+  initPreferences,
   persistLocale,
+  persistTheme,
   readPreferences,
   syncLocaleToHost,
   writePreferences,
@@ -56,6 +58,16 @@ describe("readPreferences", () => {
     writeFileSync(file, JSON.stringify({ language: "zh" }));
     expect(await readPreferences(logger, file)).toEqual({ language: "zh" });
   });
+
+  it("合法 theme 原样读出；非法 theme 当作没设置", async () => {
+    const file = tmpPrefs();
+    writeFileSync(file, JSON.stringify({ language: "zh", theme: "light" }));
+    expect(await readPreferences(logger, file)).toEqual({ language: "zh", theme: "light" });
+
+    const bad = tmpPrefs();
+    writeFileSync(bad, JSON.stringify({ language: "en", theme: "solarized" }));
+    expect(await readPreferences(logger, bad)).toEqual({ language: "en" });
+  });
 });
 
 describe("writePreferences / persistLocale", () => {
@@ -96,6 +108,28 @@ describe("initLocale", () => {
     const locale = await initLocale(logger, file);
     expect(await readPreferences(logger, file)).toEqual({ language: locale });
     expect(getLocale()).toBe(locale);
+  });
+});
+
+describe("主题偏好", () => {
+  it("persistTheme 写入 theme 且保留已有 language；persistLocale 也保留 theme", async () => {
+    const file = tmpPrefs();
+    await writePreferences({ language: "zh" }, logger, file);
+
+    await persistTheme("light", logger, file);
+    expect(await readPreferences(logger, file)).toEqual({ language: "zh", theme: "light" });
+
+    await persistLocale("en", logger, file);
+    expect(await readPreferences(logger, file)).toEqual({ language: "en", theme: "light" });
+  });
+
+  it("initPreferences：没写 theme 时默认 auto，写了就按文件", async () => {
+    const fresh = tmpPrefs();
+    expect((await initPreferences(logger, fresh)).theme).toBe("auto");
+
+    const file = tmpPrefs();
+    writeFileSync(file, JSON.stringify({ language: "zh", theme: "dark" }));
+    expect(await initPreferences(logger, file)).toEqual({ language: "zh", theme: "dark" });
   });
 });
 

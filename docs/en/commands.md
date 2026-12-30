@@ -73,6 +73,7 @@ Enter `/` to open the candidate menu and `/help` to list all commands (grouped i
 | `/key` | Set an endpoint's API key |
 | `/mcp` | Manage MCP servers: add, remove, edit, enable and disable |
 | `/lang` | Switch the interface language |
+| `/theme` | Switch the interface theme (`auto` / `dark` / `light`; stored in the CLI's local preferences, not in host settings) |
 
 `/auto-handoff` opens a picker with three choices (starting at the current switch) when no argument is given: `off` attaches a form asking how to hand off once usage passes the handoff line, `on` starts a self handoff directly, and `smart` starts a self handoff only while nobody is attending the session and asks otherwise. The value can also be given right after the command. A root session starts at `off` and a session created by another session starts at `smart`.
 
@@ -90,6 +91,8 @@ Without a model id the command opens a picker (choose an endpoint, then a model 
 `/think` changes the level for this session by default (written to the session record's `reasoning_level`; choosing "follow model default" clears that field, after which the agent definition's level and then the model's default apply); with `a` it changes `model_params.reasoning_level` on the agent definition instead, for example `/think a high`. When resolving request parameters, the host takes the session's `reasoning_level` first, then the agent definition's `model_params.reasoning_level`, then the model's `default_params.reasoning_level`; see "Context and models" in the host documentation for the exact rules.
 
 The available levels are the `reasoning_levels` field of the currently effective model intersected with the kernel list (`off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`): whichever levels the intersection lists are the levels you can choose. If it contains no `off`, there is no off level to choose.
+
+`/theme` with no argument opens a three-way picker with the current choice preselected; `/theme auto` uses the terminal background detected at startup and falls back to dark when it cannot be detected. The theme is stored only in `<data root>/v2/cli/preferences.json`, not in host settings.
 
 The `/agent` command and the "agent definition" scope of `/model` serve different purposes: `/agent` changes the default agent definition used by new sessions and does not affect the current session; `/model` changes the model used by the current session.
 

@@ -12,6 +12,7 @@ import {
 import { clipCells, stripCwdNote } from "../text.js";
 import { t } from "../../i18n/index.js";
 import { imagePlaceholderLines, type ImageSection } from "./message-images.js";
+import { themeSignature } from "../theme.js";
 import type { MessageStream } from "../../server-client/index.js";
 import type { ViewMode } from "../../config.js";
 import { isRequestOpened, messagePhaseLine } from "../../session-phase.js";
@@ -281,7 +282,7 @@ function signature(
   const finish = message.finish_reason ?? "";
   const opened = isRequestOpened(message, options.opened_message_id ?? null) ? "open" : "closed";
   const strategy = options.aborted_strategy ?? "drop";
-  return `${reasoning}:${content}:${tools}:${message.status ?? ""}:${finish}:${message.omit ? "omit" : ""}:${delta}:${mode}:${closed}:${seconds}:${opened}:${strategy}`;
+  return `${reasoning}:${content}:${tools}:${message.status ?? ""}:${finish}:${message.omit ? "omit" : ""}:${delta}:${mode}:${closed}:${seconds}:${opened}:${strategy}:${themeSignature()}`;
 }
 
 const messageLineCache = new WeakMap<

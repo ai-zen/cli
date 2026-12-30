@@ -77,6 +77,15 @@ When the terminal supports the kitty keyboard protocol, `⌘[` / `⌘]` page and
 
 The interface does not provide `Alt` shortcuts. `Alt` combinations are commonly claimed by terminal emulators, shells, tmux and input methods, and the same combination may behave differently on different machines; application-level actions use `Ctrl` only.
 
+## Theme
+
+The interface has three themes — auto, dark and light — switched with `/theme [auto|dark|light]`; with no argument a three-way picker opens with the current choice preselected.
+
+- `auto` (the default) detects the terminal background at startup: it first queries the terminal background colour (OSC 11) with a short timeout; a reply that arrives after the timeout is still discarded and never reaches the input box or command parsing. Without a reply it consults the `COLORFGBG` environment variable, and if that is missing too — or the session is not a TTY or not interactive — it uses dark
+- `dark` / `light` apply the full palette of the chosen theme: body text, user / assistant / reasoning / tool / error / warning / running states, selection and highlights, raised surface blocks, the input box, status bar, notices and syntax highlighting (including JSON)
+- The theme preference is stored only in the CLI's own preferences file, `<data root>/v2/cli/preferences.json`, under `theme`; it is never written to host settings. A manual choice overrides auto-detection, and the detected result is not persisted
+- Switching themes redraws the current screen immediately, without restarting the interface and without losing existing messages or the current interface state
+
 ## Notices
 
 | Key | Function |

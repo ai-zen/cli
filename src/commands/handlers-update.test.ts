@@ -129,6 +129,7 @@ function createHost(scenario: Scenario = {}) {
     dropSession: vi.fn(),
     setInputText: vi.fn(),
     refreshLocale: vi.fn(),
+    refreshTheme: vi.fn(),
     localHost: true,
     hostMode: scenario.hostMode ?? "local",
     ...(scenario.hostLauncher === undefined ? {} : { hostLauncher: scenario.hostLauncher }),

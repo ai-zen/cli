@@ -106,6 +106,13 @@ const REGISTRY_ENTRIES = [
     group: "config",
   },
   {
+    name: "theme",
+    descriptionKey: "cmd.theme.desc",
+    usageKey: "cmd.theme.syntax",
+    helpKey: "cmd.theme.help",
+    group: "config",
+  },
+  {
     name: "handoff",
     descriptionKey: "cmd.handoff.desc",
     usageKey: "cmd.handoff.syntax",

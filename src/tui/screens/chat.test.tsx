@@ -31,7 +31,7 @@ import { fakeClient } from "../../test-support/fake-client.js";
 import { hostError } from "../../test-support/host-error.js";
 import { ansiCells, withAnsiColors } from "../../test-support/ansi.js";
 import { chatInputWidth } from "./input.js";
-import { theme } from "../theme.js";
+import { applyThemePreference, setDetectedTheme, syntax, theme } from "../theme.js";
 
 const zen = useTempAiZenDir("aiz-chat-test-");
 
@@ -2883,5 +2883,60 @@ describe("输入行渲染：光标格落在算出来的那一格，行满时不�
     expect(rows[head] ?? "").not.toContain("b");
     expect(rows[head + 1]).toContain("b");
     unmount();
+  });
+});
+
+describe("主题切换：当场重绘，不重启会话也不丢已有消息", () => {
+  afterEach(() => {
+    setDetectedTheme({ mode: "dark" });
+    applyThemePreference("auto");
+  });
+
+  it("/theme light：既有消息按浅色重绘（不吃旧缓存），会话内容仍在", async () => {
+    setDetectedTheme({ mode: "dark" });
+    applyThemePreference("auto");
+    await withAnsiColors(async () => {
+      const rig = makeRig({
+        reply: (procedure) =>
+          procedure === "session.open"
+            ? {
+                session: sessionRow("sess-1"),
+                messages: [
+                  { id: "u-1", created_at: 1, role: AgentNS.Role.User, content: "你好" },
+                  {
+                    id: "a-1",
+                    created_at: 2,
+                    role: AgentNS.Role.Assistant,
+                    content: "在的\n```ts\nconst x = 1\n```",
+                  },
+                ],
+                inbox: [],
+              }
+            : undefined,
+      });
+      const { stdin, lastFrame, unmount } = mountChat({ rig });
+      await waitReady(lastFrame);
+      await waitFor(() => (lastFrame() ?? "").includes("在的"));
+      const darkBrand = theme.brand[2];
+      const darkKeyword = syntax.keyword?.color;
+      const before = ansiCells(lastFrame() ?? "");
+      expect(before.some((cell) => cell.ch === "A" && cell.fg === darkBrand)).toBe(true);
+      expect(before.some((cell) => cell.fg === darkKeyword)).toBe(true);
+
+      await submit(stdin, lastFrame, "/theme light");
+      await waitFor(() =>
+        (lastFrame() ?? "").includes(t("cmd.theme.done", { mode: t("cmd.theme.light") })),
+      );
+
+      const frame = lastFrame() ?? "";
+      expect(frame).toContain("你好");
+      expect(frame).toContain("在的");
+      const cells = ansiCells(frame);
+      expect(cells.some((cell) => cell.ch === "A" && cell.fg === theme.brand[2])).toBe(true);
+      expect(cells.some((cell) => cell.fg === darkBrand)).toBe(false);
+      expect(cells.some((cell) => cell.fg === syntax.keyword?.color)).toBe(true);
+      expect(cells.some((cell) => cell.fg === darkKeyword)).toBe(false);
+      unmount();
+    });
   });
 });

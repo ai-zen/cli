@@ -6,7 +6,14 @@ import { pathsFor } from "@ai-zen/agents-sdk";
 import { cliEnv } from "../env.js";
 import { failureLogText } from "../failure.js";
 import { readMemoryFile, type MemoryRead } from "../local-memory.js";
-import { detectLocale, setLocale, getLocale, normalizeLocale, type Locale } from "./index.js";
+import { detectLocale, getLocale, setLocale, normalizeLocale, type Locale } from "./index.js";
+
+const THEME_PREFERENCES = ["auto", "dark", "light"] as const;
+export type ThemePreference = (typeof THEME_PREFERENCES)[number];
+
+export function isThemePreference(value: unknown): value is ThemePreference {
+  return typeof value === "string" && (THEME_PREFERENCES as readonly string[]).includes(value);
+}
 
 function preferencesFile(): string {
   return (
@@ -15,8 +22,14 @@ function preferencesFile(): string {
   );
 }
 
-interface CliPreferences {
+export interface CliPreferences {
   language?: Locale;
+  theme?: ThemePreference;
+}
+
+export interface InitPreferences {
+  readonly language: Locale;
+  readonly theme: ThemePreference;
 }
 
 export async function readPreferences(
@@ -28,9 +41,30 @@ export async function readPreferences(
 
 function preferencesOf(read: MemoryRead): CliPreferences {
   if (read.kind !== "value") return {};
-  const language = read.entries.language;
-  const normalized = typeof language === "string" ? normalizeLocale(language) : null;
-  return normalized ? { language: normalized } : {};
+  const out: CliPreferences = {};
+  const language =
+    typeof read.entries.language === "string" ? normalizeLocale(read.entries.language) : null;
+  if (language !== null) out.language = language;
+  if (isThemePreference(read.entries.theme)) out.theme = read.entries.theme;
+  return out;
+}
+
+async function savePreferences(
+  next: CliPreferences,
+  logger: (line: string) => void,
+  file: string,
+): Promise<void> {
+  const payload: CliPreferences = {};
+  if (next.language) payload.language = next.language;
+  if (next.theme) payload.theme = next.theme;
+  try {
+    await mkdir(dirname(file), { recursive: true });
+    const tmp = `${file}.tmp`;
+    await writeFile(tmp, `${JSON.stringify(payload, null, 2)}\n`, "utf-8");
+    await rename(tmp, file);
+  } catch (error) {
+    logger(`无法保存界面偏好 ${file}：${failureLogText(error)}（下次启动时将重新检测语言与主题）`);
+  }
 }
 
 export async function writePreferences(
@@ -38,30 +72,29 @@ export async function writePreferences(
   logger: (line: string) => void,
   file: string = preferencesFile(),
 ): Promise<void> {
-  const payload: CliPreferences = {};
-  if (next.language) payload.language = next.language;
-  try {
-    await mkdir(dirname(file), { recursive: true });
-    const tmp = `${file}.tmp`;
-    await writeFile(tmp, `${JSON.stringify(payload, null, 2)}\n`, "utf-8");
-    await rename(tmp, file);
-  } catch (error) {
-    logger(`无法保存界面偏好 ${file}：${failureLogText(error)}（下次启动时将重新检测语言）`);
+  const existing = await readPreferences(logger, file);
+  await savePreferences({ ...existing, ...next }, logger, file);
+}
+
+export async function initPreferences(
+  logger: (line: string) => void,
+  file: string = preferencesFile(),
+): Promise<InitPreferences> {
+  const read = await readMemoryFile(file, logger);
+  const prefs = preferencesOf(read);
+  const language = prefs.language ?? detectLocale();
+  setLocale(language);
+  if (!prefs.language && read.kind !== "broken") {
+    await savePreferences({ ...prefs, language }, logger, file);
   }
+  return { language, theme: prefs.theme ?? "auto" };
 }
 
 export async function initLocale(
   logger: (line: string) => void,
   file: string = preferencesFile(),
 ): Promise<Locale> {
-  const read = await readMemoryFile(file, logger);
-  const prefs = preferencesOf(read);
-  const locale = prefs.language ?? detectLocale();
-  setLocale(locale);
-  if (!prefs.language && read.kind !== "broken") {
-    await writePreferences({ language: locale }, logger, file);
-  }
-  return locale;
+  return (await initPreferences(logger, file)).language;
 }
 
 export async function persistLocale(
@@ -71,6 +104,14 @@ export async function persistLocale(
 ): Promise<void> {
   setLocale(locale);
   await writePreferences({ language: locale }, logger, file);
+}
+
+export async function persistTheme(
+  theme: ThemePreference,
+  logger: (line: string) => void,
+  file: string = preferencesFile(),
+): Promise<void> {
+  await writePreferences({ theme }, logger, file);
 }
 
 interface HostLocaleSource {

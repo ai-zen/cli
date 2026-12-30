@@ -9,9 +9,9 @@
 | `<数据根>/v2/settings.json`（工作区层位于 `<工作区>/.ai-zen/settings.json`） | 偏好项：语言、工具输出上限、自动命名、全局 `default_model` 等。每个字段都有登记信息（键、类型、默认值、取值范围） | 客户端通过宿主的 `settings.get` / `settings.set` 写入，按字段合并，工作区层优先；仅写入用户修改过的值 |
 | `<数据根>/v2/models.json`（JSONC） | 端点、文本模型、图片模型（`models.*` 组：`list` / `create` / `update` / `delete`，文本与图片另有 `reset`） | 客户端通过宿主中的 `models.*` 写入 |
 | `<数据根>/v2/agents/*.json` | 助手定义 | 客户端通过宿主的接口写入 |
-| `<数据根>/v2/cli/preferences.json` | 界面语言 | 仅由 CLI 写入 |
+| `<数据根>/v2/cli/preferences.json` | 界面语言与主题 | 仅由 CLI 写入 |
 
-界面语言不写入 `settings.json`：该文件由各客户端共享，CLI 自身的偏好不放入其中。设置文件为 JSONC 格式：遇到未知键时会提示一次但不修改该键；文件损坏时按默认值运行并给出提示。
+界面语言与主题不写入 `settings.json`：该文件由各客户端共享，CLI 自身的偏好不放入其中。设置文件为 JSONC 格式：遇到未知键时会提示一次但不修改该键；文件损坏时按默认值运行并给出提示。
 
 ## 配置中心
 
@@ -89,6 +89,10 @@
 ## 界面语言
 
 `/lang` 切换界面语言并写入 `<数据根>/v2/cli/preferences.json`。宿主语言是独立设置，写入 `settings.json` 的 `language` 字段，影响宿主生成的文本（通知、表单、错误消息）。客户端连接后会将自身语言同步给宿主，因此两者通常一致。
+
+## 界面主题
+
+`/theme` 切换界面主题（`auto` / `dark` / `light`），并写入 `<数据根>/v2/cli/preferences.json` 的 `theme` 字段。`auto` 在启动时按终端背景色（OSC 11，短超时；失败时看 `COLORFGBG`）选择深浅，识别不到、无 TTY 或非交互运行时使用深色；手动选择优先于自动识别，识别结果不落盘。客户端偏好不写入 `settings.json`。
 
 ## 默认助手
 

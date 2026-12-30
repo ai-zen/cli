@@ -188,7 +188,7 @@ describe("命令前缀匹配", () => {
         name: "revert",
         aliases: [],
         label: "/revert",
-        description: "撤回上一条消息并重新编辑发送",
+        description: "撤回自己发送的消息并重新编辑发送",
         needsIdle: true,
       },
     ]);

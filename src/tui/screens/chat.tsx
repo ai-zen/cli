@@ -254,6 +254,7 @@ export function Chat(props: ChatScreenProps) {
   const [, bumpRate] = useState(0);
   const model_id = session?.model_id ?? "";
   const [, bumpLocale] = useState(0);
+  const [, bumpTheme] = useState(0);
   const [imePosition, setImePosition] = useState<{
     key: string;
     position: CursorPosition;
@@ -786,6 +787,7 @@ export function Chat(props: ChatScreenProps) {
     dropSession: (session_id) => deps.sessions.drop(session_id),
     setInputText,
     refreshLocale: () => bumpLocale((n) => n + 1),
+    refreshTheme: () => bumpTheme((n) => n + 1),
     showDetail: (title, lines) => pushDetail(title, lines),
     localHost: hostKey.local,
     hostMode: deps.connection.mode,

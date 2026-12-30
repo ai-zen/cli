@@ -73,6 +73,7 @@
 | `/key` | 设置端点的 API Key |
 | `/mcp` | 管理 MCP 服务器：新增、删除、编辑、启停 |
 | `/lang` | 切换界面语言 |
+| `/theme` | 切换界面主题（`auto` 自动 / `dark` 深色 / `light` 浅色；写入 CLI 本地偏好，不改宿主设置） |
 
 `/auto-handoff` 不带参数时弹出三档选择（初值为当前开关）：`off` 关闭，用量超过交接线时挂一张表单询问；`on` 开启，超过交接线时直接发起自交接；`smart` 智能，无人值守时直接发起自交接、有人值守时改为询问。也可把取值直接写在命令后。主会话的开关初始为 `off`，由其他会话创建的子会话初始为 `smart`。
 
@@ -90,6 +91,8 @@
 `/think` 默认修改本会话的档位（写入会话记录的 `reasoning_level`，选择「跟随模型默认」即清除该字段，之后按助手定义与模型默认值依次回退）；加 `a` 时修改助手定义上的 `model_params.reasoning_level`，例如 `/think a high`。宿主解析请求参数时的取值顺序为：会话的 `reasoning_level`、助手定义的 `model_params.reasoning_level`、模型的 `default_params.reasoning_level`，具体规则见宿主文档的「上下文与模型」。
 
 可选档位来自当前生效模型的 `reasoning_levels` 字段按内核档位清单（`off`、`minimal`、`low`、`medium`、`high`、`xhigh`、`max`）过滤后的结果：两者交集列出哪些档位，即可选择哪些档位。若不含 `off`，则没有关闭档位。
+
+`/theme` 不带参数时弹出三档选择器，并把当前取值作为初值；`/theme auto` 按启动时识别出的终端背景选择，识别不到时使用深色。主题只写入 `<数据根>/v2/cli/preferences.json`，不写入宿主设置。
 
 `/agent` 与 `/model` 的「助手定义」作用不同：前者更改新会话默认使用的助手定义，不影响当前会话；后者更改当前会话使用的模型。
 

@@ -1,9 +1,12 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect } from "vitest";
 import {
   theme,
   syntax,
+  applyThemePreference,
+  currentThemePreference,
+  setDetectedTheme,
+  themeSignature,
   surfaceRamp,
-  applyTerminalBackground,
   parseHex,
   toHex,
   mixColor,
@@ -19,6 +22,11 @@ import {
   readableTextOn,
   sessionStateTone,
 } from "./theme.js";
+
+afterEach(() => {
+  setDetectedTheme({ mode: "dark" });
+  applyThemePreference("auto");
+});
 
 describe("颜色工具", () => {
   it("parseHex 按 RGB 通道拆分，toHex 反向拼接并做钳制", () => {
@@ -101,22 +109,105 @@ describe("终端底色 → 灰阶（surfaceRamp）", () => {
   it("纯黑：按比例缩放没意义，直接给灰", () => {
     expect(surfaceRamp("#000000")[6]).toBe("#333333");
   });
+});
 
-  it("applyTerminalBackground 只换那两层底色；问不到时原样不动", () => {
-    const before = { surface: theme.surface, surfaceRaised: theme.surfaceRaised };
-    try {
-      applyTerminalBackground(undefined);
-      expect(theme.surface).toBe(before.surface);
-      expect(theme.surfaceRaised).toBe(before.surfaceRaised);
+describe("主题选择与切换", () => {
+  it("无偏好时默认 auto：没检测到背景就退回深色默认色板与默认底色", () => {
+    expect(currentThemePreference()).toBe("auto");
+    expect(theme.assistant).toBe("#e2e8f0");
+    expect(theme.surface).toBe("#262626");
+    expect(theme.surfaceRaised).toBe("#3a3a3a");
+  });
 
-      applyTerminalBackground("#1e1e1e");
-      const ramp = surfaceRamp("#1e1e1e");
-      expect(theme.surface).toBe(ramp[2]);
-      expect(theme.surfaceRaised).toBe(ramp[4]);
-      expect(theme.assistant).toBe("#e2e8f0");
-    } finally {
-      theme.surface = before.surface;
-      theme.surfaceRaised = before.surfaceRaised;
+  it("auto 用检测到的背景换整套色板与底色；问不到背景时不动底色", () => {
+    setDetectedTheme({ mode: "dark", background: "#1e1e1e" });
+    applyThemePreference("auto");
+    const ramp = surfaceRamp("#1e1e1e");
+    expect(theme.surface).toBe(ramp[2]);
+    expect(theme.surfaceRaised).toBe(ramp[4]);
+    expect(theme.assistant).toBe("#e2e8f0");
+    expect(syntax.keyword?.color).toBe("#c4b5fd");
+
+    setDetectedTheme({ mode: "light", background: "#f5f0e1" });
+    applyThemePreference("auto");
+    const lightRamp = surfaceRamp("#f5f0e1");
+    expect(theme.surface).toBe(lightRamp[2]);
+    expect(theme.surfaceRaised).toBe(lightRamp[4]);
+    expect(theme.assistant).not.toBe("#e2e8f0");
+    expect(syntax.keyword?.color).not.toBe("#c4b5fd");
+  });
+
+  it("手动选择压过检测结果：深色/浅色都按色板默认底色，不拿检测到的底色", () => {
+    setDetectedTheme({ mode: "light", background: "#ffffff" });
+    applyThemePreference("dark");
+    expect(theme.assistant).toBe("#e2e8f0");
+    expect(theme.surface).toBe("#262626");
+    expect(theme.surfaceRaised).toBe("#3a3a3a");
+
+    setDetectedTheme({ mode: "dark", background: "#1e1e1e" });
+    applyThemePreference("light");
+    expect(theme.assistant).not.toBe("#e2e8f0");
+    expect(theme.surface).toBe("#eeeeee");
+    expect(theme.surfaceRaised).toBe("#dddddd");
+  });
+
+  it("每次切换都让主题签名变化（消息行缓存据此失效）", () => {
+    const before = themeSignature();
+    applyThemePreference("light");
+    const after = themeSignature();
+    expect(after).not.toBe(before);
+    applyThemePreference("dark");
+    expect(themeSignature()).not.toBe(after);
+  });
+});
+
+describe("浅色主题可读性", () => {
+  it("正文、语义色、品牌色、语法高亮在浅色底与抬高的底色块上都达到 4.5 对比度", () => {
+    setDetectedTheme({ mode: "light", background: "#ffffff" });
+    applyThemePreference("light");
+    const colors = [
+      theme.assistant,
+      theme.user,
+      theme.reasoning,
+      theme.tool,
+      theme.error,
+      theme.ok,
+      theme.running,
+      theme.warn,
+      theme.dim,
+      theme.faint,
+      theme.accent,
+      theme.highlight,
+      theme.border,
+      ...theme.brand,
+      ...Object.values(syntax).flatMap((style) => (style.color ? [style.color] : [])),
+    ];
+    for (const background of ["#ffffff", "#f5f0e1", "#eeeeee", "#dddddd"]) {
+      for (const color of colors) {
+        expect(
+          contrastRatio(color, background),
+          `${color} on ${background}`,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
+  it("浅色下的光标底色仍挑出 >= 4.5 的前景（浅墨）", () => {
+    applyThemePreference("light");
+    for (const tone of [theme.brand[0], theme.running, theme.warn]) {
+      const ink = readableTextOn(tone);
+      expect(contrastRatio(ink, tone), tone).toBeGreaterThanOrEqual(4.5);
+      expect(parseHex(ink)[0]).toBeGreaterThan(0xc0);
+    }
+  });
+
+  it("浅色语法色板同样不写死近白 / 近黑", () => {
+    applyThemePreference("light");
+    for (const [scope, style] of Object.entries(syntax)) {
+      expect(style.color, scope).not.toBe("#e2e8f0");
+      expect(style.color, scope).not.toBe("#cbd5e1");
+      expect(style.color, scope).not.toBe("#ffffff");
+      expect(style.color, scope).not.toBe("#000000");
     }
   });
 });

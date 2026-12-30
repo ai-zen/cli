@@ -440,12 +440,9 @@ function inboxPrefix(source: AgentNS.MessageSource): string {
   return label.length > INBOX_SOURCE_MAX ? `${label.slice(0, INBOX_SOURCE_MAX)}…` : label;
 }
 
-const INBOX_BAR: Record<InboxItem["priority"], string> = {
-  high: theme.warn,
-  low: theme.dim,
-};
-
-const INBOX_MORE_BAR = theme.faint;
+function inboxBarColor(priority: InboxItem["priority"]): string {
+  return priority === "high" ? theme.warn : theme.dim;
+}
 
 const SCREEN_INSET = 4;
 const INBOX_BAR_WIDTH = 1;
@@ -473,9 +470,9 @@ export function InboxArea({
     <Box flexDirection="row" width={width} flexShrink={0}>
       <Box flexDirection="column" width={INBOX_BAR_WIDTH} flexShrink={0}>
         {shown.map((item) => (
-          <Box key={item.message_id} height={1} backgroundColor={INBOX_BAR[item.priority]} />
+          <Box key={item.message_id} height={1} backgroundColor={inboxBarColor(item.priority)} />
         ))}
-        {overflow ? <Box height={1} backgroundColor={INBOX_MORE_BAR} /> : null}
+        {overflow ? <Box height={1} backgroundColor={theme.faint} /> : null}
       </Box>
       <Box
         flexDirection="column"

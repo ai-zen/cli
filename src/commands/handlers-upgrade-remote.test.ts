@@ -130,6 +130,7 @@ function chatHostOf(input: {
     dropSession: vi.fn(),
     setInputText: vi.fn(),
     refreshLocale: vi.fn(),
+    refreshTheme: vi.fn(),
     localHost: false,
     hostMode: input.handles.mode,
     ...(input.handles.launcher === undefined ? {} : { hostLauncher: input.handles.launcher }),

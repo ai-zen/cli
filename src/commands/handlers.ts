@@ -17,7 +17,12 @@ import {
   pinnedLocalHostVersion,
 } from "../local-host-control.js";
 import { SUPPORTED_LOCALES, getLocale, normalizeLocale, t } from "../i18n/index.js";
-import { persistLocale } from "../i18n/preferences.js";
+import {
+  isThemePreference,
+  persistLocale,
+  persistTheme,
+  type ThemePreference,
+} from "../i18n/preferences.js";
 import { parseMcpScope, pickStartScope } from "../mcp-command.js";
 import { readDistTags, runNpm as defaultRunNpm, type RunNpm } from "../npm.js";
 import {
@@ -52,7 +57,7 @@ import type {
 } from "./types.js";
 import type { MessageViewMode } from "../tui/screens/messages-view.js";
 import { isOwnUserMessage } from "../tui/chat-history.js";
-import { sessionStateTone } from "../tui/theme.js";
+import { applyThemePreference, currentThemePreference, sessionStateTone } from "../tui/theme.js";
 
 export interface ChatCommandHost {
   session: ChatSession | null;
@@ -79,6 +84,7 @@ export interface ChatCommandHost {
   liveSessions: readonly CommandLiveSession[];
   setInputText: (text: string) => void;
   refreshLocale: () => void;
+  refreshTheme: () => void;
   showDetail: (title: string, lines: readonly string[]) => Promise<void>;
   localHost: boolean;
   hostMode: "local" | "remote";
@@ -899,6 +905,50 @@ const cmdLang: CommandHandler = async ({ push, args, refreshLocale, client, logg
   push(t("notice.languageChanged"));
 };
 
+const THEME_CHOICES: readonly {
+  value: ThemePreference;
+  labelKey: string;
+  hintKey: string;
+}[] = [
+  { value: "auto", labelKey: "cmd.theme.auto", hintKey: "cmd.theme.autoHint" },
+  { value: "dark", labelKey: "cmd.theme.dark", hintKey: "cmd.theme.darkHint" },
+  { value: "light", labelKey: "cmd.theme.light", hintKey: "cmd.theme.lightHint" },
+];
+
+const cmdTheme: CommandHandler = async ({ push, args, pick, refreshTheme, logger }) => {
+  const typed = args[0]?.toLowerCase();
+  let mode: ThemePreference;
+  if (typed === undefined) {
+    const picked = await pick(
+      t("cmd.theme.title"),
+      THEME_CHOICES.map((choice) => ({
+        label: t(choice.labelKey),
+        value: choice.value,
+        hint: t(choice.hintKey),
+      })),
+      { initialValue: currentThemePreference() },
+    );
+    if (picked === null) {
+      push(t("cmd.theme.cancelled"));
+      return;
+    }
+    if (!isThemePreference(picked)) {
+      push(t("cmd.theme.unknown", { value: String(picked) }), "error");
+      return;
+    }
+    mode = picked;
+  } else if (isThemePreference(typed)) {
+    mode = typed;
+  } else {
+    push(t("cmd.theme.unknown", { value: typed }), "error");
+    return;
+  }
+  applyThemePreference(mode);
+  refreshTheme();
+  await persistTheme(mode, logger);
+  push(t("cmd.theme.done", { mode: t(`cmd.theme.${mode}`) }));
+};
+
 const HOST_PACKAGE = "@ai-zen/agents-host";
 
 const cmdUpgrade: CommandHandler = async ({
@@ -1442,6 +1492,7 @@ const HANDLERS: Record<CommandName, CommandHandler> = {
   reload: cmdReload,
   upgrade: cmdUpgrade,
   lang: cmdLang,
+  theme: cmdTheme,
   handoff: cmdHandoff,
   version: cmdVersion,
   error: cmdError,
@@ -1463,6 +1514,7 @@ const SESSIONLESS: readonly CommandName[] = [
   "key",
   "upgrade",
   "lang",
+  "theme",
   "version",
   "error",
   "help",

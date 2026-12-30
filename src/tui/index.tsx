@@ -3,7 +3,7 @@ import { render, type Instance } from "ink";
 import { preferencesOf, readViewMode } from "../settings.js";
 import type { CliEnv } from "../env.js";
 import { failureLogText, failureText } from "../failure.js";
-import { initLocale, syncLocaleToHost } from "../i18n/preferences.js";
+import { initPreferences, syncLocaleToHost } from "../i18n/preferences.js";
 import { t } from "../i18n/index.js";
 import { SessionRegistry } from "../sessions-registry.js";
 import { enterWorkspace, rememberWorkspace, workspaceHost } from "../workspace.js";
@@ -16,8 +16,12 @@ import { reconnectLocalHost, settleConnection } from "./connection-gate.js";
 import { keyDebugStart } from "./key-debug.js";
 import { disableMouseTracking, enableMouseTracking } from "./mouse.js";
 import { quietCursor } from "./cursor-quiet.js";
-import { queryTerminalBackground } from "./terminal-background.js";
-import { applyTerminalBackground } from "./theme.js";
+import {
+  detectTerminalTheme,
+  installTerminalReplyFilter,
+  TerminalReplyFilter,
+} from "./terminal-background.js";
+import { applyThemePreference, setDetectedTheme } from "./theme.js";
 import { disableBracketedPaste, enableBracketedPaste } from "./paste.js";
 import { Chat, RENDER_OPTIONS } from "./screens/index.js";
 import type { ChatExitValue } from "./screens/chat.js";
@@ -196,13 +200,20 @@ async function pickWorkspace(
 export async function runTui(options: RunTuiOptions): Promise<number> {
   const uninstallSignals = installSignalSafety();
   const warn = (line: string): void => void process.stderr.write(`${line}\n`);
-  await initLocale(warn);
+  const preferences = await initPreferences(warn);
   keyDebugStart();
-  applyTerminalBackground(await queryTerminalBackground());
+  const terminalFilter = new TerminalReplyFilter();
+  const restoreInput =
+    process.stdin.isTTY === true && process.stdout.isTTY === true
+      ? installTerminalReplyFilter(process.stdin, terminalFilter)
+      : () => {};
 
   let closeConnection: (() => void) | null = null;
 
   try {
+    const detection = await detectTerminalTheme({ filter: terminalFilter });
+    setDetectedTheme(detection);
+    applyThemePreference(preferences.theme);
     let pending: { readonly reason: string } | undefined;
     for (;;) {
       const gate = await settleConnection({
@@ -255,6 +266,7 @@ export async function runTui(options: RunTuiOptions): Promise<number> {
     }
     farewell();
   } finally {
+    restoreInput();
     uninstallSignals();
     activeInstance = null;
     closeConnection?.();

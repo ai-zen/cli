@@ -1,7 +1,34 @@
 import type { SessionState } from "../session.js";
+import type { ThemePreference } from "../i18n/preferences.js";
 
-export const theme = {
-  brand: ["#22d3ee", "#818cf8", "#f472b6"] as const,
+export type ThemeName = "dark" | "light";
+
+export interface ThemeDetection {
+  readonly mode: ThemeName;
+  readonly background?: string;
+}
+
+interface ThemePalette {
+  brand: [string, string, string];
+  accent: string;
+  user: string;
+  assistant: string;
+  reasoning: string;
+  tool: string;
+  error: string;
+  ok: string;
+  running: string;
+  warn: string;
+  dim: string;
+  faint: string;
+  border: string;
+  highlight: string;
+  surface: string;
+  surfaceRaised: string;
+}
+
+const DARK_PALETTE: ThemePalette = {
+  brand: ["#22d3ee", "#818cf8", "#f472b6"],
   accent: "#a78bfa",
   user: "#22d3ee",
   assistant: "#e2e8f0",
@@ -19,49 +46,24 @@ export const theme = {
   surfaceRaised: "#3a3a3a",
 };
 
-export function surfaceRamp(bg: string): Readonly<Record<number, string>> {
-  const [r, g, b] = parseHex(bg);
-  const luminance = 0.299 * r + 0.587 * g + 0.114 * b;
-  const dark = luminance < 128;
-  const ramp: Record<number, string> = {};
-  for (let step = 1; step <= 12; step += 1) {
-    const factor = (step / 12) * 0.4;
-    if (dark && luminance < 10) {
-      const gray = Math.round(factor * 255);
-      ramp[step] = toHex([gray, gray, gray]);
-      continue;
-    }
-    if (!dark && luminance > 245) {
-      const gray = Math.round(255 - factor * 255);
-      ramp[step] = toHex([gray, gray, gray]);
-      continue;
-    }
-    const next = dark ? luminance + (255 - luminance) * factor : luminance * (1 - factor);
-    const ratio = next / luminance;
-    ramp[step] = toHex([r * ratio, g * ratio, b * ratio]);
-  }
-  return ramp;
-}
-
-export function applyTerminalBackground(bg: string | undefined): void {
-  if (bg === undefined) return;
-  const ramp = surfaceRamp(bg);
-  theme.surface = ramp[2]!;
-  theme.surfaceRaised = ramp[4]!;
-}
-
-export function sessionStateTone(
-  state: SessionState | null | undefined,
-  alive: boolean | null | undefined,
-  errored = false,
-): string {
-  if (alive === false) return theme.dim;
-  if (errored) return theme.error;
-  if (state === "working") return theme.running;
-  if (state === "pending") return theme.warn;
-  if (state === "idle") return theme.ok;
-  return theme.faint;
-}
+const LIGHT_PALETTE: ThemePalette = {
+  brand: ["#155e75", "#4338ca", "#9d174d"],
+  accent: "#6d28d9",
+  user: "#155e75",
+  assistant: "#0f172a",
+  reasoning: "#334155",
+  tool: "#854d0e",
+  error: "#b91c1c",
+  ok: "#065f46",
+  running: "#1d4ed8",
+  warn: "#92400e",
+  dim: "#475569",
+  faint: "#526071",
+  border: "#526071",
+  highlight: "#6d28d9",
+  surface: "#eeeeee",
+  surfaceRaised: "#dddddd",
+};
 
 interface TextStyle {
   color?: string;
@@ -70,7 +72,7 @@ interface TextStyle {
   italic?: boolean;
 }
 
-export const syntax: Record<string, TextStyle> = {
+const DARK_SYNTAX: Record<string, TextStyle> = {
   keyword: { color: "#c4b5fd", bold: true },
   built_in: { color: "#67e8f9" },
   type: { color: "#5eead4" },
@@ -99,6 +101,123 @@ export const syntax: Record<string, TextStyle> = {
   code: { color: "#7dd3fc" },
   link: { color: "#7dd3fc" },
 };
+
+const LIGHT_SYNTAX: Record<string, TextStyle> = {
+  keyword: { color: "#6d28d9", bold: true },
+  built_in: { color: "#155e75" },
+  type: { color: "#115e59" },
+  literal: { color: "#6d28d9" },
+  number: { color: "#b91c1c" },
+  string: { color: "#166534" },
+  comment: { color: "#526071", italic: true, dim: true },
+  attr: { color: "#075985" },
+  attribute: { color: "#075985" },
+  property: { color: "#075985" },
+  title: { color: "#92400e" },
+  function: { color: "#92400e" },
+  selector: { color: "#92400e" },
+  tag: { color: "#9d174d" },
+  name: { color: "#9d174d" },
+  punctuation: { color: "#526071" },
+  operator: { color: "#475569" },
+  meta: { color: "#475569" },
+  addition: { color: "#166534" },
+  deletion: { color: "#b91c1c" },
+  section: { color: "#6d28d9", bold: true },
+  strong: { bold: true },
+  emphasis: { italic: true },
+  bullet: { color: "#6d28d9" },
+  quote: { dim: true },
+  code: { color: "#075985" },
+  link: { color: "#075985" },
+};
+
+function clonePalette(palette: ThemePalette): ThemePalette {
+  return { ...palette, brand: [...palette.brand] };
+}
+
+function cloneSyntax(source: Record<string, TextStyle>): Record<string, TextStyle> {
+  const out: Record<string, TextStyle> = {};
+  for (const [key, value] of Object.entries(source)) out[key] = { ...value };
+  return out;
+}
+
+export const theme: ThemePalette = clonePalette(DARK_PALETTE);
+export const syntax: Record<string, TextStyle> = cloneSyntax(DARK_SYNTAX);
+
+let activeTheme: ThemeName = "dark";
+let activePreference: ThemePreference = "auto";
+let detectedTheme: ThemeDetection = { mode: "dark" };
+let revision = 0;
+
+function applyPalette(name: ThemeName, background?: string): void {
+  Object.assign(theme, clonePalette(name === "light" ? LIGHT_PALETTE : DARK_PALETTE));
+  if (background !== undefined) {
+    const ramp = surfaceRamp(background);
+    theme.surface = ramp[2]!;
+    theme.surfaceRaised = ramp[4]!;
+  }
+  for (const key of Object.keys(syntax)) delete syntax[key];
+  Object.assign(syntax, cloneSyntax(name === "light" ? LIGHT_SYNTAX : DARK_SYNTAX));
+  activeTheme = name;
+  revision += 1;
+}
+
+export function setDetectedTheme(next: ThemeDetection): void {
+  detectedTheme = next;
+}
+
+export function applyThemePreference(preference: ThemePreference): ThemeName {
+  activePreference = preference;
+  const mode: ThemeName = preference === "auto" ? detectedTheme.mode : preference;
+  applyPalette(mode, preference === "auto" ? detectedTheme.background : undefined);
+  return mode;
+}
+
+export function currentThemePreference(): ThemePreference {
+  return activePreference;
+}
+
+export function themeSignature(): string {
+  return `${activeTheme}:${revision}`;
+}
+
+export function surfaceRamp(bg: string): Readonly<Record<number, string>> {
+  const [r, g, b] = parseHex(bg);
+  const luminance = 0.299 * r + 0.587 * g + 0.114 * b;
+  const dark = luminance < 128;
+  const ramp: Record<number, string> = {};
+  for (let step = 1; step <= 12; step += 1) {
+    const factor = (step / 12) * 0.4;
+    if (dark && luminance < 10) {
+      const gray = Math.round(factor * 255);
+      ramp[step] = toHex([gray, gray, gray]);
+      continue;
+    }
+    if (!dark && luminance > 245) {
+      const gray = Math.round(255 - factor * 255);
+      ramp[step] = toHex([gray, gray, gray]);
+      continue;
+    }
+    const next = dark ? luminance + (255 - luminance) * factor : luminance * (1 - factor);
+    const ratio = next / luminance;
+    ramp[step] = toHex([r * ratio, g * ratio, b * ratio]);
+  }
+  return ramp;
+}
+
+export function sessionStateTone(
+  state: SessionState | null | undefined,
+  alive: boolean | null | undefined,
+  errored = false,
+): string {
+  if (alive === false) return theme.dim;
+  if (errored) return theme.error;
+  if (state === "working") return theme.running;
+  if (state === "pending") return theme.warn;
+  if (state === "idle") return theme.ok;
+  return theme.faint;
+}
 
 export function syntaxStyle(scope: string): TextStyle {
   return scope ? (syntax[scope] ?? {}) : {};
