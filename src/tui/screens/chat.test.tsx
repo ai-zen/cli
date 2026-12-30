@@ -680,8 +680,8 @@ describe("忙闲：阶段行、排队区与状态栏", () => {
     rig.emit({
       sessionUpdate: "_async_tasks",
       tasks: [
-        { kind: "exec", task_id: "async_exec-1", command: "pnpm test" },
-        { kind: "timeout", task_id: "async_timeout-2", ms: 30_000 },
+        { task_id: "async_exec-1", command: "pnpm test" },
+        { task_id: "async_exec-2", command: "pnpm build" },
       ],
     });
     await waitFor(() => (lastFrame() ?? "").includes(label));
