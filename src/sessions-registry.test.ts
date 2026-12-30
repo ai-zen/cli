@@ -193,11 +193,23 @@ describe("SessionRegistry：切走的那一段继续跑", () => {
     registry.disposeAll();
   });
 
-  it("一段都没进过就 `/new`：直接说清楚（不替谁猜一个项目）", async () => {
+  it("一段都没进过就 `/new`：开在界面给的那个项目里", async () => {
     const host = hostOf();
     const registry = new SessionRegistry(host.handles, warn);
 
-    await expect(registry.newSegment()).rejects.toThrow(/当前没有会话/);
+    const newId = await registry.newSegment(WORKSPACE);
+
+    expect(newId).toBe("sess-new");
+    const created = host.calls.filter((call) => call.procedure === "session.create").at(-1);
+    expect(created?.params).toEqual({ workspace_id: WORKSPACE });
+    registry.disposeAll();
+  });
+
+  it("连项目都不知道就 `/new`：说清楚要先进工作区（不替谁猜一个项目）", async () => {
+    const host = hostOf();
+    const registry = new SessionRegistry(host.handles, warn);
+
+    await expect(registry.newSegment()).rejects.toThrow(/工作区/);
     expect(host.procedures()).toEqual([]);
   });
 });

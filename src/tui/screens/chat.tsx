@@ -772,9 +772,8 @@ export function Chat(props: ChatScreenProps) {
       return endpointHasKey(parseConfigDocument({ endpoints }), endpoint_id);
     },
     doExit,
-    restart: () => exit({ restart: true }),
     pick: (title, items, options) => pushPicker(title, items, options),
-    newSession: () => deps.sessions.newSegment(),
+    newSession: () => deps.sessions.newSegment(props.workspace_id),
     liveSessions: deps.sessions.list().map((live) => ({
       session_id: live.session_id,
       name: live.name ?? live.session_id,

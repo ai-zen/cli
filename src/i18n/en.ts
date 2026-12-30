@@ -587,9 +587,6 @@ export const en: Record<string, string> = {
   "host.handshakeFailed":
     "The host did not answer the handshake ({error}): modules and version are unknown, everything else works as usual",
   "host.reconnected": "Reconnected to the host and restored this session",
-  "sessions.noCurrent": "There is no current session: enter a session before creating a new one",
-  "sessions.noWorkspaceOnSession":
-    'Session "{id}" has no workspace (that field is empty), so a new session cannot be created',
   "sessions.noWorkspaceChosen":
     "No workspace has been entered yet: choose one with /ws first (the directory on a remote host cannot be inferred locally)",
   "settings.fieldMissing":

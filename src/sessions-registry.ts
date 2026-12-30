@@ -68,22 +68,14 @@ export class SessionRegistry {
     }
   }
 
-  async newSegment(): Promise<string> {
-    const current = this.current;
-    if (current === null) {
-      throw new Error(t("sessions.noCurrent"));
+  async newSegment(workspace_id?: string): Promise<string> {
+    const target = this.current?.chat.workspace_id ?? workspace_id ?? null;
+    if (target === null) {
+      throw new Error(t("sessions.noWorkspaceChosen"));
     }
-    const workspace_id = this.currentWorkspaceId;
-    if (workspace_id === null) {
-      throw new Error(t("sessions.noWorkspaceOnSession", { id: current.chat.session_id }));
-    }
-    const { session } = await this.host.client.session.create.mutate({ workspace_id });
+    const { session } = await this.host.client.session.create.mutate({ workspace_id: target });
     await this.openEntry({ session_id: session.id });
     return session.id;
-  }
-
-  get currentWorkspaceId(): string | null {
-    return this.current?.chat.workspace_id ?? null;
   }
 
   list(): readonly LiveSession[] {

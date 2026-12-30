@@ -478,6 +478,20 @@ describe("/new：开新的一段，不打断当前那一段", () => {
     expect(notices).toEqual([]);
     expect(session.setModel).not.toHaveBeenCalled();
   });
+
+  it("还没进入任何会话时：照样开一段新的，不被「先进一个会话」挡在门外", async () => {
+    const { host, notices } = createHost();
+    host.session = null;
+
+    await runCommand("new", "/new", host);
+
+    expect(host.newSession).toHaveBeenCalledTimes(1);
+    expect(host.exit).toHaveBeenCalledWith({
+      load: { session_id: "conv-new" },
+      notice: t("cmd.new.started"),
+    });
+    expect(notices).toEqual([]);
+  });
 });
 
 describe("/sessions：列会话与切换", () => {

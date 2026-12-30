@@ -531,8 +531,6 @@ export const zh: Record<string, string> = {
   "host.reconnect.failed": "无法重新连接宿主：{error}",
   "host.handshakeFailed": "宿主的自述没拿到（{error}）：模块与版本未知，其余照常",
   "host.reconnected": "已重新连接宿主并恢复当前会话",
-  "sessions.noCurrent": "当前没有会话：新建会话前需要先进入一个会话",
-  "sessions.noWorkspaceOnSession": "会话「{id}」没有关联工作区（该字段为空），无法新建会话",
   "sessions.noWorkspaceChosen":
     "尚未进入工作区：请先使用 /ws 选择工作区（无法从本机推断远端宿主上的目录）",
   "settings.fieldMissing": "宿主返回的设置中没有字段「{key}」：该字段可能未登记，或当前版本不支持",

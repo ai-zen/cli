@@ -90,7 +90,6 @@ export interface ChatCommandHost {
   hostMode: "local" | "remote";
   hostLauncher?: boolean;
   waitHost?: (target: string) => Promise<HostReturn>;
-  restart?: () => void;
   modules?: readonly string[];
   // 这一趟没连上宿主：宿主过程一个都叫不动，管本机宿主的事由 cli 自己做
 }
@@ -1507,6 +1506,7 @@ const HANDLERS: Record<CommandName, CommandHandler> = {
 
 // 连不上会话时照样能用的那些：宿主的管理、界面本身与配置入口
 const SESSIONLESS: readonly CommandName[] = [
+  "new",
   "editor",
   "clear",
   "brief",
@@ -1529,10 +1529,6 @@ export async function runCommand(name: string, raw: string, host: ChatCommandHos
     return;
   }
   if (host.session === null && !SESSIONLESS.includes(canonical)) {
-    if (canonical === "new" && host.restart !== undefined) {
-      host.restart();
-      return;
-    }
     host.notice(t("cmd.needsSession", { name: `/${canonical}` }), "error");
     return;
   } // 忙闲读 state，不读 status：status 的 unknown 不是「闲」，拿它判会把看不见的会话放行、然后被宿主拒
