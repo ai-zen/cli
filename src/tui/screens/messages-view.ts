@@ -171,12 +171,14 @@ function renderMessageLines(
       { key: `${key}-gap`, kind: "gap", text: " " },
       { key: `${key}-h`, kind: "ai-header", text: t("msg.aiHeader") },
     ];
-    if (isInFlight(message)) {
-      const opened = isRequestOpened(message, options.opened_message_id ?? null);
-      const statusText = messagePhaseLine(message, stream, opened) ?? t("msg.pendingReply");
-      lines.push({ key: `${key}-s`, kind: "status", text: clipCells(statusText, width) });
+    if (empty) {
+      if (isInFlight(message)) {
+        const opened = isRequestOpened(message, options.opened_message_id ?? null);
+        const statusText = messagePhaseLine(message, stream, opened) ?? t("msg.pendingReply");
+        lines.push({ key: `${key}-s`, kind: "status", text: clipCells(statusText, width) });
+      }
+      return lines;
     }
-    if (empty) return lines;
     if ((options.mode ?? "detailed") === "brief") {
       if (reasoning || tools.length > 0) {
         const closed = options.closed ?? !isInFlight(message);

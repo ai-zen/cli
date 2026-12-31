@@ -1009,7 +1009,7 @@ describe("messageToLines（直接按 messages 渲染）", () => {
     expect(kinds.indexOf("tool")).toBe(2);
   });
 
-  it("进行中的 assistant 状态行读流：等待首字 / 思考 / 输出 / 工具调用 / 等工具", () => {
+  it("进行中的 assistant 只有空消息才有状态行：连接中 / 等待首字；有内容（思考、正文、工具调用）后不再显示", () => {
     const pending = msg({ role: AgentNS.Role.Assistant, status: AgentNS.MessageStatus.Pending });
     const statusOf = (lines: readonly RLine[]) => lines.find((line) => line.kind === "status");
 
@@ -1022,26 +1022,22 @@ describe("messageToLines（直接按 messages 渲染）", () => {
       statusOf(cachedMessageToLines(pending, 80, undefined, { opened_message_id: pending.id }))
         ?.text,
     ).toBe(t("phase.waitingFirstToken"));
-    expect(statusOf(messageToLines(pending, 80, { text: "", reasoning: "先想" }))?.text).toBe(
-      t("phase.thinking"),
-    );
-    expect(statusOf(messageToLines(pending, 80, { text: "在说", reasoning: "先想" }))?.text).toBe(
-      t("phase.streaming"),
-    );
+    expect(statusOf(messageToLines(pending, 80, { text: "", reasoning: "先想" }))).toBeUndefined();
+    expect(
+      statusOf(messageToLines(pending, 80, { text: "在说", reasoning: "先想" })),
+    ).toBeUndefined();
 
     const calling = msg({
       role: AgentNS.Role.Assistant,
       status: AgentNS.MessageStatus.Writing,
       tool_calls: [{ index: 0, id: "t1", function: { name: "grep" } }],
     });
-    expect(statusOf(messageToLines(calling, 80, { text: "x", reasoning: "y" }))?.text).toBe(
-      t("phase.toolCalling"),
-    );
+    expect(statusOf(messageToLines(calling, 80, { text: "x", reasoning: "y" }))).toBeUndefined();
     const waiting = {
       ...calling,
       finish_reason: AgentNS.FinishReason.ToolCalls,
     } as AgentNS.Message;
-    expect(statusOf(messageToLines(waiting, 80))?.text).toBe(t("phase.toolWaiting"));
+    expect(statusOf(messageToLines(waiting, 80))).toBeUndefined();
 
     const done = msg({
       role: AgentNS.Role.Assistant,

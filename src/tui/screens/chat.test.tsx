@@ -2257,7 +2257,7 @@ describe("AI 占位：发送即出现，真实消息接上", () => {
     await waitFor(() => (lastFrame() ?? "").includes("先想"));
     frame = lastFrame() ?? "";
     expect(countOf(frame, pendingPhase())).toBe(0);
-    expect(countOf(frame, t("phase.thinking"))).toBe(2);
+    expect(countOf(frame, t("phase.thinking"))).toBe(1);
     expect(countOf(frame, t("msg.aiHeader"))).toBe(1);
 
     rig.emit({
@@ -2269,7 +2269,7 @@ describe("AI 占位：发送即出现，真实消息接上", () => {
     frame = lastFrame() ?? "";
     expect(countOf(frame, pendingPhase())).toBe(0);
     expect(countOf(frame, t("phase.thinking"))).toBe(0);
-    expect(countOf(frame, t("phase.streaming"))).toBe(2);
+    expect(countOf(frame, t("phase.streaming"))).toBe(1);
     expect(countOf(frame, t("msg.aiHeader"))).toBe(1);
     expect(countOf(frame, "第一句")).toBe(1);
 
@@ -2439,7 +2439,7 @@ describe("AI 占位：发送即出现，真实消息接上", () => {
     expect(countOf(frame, t("msg.aiHeader"))).toBe(1);
     expect(countOf(frame, pendingPhase())).toBe(0);
     expect(countOf(frame, connectingPhase())).toBe(0);
-    expect(countOf(frame, t("phase.streaming"))).toBe(2);
+    expect(countOf(frame, t("phase.streaming"))).toBe(1);
     expect(countOf(frame, "正在说")).toBe(1);
     unmount();
   });
@@ -2471,7 +2471,7 @@ describe("AI 占位：发送即出现，真实消息接上", () => {
     await waitFor(() => (lastFrame() ?? "").includes("简洁回答"));
     const frame = lastFrame() ?? "";
     expect(countOf(frame, pendingPhase())).toBe(0);
-    expect(countOf(frame, t("phase.streaming"))).toBe(1);
+    expect(countOf(frame, t("phase.streaming"))).toBe(0);
     expect(countOf(frame, t("msg.aiHeader"))).toBe(1);
     unmount();
   });
