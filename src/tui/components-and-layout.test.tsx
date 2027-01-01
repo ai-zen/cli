@@ -33,17 +33,20 @@ import {
   deleteToLineStart,
 } from "./screens/input.js";
 import { computeChatLayout, pickerCapacity, clampViewTop } from "./screens/layout.js";
-import { resolveSubmitText, workingSpinnerLabel } from "./screens/chat.js";
+import { resolveSubmitText, workingSpinnerLabel } from "./screens/chat/support.js";
 import { matchCommandHints } from "../commands/registry.js";
 import { RENDER_OPTIONS } from "./screens/index.js";
 import { PANEL_CHROME_ROWS } from "./layout-constants.js";
 import { AgentNS } from "@ai-zen/agents-core";
 import { setLocale, t, DEFAULT_LOCALE } from "../i18n/index.js";
 import { statusBlocksOf, type StatusBlock } from "../status-blocks.js";
-import { theme } from "../theme.js";
+import { applyThemePreference, resetTheme, theme } from "../theme.js";
 import { LineView } from "./screens/render.js";
 
-beforeEach(() => setLocale("zh"));
+beforeEach(() => {
+  setLocale("zh");
+  resetTheme();
+});
 afterEach(() => setLocale(DEFAULT_LOCALE));
 
 const normalize = (text: string): string => text.replace(/\u00a0/g, " ");
@@ -1171,6 +1174,46 @@ describe("messageToLines（直接按 messages 渲染）", () => {
     expect(cachedMessageToLines(message, 80).some((l) => l.struck)).toBe(false);
     message.status = AgentNS.MessageStatus.Aborted;
     expect(cachedMessageToLines(message, 80).some((l) => l.struck)).toBe(true);
+  });
+
+  it("选项变化后缓存必须失效（brief 秒数 / 闭合态 / 打开状态）", () => {
+    const message = msg({
+      role: AgentNS.Role.Assistant,
+      status: AgentNS.MessageStatus.Completed,
+      reasoning: { text: "想一下" },
+      content: "答复",
+    });
+    const base = cachedMessageToLines(message, 80, undefined, {
+      mode: "brief",
+      reasoningSeconds: 1,
+      closed: true,
+    });
+    expect(
+      cachedMessageToLines(message, 80, undefined, {
+        mode: "brief",
+        reasoningSeconds: 2,
+        closed: true,
+      }),
+    ).not.toBe(base);
+    expect(
+      cachedMessageToLines(message, 80, undefined, {
+        mode: "brief",
+        reasoningSeconds: 1,
+        closed: false,
+      }),
+    ).not.toBe(base);
+    const pending = msg({ role: AgentNS.Role.Assistant, status: AgentNS.MessageStatus.Pending });
+    const opened = cachedMessageToLines(pending, 80, undefined, { opened_message_id: pending.id });
+    expect(cachedMessageToLines(pending, 80, undefined, { opened_message_id: null })).not.toBe(
+      opened,
+    );
+  });
+
+  it("主题切换后缓存必须失效", () => {
+    const message = msg({ role: AgentNS.Role.Assistant, content: "你好" });
+    const dark = cachedMessageToLines(message, 80);
+    applyThemePreference("light");
+    expect(cachedMessageToLines(message, 80)).not.toBe(dark);
   });
 
   it("内容数组中的图片以占位文本呈现", () => {

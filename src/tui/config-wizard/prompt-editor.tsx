@@ -3,13 +3,12 @@ import { INNER_INSET, MIN_CONTENT_COLUMNS } from "../layout-constants.js";
 import { readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Box, Text, useApp, useCursor, useInput } from "ink";
+import { Text, useApp, useCursor, useInput } from "ink";
 import { theme } from "../../theme.js";
-import { KeyHints } from "../components.js";
 import { wrapText } from "../text.js";
 import { openInSystemEditor, systemEditorCommand } from "../../system-editor.js";
-import { Header, WizardFrame, Row, textRows } from "../frame.js";
-import { ListStep } from "./list.js";
+import { ListScreenFrame, Row, textRows } from "../frame.js";
+import { ListStep } from "../list.js";
 import { t } from "../../i18n/index.js";
 import { failureText } from "../../failure.js";
 
@@ -153,21 +152,21 @@ export function PromptEditorScreen({
   const contentLines = headerRows.length + 1 + preview.length + 1;
 
   return (
-    <WizardFrame columns={columns} rows={rows} contentLines={contentLines}>
-      <Header rows={headerRows} />
-      <Box marginTop={1} flexDirection="column" paddingX={1}>
-        {preview.map((line, index) => (
-          <Text key={index} color={theme.assistant} wrap="truncate">
-            {line}
-          </Text>
-        ))}
-      </Box>
-      <KeyHints
-        hints={[
-          ["Enter", busy ? t("wiz.editorBusy") : t("wiz.openSystemEditor")],
-          ["Esc", t("ui.back")],
-        ]}
-      />
-    </WizardFrame>
+    <ListScreenFrame
+      columns={columns}
+      rows={rows}
+      contentLines={contentLines}
+      headerRows={headerRows}
+      hints={[
+        ["Enter", busy ? t("wiz.editorBusy") : t("wiz.openSystemEditor")],
+        ["Esc", t("ui.back")],
+      ]}
+    >
+      {preview.map((line, index) => (
+        <Text key={index} color={theme.assistant} wrap="truncate">
+          {line}
+        </Text>
+      ))}
+    </ListScreenFrame>
   );
 }

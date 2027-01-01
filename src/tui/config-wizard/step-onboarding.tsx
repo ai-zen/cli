@@ -7,7 +7,7 @@ import {
   primaryModelOf,
 } from "../../config-editor.js";
 import { WizardContext } from "./engine.js";
-import { ListStep } from "./list.js";
+import { ListStep } from "../list.js";
 import { PromptScreen } from "../prompt.js";
 import { NEW_ENDPOINT } from "./types.js";
 import { t } from "../../i18n/index.js";

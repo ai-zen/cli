@@ -1,12 +1,12 @@
-import { Box, useCursor, useInput } from "ink";
+import { useCursor, useInput } from "ink";
 import { contentColumns } from "../layout-constants.js";
 import { theme } from "../../theme.js";
-import { SelectList, KeyHints, listHints, SelectItem } from "../components.js";
+import { SelectList, listHints, SelectItem } from "../components.js";
 import type { AgentList } from "../../agents-store.js";
 import { summarizeEndpoints } from "../../config-editor.js";
 import type { AppConfig, McpEntry } from "../../config.js";
 import { mcpEntriesOf } from "../../mcp-command.js";
-import { Header, WizardFrame, Row, textRows } from "../frame.js";
+import { ListScreenFrame, Row, textRows } from "../frame.js";
 import { t } from "../../i18n/index.js";
 
 interface MenuStepProps {
@@ -102,12 +102,14 @@ export function MenuStep({
   const contentLines = headerRows.length + 1 + items.length + 1;
 
   return (
-    <WizardFrame columns={columns} rows={rows} contentLines={contentLines}>
-      <Header rows={headerRows} />
-      <Box marginTop={1} paddingX={1}>
-        <SelectList items={items} onSelect={onPick} columns={contentColumns(columns)} />
-      </Box>
-      <KeyHints hints={listHints(t("wiz.menu.doneReturn"))} />
-    </WizardFrame>
+    <ListScreenFrame
+      columns={columns}
+      rows={rows}
+      contentLines={contentLines}
+      headerRows={headerRows}
+      hints={listHints(t("wiz.menu.doneReturn"))}
+    >
+      <SelectList items={items} onSelect={onPick} columns={contentColumns(columns)} />
+    </ListScreenFrame>
   );
 }

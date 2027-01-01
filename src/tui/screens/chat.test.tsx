@@ -33,7 +33,7 @@ import { fakeClient } from "../../test-support/fake-client.js";
 import { hostError } from "../../test-support/host-error.js";
 import { ansiCells, withAnsiColors } from "../../test-support/ansi.js";
 import { chatInputWidth } from "./input.js";
-import { applyThemePreference, setDetectedTheme, syntax, theme } from "../../theme.js";
+import { resetTheme, syntax, theme } from "../../theme.js";
 
 const zen = useTempAiZenDir("aiz-chat-test-");
 
@@ -313,6 +313,7 @@ const erase = async (stdin: { write: (data: string) => void }, n: number) => {
 beforeEach(() => {
   zen.pin();
   setLocale("zh");
+  resetTheme();
   clipboardMock.image = { kind: "none" };
   clipboardMock.text = { kind: "unavailable" };
   clipboardMock.maxBytes = 0;
@@ -2890,13 +2891,10 @@ describe("输入行渲染：光标格落在算出来的那一格，行满时不�
 
 describe("主题切换：当场重绘，不重启会话也不丢已有消息", () => {
   afterEach(() => {
-    setDetectedTheme({ mode: "dark" });
-    applyThemePreference("auto");
+    resetTheme();
   });
 
   it("/theme light：既有消息按浅色重绘（不吃旧缓存），会话内容仍在", async () => {
-    setDetectedTheme({ mode: "dark" });
-    applyThemePreference("auto");
     await withAnsiColors(async () => {
       const rig = makeRig({
         reply: (procedure) =>

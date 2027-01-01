@@ -1,9 +1,9 @@
-import { describe, it, expect } from "vitest";
+import { beforeEach, describe, it, expect } from "vitest";
 import { Box, Text } from "ink";
 import { render, waitUntilRenderFlush } from "../../test-support/ink.js";
 import { ansiCells, withAnsiColors } from "../../test-support/ansi.js";
 import { displayWidth } from "../text.js";
-import { contrastRatio, readableTextOn, theme } from "../../theme.js";
+import { contrastRatio, readableTextOn, resetTheme, theme } from "../../theme.js";
 import { CursorAnchor, CursorInputRow, type CursorPosition } from "./input-row.js";
 
 function renderRow(input: {
@@ -34,6 +34,8 @@ function renderRow(input: {
   );
   return { measured, frame };
 }
+
+beforeEach(() => resetTheme());
 
 describe("CursorInputRow（渲染器实测的光标坐标）", () => {
   it("x = 左侧 padding(1) + 光标前文本宽度（输入行不再有提示符）", async () => {

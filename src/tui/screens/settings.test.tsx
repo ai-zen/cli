@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SettingRowWithLayer } from "@ai-zen/agents-sdk";
 
 import { DEFAULT_LOCALE, setLocale, t } from "../../i18n/index.js";
-import { SettingsScreen, type SettingChoiceLists } from "./settings.js";
+import { SettingsScreen } from "./settings.js";
+import type { SettingChoiceLists } from "../list.js";
 import { until } from "../../test-support/clock.js";
 import { settingRows } from "../../test-support/settings.js";
 

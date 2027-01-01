@@ -9,22 +9,22 @@ export interface ThemeDetection {
 }
 
 interface ThemePalette {
-  brand: [string, string, string];
-  accent: string;
-  user: string;
-  assistant: string;
-  reasoning: string;
-  tool: string;
-  error: string;
-  ok: string;
-  running: string;
-  warn: string;
-  dim: string;
-  faint: string;
-  border: string;
-  highlight: string;
-  surface: string;
-  surfaceRaised: string;
+  readonly brand: readonly [string, string, string];
+  readonly accent: string;
+  readonly user: string;
+  readonly assistant: string;
+  readonly reasoning: string;
+  readonly tool: string;
+  readonly error: string;
+  readonly ok: string;
+  readonly running: string;
+  readonly warn: string;
+  readonly dim: string;
+  readonly faint: string;
+  readonly border: string;
+  readonly highlight: string;
+  readonly surface: string;
+  readonly surfaceRaised: string;
 }
 
 const DARK_PALETTE: ThemePalette = {
@@ -66,10 +66,10 @@ const LIGHT_PALETTE: ThemePalette = {
 };
 
 interface TextStyle {
-  color?: string;
-  dim?: boolean;
-  bold?: boolean;
-  italic?: boolean;
+  readonly color?: string;
+  readonly dim?: boolean;
+  readonly bold?: boolean;
+  readonly italic?: boolean;
 }
 
 const DARK_SYNTAX: Record<string, TextStyle> = {
@@ -132,18 +132,32 @@ const LIGHT_SYNTAX: Record<string, TextStyle> = {
   link: { color: "#075985" },
 };
 
-function clonePalette(palette: ThemePalette): ThemePalette {
-  return { ...palette, brand: [...palette.brand] };
+function freezePalette(palette: ThemePalette): ThemePalette {
+  return Object.freeze({
+    ...palette,
+    brand: Object.freeze([...palette.brand]) as unknown as readonly [string, string, string],
+  });
 }
 
-function cloneSyntax(source: Record<string, TextStyle>): Record<string, TextStyle> {
+function freezeSyntax(source: Record<string, TextStyle>): Readonly<Record<string, TextStyle>> {
   const out: Record<string, TextStyle> = {};
-  for (const [key, value] of Object.entries(source)) out[key] = { ...value };
-  return out;
+  for (const [key, value] of Object.entries(source)) out[key] = Object.freeze({ ...value });
+  return Object.freeze(out);
 }
 
-export const theme: ThemePalette = clonePalette(DARK_PALETTE);
-export const syntax: Record<string, TextStyle> = cloneSyntax(DARK_SYNTAX);
+function paletteFor(name: ThemeName, background?: string): ThemePalette {
+  const base = freezePalette(name === "light" ? LIGHT_PALETTE : DARK_PALETTE);
+  if (background === undefined) return base;
+  const ramp = surfaceRamp(background);
+  return Object.freeze({ ...base, surface: ramp[2]!, surfaceRaised: ramp[4]! });
+}
+
+function syntaxFor(name: ThemeName): Readonly<Record<string, TextStyle>> {
+  return freezeSyntax(name === "light" ? LIGHT_SYNTAX : DARK_SYNTAX);
+}
+
+export let theme: ThemePalette = paletteFor("dark");
+export let syntax: Readonly<Record<string, TextStyle>> = syntaxFor("dark");
 
 let activeTheme: ThemeName = "dark";
 let activePreference: ThemePreference = "auto";
@@ -151,16 +165,19 @@ let detectedTheme: ThemeDetection = { mode: "dark" };
 let revision = 0;
 
 function applyPalette(name: ThemeName, background?: string): void {
-  Object.assign(theme, clonePalette(name === "light" ? LIGHT_PALETTE : DARK_PALETTE));
-  if (background !== undefined) {
-    const ramp = surfaceRamp(background);
-    theme.surface = ramp[2]!;
-    theme.surfaceRaised = ramp[4]!;
-  }
-  for (const key of Object.keys(syntax)) delete syntax[key];
-  Object.assign(syntax, cloneSyntax(name === "light" ? LIGHT_SYNTAX : DARK_SYNTAX));
+  theme = paletteFor(name, background);
+  syntax = syntaxFor(name);
   activeTheme = name;
   revision += 1;
+}
+
+export function resetTheme(): void {
+  activePreference = "auto";
+  detectedTheme = { mode: "dark" };
+  theme = paletteFor("dark");
+  syntax = syntaxFor("dark");
+  activeTheme = "dark";
+  revision = 0;
 }
 
 export function setDetectedTheme(next: ThemeDetection): void {

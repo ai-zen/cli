@@ -1,9 +1,8 @@
 import { useState } from "react";
-import { Box, Text, useCursor, useInput } from "ink";
+import { Text, useCursor, useInput } from "ink";
 import { theme } from "../../theme.js";
-import { KeyHints } from "../components.js";
 import { kvEntries, parseKvInput } from "../../config-editor.js";
-import { Header, WizardFrame, Row, textRows } from "../frame.js";
+import { ListScreenFrame, Row, textRows } from "../frame.js";
 import { PromptScreen } from "../prompt.js";
 import { t } from "../../i18n/index.js";
 
@@ -149,51 +148,49 @@ export function KvEditorScreen({
   const safeIndex = Math.min(index, rowCount - 1);
 
   return (
-    <WizardFrame columns={columns} rows={rows} contentLines={contentLines}>
-      <Header rows={headerRows} />
-      <Box marginTop={1} flexDirection="column" paddingX={1}>
-        <Text wrap="truncate">
-          <Text color={safeIndex === 0 ? theme.brand[0] : theme.faint}>
-            {safeIndex === 0 ? "❯ " : "  "}
-          </Text>
-          <Text bold={safeIndex === 0} color={safeIndex === 0 ? theme.highlight : theme.assistant}>
-            {t("wiz.kvAddRow")}
-          </Text>
+    <ListScreenFrame
+      columns={columns}
+      rows={rows}
+      contentLines={contentLines}
+      headerRows={headerRows}
+      hints={[
+        ["Enter", t("ui.edit")],
+        ["Ctrl+D", t("ui.delete")],
+        ["↑ ↓", t("ui.move")],
+        ["Esc", t("ui.back")],
+      ]}
+    >
+      <Text wrap="truncate">
+        <Text color={safeIndex === 0 ? theme.brand[0] : theme.faint}>
+          {safeIndex === 0 ? "❯ " : "  "}
         </Text>
-        {shown.length === 0 ? (
-          <Text color={theme.faint} wrap="truncate">
-            {t("wiz.kvEmpty")}
-          </Text>
-        ) : (
-          shown.map((entry, i) => {
-            const selected = safeIndex === i + 1;
-            return (
-              <Text key={entry.key} wrap="truncate">
-                <Text color={selected ? theme.brand[0] : theme.faint}>
-                  {selected ? "❯ " : "  "}
-                </Text>
-                <Text bold={selected} color={selected ? theme.highlight : theme.assistant}>
-                  {entry.key}
-                </Text>
-                <Text color={theme.dim}> = {entry.value}</Text>
+        <Text bold={safeIndex === 0} color={safeIndex === 0 ? theme.highlight : theme.assistant}>
+          {t("wiz.kvAddRow")}
+        </Text>
+      </Text>
+      {shown.length === 0 ? (
+        <Text color={theme.faint} wrap="truncate">
+          {t("wiz.kvEmpty")}
+        </Text>
+      ) : (
+        shown.map((entry, i) => {
+          const selected = safeIndex === i + 1;
+          return (
+            <Text key={entry.key} wrap="truncate">
+              <Text color={selected ? theme.brand[0] : theme.faint}>{selected ? "❯ " : "  "}</Text>
+              <Text bold={selected} color={selected ? theme.highlight : theme.assistant}>
+                {entry.key}
               </Text>
-            );
-          })
-        )}
-        {truncated ? (
-          <Text color={theme.faint} wrap="truncate">
-            {t("wiz.truncated", { n: entries.length, m: shown.length })}
-          </Text>
-        ) : null}
-      </Box>
-      <KeyHints
-        hints={[
-          ["Enter", t("ui.edit")],
-          ["Ctrl+D", t("ui.delete")],
-          ["↑ ↓", t("ui.move")],
-          ["Esc", t("ui.back")],
-        ]}
-      />
-    </WizardFrame>
+              <Text color={theme.dim}> = {entry.value}</Text>
+            </Text>
+          );
+        })
+      )}
+      {truncated ? (
+        <Text color={theme.faint} wrap="truncate">
+          {t("wiz.truncated", { n: entries.length, m: shown.length })}
+        </Text>
+      ) : null}
+    </ListScreenFrame>
   );
 }

@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
-import { Box, Text, useCursor, useInput } from "ink";
+import { Text, useCursor, useInput } from "ink";
 import { theme } from "../../theme.js";
-import { KeyHints, padDisplay } from "../components.js";
+import { padDisplay } from "../components.js";
 import { bottomPadding, displayWidth, graphemes, isTerminalReply } from "../text.js";
 import { handleLineEditKey, useLineEdit } from "../line-edit.js";
-import { Header, WizardFrame, Row, textRows } from "../frame.js";
-import { ListStep } from "./list.js";
+import { ListScreenFrame, Row, textRows } from "../frame.js";
+import { ListStep } from "../list.js";
 import { t } from "../../i18n/index.js";
 
 type DetailFieldKind = "text" | "secret" | "number" | "enum" | "bool" | "open";
@@ -285,55 +285,57 @@ export function DetailStep({
   const hints = hintsFor(editing, masked === true, onActionRow, field);
 
   return (
-    <WizardFrame columns={columns} rows={rows} contentLines={contentLines}>
-      <Header rows={headerRows} />
-      <Box marginTop={1} flexDirection="column" paddingX={1}>
-        {fields.map((f, i) => {
-          const selected = i === index;
-          const active = editing && selected;
-          let before = f.value;
-          let at = "";
-          let after = "";
-          if (active) {
-            const shownChars = graphemes(edit.display);
-            before = shownChars.slice(0, caret).join("");
-            at = shownChars[caret] ?? " ";
-            after = shownChars.slice(caret + 1).join("");
-          }
-          return (
-            <Text key={f.key} wrap="truncate">
-              <Text color={selected ? theme.brand[0] : theme.faint}>{selected ? "❯ " : "  "}</Text>
-              <Text bold={selected} color={selected ? theme.highlight : theme.assistant}>
-                {padDisplay(f.label, labelWidth)}
-              </Text>
-              <Text>{"  "}</Text>
-              {active ? (
-                <>
-                  <Text>{before}</Text>
-                  <Text inverse color={theme.brand[0]}>
-                    {at}
-                  </Text>
-                  <Text>{after}</Text>
-                </>
-              ) : (
-                <Text color={f.kind === "text" ? theme.assistant : theme.dim}>{before}</Text>
-              )}
+    <ListScreenFrame
+      columns={columns}
+      rows={rows}
+      contentLines={contentLines}
+      headerRows={headerRows}
+      hints={hints}
+    >
+      {fields.map((f, i) => {
+        const selected = i === index;
+        const active = editing && selected;
+        let before = f.value;
+        let at = "";
+        let after = "";
+        if (active) {
+          const shownChars = graphemes(edit.display);
+          before = shownChars.slice(0, caret).join("");
+          at = shownChars[caret] ?? " ";
+          after = shownChars.slice(caret + 1).join("");
+        }
+        return (
+          <Text key={f.key} wrap="truncate">
+            <Text color={selected ? theme.brand[0] : theme.faint}>{selected ? "❯ " : "  "}</Text>
+            <Text bold={selected} color={selected ? theme.highlight : theme.assistant}>
+              {padDisplay(f.label, labelWidth)}
             </Text>
-          );
-        })}
-        {actions?.map((item, i) => {
-          const selected = index === fields.length + i;
-          return (
-            <Text key={item.label} wrap="truncate">
-              <Text color={selected ? theme.brand[0] : theme.faint}>{selected ? "❯ " : "  "}</Text>
-              <Text bold={selected} color={item.danger ? theme.error : theme.assistant}>
-                {padDisplay(item.label, labelWidth)}
-              </Text>
+            <Text>{"  "}</Text>
+            {active ? (
+              <>
+                <Text>{before}</Text>
+                <Text inverse color={theme.brand[0]}>
+                  {at}
+                </Text>
+                <Text>{after}</Text>
+              </>
+            ) : (
+              <Text color={f.kind === "text" ? theme.assistant : theme.dim}>{before}</Text>
+            )}
+          </Text>
+        );
+      })}
+      {actions?.map((item, i) => {
+        const selected = index === fields.length + i;
+        return (
+          <Text key={item.label} wrap="truncate">
+            <Text color={selected ? theme.brand[0] : theme.faint}>{selected ? "❯ " : "  "}</Text>
+            <Text bold={selected} color={item.danger ? theme.error : theme.assistant}>
+              {padDisplay(item.label, labelWidth)}
             </Text>
-          );
-        })}
-      </Box>
-      <KeyHints hints={hints} />
-    </WizardFrame>
+          </Text>
+        );
+      })}
+    </ListScreenFrame>
   );
 }

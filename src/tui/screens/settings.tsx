@@ -1,19 +1,9 @@
 import { useState } from "react";
 import type { SettingCellWithLayer } from "../../settings.js";
 
-import type { SelectItem } from "../components.js";
-import { ListStep } from "../config-wizard/list.js";
+import { ListStep, type SettingChoiceGroup, type SettingChoiceLists } from "../list.js";
 import { PromptScreen } from "../prompt.js";
 import { t } from "../../i18n/index.js";
-
-declare type SettingChoices = NonNullable<SettingCellWithLayer["choices"]>;
-
-export interface SettingChoiceGroup {
-  readonly label?: string;
-  readonly items: readonly SelectItem<string>[];
-}
-
-export type SettingChoiceLists = Partial<Record<SettingChoices, readonly SettingChoiceGroup[]>>;
 
 interface SettingsScreenProps {
   columns: number;

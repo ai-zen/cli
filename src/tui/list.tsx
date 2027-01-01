@@ -1,9 +1,19 @@
 import { Text, useCursor, useInput } from "ink";
-import { contentColumns } from "../layout-constants.js";
-import { theme } from "../../theme.js";
-import { SelectList, listHints, SelectItem } from "../components.js";
-import { ListScreenFrame, Row, textRows } from "../frame.js";
-import { t } from "../../i18n/index.js";
+import { contentColumns } from "./layout-constants.js";
+import { theme } from "../theme.js";
+import { SelectList, listHints, SelectItem } from "./components.js";
+import { ListScreenFrame, Row, textRows } from "./frame.js";
+import { t } from "../i18n/index.js";
+import type { SettingCellWithLayer } from "../settings.js";
+
+declare type SettingChoices = NonNullable<SettingCellWithLayer["choices"]>;
+
+export interface SettingChoiceGroup {
+  readonly label?: string;
+  readonly items: readonly SelectItem<string>[];
+}
+
+export type SettingChoiceLists = Partial<Record<SettingChoices, readonly SettingChoiceGroup[]>>;
 
 interface ListStepProps<T> {
   columns: number;

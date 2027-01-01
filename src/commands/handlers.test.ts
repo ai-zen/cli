@@ -14,7 +14,13 @@ import { failureText } from "../failure.js";
 import { forgetFailures, recentFailures } from "../failure-ledger.js";
 import { DEFAULT_LOCALE, setLocale, t } from "../i18n/index.js";
 import { readPreferences } from "../i18n/preferences.js";
-import { applyThemePreference, currentThemePreference, setDetectedTheme, theme } from "../theme.js";
+import {
+  applyThemePreference,
+  currentThemePreference,
+  resetTheme,
+  setDetectedTheme,
+  theme,
+} from "../theme.js";
 import { CLI_VERSION } from "../version.js";
 import type { AgentDefinition, AppConfig } from "../config.js";
 import type {
@@ -35,6 +41,7 @@ const zen = useTempAiZenDir("aiz-cmd-test-");
 beforeEach(() => {
   zen.pin();
   setLocale("zh");
+  resetTheme();
 });
 afterEach(() => setLocale(DEFAULT_LOCALE));
 afterAll(() => zen.cleanup());
@@ -2158,8 +2165,7 @@ describe("/lang：语言是用户的属性，不是连接的属性", () => {
 
 describe("/theme：只改 CLI 本地偏好与当前配色，不碰宿主", () => {
   afterEach(() => {
-    setDetectedTheme({ mode: "dark" });
-    applyThemePreference("auto");
+    resetTheme();
   });
 
   it("/theme light：切换浅色色板、通知、落盘，且一个宿主调用都没有", async () => {

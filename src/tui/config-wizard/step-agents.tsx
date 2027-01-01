@@ -15,7 +15,7 @@ import {
 import { agentThinkingOf, isAdjustable, thinkingView } from "../../reasoning-effort.js";
 import { NEW_AGENT } from "./types.js";
 import { WizardContext } from "./engine.js";
-import { ListStep } from "./list.js";
+import { ListStep } from "../list.js";
 import { DetailStep } from "./detail.js";
 import { PromptScreen } from "../prompt.js";
 import { PromptEditorScreen } from "./prompt-editor.js";

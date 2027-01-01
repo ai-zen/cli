@@ -23,7 +23,7 @@ import type {
 } from "./types.js";
 import { createFieldBuilders, type FieldBuilders, type FieldWriters } from "./fields.js";
 import type { SelectItem } from "../components.js";
-import type { SettingChoiceGroup, SettingChoiceLists } from "../screens/settings.js";
+import type { SettingChoiceGroup, SettingChoiceLists } from "../list.js";
 import { primaryModelOf } from "../../config-editor.js";
 import { readConfig as readSettingsConfig, preferencesOf } from "../../settings.js";
 import type { PluginsListing } from "../../plugins.js";

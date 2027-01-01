@@ -3,7 +3,7 @@ import { SelectItem } from "../components.js";
 import { SWITCH_SCOPE, NEW_MCP_SERVER } from "./types.js";
 import { mcpEntriesOf } from "../../mcp-command.js";
 import { WizardContext } from "./engine.js";
-import { ListStep } from "./list.js";
+import { ListStep } from "../list.js";
 import { DetailStep } from "./detail.js";
 import { KvEditorScreen } from "./kv-editor.js";
 import { PromptScreen } from "../prompt.js";

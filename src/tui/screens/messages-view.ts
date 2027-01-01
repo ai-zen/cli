@@ -247,36 +247,81 @@ function briefSummaryLine(tools: number, seconds: number | null): string {
 }
 
 // 签名要把增量两格算进来：漏了它同一片再拼一次签名不变，缓存命中，屏上停在第一个字
-function signature(
+interface MessageLineSignature {
+  readonly columns: number;
+  readonly reasoning: number;
+  readonly content: number;
+  readonly tools: number;
+  readonly status: AgentNS.MessageStatus | "";
+  readonly finish: string;
+  readonly omit: boolean;
+  readonly delta_text: number;
+  readonly delta_reasoning: number;
+  readonly mode: MessageViewMode;
+  readonly closed: boolean | undefined;
+  readonly seconds: number | null;
+  readonly opened: boolean;
+  readonly strategy: string;
+  readonly theme: string;
+}
+
+function signatureOf(
   message: AgentNS.Message,
+  columns: number,
   stream: MessageStream | undefined,
   options: MessageRenderOptions,
-): string {
-  const reasoning = message.reasoning?.text?.length ?? 0;
-  const content =
-    typeof message.content === "string"
-      ? message.content.length
-      : Array.isArray(message.content)
+): MessageLineSignature {
+  return {
+    columns,
+    reasoning: message.reasoning?.text?.length ?? 0,
+    content:
+      typeof message.content === "string"
         ? message.content.length
-        : 0;
-  const tools =
-    message.tool_calls?.reduce(
-      (sum, t) => sum + (t.function?.name?.length ?? 0) + (t.function?.arguments?.length ?? 0),
-      0,
-    ) ?? 0;
-  const delta = `${stream?.text.length ?? 0}/${stream?.reasoning.length ?? 0}`;
-  const mode = options.mode ?? "detailed";
-  const closed = options.closed === undefined ? "" : options.closed ? "1" : "0";
-  const seconds = typeof options.reasoningSeconds === "number" ? options.reasoningSeconds : "";
-  const finish = message.finish_reason ?? "";
-  const opened = isRequestOpened(message, options.opened_message_id ?? null) ? "open" : "closed";
-  const strategy = options.aborted_strategy ?? "drop";
-  return `${reasoning}:${content}:${tools}:${message.status ?? ""}:${finish}:${message.omit ? "omit" : ""}:${delta}:${mode}:${closed}:${seconds}:${opened}:${strategy}:${themeSignature()}`;
+        : Array.isArray(message.content)
+          ? message.content.length
+          : 0,
+    tools:
+      message.tool_calls?.reduce(
+        (sum, t) => sum + (t.function?.name?.length ?? 0) + (t.function?.arguments?.length ?? 0),
+        0,
+      ) ?? 0,
+    status: message.status ?? "",
+    finish: message.finish_reason ?? "",
+    omit: message.omit === true,
+    delta_text: stream?.text.length ?? 0,
+    delta_reasoning: stream?.reasoning.length ?? 0,
+    mode: options.mode ?? "detailed",
+    closed: options.closed,
+    seconds: typeof options.reasoningSeconds === "number" ? options.reasoningSeconds : null,
+    opened: isRequestOpened(message, options.opened_message_id ?? null),
+    strategy: options.aborted_strategy ?? "drop",
+    theme: themeSignature(),
+  };
+}
+
+function sameSignature(a: MessageLineSignature, b: MessageLineSignature): boolean {
+  return (
+    a.columns === b.columns &&
+    a.reasoning === b.reasoning &&
+    a.content === b.content &&
+    a.tools === b.tools &&
+    a.status === b.status &&
+    a.finish === b.finish &&
+    a.omit === b.omit &&
+    a.delta_text === b.delta_text &&
+    a.delta_reasoning === b.delta_reasoning &&
+    a.mode === b.mode &&
+    a.closed === b.closed &&
+    a.seconds === b.seconds &&
+    a.opened === b.opened &&
+    a.strategy === b.strategy &&
+    a.theme === b.theme
+  );
 }
 
 const messageLineCache = new WeakMap<
   AgentNS.Message,
-  { columns: number; sig: string; lines: RLine[] }
+  { signature: MessageLineSignature; lines: RLine[] }
 >();
 
 export function cachedMessageToLines(
@@ -285,11 +330,11 @@ export function cachedMessageToLines(
   stream?: MessageStream,
   options: MessageRenderOptions = {},
 ): RLine[] {
-  const sig = signature(message, stream, options);
+  const signature = signatureOf(message, columns, stream, options);
   const hit = messageLineCache.get(message);
-  if (hit && hit.columns === columns && hit.sig === sig) return hit.lines;
+  if (hit && sameSignature(hit.signature, signature)) return hit.lines;
   const lines = messageToLines(message, columns, stream, options);
-  messageLineCache.set(message, { columns, sig, lines });
+  messageLineCache.set(message, { signature, lines });
   return lines;
 }
 

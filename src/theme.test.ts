@@ -1,4 +1,4 @@
-import { afterEach, describe, it, expect } from "vitest";
+import { afterEach, beforeEach, describe, it, expect } from "vitest";
 import {
   theme,
   syntax,
@@ -6,6 +6,7 @@ import {
   currentThemePreference,
   setDetectedTheme,
   themeSignature,
+  resetTheme,
   surfaceRamp,
   parseHex,
   toHex,
@@ -23,9 +24,12 @@ import {
   sessionStateTone,
 } from "./theme.js";
 
+beforeEach(() => {
+  resetTheme();
+});
+
 afterEach(() => {
-  setDetectedTheme({ mode: "dark" });
-  applyThemePreference("auto");
+  resetTheme();
 });
 
 describe("颜色工具", () => {
@@ -149,6 +153,23 @@ describe("主题选择与切换", () => {
     expect(theme.assistant).not.toBe("#e2e8f0");
     expect(theme.surface).toBe("#eeeeee");
     expect(theme.surfaceRaised).toBe("#dddddd");
+  });
+
+  it("换主题换新快照：旧快照不被改写、当前快照冻结", () => {
+    const dark = theme;
+    expect(Object.isFrozen(theme)).toBe(true);
+    applyThemePreference("light");
+    expect(theme).not.toBe(dark);
+    expect(dark.assistant).toBe("#e2e8f0");
+    expect(Object.isFrozen(theme)).toBe(true);
+  });
+
+  it("resetTheme 回到默认深色 auto，签名归零", () => {
+    applyThemePreference("light");
+    resetTheme();
+    expect(currentThemePreference()).toBe("auto");
+    expect(theme.assistant).toBe("#e2e8f0");
+    expect(themeSignature()).toBe("dark:0");
   });
 
   it("每次切换都让主题签名变化（消息行缓存据此失效）", () => {

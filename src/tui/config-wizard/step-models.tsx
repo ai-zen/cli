@@ -9,7 +9,7 @@ import {
 import { NEW_MODEL, NEW_IMAGE_MODEL } from "./types.js";
 import type { WizardStep } from "./types.js";
 import { WizardContext } from "./engine.js";
-import { ListStep } from "./list.js";
+import { ListStep } from "../list.js";
 import { DetailAction, DetailStep } from "./detail.js";
 import { isCatalogEndpoint, isFactoryImageModel } from "./factory.js";
 import { familyNames } from "@ai-zen/agents-sdk";

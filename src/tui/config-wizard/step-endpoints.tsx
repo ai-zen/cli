@@ -3,7 +3,7 @@ import { SelectItem } from "../components.js";
 import { maskSecret, modelsUsingEndpoint } from "../../config-editor.js";
 import { NEW_ENDPOINT } from "./types.js";
 import { WizardContext } from "./engine.js";
-import { ListStep } from "./list.js";
+import { ListStep } from "../list.js";
 import { DetailStep } from "./detail.js";
 import { t } from "../../i18n/index.js";
 
