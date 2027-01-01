@@ -3,7 +3,7 @@ import type { AgentNS } from "@ai-zen/agents-core";
 import type { AgentDefinition, AppConfig } from "./config.js";
 import { acceptsImages } from "./config.js";
 import { findModel } from "./config-editor.js";
-import { levelsOf } from "./reasoning-effort.js";
+import { levelsOf, thinkingOf } from "./reasoning-effort.js";
 import type { MessageStream } from "./server-client/index.js";
 import type { RateSample } from "./session-rate.js";
 import { TokenRateMeter } from "./session-rate.js";
@@ -58,14 +58,7 @@ export function sessionStatusOf(input: SessionStatusInput): SessionStatus {
   };
   const levels = levelsOf(row);
   const selected = session.reasoning_level;
-  const thinking: ThinkingState =
-    levels.length === 0
-      ? { levels, selected, source: "not_adjustable", params: {} }
-      : selected === null
-        ? { levels, selected, source: "following_default", params: {} }
-        : !levels.includes(selected)
-          ? { levels, selected, source: "custom", params: {} }
-          : { levels, selected, source: "manual", params: {} };
+  const thinking: ThinkingState = thinkingOf(levels, selected);
   const blocks = statusBlocksOf({
     model,
     thinking,

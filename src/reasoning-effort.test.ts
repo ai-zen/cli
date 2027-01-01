@@ -16,7 +16,6 @@ const thinkingOf = (over: Partial<ThinkingState> = {}): ThinkingState => ({
   levels: ["low", "high", "max", "off"],
   selected: null,
   source: "following_default",
-  params: {},
   ...over,
 });
 
@@ -53,7 +52,6 @@ describe("isAdjustable（能不能调档只看宿主给的 levels / source）", 
         levels: [],
         selected: null,
         source: "not_adjustable",
-        params: {},
       }),
     ).toBe(false);
   });
@@ -65,7 +63,6 @@ describe("thinkingView 状态栏文案与置灰", () => {
       levels: [],
       selected: null,
       source: "not_adjustable",
-      params: {},
     });
     expect(view.text).toBe("—");
     expect(view.dimmed).toBe(true);
@@ -82,7 +79,6 @@ describe("thinkingView 状态栏文案与置灰", () => {
       thinkingOf({
         selected: null,
         source: "custom",
-        params: { reasoning_level: "ultra" },
       }),
     );
     expect(view).toEqual({ text: "自定义", dimmed: false });
@@ -97,13 +93,10 @@ describe("thinkingView 状态栏文案与置灰", () => {
       thinkingOf({
         selected: "high",
         source: "manual",
-        params: { thinking: { type: "enabled" }, reasoning_level: "high" },
       }),
     );
     expect(high).toEqual({ text: "高", dimmed: false });
-    expect(thinkingView(thinkingOf({ selected: "max", source: "manual", params: {} })).text).toBe(
-      "最高",
-    );
+    expect(thinkingView(thinkingOf({ selected: "max", source: "manual" })).text).toBe("最高");
   });
 
   it("关掉的档位（off）置灰，且判断依据是档位值而不是文案", () => {

@@ -6,7 +6,6 @@ interface ParsedVersion {
 const NUMERIC = /^\d+$/;
 
 export function parseVersion(version: string): ParsedVersion | null {
-  if (typeof version !== "string") return null;
   const trimmed = version.trim().replace(/^v/i, "");
   if (!trimmed) return null;
   const plus = trimmed.indexOf("+");

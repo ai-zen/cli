@@ -1,4 +1,4 @@
-export { openHost, watchLocalHostFile } from "./connection.js";
+export { openHost } from "./connection.js";
 export type {
   HostHandles,
   HostLostReason,

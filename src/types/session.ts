@@ -6,7 +6,6 @@ export interface ThinkingState {
   levels: readonly string[];
   selected: string | null;
   source: "following_default" | "manual" | "custom" | "not_adjustable";
-  params: Record<string, unknown>;
 }
 
 export interface ModelState {

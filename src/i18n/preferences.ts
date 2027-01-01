@@ -22,12 +22,12 @@ function preferencesFile(): string {
   );
 }
 
-export interface CliPreferences {
+interface CliPreferences {
   language?: Locale;
   theme?: ThemePreference;
 }
 
-export interface InitPreferences {
+interface InitPreferences {
   readonly language: Locale;
   readonly theme: ThemePreference;
 }

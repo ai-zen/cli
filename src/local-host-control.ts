@@ -62,7 +62,7 @@ export function pinnedLocalHostVersion(): string | null {
   return readVersionPin(pathsFor(cliEnv().aiZenDir).versionPinFile)?.version ?? null;
 }
 
-export function pinLocalHostVersion(version: string): void {
+function pinLocalHostVersion(version: string): void {
   writeVersionPin(pathsFor(cliEnv().aiZenDir).versionPinFile, {
     version,
     requestedAt: new Date().toISOString(),

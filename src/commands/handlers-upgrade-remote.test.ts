@@ -60,11 +60,19 @@ async function startHost(at: {
   app.use(new UpgradesPlugin({ requestExit: at.onExit }));
   app.use(new TrpcPlugin({ host: "127.0.0.1", port: at.port }));
   await app.start();
-  const trpc = app.trpc;
-  if (trpc.url === undefined || trpc.port === undefined) {
+  const url = app.trpc.url;
+  if (url === undefined) {
     throw new Error("这根上没有起 trpc：用例装的那一颗不见了");
   }
-  return { app, url: trpc.url, port: trpc.port, version: at.version };
+  return { app, url, port: portOf(url), version: at.version };
+}
+
+function portOf(url: string): number {
+  const port = Number(new URL(url).port);
+  if (!Number.isInteger(port) || port <= 0) {
+    throw new Error(`trpc 地址里没有端口：${url}`);
+  }
+  return port;
 }
 
 async function stopHost(one: RunningHost | null): Promise<void> {

@@ -38,14 +38,7 @@ export class TokenRateMeter {
   private averageValue: number | null = null;
 
   begin(now: number = Date.now()): void {
-    this.samples = [];
-    this.estimated = 0;
-    this.exact = 0;
-    this.started_at = now;
-    this.firstOutputAt = null;
-    this.lastOutputAt = null;
-    this.finished = false;
-    this.averageValue = null;
+    this.clear(now);
   }
 
   addDelta(text: string, now: number = Date.now()): void {
@@ -85,10 +78,14 @@ export class TokenRateMeter {
   }
 
   reset(): void {
+    this.clear(null);
+  }
+
+  private clear(started_at: number | null): void {
     this.samples = [];
     this.estimated = 0;
     this.exact = 0;
-    this.started_at = null;
+    this.started_at = started_at;
     this.firstOutputAt = null;
     this.lastOutputAt = null;
     this.finished = false;

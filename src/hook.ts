@@ -33,14 +33,26 @@ function normalizeBlock(block: string): string {
     .join("\n");
 }
 
-function readHookBlocks(content: string): string[] {
+function scanHookBlocks(content: string): {
+  blocks: string[];
+  content: string;
+  removed: boolean;
+} {
   const lines = content.split("\n");
+  const kept: string[] = [];
   const blocks: string[] = [];
   let start = -1;
+  let matchedAny = false;
+
   for (const [index, line] of lines.entries()) {
     const trimmed = line.trim();
     if (start < 0) {
-      if (trimmed === MARKER_START) start = index;
+      if (trimmed === MARKER_START) {
+        start = index;
+        matchedAny = true;
+        continue;
+      }
+      kept.push(line);
       continue;
     }
     if (trimmed === MARKER_END) {
@@ -48,60 +60,45 @@ function readHookBlocks(content: string): string[] {
       start = -1;
     }
   }
-  return blocks;
+
+  return { blocks, content: kept.join("\n"), removed: matchedAny };
 }
 
-function stripHookBlocks(content: string): { content: string; removed: boolean } {
-  const lines = content.split("\n");
-  const kept: string[] = [];
-  let skipping = false;
-  let matchedAny = false;
-
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (!skipping && trimmed === MARKER_START) {
-      skipping = true;
-      matchedAny = true;
-      continue;
-    }
-    if (skipping && trimmed === MARKER_END) {
-      skipping = false;
-      continue;
-    }
-    if (!skipping) kept.push(line);
-  }
-
-  return { content: kept.join("\n"), removed: matchedAny };
-}
-
-export async function installHook(): Promise<void> {
+function shellRcOrExit(): { rcFile: string; hookFn: string } {
   const shell = detectShell();
-  if (!shell) {
+  if (shell === null) {
     console.error(t("hook.unsupportedShell"));
     process.exit(1);
   }
+  return shell;
+}
 
-  let current = "";
+async function readRc(rcFile: string): Promise<string | null> {
   try {
-    current = await fs.readFile(shell.rcFile, "utf-8");
+    return await fs.readFile(rcFile, "utf-8");
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    return null;
   }
+}
+
+export async function installHook(): Promise<void> {
+  const shell = shellRcOrExit();
+  const current = (await readRc(shell.rcFile)) ?? "";
 
   const desired = hookCode(shell.hookFn);
 
-  const installedBlocks = readHookBlocks(current);
+  const scanned = scanHookBlocks(current);
   if (
-    installedBlocks.length === 1 &&
-    normalizeBlock(installedBlocks[0]!) === normalizeBlock(desired)
+    scanned.blocks.length === 1 &&
+    normalizeBlock(scanned.blocks[0]!) === normalizeBlock(desired)
   ) {
     console.log(t("hook.alreadyInstalled"));
     return;
   }
-  const refreshed = installedBlocks.length > 0;
+  const refreshed = scanned.blocks.length > 0;
 
-  const { content: cleaned } = stripHookBlocks(current);
-  const base = cleaned.replace(/\n+$/, "");
+  const base = scanned.content.replace(/\n+$/, "");
   await fs.writeFile(shell.rcFile, base + "\n" + desired, "utf-8");
 
   console.log(
@@ -114,27 +111,19 @@ export async function installHook(): Promise<void> {
 }
 
 export async function uninstallHook(): Promise<void> {
-  const shell = detectShell();
-  if (!shell) {
-    console.error(t("hook.unsupportedShell"));
-    process.exit(1);
-  }
-
-  let content: string;
-  try {
-    content = await fs.readFile(shell.rcFile, "utf-8");
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  const shell = shellRcOrExit();
+  const content = await readRc(shell.rcFile);
+  if (content === null) {
     console.log(t("hook.notInstalledNoFile"));
     return;
   }
 
-  const { content: cleaned, removed } = stripHookBlocks(content);
-  if (!removed) {
+  const scanned = scanHookBlocks(content);
+  if (!scanned.removed) {
     console.log(t("hook.notInstalled"));
     return;
   }
 
-  await fs.writeFile(shell.rcFile, cleaned, "utf-8");
+  await fs.writeFile(shell.rcFile, scanned.content, "utf-8");
   console.log(t("hook.uninstalled", { file: shell.rcFile }));
 }

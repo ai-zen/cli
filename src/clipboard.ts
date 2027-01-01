@@ -33,6 +33,24 @@ function defaultRun(cmd: string, args: string[]): Promise<Buffer | null> {
   });
 }
 
+interface ClipboardEnv {
+  readonly platform: NodeJS.Platform;
+  readonly env: NodeJS.ProcessEnv;
+  readonly run: (cmd: string, args: string[]) => Promise<Buffer | null>;
+}
+
+function clipboardEnvOf(deps: ClipboardDeps): ClipboardEnv {
+  return {
+    platform: deps.platform ?? process.platform,
+    env: deps.env ?? process.env,
+    run: deps.run ?? defaultRun,
+  };
+}
+
+function isWayland(env: NodeJS.ProcessEnv): boolean {
+  return Boolean(env.WAYLAND_DISPLAY) || env.XDG_SESSION_TYPE === "wayland";
+}
+
 export function parseAppleScriptPng(stdout: string): Buffer | null {
   const matched = /«data PNGf([0-9A-Fa-f]+)»/.exec(stdout);
   if (!matched) return null;
@@ -60,7 +78,7 @@ function imageCommands(platform: NodeJS.Platform, env: NodeJS.ProcessEnv): Image
     ];
   }
   if (platform === "linux") {
-    const wayland = Boolean(env.WAYLAND_DISPLAY) || env.XDG_SESSION_TYPE === "wayland";
+    const wayland = isWayland(env);
     const wl: ImageCommand[] = [
       {
         cmd: "wl-paste",
@@ -123,7 +141,7 @@ interface TextCommand {
 function textCommands(platform: NodeJS.Platform, env: NodeJS.ProcessEnv): TextCommand[] {
   if (platform === "darwin") return [{ cmd: "pbpaste", args: [] }];
   if (platform === "linux") {
-    const wayland = Boolean(env.WAYLAND_DISPLAY) || env.XDG_SESSION_TYPE === "wayland";
+    const wayland = isWayland(env);
     const wl: TextCommand[] = [{ cmd: "wl-paste", args: ["--no-newline"] }];
     const x11: TextCommand[] = [{ cmd: "xclip", args: ["-selection", "clipboard", "-o"] }];
     return wayland ? [...wl, ...x11] : [...x11, ...wl];
@@ -143,9 +161,7 @@ export async function readClipboardImage(
   deps: ClipboardDeps = {},
   maxBytes: number = MAX_CLIPBOARD_IMAGE_BYTES,
 ): Promise<ClipboardImageResult> {
-  const platform = deps.platform ?? process.platform;
-  const env = deps.env ?? process.env;
-  const run = deps.run ?? defaultRun;
+  const { platform, env, run } = clipboardEnvOf(deps);
 
   for (const candidate of imageCommands(platform, env)) {
     const stdout = await run(candidate.cmd, candidate.args);
@@ -162,9 +178,7 @@ export type ClipboardTextResult =
   { kind: "text"; text: string } | { kind: "too-large"; bytes: number } | { kind: "unavailable" };
 
 export async function readClipboardText(deps: ClipboardDeps = {}): Promise<ClipboardTextResult> {
-  const platform = deps.platform ?? process.platform;
-  const env = deps.env ?? process.env;
-  const run = deps.run ?? defaultRun;
+  const { platform, env, run } = clipboardEnvOf(deps);
 
   for (const candidate of textCommands(platform, env)) {
     const stdout = await run(candidate.cmd, candidate.args);

@@ -34,7 +34,6 @@ export interface HostHandles {
   readonly version: string;
   readonly paths: Paths;
   readonly modules: readonly string[];
-  readonly procedures: readonly string[];
   // 宿主的自述没拿到（版本不在兼容范围、字段缺失都算）：连接照样能用，只是这份自述是空的
   readonly handshakeError?: string;
   // 断线判死/已关：这条连接不再作数
@@ -53,7 +52,6 @@ export interface OpenHostOptions {
   readonly onStage?: (stage: HostLaunchStage) => void;
   readonly signal?: AbortSignal;
   readonly entry?: string;
-  readonly range?: string;
   readonly token?: string;
   readonly goneAfterMs?: number;
 }
@@ -63,11 +61,10 @@ export async function openHost(options: OpenHostOptions = {}): Promise<HostHandl
   if (options.url !== undefined) return await openRemote(options, paths);
 
   const entry = options.entry;
-  const range = options.range ?? AGENTS_HOST_RANGE;
   const at = await ensureHost(paths, {
     t: translatorFor(getLocale()),
     ...(entry === undefined ? {} : { entry }),
-    ...(range === "" ? {} : { range }),
+    ...(AGENTS_HOST_RANGE === "" ? {} : { range: AGENTS_HOST_RANGE }),
     ...(options.onStage === undefined ? {} : { onStage: options.onStage }),
     ...(options.signal === undefined ? {} : { signal: options.signal }),
   });
@@ -282,7 +279,6 @@ function handlesOf(input: {
     version: input.version,
     paths: input.paths,
     modules: input.handshake.modules,
-    procedures: input.handshake.procedures,
     launcher: input.handshake.launcher,
     ...(input.handshake.error === undefined ? {} : { handshakeError: input.handshake.error }),
     get gone(): boolean {

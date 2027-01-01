@@ -55,13 +55,13 @@ type FormRow = SessionMirrorSnapshot["forms"][number];
 
 export type AsyncTaskItem = SessionMirrorSnapshot["async_tasks"][number];
 
-export interface UploadFile {
+interface UploadFile {
   readonly name: string;
   readonly mime: string;
   readonly bytes: Uint8Array;
 }
 
-export interface UploadOutcome {
+interface UploadOutcome {
   readonly assets: readonly AssetRow[];
   readonly warnings: readonly string[];
 }
@@ -481,15 +481,7 @@ export class ChatSession {
     );
     this.notify();
     await this.attach(gen);
-    this.applyForms((await this.client.form.list.query({ session_id: this.session_id })).forms);
-    const { notices } = await this.client.notice.list.query({ session_id: this.session_id });
-    for (const notice of notices) {
-      this.mirror.apply({
-        session_id: this.session_id,
-        update: { sessionUpdate: "_notice", notice },
-      });
-    }
-    this.notify();
+    await this.reloadAux(true);
     this.attendAgain();
   }
 
@@ -663,9 +655,15 @@ export class ChatSession {
     await this.attach(gen);
     if (this.disposed || gen !== this.generation) return;
     // 表单与通知不在 session.open 里：补读失败不挡订阅恢复，但要留下话
+    await this.reloadAux(false);
+    this.attendAgain();
+  }
+
+  private async reloadAux(strict: boolean): Promise<void> {
     try {
       this.applyForms((await this.client.form.list.query({ session_id: this.session_id })).forms);
     } catch (error) {
+      if (strict) throw error;
       console.error(`cli: 无法补读表单（${this.session_id}）：${failureLogText(error)}`);
     }
     try {
@@ -678,9 +676,9 @@ export class ChatSession {
       }
       this.notify();
     } catch (error) {
+      if (strict) throw error;
       console.error(`cli: 无法补读通知（${this.session_id}）：${failureLogText(error)}`);
     }
-    this.attendAgain();
   }
 
   private async refreshSnapshot(gen: number): Promise<void> {
@@ -798,6 +796,7 @@ export type WorkspaceReload = Awaited<
 
 const WAIT_RECHECK_MS = 500;
 const REATTACH_DELAYS_MS = [250, 500, 1_000, 2_000, 4_000, 5_000];
+const INBOX_PREVIEW_CHARS = 120;
 
 function disconnectedError(): Error {
   return new Error(t("session.disconnected"));
@@ -835,7 +834,10 @@ function inboxItemOf(entry: SessionMirrorSnapshot["inbox"][number]): InboxItem {
     created_at: entry.created_at,
     priority: entry.priority,
     source: entry.source ?? { kind: "user" },
-    preview: collapsed.length > 120 ? `${collapsed.slice(0, 120)}…` : collapsed,
+    preview:
+      collapsed.length > INBOX_PREVIEW_CHARS
+        ? `${collapsed.slice(0, INBOX_PREVIEW_CHARS)}…`
+        : collapsed,
   };
 }
 

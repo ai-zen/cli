@@ -1,6 +1,6 @@
 import { t } from "../i18n/index.js";
 
-export type CommandGroup = "session" | "control" | "config" | "other";
+type CommandGroup = "session" | "control" | "config" | "other";
 
 interface CommandMeta<Name extends string = string> {
   name: Name;
@@ -11,10 +11,11 @@ interface CommandMeta<Name extends string = string> {
   group: CommandGroup;
   blocksInput?: boolean;
   needsIdle?: boolean;
+  sessionless?: boolean;
 }
 
 const REGISTRY_ENTRIES = [
-  { name: "new", descriptionKey: "cmd.new.desc", group: "session" },
+  { name: "new", descriptionKey: "cmd.new.desc", group: "session", sessionless: true },
   {
     name: "load",
     descriptionKey: "cmd.load.desc",
@@ -46,8 +47,8 @@ const REGISTRY_ENTRIES = [
     group: "session",
   },
   { name: "title", descriptionKey: "cmd.title.desc", group: "session", blocksInput: true },
-  { name: "editor", descriptionKey: "cmd.editor.desc", group: "other" },
-  { name: "clear", descriptionKey: "cmd.clear.desc", group: "control" },
+  { name: "editor", descriptionKey: "cmd.editor.desc", group: "other", sessionless: true },
+  { name: "clear", descriptionKey: "cmd.clear.desc", group: "control", sessionless: true },
   { name: "free", descriptionKey: "cmd.free.desc", group: "control" },
   {
     name: "low",
@@ -56,8 +57,8 @@ const REGISTRY_ENTRIES = [
     helpKey: "cmd.low.help",
     group: "control",
   },
-  { name: "brief", descriptionKey: "cmd.brief.desc", group: "control" },
-  { name: "config", descriptionKey: "cmd.config.desc", group: "config" },
+  { name: "brief", descriptionKey: "cmd.brief.desc", group: "control", sessionless: true },
+  { name: "config", descriptionKey: "cmd.config.desc", group: "config", sessionless: true },
   {
     name: "model",
     descriptionKey: "cmd.model.desc",
@@ -95,15 +96,16 @@ const REGISTRY_ENTRIES = [
     helpKey: "cmd.mcp.help",
     group: "config",
   },
-  { name: "key", descriptionKey: "cmd.key.desc", group: "config" },
+  { name: "key", descriptionKey: "cmd.key.desc", group: "config", sessionless: true },
   { name: "reload", descriptionKey: "cmd.reload.desc", group: "other" },
-  { name: "upgrade", descriptionKey: "cmd.upgrade.desc", group: "other" },
+  { name: "upgrade", descriptionKey: "cmd.upgrade.desc", group: "other", sessionless: true },
   {
     name: "lang",
     descriptionKey: "cmd.lang.desc",
     usageKey: "cmd.lang.syntax",
     helpKey: "cmd.lang.help",
     group: "config",
+    sessionless: true,
   },
   {
     name: "theme",
@@ -111,6 +113,7 @@ const REGISTRY_ENTRIES = [
     usageKey: "cmd.theme.syntax",
     helpKey: "cmd.theme.help",
     group: "config",
+    sessionless: true,
   },
   {
     name: "handoff",
@@ -121,13 +124,14 @@ const REGISTRY_ENTRIES = [
     blocksInput: true,
     needsIdle: true,
   },
-  { name: "version", descriptionKey: "cmd.version.desc", group: "other" },
+  { name: "version", descriptionKey: "cmd.version.desc", group: "other", sessionless: true },
   {
     name: "error",
     descriptionKey: "cmd.error.desc",
     usageKey: "cmd.error.syntax",
     helpKey: "cmd.error.help",
     group: "other",
+    sessionless: true,
   },
   {
     name: "help",
@@ -135,6 +139,7 @@ const REGISTRY_ENTRIES = [
     usageKey: "cmd.help.syntax",
     helpKey: "cmd.help.help",
     group: "other",
+    sessionless: true,
   },
   {
     name: "kill",
@@ -157,8 +162,14 @@ const REGISTRY_ENTRIES = [
     group: "session",
   },
   { name: "delete", descriptionKey: "cmd.delete.desc", group: "session" },
-  { name: "shutdown", descriptionKey: "cmd.shutdown.desc", group: "other" },
-  { name: "exit", aliases: ["quit"], descriptionKey: "cmd.exit.desc", group: "other" },
+  { name: "shutdown", descriptionKey: "cmd.shutdown.desc", group: "other", sessionless: true },
+  {
+    name: "exit",
+    aliases: ["quit"],
+    descriptionKey: "cmd.exit.desc",
+    group: "other",
+    sessionless: true,
+  },
 ] as const satisfies readonly CommandMeta[];
 
 export type CommandName = (typeof REGISTRY_ENTRIES)[number]["name"];
@@ -189,13 +200,13 @@ export const COMMAND_REGISTRY: readonly CommandMeta<CommandName>[] = REGISTRY_EN
 
 export function canonicalCommandName(name: string): CommandName | undefined {
   const normalized = name.trim().toLowerCase();
-  const index = COMMAND_REGISTRY.findIndex(
+  const found = COMMAND_REGISTRY.find(
     (command) => command.name === normalized || command.aliases?.includes(normalized),
   );
-  return index < 0 ? undefined : REGISTRY_ENTRIES[index]!.name;
+  return found?.name;
 }
 
-export function findCommand(name: string): CommandMeta | undefined {
+export function findCommand(name: string): CommandMeta<CommandName> | undefined {
   const canonical = canonicalCommandName(name);
   return COMMAND_REGISTRY.find((command) => command.name === canonical);
 }
@@ -245,7 +256,7 @@ export function getCommandHints(modules?: readonly string[]): CommandHint[] {
   return visibleCommands(modules).map(hintOf);
 }
 
-export interface CommandHelp extends CommandHint {
+interface CommandHelp extends CommandHint {
   readonly group: CommandGroup;
   readonly groupLabel: string;
   readonly usage?: string;

@@ -36,14 +36,14 @@ import {
 import type { ChatSession, WorkspaceReload } from "../session.js";
 import { openInSystemEditor, systemEditorCommand } from "../system-editor.js";
 import { readConfig } from "../settings.js";
-import { displayWidth, truncate } from "../text.js";
+import { contentText, displayWidth, truncate } from "../text.js";
 import type { NoticeTone, ThinkingState } from "../types/index.js";
 import { compareVersions, pickNewest } from "../version-compare.js";
 import { CLI_VERSION } from "../version.js";
 import {
   COMMAND_GROUPS,
   canonicalCommandName,
-  commandNeedsIdle,
+  findCommand,
   getCommandHelp,
   parseCommandArgs,
   type CommandName,
@@ -114,20 +114,32 @@ interface CommandContext extends ChatCommandHost {
 
 type CommandHandler = (ctx: CommandContext) => Promise<void>;
 
-function textOf(content: AgentNS.MessageContent | undefined): string {
-  if (content === undefined) return "";
-  if (typeof content === "string") return content;
-  const parts: string[] = [];
-  for (const section of content) if (section.type === "text") parts.push(section.text);
-  return parts.join("\n");
-}
-
 function rowOf(session: ChatSession): SessionView {
   const view = session.view;
   if (view === null) {
     throw new Error(t("cmd.sessionGone", { id: session.session_id }));
   }
   return view;
+}
+
+interface ConfirmPrompt {
+  readonly title: string;
+  readonly confirm: string;
+  readonly cancel: string;
+  readonly cancelled: string;
+}
+
+async function confirmCommand(
+  ui: { pick: ChatCommandHost["pick"]; push: (text: string, tone?: NoticeTone) => void },
+  prompt: ConfirmPrompt,
+): Promise<boolean> {
+  const choice = await ui.pick(prompt.title, [
+    { label: prompt.confirm, value: "yes" },
+    { label: prompt.cancel, value: "no" },
+  ]);
+  if (choice === "yes") return true;
+  ui.push(prompt.cancelled);
+  return false;
 }
 
 const cmdNew: CommandHandler = async ({ newSession, exit }) => {
@@ -416,7 +428,7 @@ const cmdRevert: CommandHandler = async ({ session, push, exit, pick }) => {
   }
   const allItems: SelectItem<string>[] = users
     .map((message) => ({
-      label: truncate(textOf(message.content), 60) || message.id,
+      label: truncate(contentText(message.content), 60) || message.id,
       value: message.id,
     }))
     .reverse();
@@ -429,7 +441,7 @@ const cmdRevert: CommandHandler = async ({ session, push, exit, pick }) => {
   exit({
     restart: true,
     session_id: session.session_id,
-    initialInput: textOf(restored.content),
+    initialInput: contentText(restored.content),
     initialAssetIds: [...restored.asset_ids],
     notice: t("cmd.revert.done", { n: restored.removed }),
   });
@@ -992,22 +1004,21 @@ const cmdUpgrade: CommandHandler = async ({
   }
   push(t("cmd.upgrade.found", { current, target }));
 
-  const choice = await pick(
-    t("cmd.upgrade.confirmTitle", {
-      current,
-      target,
-      installing: t("download.stage.installing"),
-      starting: t("download.stage.starting"),
-    }),
-    [
-      { label: t("cmd.upgrade.confirm"), value: "yes" },
-      { label: t("cmd.upgrade.cancel"), value: "no" },
-    ],
+  const confirmed = await confirmCommand(
+    { pick, push },
+    {
+      title: t("cmd.upgrade.confirmTitle", {
+        current,
+        target,
+        installing: t("download.stage.installing"),
+        starting: t("download.stage.starting"),
+      }),
+      confirm: t("cmd.upgrade.confirm"),
+      cancel: t("cmd.upgrade.cancel"),
+      cancelled: t("cmd.upgrade.cancelled", { current }),
+    },
   );
-  if (choice !== "yes") {
-    push(t("cmd.upgrade.cancelled", { current }));
-    return;
-  }
+  if (!confirmed) return;
 
   push(t("cmd.upgrade.handoff", { version: target }));
   let accepted: { version: string } | null = null;
@@ -1199,6 +1210,8 @@ const cmdExit: CommandHandler = async ({ doExit }) => {
   await doExit();
 };
 
+const DAY_MS = 86_400_000;
+
 interface PurgeChoice {
   readonly days: number;
   readonly main: boolean;
@@ -1246,7 +1259,7 @@ const cmdDeleteHistory: CommandHandler = async ({
     return;
   }
   const { days, main, child } = choice;
-  const cutoff = Date.now() - days * 86_400_000;
+  const cutoff = Date.now() - days * DAY_MS;
   const rows = await listSessionsEverywhere(client);
   const targets = rows.filter(
     (row) =>
@@ -1259,14 +1272,16 @@ const cmdDeleteHistory: CommandHandler = async ({
     return;
   }
 
-  const picked = await pick(t("cmd.deleteHistory.title", { days, count: targets.length }), [
-    { label: t("cmd.deleteHistory.confirm", { count: targets.length }), value: "yes" },
-    { label: t("cmd.deleteHistory.cancel"), value: "no" },
-  ]);
-  if (picked !== "yes") {
-    push(t("cmd.deleteHistory.cancelled"));
-    return;
-  }
+  const confirmed = await confirmCommand(
+    { pick, push },
+    {
+      title: t("cmd.deleteHistory.title", { days, count: targets.length }),
+      confirm: t("cmd.deleteHistory.confirm", { count: targets.length }),
+      cancel: t("cmd.deleteHistory.cancel"),
+      cancelled: t("cmd.deleteHistory.cancelled"),
+    },
+  );
+  if (!confirmed) return;
 
   let sessions = 0;
   let messages = 0;
@@ -1316,21 +1331,20 @@ const cmdDelete: CommandHandler = async ({ session, client, push, pick, exit, dr
   const view = rowOf(session);
   const cost = await session.cost();
 
-  const choice = await pick(
-    t("cmd.delete.title", {
-      name: sessionLabel(view),
-      messages: cost.message_count,
-      assets: cost.asset_count,
-    }),
-    [
-      { label: t("cmd.delete.confirm"), value: "yes" },
-      { label: t("cmd.delete.cancel"), value: "no" },
-    ],
+  const confirmed = await confirmCommand(
+    { pick, push },
+    {
+      title: t("cmd.delete.title", {
+        name: sessionLabel(view),
+        messages: cost.message_count,
+        assets: cost.asset_count,
+      }),
+      confirm: t("cmd.delete.confirm"),
+      cancel: t("cmd.delete.cancel"),
+      cancelled: t("cmd.delete.cancelled"),
+    },
   );
-  if (choice !== "yes") {
-    push(t("cmd.delete.cancelled"));
-    return;
-  }
+  if (!confirmed) return;
 
   const removed = await session.remove();
   const done = t("cmd.delete.done", {
@@ -1381,14 +1395,16 @@ const cmdKill: CommandHandler = async ({
     return;
   }
 
-  const choice = await pick(t("cmd.kill.title", { name: target.name, pending: facts.pending }), [
-    { label: t("cmd.kill.confirm"), value: "yes" },
-    { label: t("cmd.kill.cancel"), value: "no" },
-  ]);
-  if (choice !== "yes") {
-    push(t("cmd.kill.cancelled"));
-    return;
-  }
+  const confirmed = await confirmCommand(
+    { pick, push },
+    {
+      title: t("cmd.kill.title", { name: target.name, pending: facts.pending }),
+      confirm: t("cmd.kill.confirm"),
+      cancel: t("cmd.kill.cancel"),
+      cancelled: t("cmd.kill.cancelled"),
+    },
+  );
+  if (!confirmed) return;
 
   await client.session.close.mutate({ session_id: target.id });
   // 关掉的会话不再由本客户端看着：留着订阅会在流报 session-missing 时被重连自动唤醒
@@ -1457,14 +1473,16 @@ async function killFacts(ctx: KillCtx, session_id: string): Promise<KillFacts> {
 }
 
 const cmdShutdown: CommandHandler = async ({ client, push, pick, exit }) => {
-  const choice = await pick(t("cmd.shutdown.title"), [
-    { label: t("cmd.shutdown.confirm"), value: "yes" },
-    { label: t("cmd.shutdown.cancel"), value: "no" },
-  ]);
-  if (choice !== "yes") {
-    push(t("cmd.shutdown.cancelled"));
-    return;
-  }
+  const confirmed = await confirmCommand(
+    { pick, push },
+    {
+      title: t("cmd.shutdown.title"),
+      confirm: t("cmd.shutdown.confirm"),
+      cancel: t("cmd.shutdown.cancel"),
+      cancelled: t("cmd.shutdown.cancelled"),
+    },
+  );
+  if (!confirmed) return;
   await client.host.shutdown.mutate();
   exit({ backToConnect: t("cmd.shutdown.done") });
 };
@@ -1505,36 +1523,19 @@ const HANDLERS: Record<CommandName, CommandHandler> = {
   exit: cmdExit,
 };
 
-// 连不上会话时照样能用的那些：宿主的管理、界面本身与配置入口
-const SESSIONLESS: readonly CommandName[] = [
-  "new",
-  "editor",
-  "clear",
-  "brief",
-  "config",
-  "key",
-  "upgrade",
-  "lang",
-  "theme",
-  "version",
-  "error",
-  "help",
-  "shutdown",
-  "exit",
-];
-
 export async function runCommand(name: string, raw: string, host: ChatCommandHost): Promise<void> {
-  const canonical = canonicalCommandName(name);
-  if (!canonical) {
+  const command = findCommand(name);
+  if (command === undefined) {
     host.notice(t("cmd.unknown", { cmd: raw }), "error");
     return;
   }
-  if (host.session === null && !SESSIONLESS.includes(canonical)) {
+  const canonical = command.name;
+  if (host.session === null && command.sessionless !== true) {
     host.notice(t("cmd.needsSession", { name: `/${canonical}` }), "error");
     return;
   } // 忙闲读 state，不读 status：status 的 unknown 不是「闲」，拿它判会把看不见的会话放行、然后被宿主拒
   const state = host.session?.state ?? null;
-  if (commandNeedsIdle(canonical) && state === "working") {
+  if (command.needsIdle === true && state === "working") {
     host.notice(t("cmd.needsIdle", { name: `/${canonical}` }), "error");
     return;
   }

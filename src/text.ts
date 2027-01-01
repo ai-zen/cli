@@ -1,11 +1,19 @@
+import type { AgentNS } from "@ai-zen/agents-core";
 import stringWidth from "string-width";
 
 const clusterWidthCache = new Map<string, number>();
 const CLUSTER_CACHE_LIMIT = 4096;
 
 export function displayWidth(text: string): number {
-  if (text === "") return 0;
   return stringWidth(text);
+}
+
+export function contentText(content: AgentNS.MessageContent | null | undefined): string {
+  if (content == null) return "";
+  if (typeof content === "string") return content;
+  const parts: string[] = [];
+  for (const section of content) if (section.type === "text") parts.push(section.text);
+  return parts.join("\n");
 }
 
 export function clusterWidth(cluster: string): number {

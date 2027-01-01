@@ -9,6 +9,7 @@ import { openHost } from "./server-client/index.js";
 import type { HostHandles } from "./server-client/index.js";
 import { ChatSession } from "./session.js";
 import { preferencesOf } from "./settings.js";
+import { contentText } from "./text.js";
 
 function writeStdout(text: string): void {
   process.stdout.write(text);
@@ -33,16 +34,6 @@ function mergePrompt(instruction: string, stdin: string): string {
   if (inst && body.trim()) return `${inst}\n\n${body}`;
   if (inst) return inst;
   return body;
-}
-
-function extractText(content: AgentNS.MessageContent | undefined): string {
-  if (content == null) return "";
-  if (typeof content === "string") return content;
-  const parts: string[] = [];
-  for (const section of content) {
-    if (section.type === "text") parts.push(section.text);
-  }
-  return parts.join("\n");
 }
 
 function lastAnswer(messages: readonly AgentNS.Message[]): AgentNS.Message | undefined {
@@ -129,7 +120,7 @@ export async function runStdio(instruction: string, deps: StdioDeps = {}): Promi
     const early = stopCode();
     if (early !== undefined) return early;
 
-    const agent_id = await default_agent_id(host);
+    const agent_id = await defaultAgentId(host);
     const afterAgent = stopCode();
     if (afterAgent !== undefined) return afterAgent;
 
@@ -146,7 +137,7 @@ export async function runStdio(instruction: string, deps: StdioDeps = {}): Promi
     const afterRun = stopCode();
     if (afterRun !== undefined) return afterRun;
 
-    return writeAnswer(messages as readonly AgentNS.Message[], io);
+    return emitVerdict(verdictOf(messages as readonly AgentNS.Message[]), io);
   } catch (error) {
     const code = stopCode();
     if (code !== undefined) return code;
@@ -189,13 +180,7 @@ async function runSaved(input: {
     ]);
     if (!landed) return stopCode() ?? 1;
 
-    const verdict = verdictOf(chat.messages);
-    if (verdict.kind === "failed") {
-      io.writeErr(verdict.line);
-      return 1;
-    }
-    writeReplyText(verdict.text, io);
-    return 0;
+    return emitVerdict(verdictOf(chat.messages), io);
   } finally {
     chat.dispose();
   }
@@ -220,15 +205,14 @@ function verdictOf(messages: readonly AgentNS.Message[]): AnswerVerdict {
     return { kind: "failed", line: t("stdio.abortedAnswer") };
   }
 
-  return { kind: "ok", text: extractText(answer.content) };
+  return { kind: "ok", text: contentText(answer.content) };
 }
 
 function writeReplyText(text: string, io: StdioIo): void {
   if (text) io.writeOut(text.endsWith("\n") ? text : text + "\n");
 }
 
-function writeAnswer(messages: readonly AgentNS.Message[], io: StdioIo): number {
-  const verdict = verdictOf(messages);
+function emitVerdict(verdict: AnswerVerdict, io: StdioIo): number {
   if (verdict.kind === "failed") {
     io.writeErr(verdict.line);
     return 1;
@@ -241,7 +225,7 @@ function sentenceOf(error: unknown): string {
   return error instanceof Error ? error.message : t("stdio.runFailed", { error: String(error) });
 }
 
-async function default_agent_id(host: HostHandles): Promise<string> {
+async function defaultAgentId(host: HostHandles): Promise<string> {
   const agent_id = preferencesOf((await host.client.settings.get.query()).settings).default_agent;
   if (agent_id === null) throw new Error(t("stdio.noAgent"));
   return agent_id;

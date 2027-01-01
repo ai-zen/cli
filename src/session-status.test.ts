@@ -116,7 +116,6 @@ describe("sessionStatusOf（四样派生值）", () => {
       levels: ["low", "high"],
       selected: "high",
       source: "manual",
-      params: {},
     });
 
     const following = sessionStatusOf(inputOf({ session: sessionOf({ model_id: "m1" }) }));
@@ -124,7 +123,6 @@ describe("sessionStatusOf（四样派生值）", () => {
       levels: ["low", "high"],
       selected: null,
       source: "following_default",
-      params: {},
     });
   });
 
@@ -136,7 +134,6 @@ describe("sessionStatusOf（四样派生值）", () => {
       levels: [],
       selected: "high",
       source: "not_adjustable",
-      params: {},
     });
 
     const custom = sessionStatusOf(
@@ -146,7 +143,6 @@ describe("sessionStatusOf（四样派生值）", () => {
       levels: ["low", "high"],
       selected: "max",
       source: "custom",
-      params: {},
     });
   });
 

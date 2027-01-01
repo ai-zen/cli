@@ -5,7 +5,7 @@ import { failureLogText } from "./failure.js";
 import { getLocale, t } from "./i18n/index.js";
 
 // 宿主送来的设置行：过线之后 default 与 value 成了可选格（JSON 那一份），cli 只读这两格
-export type SettingCell = Omit<SettingRowWithLayer, "default" | "value" | "layer"> & {
+type SettingCell = Omit<SettingRowWithLayer, "default" | "value" | "layer"> & {
   readonly default?: unknown;
   readonly value?: unknown;
 };
@@ -73,15 +73,22 @@ export function preferencesOf(
   };
   const fellBack = (key: string, value: unknown, wanted: string): void =>
     void warn?.(wrong(key, wanted, value).message);
-  const text = (key: string, fallback: string): string => {
+  const readCell = <T>(
+    key: string,
+    fallback: T,
+    accepts: (value: unknown) => value is T,
+    wanted: string,
+  ): T => {
     const value = cellOf(key).value;
     if (value === undefined) return fallback;
-    if (typeof value !== "string") {
-      fellBack(key, value, "a string");
+    if (!accepts(value)) {
+      fellBack(key, value, wanted);
       return fallback;
     }
     return value;
   };
+  const text = (key: string, fallback: string): string =>
+    readCell(key, fallback, (value): value is string => typeof value === "string", "a string");
   const viewModeOf = (): ViewMode => {
     const value = cellOf("view_mode").value;
     if (value === undefined) return FALLBACK.view_mode;
@@ -93,32 +100,28 @@ export function preferencesOf(
     return parsed;
   };
   const idOf = (key: string): string | null => {
-    const value = cellOf(key).value;
-    if (value === null || value === undefined) return null;
-    if (typeof value !== "string") {
-      fellBack(key, value, "an id or null");
-      return null;
-    }
+    const value = readCell<string | null>(
+      key,
+      null,
+      (one): one is string | null => one === null || typeof one === "string",
+      "an id or null",
+    );
     return value === "" ? null : value;
   };
-  const boolOf = (key: string, fallback: boolean): boolean => {
-    const value = cellOf(key).value;
-    if (value === undefined) return fallback;
-    if (typeof value !== "boolean") {
-      fellBack(key, value, "true or false");
-      return fallback;
-    }
-    return value;
-  };
-  const numberOr = (key: string, fallback: number): number => {
-    const value = cellOf(key).value;
-    if (value === undefined) return fallback;
-    if (typeof value !== "number" || !Number.isFinite(value)) {
-      fellBack(key, value, "a number");
-      return fallback;
-    }
-    return value;
-  };
+  const boolOf = (key: string, fallback: boolean): boolean =>
+    readCell(
+      key,
+      fallback,
+      (value): value is boolean => typeof value === "boolean",
+      "true or false",
+    );
+  const numberOr = (key: string, fallback: number): number =>
+    readCell(
+      key,
+      fallback,
+      (value): value is number => typeof value === "number" && Number.isFinite(value),
+      "a number",
+    );
   return {
     language: text("language", getLocale()),
     auto_title: boolOf("auto_title", FALLBACK.auto_title),
