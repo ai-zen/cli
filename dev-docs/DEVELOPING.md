@@ -35,13 +35,13 @@ $ npm run scan:secrets # 密钥扫描（pre-commit 钩子也走它）
 
 | 要做的事 | 落点 |
 |---|---|
-| 加 / 改命令 | `src/commands/registry.ts` 登记元数据 → 在对应域文件（`session.ts` / `model.ts` / `host.ts` / `ui.ts`）加 handler 并在该文件的命令表（`xxxCommands`）登记（`handlers.ts` 只汇总成 `HANDLERS`）→ `src/i18n/{zh,en}.ts` 与 `*-wizard.ts` 补 `cmd.<名>.*` 文案（`src/i18n/dict-guard.test.ts` 会点名缺键与死键）→ 需要时在 `registry.ts` 的条目上加 `sessionless`（会话不在也能用）/ `needsIdle` / `blocksInput` 字段，或挂进 `MODULE_OF` 模块过滤 |
+| 加 / 改命令 | `src/commands/registry.ts` 登记元数据 → 在对应域文件（`session.ts` / `model.ts` / `host.ts` / `ui.ts`）加 handler 并在该文件的命令表（`xxxCommands`）登记（`handlers.ts` 只汇总成 `HANDLERS`）→ `src/i18n/{zh,en}.ts` 与 `*-wizard.ts` 补 `cmd.<名>.*` 文案（`src/i18n/dict-guard.test.ts` 会点名缺键与死键）→ 需要时在 `registry.ts` 的条目上加 `sessionless`（会话不在也能用）/ `needsIdle` / `blocksInput` 字段，或挂进 `MODULE_OF` 模块过滤。handler 只从 `src/commands/context.ts` 的 `ChatCommandHost`（`CommandSessionHost` / `CommandUiHost` / `CommandFlowHost` / `CommandHostFacts` 组合）取依赖；测试按组构造 host，命令层不静态依赖 `src/tui/`（主题与 ↑ 历史在根级 `src/theme.ts` / `src/chat-history.ts`） |
 | 加 / 改配置中心步骤 | `src/tui/config-wizard/types.ts` 加 `WizardStep` → `wizard.tsx` 的 `STEP_RENDERERS` 表登记该 kind 的渲染器（`Record<WizardStep["kind"], StepRenderer>` 全量强制）→ `engine.ts` 加 writer（宿主 tRPC 调用）→ 字段按实体加到 `fields-{endpoint,model,mcp,agent}.ts`（`fields.ts` 只做组装，公共字段在 `fields-kit.ts`）→ `src/tui/frame.tsx` / `src/tui/prompt.tsx` 与 `list.tsx` / `detail.tsx` / `kv-editor.tsx` 是可复用的步骤骨架 |
 | 加界面分区或覆盖层 | `src/tui/screens/`（`chat.tsx` 是主屏装配点；分区组件在 `components.tsx`；覆盖层走 `use-overlays.ts` 的栈） |
 | 加按键 | `chat.tsx` 的 `useChatKeymap` 主表（特殊键前置 + Ctrl 字符表分派）；可拆到 `screens/common-keys.ts`；勿引入 Alt 组合 |
 | 加设置项的读取 | `src/settings.ts` 的 `preferencesOf`（缺格 / 类型异常时静默回落缺省值；`readViewMode` 仍保留自己的启动告警）与 `src/config.ts` 的 `Preferences` |
 | 改文案 | 只改 `src/i18n/` 四本词典；界面与 stdio 共用一份 `t()` |
-| 加顶层参数 / 模式 | `src/mode.ts`（`parseFlags` + `classifyInvocation` 解析）→ `src/app.ts`（分派）→ 对应出口模块 |
+| 加顶层参数 / 模式 | `src/mode.ts`（`parseFlags` + `classifyInvocation` 解析）→ `src/app.ts`（分派）→ 对应出口模块；`CliApp` 的 `CliAppDeps` 测试 seam（io / runStdio / runTui / readStatus / hook / locale / stdin 等）仍保留，`app.test.ts` 与 `stdio.test.ts` 大量使用，改动顶层流程时沿用已有 seam |
 
 ## 改完自检
 

@@ -21,18 +21,18 @@
 | 目录 / 模块 | 内容 |
 |---|---|
 | `index.ts` | 可执行入口：`main(argv, deps)`；EPIPE 时不再带栈退出 |
-| `app.ts` | `CliApp`：解析 invocation → 分派六类出口；`CliAppDeps` 全可注入（io、runStdio、runTui、readStatus、hook、locale、stdin） |
+| `app.ts` | `CliApp`：解析 invocation → 分派六类出口；`CliAppDeps` 全可注入（io、runStdio、runTui、readStatus、hook、locale、stdin；测试 seam 保留，改为 hook 输出 / 退出走注入的 `writeOut` / `writeErr` / `exit`） |
 | `mode.ts` | `resolveInvocation`（`parseFlags` + `classifyInvocation`）/ `decideMode`：参数面解析与两档判定 |
-| `env.ts` | `CliEnv`（数据根、`--server`、令牌）与模块级 `applyCliEnv` / `cliEnv()` |
+| `env.ts` | `CliEnv`（数据根、`--server`、令牌）与模块级 `applyCliEnv` / `cliEnv()`（`workspace.ts` / `local-host-control.ts` 等改为可选 `env` 参数、缺省仍 `cliEnv()`；保留的全局读取只在 `commands/host.ts`、`i18n/preferences.ts`、`tui/key-debug.ts`） |
 | `stdio.ts` | `runStdio`：stdin 合并、连接、`runOnce` 或 `--save` 建会话、取消 race、EPIPE |
 | `session.ts` | `ChatSession`：一段宿主会话的客户端活物（下述） |
 | `server-client/` | `connection.ts`（`openHost`：`baseConnectOptions` 汇总选项透传、`HandlesInput` 命名接口、判死、握手、本地宿主丢失监听；`goneAfterMs` 仅测试 seam）、`mirror.ts`（`SessionMirror` / `SessionListMirror`）、`index.ts`（出口） |
-| `commands/` | `registry.ts`（33 条命令元数据与解析）、`context.ts`（`ChatCommandHost` / `CommandContext` / `CommandHandler` 与 `rowOf` / `confirmCommand` / `moveAfterGone` 等公共骨架）、`session.ts` / `model.ts` / `host.ts` / `ui.ts`（按域拆开的 33 个命令实现与各域 `xxxCommands` 表）、`handlers.ts`（50 行骨架：汇总 `HANDLERS` 与 `runCommand`，re-export `moveAfterGone` / `ChatCommandHost` / `CommandExitValue` 兼容既有导入）、`types.ts`、`index.ts`（对外出口：`runCommand` / `moveAfterGone`） |
-| `tui/` | `index.tsx`（`runTui` 主循环：连接闸 → boot → Chat，挂载 / 卸载 / 信号安全）、`boot.ts`、`connection-gate.ts`、`boot-credential.tsx`（onboarding 闸）、`frame.tsx`（`WizardFrame` / `ListScreenFrame` / `Header` / `textRows`）、`prompt.tsx`（`PromptScreen` / `promptLayout`）、`line-edit.ts`（单行编辑器 `useLineEdit` / `handleLineEditKey`，`DetailStep` 与 `PromptScreen` 共用）、`layout-constants.ts`（列宽计算函数 `blockTextWidth` / `contentColumns` / `screenWidth` / `innerColumns`、聊天输入块列宽、默认终端 80×24、面板 / 状态栏 / 提示行 / 插件详情嵌边与侧栏宽度） |
+| `commands/` | `registry.ts`（33 条命令元数据与解析）、`context.ts`（`ChatCommandHost` 由 `CommandSessionHost` / `CommandUiHost` / `CommandFlowHost` / `CommandHostFacts` 分组接口组合；`CommandContext` / `CommandHandler` 与 `rowOf` / `confirmCommand` / `moveAfterGone` 等公共骨架）、`session.ts` / `model.ts` / `host.ts` / `ui.ts`（按域拆开的 33 个命令实现与各域 `xxxCommands` 表）、`handlers.ts`（50 行骨架：汇总 `HANDLERS` 与 `runCommand`，re-export `moveAfterGone` / `ChatCommandHost` / `CommandExitValue` 以及 `CommandSessionHost` / `CommandUiHost` / `CommandFlowHost` / `CommandHostFacts` 兼容既有导入与测试按组注入）、`types.ts`、`index.ts`（对外出口：`runCommand` / `moveAfterGone`） |
+| `tui/` | `index.tsx`（`runTui` 主循环：连接闸 → boot → Chat，挂载 / 卸载 / 信号安全）、`boot.ts`、`connection-gate.ts`、`boot-credential.tsx`（onboarding 闸）、`frame.tsx`（`WizardFrame` / `ListScreenFrame` / `Header` / `textRows`）、`prompt.tsx`（`PromptScreen` / `promptLayout`）、`line-edit.ts`（单行编辑器 `useLineEdit` / `handleLineEditKey`，`DetailStep` 与 `PromptScreen` 共用）、`layout-constants.ts`（列宽计算函数 `blockTextWidth` / `contentColumns` / `screenWidth` / `innerColumns`、聊天输入块列宽、默认终端 80×24、面板 / 状态栏 / 提示行 / 插件详情嵌边与侧栏宽度）；主题与 ↑ 历史共用事实已移到根级 `theme.ts` / `chat-history.ts`，TUI 从根部导入 |
 | `tui/screens/` | `chat.tsx`（主屏，2084 行；`Chat` 主体 594 行，会话订阅 / 输入 / 键盘 / 通知等 hooks 与纯辅助留在同文件后半段）、connect / host-download / host-diagnose / workspace-pick / settings / plugins、overlays + use-overlays、form-fields、messages-view + lines + render、input + input-row + use-input-editing、layout、frame-buffer、notice + notice-bar、welcome、common-keys、use-chat-viewport、use-wizard-host、use-screen-frame（`useScreenFrame` / `useAlive`）、`index.ts`（生产 barrel：仅 `Chat` / `RENDER_OPTIONS` / `MessageViewMode`，测试直接按模块路径导入） |
 | `tui/config-wizard/` | `wizard.tsx`（`STEP_RENDERERS` 表分发）+ `engine.ts` + `fields.ts`（组装层）+ `fields-kit.ts` + `fields-{endpoint,model,mcp,agent}.ts` + 十个 step 渲染器、`detail.tsx` / `list.tsx` / `prompt-editor.tsx` / `kv-editor.tsx` / `menu.tsx` / `factory.ts` / `mcp-helpers.ts` / `types.ts`、`index.ts`（生产出口：`ConfigWizard` 与向导公共类型；`PromptScreen` / `promptLayout` 从 `tui/prompt.tsx` 导入） |
 | `i18n/` | `index.ts`（`t`、词典合并、语言探测）、`preferences.ts`（preferences.json、主题、与宿主同步语言）、`zh.ts` / `en.ts` / `zh-wizard.ts` / `en-wizard.ts` |
-| 其余根模块 | `settings.ts`（`readConfig`：模型目录 + 设置 → `AppConfig`）、`config.ts`（DTO 与 `Preferences`）、`config-editor.ts`（凭据、掩码、唯一 id、参数与 kv 解析、权限）、`agents-store.ts` / `agent-switch.ts`、`failure.ts` / `failure-ledger.ts`、`host-status.ts`（状态 JSON 与等宿主回来）、`connect-plan.ts` / `server-address.ts`、`workspace.ts`、`local-memory.ts`、`local-host-control.ts`、`npm.ts`、`version.ts` / `version-compare.ts`、`session-phase.ts` / `session-rate.ts` / `session-status.ts` / `status-blocks.ts`、`reasoning-effort.ts`、`sessions-registry.ts`、`system-editor.ts`、`clipboard.ts`、`text.ts`、`mcp-command.ts`、`hook.ts`、`host-stage.ts`、`pending-notices.ts`、`plugins.ts`、`types/` |
+| 其余根模块 | `settings.ts`（`readConfig`：模型目录 + 设置 → `AppConfig`）、`config.ts`（DTO 与 `Preferences`）、`config-editor.ts`（凭据、掩码、唯一 id、参数与 kv 解析、权限）、`agents-store.ts` / `agent-switch.ts`、`failure.ts` / `failure-ledger.ts`、`host-status.ts`（状态 JSON 与等宿主回来）、`connect-plan.ts` / `server-address.ts`、`workspace.ts`（上次工作区 / 会话记忆，函数接受可选 `env`）、`local-memory.ts`、`local-host-control.ts`（本机宿主发现 / 停进程 / 升级，接受可选 `env`）、`npm.ts`、`version.ts` / `version-compare.ts`、`session-phase.ts` / `session-rate.ts` / `session-status.ts` / `status-blocks.ts`、`reasoning-effort.ts`、`sessions-registry.ts`（构造可选 `env` 透传记忆）、`system-editor.ts`、`clipboard.ts`、`text.ts`、`theme.ts`（可变深 / 浅色主题调色板、语法高亮与主题偏好应用、会话状态色）、`chat-history.ts`（`isOwnUserMessage` / `userDrafts`）、`mcp-command.ts`、`hook.ts`（`HookDeps` 注入 env / 文件 IO / log / error / exit，`installHook` / `uninstallHook` 行为与标记不变）、`host-stage.ts`、`pending-notices.ts`、`plugins.ts`、`types/` |
 
 ## 三、连接与会话
 
@@ -44,7 +44,7 @@
 - **流丢失**：订阅出错或收场 → 重订循环（250ms / 500ms / 1s / 2s / 4s / 5s），每轮先 `session.open` 重读再挂流；宿主判死 → 镜像落 `lost`。tRPC 自己重连成功（connecting → pending）时补读一份整快照接上断线窗口。
 - **发送**：`send` 先把图片逐个 `asset.upload`（单文件失败收进 warnings，连接级错误上抛），再把 `asset` 段拼进 content 走 `session.push`；`waitForReply` 用「发送前消息 id 基线 + 500ms 轮询」判定回复落地。变更类调用（改名、pin、换模型、闸、取消……）把返回的 `SessionView` 折进镜像。`attend` 上报在场。
 - **`SessionMirror`**：`open` 之前到的帧先缓冲、`applyOpen` 后按到达次序补放；`dispatch` 的分派表覆盖全部 `SessionUpdate` 变体（default 分支 `never`，漏变体编译期红）；流增量按 `message_id` 攒 text / reasoning 两栏；`_message_removed` 删片段；流一收就清状态与 alive。`SessionListMirror` 对应 `session.watch`（快照 / 变更 / 移除）。
-- **`SessionRegistry`**：客户端同时看着的多段会话（entries + current + opening 去重）；`enter` 接快照 sink、切换时倒在场标记；`newSegment` 在当前工作区建新会话；`drop` / `disposeAll`。续接：`last-session.json` 按 workspace_id 记 session_id，续接目标沿 `lineage` 回溯到主会话。
+- **`SessionRegistry`**：客户端同时看着的多段会话（entries + current + opening 去重）；`enter` 接快照 sink、切换时倒在场标记；`newSegment` 在当前工作区建新会话；`drop` / `disposeAll`。续接：`last-session.json` 按 workspace_id 记 session_id（构造可带 `env`，透传给 `workspace.ts` 的记忆函数），续接目标沿 `lineage` 回溯到主会话。
 
 ## 四、TUI 渲染
 
@@ -56,7 +56,7 @@
 - **测试注入面**：屏幕组件不接受 `terminalSize` / `onResult` 注入——尺寸走 ink 的 `useWindowSize`（`useScreenFrame` 在缺省时兜底 80×24 并带上 `alive` / teardown），结果走 `useApp().exit`；测试用 `waitUntilExit()` 接结果（按单元册约定不用 `vi.mock`）。
 - **终端回话**：OSC 11 背景查询的应答会被终端当输入塞回来——`TerminalReplyFilter` 装在 `stdin.read` 上，把应答滤出、其余照常转发；主题探测（80ms 超时）与输入都走它。鼠标滚轮解析 SGR 序列；括号粘贴由 `PasteAssembler` 跨块组装。
 - **覆盖层**：`useChatOverlays` 是一个栈（picker / form / detail），命令的 `pick`、宿主的表单、`/help` 与 `/error` 的详情都走它；栈顶存在时主按键表（`useChatKeymap`）让位。
-- **主题**：`theme.ts` 一份可变调色板 + 语法配色，`applyThemePreference` 就地覆盖；surface / surfaceRaised 由背景色的亮度坡道推出；`themeSignature()` 进消息行缓存签名，换主题全量重画。
+- **主题**：根级 `theme.ts` 一份可变调色板 + 语法配色，`applyThemePreference` 就地覆盖；surface / surfaceRaised 由背景色的亮度坡道推出；`themeSignature()` 进消息行缓存签名，换主题全量重画。
 
 ## 五、输入模型
 
@@ -65,7 +65,7 @@
 ## 六、命令与配置中心
 
 - **registry**：`CommandMeta`（name、aliases、四个文案键、group、`blocksInput`、`needsIdle`、`sessionless`）；公开入口是 `matchCommandHints(keyword, modules)` 与 `getCommandHelp(modules)`，按宿主握手的服务名过滤可见命令（`mcp`、`handoff` 两张有模块依赖）；内部 `getCommandHints` 不再导出；`runCommand` 从注册表元数据读 `sessionless`（会话不在也能用）与 `needsIdle`（忙闲读 `state`，不读 status）再调 `HANDLERS` 表，命令实现里不再单独维护 SESSIONLESS 名单。
-- **命令实现**（`commands/{context,session,model,host,ui}.ts`）：33 个处理器按域分在 `session.ts` / `model.ts` / `host.ts` / `ui.ts`，各文件用自己的 `xxxCommands` 表（`satisfies Partial<Record<CommandName, CommandHandler>>`）登记；`handlers.ts` 只汇总成 `HANDLERS` 并做 `runCommand` 分发。命令实现只依赖 `ChatCommandHost`（会话、client、通知、pick、向导、退出值……；宿主本地/远端只看 `hostMode`，没有单独的 `localHost` 字段），退出值 `CommandExitValue` 交回 Chat 循环（`load` 换会话 / `restart` 就地重开 / `backToConnect` 回连接屏 / `reconnectHost` 交上层重连）。`cmdModel` / `cmdThink` / `cmdUpgrade` 各自把选择与落地拆成内部子步骤。
+- **命令实现**（`commands/{context,session,model,host,ui}.ts`）：33 个处理器按域分在 `session.ts` / `model.ts` / `host.ts` / `ui.ts`，各文件用自己的 `xxxCommands` 表（`satisfies Partial<Record<CommandName, CommandHandler>>`）登记；`handlers.ts` 只汇总成 `HANDLERS` 并做 `runCommand` 分发。命令实现只依赖 `ChatCommandHost`（由 `CommandSessionHost` / `CommandUiHost` / `CommandFlowHost` / `CommandHostFacts` 四组组合：会话与 client、通知 / pick / 向导 / 界面能力、退出流转、宿主事实与测试注入；宿主本地/远端只看 `hostMode`，没有单独的 `localHost` 字段），测试按组构造注入；命令层不再静态依赖 `src/tui/`（主题与历史共用事实在根级 `theme.ts` / `chat-history.ts`）。退出值 `CommandExitValue` 交回 Chat 循环（`load` 换会话 / `restart` 就地重开 / `backToConnect` 回连接屏 / `reconnectHost` 交上层重连）。`cmdModel` / `cmdThink` / `cmdUpgrade` 各自把选择与落地拆成内部子步骤。
 - **升级目标**：`cmdUpgrade` 与诊断屏的 `upgradeLocalHost` 共用 `local-host-control.resolveHostUpdate`（查 dist-tags → 取最新 → 与当前版本比较，返回 failed / newest / available）；两边保留各自「版本未知」文案与停本机 / 等远端回连行为。
 - **配置中心**：`WizardStep` 27 种 kind 构成步骤树；`useWizardEngine` 持 config / settings / plugins / servers / agents 快照与一整套 writer（端点与模型的 create / update / delete / reset、agents 的 create / update / delete、`settings.set`、`mcp.servers.update` / `delete`、`userPlugins.setEnabled`、onboarding 的存 Key）；写失败就地报错，成功记进汇总。`normalize` 把指向已删条目的步骤折回上级列表。出厂目录（`factoryDocuments().models`）里的端点与模型只读。关闭时把 summary 交回 `useWizardHost` → 通知栏回显 + `reloadSession`（或无会话时 `restart`）。
 - **凭据**：`config-editor.ts` 的 `resolveCredential` 按模型找端点判 Key 在不在；`ensureKey` 打开 Key 编辑步骤并在写完后复查。
