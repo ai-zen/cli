@@ -35,7 +35,7 @@ $ npm run scan:secrets # 密钥扫描（pre-commit 钩子也走它）
 
 | 要做的事 | 落点 |
 |---|---|
-| 加 / 改命令 | `src/commands/registry.ts` 登记元数据 → `src/commands/handlers.ts` 加 handler 与 `HANDLERS` 表项 → `src/i18n/{zh,en}.ts` 与 `*-wizard.ts` 补 `cmd.<名>.*` 文案（`src/i18n/dict-guard.test.ts` 会点名缺键与死键）→ 需要时把命令加进 `SESSIONLESS` / `needsIdle` / `blocksInput` / 模块过滤 |
+| 加 / 改命令 | `src/commands/registry.ts` 登记元数据 → `src/commands/handlers.ts` 加 handler 与 `HANDLERS` 表项 → `src/i18n/{zh,en}.ts` 与 `*-wizard.ts` 补 `cmd.<名>.*` 文案（`src/i18n/dict-guard.test.ts` 会点名缺键与死键）→ 需要时在 `registry.ts` 的条目上加 `sessionless`（会话不在也能用）/ `needsIdle` / `blocksInput` 字段，或挂进 `MODULE_OF` 模块过滤 |
 | 加 / 改配置中心步骤 | `src/tui/config-wizard/types.ts` 加 `WizardStep` → `wizard.tsx` 的渲染序列里挂一个 step 渲染器 → `engine.ts` 加 writer（宿主 tRPC 调用）→ `fields.ts` 加字段 → `frame.tsx` / `list.tsx` / `detail.tsx` / `prompt.tsx` / `kv-editor.tsx` 是可复用的步骤骨架 |
 | 加界面分区或覆盖层 | `src/tui/screens/`（`chat.tsx` 是主屏装配点；分区组件在 `components.tsx`；覆盖层走 `use-overlays.ts` 的栈） |
 | 加按键 | `chat.tsx` 的 `useInput` 主表；可拆到 `screens/common-keys.ts`；勿引入 Alt 组合 |

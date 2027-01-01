@@ -36,9 +36,9 @@
 
 ## 三、连接与会话
 
-- **`openHost(options)`**（`server-client/connection.ts`）：本机模式走 `ensureHost(paths, { entry, range })`——发现文件与锁都在 SDK；`spawned.unref()`，进程句柄不替宿主撑事件循环；令牌从发现文件读，读不到报错。远端模式 `normalizeAddress` + 令牌（回环可读本地令牌文件）。
+- **`openHost(options)`**（`server-client/connection.ts`）：本机模式走 `ensureHost(paths, { entry, range })`（`range` 取常量 `AGENTS_HOST_RANGE`，不是调用方选项）——发现文件与锁都在 SDK；`spawned.unref()`，进程句柄不替宿主撑事件循环；令牌从发现文件读，读不到报错。远端模式 `normalizeAddress` + 令牌（回环可读本地令牌文件）。
 - **判死**：`watchGone` 订阅 tRPC 连接状态，`connecting` 持续超过 15 秒 → `gone` 并关掉 socket；转回 `pending` 就复活。判死不是永久状态。
-- **握手**：`host.initialize` → `HostHandles.modules` / `procedures` / `version` / `launcher`；失败只留 `handshakeError`，不挡连接。
+- **握手**：`host.initialize` → `HostHandles.modules` / `version` / `launcher`（握手回执还带回 `procedures`，由 `handshakeOf` 解析，不进 `HostHandles`）；失败只留 `handshakeError`，不挡连接。
 - **本地宿主丢失**：`watchLocalHostFile` 每 2 秒轮询发现文件——url 或 pid 变了报 `changed`，pid 不活了报 `gone`；只报一次，交上层 `reconnectLocalHost`（0 / 0.5 / 1 / 2 / 4 秒五次 `openHost`）。远端模式不提供。
 - **`ChatSession.open`** 次序固定：`session.open` 整读当底 → `session.update` 订阅 → 补读 `form.list` 与 `notice.list`（两份不在 `session.open` 里）。订阅被拒（`hostCode === "session-missing"`）→ `session.wake` 后重开重订，这是打开未唤醒会话的常态。
 - **流丢失**：订阅出错或收场 → 重订循环（250ms / 500ms / 1s / 2s / 4s / 5s），每轮先 `session.open` 重读再挂流；宿主判死 → 镜像落 `lost`。tRPC 自己重连成功（connecting → pending）时补读一份整快照接上断线窗口。
@@ -62,7 +62,7 @@
 
 ## 六、命令与配置中心
 
-- **registry**：`CommandMeta`（name、aliases、四个文案键、group、`blocksInput`、`needsIdle`）；`getCommandHints(modules)` 按宿主握手的服务名过滤可见命令（`mcp`、`handoff` 两张有模块依赖）；`runCommand` 先查 SESSIONLESS 与 needsIdle（忙闲读 `state`，不读 status）再调 `HANDLERS` 表。
+- **registry**：`CommandMeta`（name、aliases、四个文案键、group、`blocksInput`、`needsIdle`、`sessionless`）；`getCommandHints(modules)` 按宿主握手的服务名过滤可见命令（`mcp`、`handoff` 两张有模块依赖）；`runCommand` 从注册表元数据读 `sessionless`（会话不在也能用）与 `needsIdle`（忙闲读 `state`，不读 status）再调 `HANDLERS` 表，`handlers.ts` 里不再单独维护 SESSIONLESS 名单。
 - **handlers**：命令实现只依赖 `ChatCommandHost`（会话、client、通知、pick、向导、退出值……），退出值 `CommandExitValue` 交回 Chat 循环（`load` 换会话 / `restart` 就地重开 / `backToConnect` 回连接屏 / `reconnectHost` 交上层重连）。
 - **配置中心**：`WizardStep` 27 种 kind 构成步骤树；`useWizardEngine` 持 config / settings / plugins / servers / agents 快照与一整套 writer（端点与模型的 create / update / delete / reset、agents 的 create / update / delete、`settings.set`、`mcp.servers.update` / `delete`、`userPlugins.setEnabled`、onboarding 的存 Key）；写失败就地报错，成功记进汇总。`normalize` 把指向已删条目的步骤折回上级列表。出厂目录（`factoryDocuments().models`）里的端点与模型只读。关闭时把 summary 交回 `useWizardHost` → 通知栏回显 + `reloadSession`（或无会话时 `restart`）。
 - **凭据**：`config-editor.ts` 的 `resolveCredential` 按模型找端点判 Key 在不在；`ensureKey` 打开 Key 编辑步骤并在写完后复查。
