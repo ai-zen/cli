@@ -1,0 +1,48 @@
+# 怎么开发这一仓
+
+给要改这个仓的人：怎么搭、怎么验、东西在哪儿。只讲动手的事；「为什么这么分」在
+[`TRD.md`](TRD.md)，文档地图在 [`LEDGER.md`](LEDGER.md)。
+
+## 前置
+
+- 同级目录必须有 `agents` 仓：依赖是 `link:../agents/{core,sdk,host}`，宿主入口与版本 range 都从那里来。
+- Node 24 或更新（README 的要求；`package.json` 未写 `engines` 字段）。构建与开发循环里用到 `pnpm`（编 agents 侧）。
+- 先把 agents 仓编出来（至少 `@ai-zen/agents-host` 的 dist），`hostEntry()` 才解析得到。
+
+## 常用命令
+
+以 `package.json` 的 scripts 为准：
+
+```console
+$ npm run build        # rolldown 打包 dist/index.js（prebuild 先清 dist）
+$ npm run dev          # 编 agents-host → 编本仓 → 起本机宿主 → 跑 dist（r 重启宿主，q 退出）
+$ npm start            # build 后跑 dist/index.js
+$ npm test             # pretest 的 tsc --noEmit（含测试）+ vitest run（单元册）
+$ npm run test:e2e     # tsc + build + 单独跑 src/__tests__/e2e.test.ts（真宿主 + 假 LLM）
+$ npm run test:all     # tsc + 格式检查 + 单元册 + build + check:imports + e2e
+$ npm run check:imports # 对 dist 的 import 图查禁用依赖
+$ npm run format / format:check   # prettier
+$ npm run scan:secrets # 密钥扫描（pre-commit 钩子也走它）
+```
+
+- 单元册是**单进程不隔离**（`vitest.config.ts`：`fileParallelism: false`、`isolate: false`、60 秒超时）：用例改过的模块级状态（语言、`AI_ZEN_DIR`、`applyCliEnv`）必须自己还原，别用 `vi.mock`；也别同时跑两套 vitest。
+- e2e 需要先 `npm run build`（它跑的是 `dist/index.js`），并要求 `@ai-zen/agents-host` 已有 dist。
+- 发布走 `pnpm publish`（`prepublishOnly` 串 check-publish、密钥扫描与 `test:all`；`scripts/check-publish.mjs` 会拦 npm 发布）。
+
+## 代码在哪儿
+
+模块地图在 [`TRD.md`](TRD.md) 第二节。改哪类东西落在哪儿：
+
+| 要做的事 | 落点 |
+|---|---|
+| 加 / 改命令 | `src/commands/registry.ts` 登记元数据 → `src/commands/handlers.ts` 加 handler 与 `HANDLERS` 表项 → `src/i18n/{zh,en}.ts` 与 `*-wizard.ts` 补 `cmd.<名>.*` 文案（`src/i18n/dict-guard.test.ts` 会点名缺键与死键）→ 需要时把命令加进 `SESSIONLESS` / `needsIdle` / `blocksInput` / 模块过滤 |
+| 加 / 改配置中心步骤 | `src/tui/config-wizard/types.ts` 加 `WizardStep` → `wizard.tsx` 的渲染序列里挂一个 step 渲染器 → `engine.ts` 加 writer（宿主 tRPC 调用）→ `fields.ts` 加字段 → `frame.tsx` / `list.tsx` / `detail.tsx` / `prompt.tsx` / `kv-editor.tsx` 是可复用的步骤骨架 |
+| 加界面分区或覆盖层 | `src/tui/screens/`（`chat.tsx` 是主屏装配点；分区组件在 `components.tsx`；覆盖层走 `use-overlays.ts` 的栈） |
+| 加按键 | `chat.tsx` 的 `useInput` 主表；可拆到 `screens/common-keys.ts`；勿引入 Alt 组合 |
+| 加设置项的读取 | `src/settings.ts` 的 `preferencesOf`（缺格回落 + warn）与 `src/config.ts` 的 `Preferences` |
+| 改文案 | 只改 `src/i18n/` 四本词典；界面与 stdio 共用一份 `t()` |
+| 加顶层参数 / 模式 | `src/mode.ts`（解析）→ `src/app.ts`（分派）→ 对应出口模块 |
+
+## 改完自检
+
+`tsc` 0 error（`npm test` 的 pretest 已覆盖）、`npm run build`、单元册全绿；动了命令或文案顺带跑一遍 dict-guard 相关用例；发布前 `npm run test:all`。

@@ -1,0 +1,94 @@
+# TRD
+
+技术结构说明：分层、模块在哪儿、连接与会话怎么接、TUI 怎么画。面向刚接手这一仓的人；产品行为见 [`PRD.md`](PRD.md)，动手的事见 [`DEVELOPING.md`](DEVELOPING.md)。
+
+## 一、分层
+
+```
+@ai-zen/agents-core  ←  @ai-zen/agents-sdk  ←  本仓（@ai-zen/cli）
+                              ↘ @ai-zen/agents-host（运行期经 require.resolve 找到入口，交给 ensureHost 拉起）
+```
+
+- **core**：只用类型与常量（`AgentNS`、`REASONING_LEVELS`、`ZERO_USAGE`、`Message`）。
+- **sdk**：路径与数据根（`pathsFor` / `resolveDataRoot`）、连接与宿主发现（`connectHost` / `ensureHost` / `localHostOf` / `localToken` / `readHostFile` / `readVersionPin` / `writeVersionPin` / `isProcessAlive`）、行与记录的 DTO（`EndpointRow` / `TextModelRow` / `SettingRowWithLayer` / `SessionUpdate*` / `SessionView`…）、`factoryDocuments()` / `familyNames()` / `dimensionSchema`、`assetIdsOf`。错误与设置语义都从 SDK 来，CLI 不自带。
+- **host**：只在 devDependencies 里（`link:../agents/packages/host`）；`stdio.ts` 的 `hostEntry()` 用 `createRequire(...).resolve("@ai-zen/agents-host")` 拿到入口交给 `ensureHost`，SDK 按 `AGENTS_HOST_RANGE`（构建期定死的 `^host版本`）用 npx 拉起。
+- 依赖方向单向；入口的静态 import 图里不得出现 `ink` / `react`（`npm run check:imports` 守住，TUI 走动态 import）。
+
+## 二、src 布局
+
+非测试源文件 120 个、约 2.2 万行。按目录：
+
+| 目录 / 模块 | 内容 |
+|---|---|
+| `index.ts` | 可执行入口：`main(argv, deps)`；EPIPE 时不再带栈退出 |
+| `app.ts` | `CliApp`：解析 invocation → 分派六类出口；`CliAppDeps` 全可注入（io、runStdio、runTui、readStatus、hook、locale、stdin） |
+| `mode.ts` | `resolveInvocation` / `decideMode`：参数面解析与两档判定 |
+| `env.ts` | `CliEnv`（数据根、`--server`、令牌）与模块级 `applyCliEnv` / `cliEnv()` |
+| `stdio.ts` | `runStdio`：stdin 合并、连接、`runOnce` 或 `--save` 建会话、取消 race、EPIPE |
+| `session.ts` | `ChatSession`：一段宿主会话的客户端活物（下述） |
+| `server-client/` | `connection.ts`（`openHost`、判死、握手、本地宿主丢失监听）、`mirror.ts`（`SessionMirror` / `SessionListMirror`）、`index.ts`（出口） |
+| `commands/` | `registry.ts`（33 条命令元数据与解析）、`handlers.ts`（全部命令实现，1554 行）、`types.ts`、`index.ts` |
+| `tui/` | `index.tsx`（`runTui` 主循环：连接闸 → boot → Chat，挂载 / 卸载 / 信号安全）、`boot.ts`、`connection-gate.ts`、`boot-credential.tsx`（onboarding 闸） |
+| `tui/screens/` | `chat.tsx`（主屏，1520 行）、connect / host-download / host-diagnose / workspace-pick / settings / plugins、overlays + use-overlays、form-fields、messages-view + lines + render、input + input-row + use-input-editing、layout、frame-buffer、notice + notice-bar、welcome、common-keys、use-chat-viewport、use-wizard-host、index |
+| `tui/config-wizard/` | `wizard.tsx` + `engine.ts` + `fields.ts` + 十个 step 渲染器、`detail.tsx` / `list.tsx` / `prompt.tsx` / `prompt-editor.tsx` / `kv-editor.tsx` / `menu.tsx` / `frame.tsx` / `factory.ts` / `mcp-helpers.ts` / `types.ts` |
+| `i18n/` | `index.ts`（`t`、词典合并、语言探测）、`preferences.ts`（preferences.json、主题、与宿主同步语言）、`zh.ts` / `en.ts` / `zh-wizard.ts` / `en-wizard.ts` |
+| 其余根模块 | `settings.ts`（`readConfig`：模型目录 + 设置 → `AppConfig`）、`config.ts`（DTO 与 `Preferences`）、`config-editor.ts`（凭据、掩码、唯一 id、参数与 kv 解析、权限）、`agents-store.ts` / `agent-switch.ts`、`failure.ts` / `failure-ledger.ts`、`host-status.ts`（状态 JSON 与等宿主回来）、`connect-plan.ts` / `server-address.ts`、`workspace.ts`、`local-memory.ts`、`local-host-control.ts`、`npm.ts`、`version.ts` / `version-compare.ts`、`session-phase.ts` / `session-rate.ts` / `session-status.ts` / `status-blocks.ts`、`reasoning-effort.ts`、`sessions-registry.ts`、`system-editor.ts`、`clipboard.ts`、`text.ts`、`mcp-command.ts`、`hook.ts`、`host-stage.ts`、`pending-notices.ts`、`plugins.ts`、`types/` |
+
+## 三、连接与会话
+
+- **`openHost(options)`**（`server-client/connection.ts`）：本机模式走 `ensureHost(paths, { entry, range })`——发现文件与锁都在 SDK；`spawned.unref()`，进程句柄不替宿主撑事件循环；令牌从发现文件读，读不到报错。远端模式 `normalizeAddress` + 令牌（回环可读本地令牌文件）。
+- **判死**：`watchGone` 订阅 tRPC 连接状态，`connecting` 持续超过 15 秒 → `gone` 并关掉 socket；转回 `pending` 就复活。判死不是永久状态。
+- **握手**：`host.initialize` → `HostHandles.modules` / `procedures` / `version` / `launcher`；失败只留 `handshakeError`，不挡连接。
+- **本地宿主丢失**：`watchLocalHostFile` 每 2 秒轮询发现文件——url 或 pid 变了报 `changed`，pid 不活了报 `gone`；只报一次，交上层 `reconnectLocalHost`（0 / 0.5 / 1 / 2 / 4 秒五次 `openHost`）。远端模式不提供。
+- **`ChatSession.open`** 次序固定：`session.open` 整读当底 → `session.update` 订阅 → 补读 `form.list` 与 `notice.list`（两份不在 `session.open` 里）。订阅被拒（`hostCode === "session-missing"`）→ `session.wake` 后重开重订，这是打开未唤醒会话的常态。
+- **流丢失**：订阅出错或收场 → 重订循环（250ms / 500ms / 1s / 2s / 4s / 5s），每轮先 `session.open` 重读再挂流；宿主判死 → 镜像落 `lost`。tRPC 自己重连成功（connecting → pending）时补读一份整快照接上断线窗口。
+- **发送**：`send` 先把图片逐个 `asset.upload`（单文件失败收进 warnings，连接级错误上抛），再把 `asset` 段拼进 content 走 `session.push`；`waitForReply` 用「发送前消息 id 基线 + 500ms 轮询」判定回复落地。变更类调用（改名、pin、换模型、闸、取消……）把返回的 `SessionView` 折进镜像。`attend` 上报在场。
+- **`SessionMirror`**：`open` 之前到的帧先缓冲、`applyOpen` 后按到达次序补放；`dispatch` 的分派表覆盖全部 `SessionUpdate` 变体（default 分支 `never`，漏变体编译期红）；流增量按 `message_id` 攒 text / reasoning 两栏；`_message_removed` 删片段；流一收就清状态与 alive。`SessionListMirror` 对应 `session.watch`（快照 / 变更 / 移除）。
+- **`SessionRegistry`**：客户端同时看着的多段会话（entries + current + opening 去重）；`enter` 接快照 sink、切换时倒在场标记；`newSegment` 在当前工作区建新会话；`drop` / `disposeAll`。续接：`last-session.json` 按 workspace_id 记 session_id，续接目标沿 `lineage` 回溯到主会话。
+
+## 四、TUI 渲染
+
+- **ink 固定参数**（`RENDER_OPTIONS`）：`exitOnCtrlC: false`、非备用屏、增量渲染、kitty keyboard 关闭；stdout 包一层 `quietCursor` 滤掉 ink 的显示光标序列，真光标由 ink 的 `useCursor` 定位（输入行的光标格、IME 锚点）。
+- **帧节流**：流片进 `FrameBuffer`（60ms 一批）；跨步变化（新消息、忙闲、闸、交接、排队与表单条数）当场 flush；动画钟 80ms、速率采样 250ms。
+- **消息 → 行**：`messages-view.ts` 把 `AgentNS.Message` 折成 `RLine`（key、kind、text、spans、struck）。detailed 画思考 / 工具调用 / 正文三段；brief 收口后只画「思考秒数 · 工具数」一行（`ReasoningClock` 记思考时长），进行中回显最后一拍。`aborted_strategy`（keep / drop）决定被中断回合的显示与是否划线；进不了上下文的行加删除线。行内 spans 由 lowlight 高亮（`highlight.ts`：围栏分段、512 条缓存），折行按字素逐格拆再并回 spans（`lines.ts`）。`WeakMap` 按签名缓存整条消息的行。
+- **布局**：会话区按可见行数取窗口（`clampViewTop` / `computeChatLayout`）；输入区字素级折行（`layoutInput`）、8 行窗口、光标格内嵌在行文本里（行尾满时独占一行）；状态栏按格组装 segments 再按宽打包折行（`status-segments.ts`）。宽度一律 `string-width` + 字素缓存（`text.ts`）。
+- **终端回话**：OSC 11 背景查询的应答会被终端当输入塞回来——`TerminalReplyFilter` 装在 `stdin.read` 上，把应答滤出、其余照常转发；主题探测（80ms 超时）与输入都走它。鼠标滚轮解析 SGR 序列；括号粘贴由 `PasteAssembler` 跨块组装。
+- **覆盖层**：`useChatOverlays` 是一个栈（picker / form / detail），命令的 `pick`、宿主的表单、`/help` 与 `/error` 的详情都走它；栈顶存在时主输入的 `useInput` 让位。
+- **主题**：`theme.ts` 一份可变调色板 + 语法配色，`applyThemePreference` 就地覆盖；surface / surfaceRaised 由背景色的亮度坡道推出；`themeSignature()` 进消息行缓存签名，换主题全量重画。
+
+## 五、输入模型
+
+`useInputEditing` 管草稿：撤销栈（100 步）、kill ring（5 段）、暂存（Ctrl+S）、历史（本会话用户消息，带附件恢复）、按词与跨行移动；进 draft 的文本一律把 CR 归一成 LF。按键主表在 `chat.tsx` 的 `useInput`：滚动键、Ctrl+C / D / R / L / X / G / O / V / J / U / K / W / Y / S / _、emacs 移动、菜单上下、Enter（菜单选中项补全后提交）、Esc（中断 / 关补全 / 清图 / 清输入）；钩子化的判定在 `common-keys.ts`（滚轮 / 翻页 / 清通知 / 开图 / Ctrl+D 双击退出，窗口 800ms）。按键调试：`AIZ_DEBUG_KEYS=1` 时逐键追加到 `<数据根>/v2/logs/cli/keys.log`。
+
+## 六、命令与配置中心
+
+- **registry**：`CommandMeta`（name、aliases、四个文案键、group、`blocksInput`、`needsIdle`）；`getCommandHints(modules)` 按宿主握手的服务名过滤可见命令（`mcp`、`handoff` 两张有模块依赖）；`runCommand` 先查 SESSIONLESS 与 needsIdle（忙闲读 `state`，不读 status）再调 `HANDLERS` 表。
+- **handlers**：命令实现只依赖 `ChatCommandHost`（会话、client、通知、pick、向导、退出值……），退出值 `CommandExitValue` 交回 Chat 循环（`load` 换会话 / `restart` 就地重开 / `backToConnect` 回连接屏 / `reconnectHost` 交上层重连）。
+- **配置中心**：`WizardStep` 27 种 kind 构成步骤树；`useWizardEngine` 持 config / settings / plugins / servers / agents 快照与一整套 writer（端点与模型的 create / update / delete / reset、agents 的 create / update / delete、`settings.set`、`mcp.servers.update` / `delete`、`userPlugins.setEnabled`、onboarding 的存 Key）；写失败就地报错，成功记进汇总。`normalize` 把指向已删条目的步骤折回上级列表。出厂目录（`factoryDocuments().models`）里的端点与模型只读。关闭时把 summary 交回 `useWizardHost` → 通知栏回显 + `reloadSession`（或无会话时 `restart`）。
+- **凭据**：`config-editor.ts` 的 `resolveCredential` 按模型找端点判 Key 在不在；`ensureKey` 打开 Key 编辑步骤并在写完后复查。
+
+## 七、客户端数据与 i18n
+
+- **CLI 自己的文件**（都在 `<数据根>/v2/cli/` 下）：`preferences.json`（语言、主题）、`connection.json`（连接方式与可选令牌）、`last-workspace.json`（按宿主键记 workspace_id）、`last-session.json`（按 workspace_id 记 session_id）。读写走 `local-memory.ts`：坏文件按无记录继续且不覆写原文件。
+- **i18n**：dotted 键（`session.notVisible`、`cmd.upgrade.remoteHost`…），`t(key, params)` 做 `{name}` 插值，缺键回键名本身；词典四份（zh / en 主词典 + zh / en 向导词典）在 `i18n/` 合并。与 SDK 的「中文源串当键」是两套机制，不强合：CLI 是自家界面，键名要稳。`dict-guard.test.ts` 守「键在词典里」与「词典没有死键」。
+- **错误文本**：`failure.ts` 只产出结构化事实与掩码后的一句话；具体文案在词典里。
+
+## 八、构建
+
+- **rolldown**（不是 tsc）：单入口 `src/index.ts` → `dist/index.js` + `chunks/`，sourcemap。打包是为了摇树——SDK 的 barrel 挂着 openai 等大依赖；`treeshake.moduleSideEffects: false` 不开摇不动。external：`ink`、`react`（含 jsx-runtime）、`highlight.js`、`lowlight`、`string-width`。
+- **构建期 define 注入四个常量**：`__CLI_VERSION__`、`__SDK_VERSION__`、`__CORE_VERSION__`、`__AGENTS_HOST_RANGE__`；`version.ts` 在运行期读不到包文件时兜底。宿主 range 必须是 semver range（npx 只认这个），`link:` 开发依赖取宿主包自己的版本加 `^`。
+- **check-imports**：判据落在 dist 的 import 图上（源码 grep 会在实现挪走时假绿）：forbid `@ai-zen/agents-client`、`openai`、`@modelcontextprotocol`、`dayjs`、`ink`、`react`、`./tui/`——运行期依赖不进产物，TUI 只能动态 import。
+
+## 九、测试
+
+- **vitest 单进程不隔离**：`fileParallelism: false`、`isolate: false`、`pool: "forks"`、60 秒超时。共享模块图意味着用例改过的模块级状态（语言、`AI_ZEN_DIR`、`cliEnv()`）必须自己还原；不用 `vi.mock`。
+- **规模**：79 个测试文件（单元 + `agent-switch` / `app` 等根级用例），e2e 单独一册。用例条数本册未跑不记。
+- **test-support/**：`temp-dir.ts`（临时数据根 + `applyCliEnv`）、`entities.ts`（直接写 SQLite 的端点 / 模型种子）、`settings.ts`、`clock.ts`、`ansi.ts`、`ink.ts`、`fake-client.ts` / `fake-connection.ts` / `host-error.ts`（假的宿主连接与错误）、`plugins.ts`。
+- **e2e**（`src/__tests__/e2e.test.ts`，单独 `vitest.e2e.config.ts`）：跑真 `dist/index.js`，起真宿主（`@ai-zen/agents-host` 的 `serve`）与 `@ai-zen/fake-llm` 假端点，断言退出码、stdout 的纯净性与 stderr 的中文提示；覆盖 help / version / 符号链接启动 / `-p` / `--save` / 空输入 / `--server-status` / hook 用法 / `--tui` 无 TTY。
+- **scripts/**：`dev.mjs`（编 agents host → 编 CLI → 起 / 复用本机宿主 → 跑 dist 的开发循环，可 `r` 重启宿主）、`check-imports.mjs`、`check-publish.mjs`（必须 pnpm 发布；检查依赖字段里的 `link:` / `file:` / 相对路径不外泄）、`scan-secrets.mjs`（pre-commit 密钥扫描，配置在 `.secret-scan.json`）。
+
+## 十、命名与约定
+
+- 字段名一律 snake_case（DTO 来自 SDK 的记录类型）；本地与函数名 camelCase。设置键与宿主同名（`view_mode`、`default_model`…）。
+- 退出码三档（0 / 1 / 2）加管道的 130；`t()` 的键 `cmd.<名>.<格>`。
+- cli 只做表现层：解析规则、设置默认与 DTO 类型从 sdk / core 引入，不在本仓重写第二份。
