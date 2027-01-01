@@ -3,7 +3,6 @@ import {
   MAX_NOTICE_HISTORY,
   MAX_NOTICE_LINES,
   NoticeChannel,
-  noticeBarContent,
   noticeLines,
   type Notice,
 } from "./notice.js";
@@ -129,22 +128,19 @@ describe("noticeLines（通知栏文本行）", () => {
   });
 });
 
-describe("noticeBarContent（只有正文 + 高度）", () => {
-  it("栏位空着时什么也不画、也不占高度", () => {
-    expect(noticeBarContent([], 80)).toEqual({ lines: [], height: 0 });
-    expect(noticeBarContent([notice("")], 80)).toEqual({ lines: [], height: 0 });
+describe("noticeLines（通知栏只画正文）", () => {
+  it("栏位空着时什么也不画", () => {
+    expect(noticeLines([], 80)).toEqual([]);
+    expect(noticeLines([notice("")], 80)).toEqual([]);
   });
 
-  it("有通知时的行就是正文那些行，高度按正文行数算（键位提示不在这一栏里）", () => {
-    const content = noticeBarContent([notice("就绪")], 80);
-    expect(texts(content.lines)).toEqual(["就绪"]);
-    expect(content.height).toBe(content.lines.length);
-    expect(JSON.stringify(content)).not.toContain("Ctrl+X");
+  it("有通知时的行就是正文那些行（键位提示不在这一栏里）", () => {
+    const lines = noticeLines([notice("就绪")], 80);
+    expect(texts(lines)).toEqual(["就绪"]);
+    expect(JSON.stringify(lines)).not.toContain("Ctrl+X");
   });
 
-  it("高度不含任何提示行：封顶的那 8 行就是全部", () => {
-    const content = noticeBarContent([notice("长".repeat(200))], 20);
-    expect(content.lines).toHaveLength(MAX_NOTICE_LINES);
-    expect(content.height).toBe(MAX_NOTICE_LINES);
+  it("封顶的那 8 行就是全部", () => {
+    expect(noticeLines([notice("长".repeat(200))], 20)).toHaveLength(MAX_NOTICE_LINES);
   });
 });

@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import { Box, Text, useCursor, useInput } from "ink";
 import { theme } from "../theme.js";
-import { KeyHints } from "../components.js";
+import { KeyHints, padDisplay } from "../components.js";
 import { bottomPadding, displayWidth, graphemes, isTerminalReply } from "../text.js";
-import { Header, WizardFrame, Row, textRows, padDisplay } from "./frame.js";
+import { Header, WizardFrame, Row, textRows } from "./frame.js";
 import { ListStep } from "./list.js";
 import { t } from "../../i18n/index.js";
 
-export type DetailFieldKind = "text" | "secret" | "number" | "enum" | "bool" | "open";
+type DetailFieldKind = "text" | "secret" | "number" | "enum" | "bool" | "open";
 
 export interface DetailField {
   key: string;

@@ -25,8 +25,6 @@ const ENTER = "\r";
 const ESC = "\u001B";
 const TAB = "\t";
 
-const SIZE = { columns: 100, rows: 24 };
-
 interface RecordedCall {
   method: string;
   params: unknown;
@@ -242,7 +240,6 @@ function mount(options: MountOptions = {}) {
       servers={options.servers ?? makeServers()}
       sessionsByAgent={options.sessionsByAgent}
       initialStep={options.initialStep}
-      terminalSize={SIZE}
       closeOnSave={options.closeOnSave}
       openEditor={options.openEditor}
       onClose={onClose}

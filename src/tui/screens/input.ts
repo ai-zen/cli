@@ -40,7 +40,7 @@ export function moveCursorRow(
   return layout.rowStarts[target]! + col;
 }
 
-export function isWordChar(ch: string): boolean {
+function isWordChar(ch: string): boolean {
   if (!ch) return false;
   const code = ch.codePointAt(0)!;
   if (code < 128) return /[A-Za-z0-9_]/.test(ch);

@@ -24,14 +24,7 @@ import {
   type MenuItem,
   type StatusBlock,
 } from "../components.js";
-import {
-  clipCells,
-  displayWidth,
-  graphemes,
-  layoutInput,
-  usableFrameRows,
-  wrapHintLine,
-} from "../text.js";
+import { clipCells, displayWidth, graphemes, layoutInput, wrapHintLine } from "../text.js";
 import type { NoticeView } from "../../types/index.js";
 import { toDefinition } from "../../agents-store.js";
 import type { AgentDefinition, AppConfig } from "../../config.js";
@@ -45,7 +38,7 @@ import { phaseLine, type PhaseFacts } from "../../session-phase.js";
 import { SessionRateSampler, sessionStatusOf } from "../../session-status.js";
 import type { ChatSession, FileEntry, SessionState } from "../../session.js";
 import type { SessionRegistry, SessionSink } from "../../sessions-registry.js";
-import { tildePath, workspaceHost } from "../../workspace.js";
+import { tildePath } from "../../workspace.js";
 import type { HostHandles, SessionMirrorSnapshot } from "../../server-client/index.js";
 import {
   CommandHint,
@@ -81,7 +74,7 @@ import {
 import { welcomeLines } from "./welcome.js";
 import { DetailOverlay, FormOverlay, PickerOverlay, detailWindow } from "./overlays.js";
 import { CursorAnchor, CursorInputRow, type CursorPosition } from "./input-row.js";
-import { NoticeChannel, noticeBarContent, type Notice } from "./notice.js";
+import { NoticeChannel, noticeLines, type Notice } from "./notice.js";
 import { subscribeFatalNotices } from "../fatal-notices.js";
 import { NoticeBar } from "./notice-bar.js";
 import { useChatViewport } from "./use-chat-viewport.js";
@@ -114,7 +107,7 @@ export interface ChatDeps {
   ringBell: () => void;
 }
 
-export type ChatDepsInput = Pick<ChatDeps, "connection" | "commandApi" | "sessions" | "logger"> &
+type ChatDepsInput = Pick<ChatDeps, "connection" | "commandApi" | "sessions" | "logger"> &
   Partial<Omit<ChatDeps, "connection" | "commandApi" | "sessions" | "logger">>;
 
 export interface ChatExitValue extends CommandExitValue {
@@ -464,10 +457,10 @@ export function Chat(props: ChatScreenProps) {
     deps.sessions
       .enter(
         {
-          ...(props.agent_id === undefined ? {} : { agent_id: props.agent_id }),
-          ...(props.session_id === undefined ? {} : { session_id: props.session_id }),
-          ...(props.resume === undefined ? {} : { resume: props.resume }),
-          ...(props.workspace_id === undefined ? {} : { workspace_id: props.workspace_id }),
+          agent_id: props.agent_id,
+          session_id: props.session_id,
+          resume: props.resume,
+          workspace_id: props.workspace_id,
         },
         sink,
       )
@@ -676,7 +669,7 @@ export function Chat(props: ChatScreenProps) {
     typeIntoDraft(normalizePastedText(pasted.text));
   };
 
-  const clearNoticesOnSend = () => {
+  const clearNotices = () => {
     noticeChannel.clear();
     const session_id = sessionRef.current?.session_id;
     if (!session_id) return;
@@ -693,7 +686,7 @@ export function Chat(props: ChatScreenProps) {
     const ownsWorking = !working;
     clearDraft();
     scrollToBottom();
-    clearNoticesOnSend();
+    clearNotices();
 
     const command = options.asMessage ? null : parseCommandInput(trimmed);
     if (command) {
@@ -748,12 +741,10 @@ export function Chat(props: ChatScreenProps) {
     exit("done");
   };
 
-  const hostKey = workspaceHost(deps.connection);
-
   const commandHost = (current: ChatSession | null): ChatCommandHost => ({
     session: current,
     client: deps.commandApi,
-    ...(commandModules === undefined ? {} : { modules: commandModules }),
+    modules: commandModules,
     logger: deps.logger,
     notice: (text, tone) => noticeChannel.push(text, tone),
     clearTranscript,
@@ -788,9 +779,8 @@ export function Chat(props: ChatScreenProps) {
     refreshLocale: () => bumpLocale((n) => n + 1),
     refreshTheme: () => bumpTheme((n) => n + 1),
     showDetail: (title, lines) => pushDetail(title, lines),
-    localHost: hostKey.local,
     hostMode: deps.connection.mode,
-    ...(deps.connection.launcher === undefined ? {} : { hostLauncher: deps.connection.launcher }),
+    hostLauncher: deps.connection.launcher,
   });
 
   const scrollKeys = { scrollByWheel, scrollByPage, scrollByLine };
@@ -800,12 +790,6 @@ export function Chat(props: ChatScreenProps) {
     exit: doExit,
   };
 
-  const clearNotices = () => {
-    noticeChannel.clear();
-    const session_id = sessionRef.current?.session_id;
-    if (!session_id) return;
-    void clearSessionNotices({ client: deps.connection.client }, session_id).catch(() => undefined);
-  };
   const clearNoticesKeys = { clear: clearNotices };
 
   const clearAllNotices = async () => {
@@ -914,7 +898,7 @@ export function Chat(props: ChatScreenProps) {
       const answer = await pushForm({
         message: next.message,
         requestedSchema: next.requestedSchema,
-        ...(next.buttons === undefined ? {} : { buttons: next.buttons }),
+        buttons: next.buttons,
       });
       try {
         await current.answerForm(next.id, answer);
@@ -1155,7 +1139,7 @@ export function Chat(props: ChatScreenProps) {
   }
 
   const cols = columns ?? 80;
-  const frameRows = usableFrameRows(rows ?? 24);
+  const frameRows = Math.max(1, rows ?? 24);
   const pickerRows = pickerCapacity(rows ?? 24);
   const formRowsMax = pickerRows;
   const detailLines = detailState ? detailWindow(detailState.lines, cols) : [];
@@ -1226,7 +1210,7 @@ export function Chat(props: ChatScreenProps) {
     );
   }
 
-  const noticeBar = noticeBarContent(notices, cols);
+  const noticeLinesShown = noticeLines(notices, cols);
 
   const status =
     appConfig === null || session === null
@@ -1263,7 +1247,7 @@ export function Chat(props: ChatScreenProps) {
   const hintWidth = Math.max(8, cols - 6);
   const hintLines = [
     ...wrapHintLine(workspaceCwd === null ? null : tildePath(workspaceCwd), hint, hintWidth),
-    ...(noticeBar.lines.length === 0
+    ...(noticeLinesShown.length === 0
       ? []
       : wrapHintLine(null, t("notice.deleteAllHint"), hintWidth)),
   ];
@@ -1362,9 +1346,7 @@ export function Chat(props: ChatScreenProps) {
       items={pickerState.items}
       columns={cols}
       maxRows={pickerRows}
-      {...(pickerState.initialValue === undefined
-        ? {}
-        : { initialValue: pickerState.initialValue })}
+      initialValue={pickerState.initialValue}
       onPick={answerPicker}
     />
   ) : formState ? (
@@ -1407,7 +1389,7 @@ export function Chat(props: ChatScreenProps) {
           {TRANSCRIPT_GAP_LINES > 0 ? <Box height={TRANSCRIPT_GAP_LINES} /> : null}
 
           <Box ref={bottomBoxRef} flexDirection="column" flexShrink={0}>
-            <NoticeBar lines={noticeBar.lines} columns={cols} dim={overlayOpen} />
+            <NoticeBar lines={noticeLinesShown} columns={cols} dim={overlayOpen} />
 
             {attachmentCount > 0 ? (
               <PastedImagesBar count={attachmentCount} dim={overlayOpen} />

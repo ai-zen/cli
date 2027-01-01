@@ -13,7 +13,7 @@ import {
 import { Header, WizardFrame, Row, textRows } from "./frame.js";
 import { t } from "../../i18n/index.js";
 
-export interface PromptLayoutInput {
+interface PromptLayoutInput {
   terminalRows: number;
   headerLines: number;
   inputLines: number;
@@ -24,7 +24,7 @@ export interface PromptLayoutInput {
   lineText: string;
 }
 
-export interface PromptLayout {
+interface PromptLayout {
   contentLines: number;
   topPadding: number;
   cursor: { x: number; y: number };
@@ -53,7 +53,6 @@ interface PromptScreenProps {
   mask?: boolean;
   error?: string | null;
   hints: [string, string][];
-  onChange?: (value: string) => void;
   onSubmit: (value: string) => void;
   onCancel: () => void;
 }
@@ -88,7 +87,6 @@ export function PromptScreen(props: PromptScreenProps) {
   const update = (next: string, nextCursor: number) => {
     setValue(next);
     setCursor(nextCursor);
-    props.onChange?.(next);
   };
   const insert = (text: string) => {
     update(

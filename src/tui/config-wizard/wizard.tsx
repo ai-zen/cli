@@ -14,8 +14,8 @@ import { renderOnboardingStep } from "./step-onboarding.js";
 
 export function ConfigWizard(props: ConfigWizardProps) {
   const windowSize = useWindowSize();
-  const cols = props.terminalSize?.columns ?? windowSize.columns ?? 80;
-  const rows = props.terminalSize?.rows ?? windowSize.rows ?? 24;
+  const cols = windowSize.columns ?? 80;
+  const rows = windowSize.rows ?? 24;
 
   const engine = useWizardEngine(props);
   const ctx: WizardContext = { ...engine, cols, rows, props };

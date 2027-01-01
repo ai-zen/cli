@@ -8,7 +8,6 @@ import {
   wrapText,
   clipWidth,
   clipCells,
-  clipCellsStart,
 } from "./text.js";
 
 describe("graphemes：按用户感知的「一个字符」切分", () => {
@@ -202,23 +201,17 @@ describe("wrapHintLine：键位提示优先整块换行", () => {
   });
 });
 
-describe("clipCells / clipCellsStart：按显示宽裁、不补省略号", () => {
+describe("clipCells：按显示宽裁、不补省略号", () => {
   it("裁到不超宽、不拆宽字符与 emoji 簇，也不追加 …", () => {
     expect(clipCells("中文⚡✌️", 5)).toBe("中文");
     expect(clipCells("中文⚡✌️", 7)).toBe("中文⚡");
     expect(clipCells("中文⚡✌️", 2)).toBe("中");
     expect(clipCells("abc", 10)).toBe("abc");
     expect(clipCells("abc", 0)).toBe("");
-    for (const out of [clipCells("中文⚡✌️", 5), clipCellsStart("中文⚡✌️", 5)]) {
-      expect(out).not.toContain("…");
-      expect(displayWidth(out)).toBeLessThanOrEqual(5);
-      expect(graphemes(out).join("")).toBe(out);
-    }
-  });
 
-  it("clipCellsStart 保留右侧尾巴（离光标最近的那几个簇）", () => {
-    expect(clipCellsStart("abcd", 2)).toBe("cd");
-    expect(clipCellsStart("中文⚡", 4)).toBe("文⚡");
-    expect(clipCellsStart("中文", 10)).toBe("中文");
+    const out = clipCells("中文⚡✌️", 5);
+    expect(out).not.toContain("…");
+    expect(displayWidth(out)).toBeLessThanOrEqual(5);
+    expect(graphemes(out).join("")).toBe(out);
   });
 });

@@ -86,7 +86,6 @@ export interface ChatCommandHost {
   refreshLocale: () => void;
   refreshTheme: () => void;
   showDetail: (title: string, lines: readonly string[]) => Promise<void>;
-  localHost: boolean;
   hostMode: "local" | "remote";
   hostLauncher?: boolean;
   waitHost?: (target: string) => Promise<HostReturn>;

@@ -36,8 +36,6 @@ import { WorkspacePickScreen } from "./screens/workspace-pick.js";
 import type { WorkspacePickResult } from "./screens/workspace-pick.js";
 import type { CommandClient } from "../commands/types.js";
 
-export { RENDER_OPTIONS };
-
 export interface RunTuiOptions {
   readonly initialPrompt?: string;
   readonly newSession?: boolean;
@@ -86,9 +84,9 @@ async function openTargetSession(
 ): Promise<{ session: Awaited<ReturnType<SessionRegistry["open"]>> } | { bootError: string }> {
   try {
     const session = await sessions.open({
-      ...(target.agent_id === undefined ? {} : { agent_id: target.agent_id }),
+      agent_id: target.agent_id,
       workspace_id: target.workspace_id,
-      ...(target.resume === undefined ? {} : { resume: target.resume }),
+      resume: target.resume,
     });
     return { session };
   } catch (error: unknown) {
@@ -152,8 +150,8 @@ async function runChat(
     if (value.reconnectHost !== undefined) {
       return {
         kind: "host-lost",
-        ...(value.session_id === undefined ? {} : { session_id: value.session_id }),
-        ...(value.view_mode === undefined ? {} : { view_mode: value.view_mode }),
+        session_id: value.session_id,
+        view_mode: value.view_mode,
       };
     }
     if (value.backToConnect !== undefined)
@@ -161,7 +159,7 @@ async function runChat(
     if (value.load !== undefined) {
       current = {
         ...current,
-        ...(value.load.session_id === undefined ? {} : { session_id: value.load.session_id }),
+        session_id: value.load.session_id,
       };
       messages = value.messages;
       initialInput = undefined;
@@ -219,14 +217,10 @@ export async function runTui(options: RunTuiOptions): Promise<number> {
       const gate = await settleConnection({
         env: options.env,
         warn,
-        ...(pending === undefined ? {} : { pending }),
+        pending,
         showConnect: (input) =>
           mount(
-            <ConnectScreen
-              initial={input.initial}
-              {...(input.reason === undefined ? {} : { reason: input.reason })}
-              connect={input.connect}
-            />,
+            <ConnectScreen initial={input.initial} reason={input.reason} connect={input.connect} />,
           ).then((result) => (result as ConnectScreenResult | undefined) ?? { kind: "exit" }),
         showHostDownload: (input) =>
           mount(<HostDownloadScreen connect={input.connect} />, { clear: false }).then(
@@ -318,7 +312,7 @@ async function bootForHost(
     credential = await ensureBootCredential({
       host,
       workspace_id: workspace.id,
-      ...(target.agent_id === undefined ? {} : { agent_id: target.agent_id }),
+      agent_id: target.agent_id,
       mount,
     });
   } catch (error) {
@@ -340,7 +334,7 @@ async function bootForHost(
   }
   return {
     target: { ...target, session_id: opened.session.session_id, resume: undefined },
-    ...(switchNotice === undefined ? {} : { bootError: switchNotice }),
+    bootError: switchNotice,
     cancelled: false,
   };
 }
@@ -386,8 +380,8 @@ async function runWithHost(
         sessions,
         target,
         {
-          ...(initialPrompt === undefined ? {} : { initialPrompt }),
-          ...(initialNotice === undefined ? {} : { initialNotice }),
+          initialPrompt,
+          initialNotice,
           initialViewMode: viewModeNow,
         },
         warn,

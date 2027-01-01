@@ -23,8 +23,6 @@ interface ConnectScreenProps {
   initial: StoredConnection | null;
   reason?: string;
   connect: (plan: ConnectPlan) => Promise<ConnectAttempt>;
-  onResult?: (result: ConnectScreenResult) => void;
-  terminalSize?: { columns: number; rows: number };
 }
 
 type Choice = "local" | "remote" | "retry" | "exit";
@@ -33,10 +31,9 @@ type Phase = "choice" | "address" | "token" | "remember" | "pending";
 
 export function ConnectScreen(props: ConnectScreenProps) {
   const windowSize = useWindowSize();
-  const columns = props.terminalSize?.columns ?? windowSize.columns ?? 80;
-  const rows = props.terminalSize?.rows ?? windowSize.rows ?? 24;
+  const columns = windowSize.columns ?? 80;
+  const rows = windowSize.rows ?? 24;
   const { exit } = useApp();
-  const finish = props.onResult ?? exit;
 
   const [phase, setPhase] = useState<Phase>("choice");
   const [reason, setReason] = useState<string | undefined>(props.reason);
@@ -68,7 +65,7 @@ export function ConnectScreen(props: ConnectScreenProps) {
     }
     if (!alive.current) return;
     if (failure === null && host !== null) {
-      finish({
+      exit({
         kind: "connected",
         plan,
         host,
@@ -81,9 +78,9 @@ export function ConnectScreen(props: ConnectScreenProps) {
   };
 
   useInput((input, key) => {
-    if (key.ctrl && input === "c") finish({ kind: "exit" } satisfies ConnectScreenResult);
+    if (key.ctrl && input === "c") exit({ kind: "exit" } satisfies ConnectScreenResult);
     else if (key.escape && (phase === "choice" || phase === "pending"))
-      finish({ kind: "exit" } satisfies ConnectScreenResult);
+      exit({ kind: "exit" } satisfies ConnectScreenResult);
   });
 
   if (phase === "address") {
@@ -207,13 +204,13 @@ export function ConnectScreen(props: ConnectScreenProps) {
           columns={Math.max(8, columns - 2)}
           onSelect={(choice) => {
             if (choice === "local") {
-              finish({ kind: "chosen", plan: { mode: "local" } } satisfies ConnectScreenResult);
+              exit({ kind: "chosen", plan: { mode: "local" } } satisfies ConnectScreenResult);
             } else if (choice === "remote") {
               setPhase("address");
             } else if (choice === "retry" && lastTried !== null) {
               void submit(lastTried, rememberToken);
             } else {
-              finish({ kind: "exit" } satisfies ConnectScreenResult);
+              exit({ kind: "exit" } satisfies ConnectScreenResult);
             }
           }}
         />
@@ -230,7 +227,7 @@ function initialPlanOf(stored: StoredConnection | null): ConnectPlan | null {
   return {
     mode: "remote",
     url: stored.url,
-    ...(stored.token === undefined ? {} : { token: stored.token }),
+    token: stored.token,
   };
 }
 

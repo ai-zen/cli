@@ -482,10 +482,8 @@ export function useWizardEngine(props: ConfigWizardProps): WizardEngine {
     if (api_key === undefined) {
       const failed = await setSetting("default_model", primary.id);
       if (failed !== null) return failed;
-      record(t("wiz.onboard.primarySet", { model: model_name }));
-    } else {
-      record(t("wiz.onboard.primarySet", { model: model_name }));
     }
+    record(t("wiz.onboard.primarySet", { model: model_name }));
     acc.current.onboarded_model_id = primary.id;
     return null;
   };

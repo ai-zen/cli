@@ -1,6 +1,6 @@
 import { Box, useCursor, useInput } from "ink";
 import { theme } from "../theme.js";
-import { SelectList, KeyHints, SelectItem } from "../components.js";
+import { SelectList, KeyHints, listHints, SelectItem } from "../components.js";
 import type { AgentList } from "../../agents-store.js";
 import { summarizeEndpoints } from "../../config-editor.js";
 import type { AppConfig, McpEntry } from "../../config.js";
@@ -106,13 +106,7 @@ export function MenuStep({
       <Box marginTop={1} paddingX={1}>
         <SelectList items={items} onSelect={onPick} columns={Math.max(8, columns - 2)} />
       </Box>
-      <KeyHints
-        hints={[
-          ["↑ ↓", t("ui.select")],
-          ["Enter", t("ui.confirm")],
-          ["Esc", t("wiz.menu.doneReturn")],
-        ]}
-      />
+      <KeyHints hints={listHints(t("wiz.menu.doneReturn"))} />
     </WizardFrame>
   );
 }

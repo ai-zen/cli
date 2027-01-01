@@ -18,11 +18,6 @@ function rgbOfBody(body: string): string | undefined {
   return toHex([channel(match[1]!), channel(match[2]!), channel(match[3]!)]);
 }
 
-export function parseTerminalBackground(text: string): string | undefined {
-  const match = OSC11_REPLY.exec(text);
-  return match ? rgbOfBody(match[1]!) : undefined;
-}
-
 export function themeOfBackground(hex: string): ThemeName {
   const [r, g, b] = parseHex(hex);
   return 0.299 * r + 0.587 * g + 0.114 * b <= 128 ? "dark" : "light";

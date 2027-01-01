@@ -33,7 +33,7 @@ export function fieldNames(schema: FormSchemaView): string[] {
   return Object.keys(schema.properties);
 }
 
-export function labelOf(name: string, field: FormFieldView): string {
+function labelOf(name: string, field: FormFieldView): string {
   return field.title ?? name;
 }
 
@@ -282,7 +282,7 @@ function labelsOf(field: FormFieldView): readonly string[] {
 type SubmitResult =
   { ok: true; content: Record<string, unknown> } | { ok: false; focus: number; reason: string };
 
-export interface EnumChoice {
+interface EnumChoice {
   readonly name: string;
   readonly items: { readonly label: string; readonly value: string }[];
   readonly initialValue?: string;

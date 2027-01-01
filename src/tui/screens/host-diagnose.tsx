@@ -25,17 +25,14 @@ export interface HostDiagnoseProps {
   connect: HostDiagnoseConnect;
   stop: () => Promise<LocalHostStop>;
   upgrade: () => Promise<LocalHostUpgrade>;
-  onResult?: (result: HostDiagnoseResult) => void;
-  terminalSize?: { columns: number; rows: number };
 }
 
 type Choice = "retry" | "restart" | "kill" | "upgrade" | "back" | "exit";
 
 export function HostDiagnoseScreen(props: HostDiagnoseProps) {
   const windowSize = useWindowSize();
-  const columns = props.terminalSize?.columns ?? windowSize.columns ?? 80;
+  const columns = windowSize.columns ?? 80;
   const { exit } = useApp();
-  const finish = props.onResult ?? exit;
 
   const [facts, setFacts] = useState<LocalHostFacts>(() => props.facts());
   const [busy, setBusy] = useState<string | null>(null);
@@ -71,7 +68,7 @@ export function HostDiagnoseScreen(props: HostDiagnoseProps) {
     if (!alive.current || running.current !== controller) return;
     if (typeof outcome !== "string") {
       running.current = null;
-      finish({ kind: "connected", host: outcome } satisfies HostDiagnoseResult);
+      exit({ kind: "connected", host: outcome } satisfies HostDiagnoseResult);
       return;
     }
     settle(controller, outcome);
@@ -94,8 +91,8 @@ export function HostDiagnoseScreen(props: HostDiagnoseProps) {
   };
 
   useInput((input, key) => {
-    if (key.ctrl && input === "c") finish({ kind: "exit" } satisfies HostDiagnoseResult);
-    else if (key.escape && busy === null) finish({ kind: "back" } satisfies HostDiagnoseResult);
+    if (key.ctrl && input === "c") exit({ kind: "exit" } satisfies HostDiagnoseResult);
+    else if (key.escape && busy === null) exit({ kind: "back" } satisfies HostDiagnoseResult);
   });
 
   const items: SelectItem<Choice>[] = [
@@ -130,8 +127,8 @@ export function HostDiagnoseScreen(props: HostDiagnoseProps) {
           items={items}
           columns={Math.max(8, columns - 2)}
           onSelect={(choice) => {
-            if (choice === "back") finish({ kind: "back" } satisfies HostDiagnoseResult);
-            else if (choice === "exit") finish({ kind: "exit" } satisfies HostDiagnoseResult);
+            if (choice === "back") exit({ kind: "back" } satisfies HostDiagnoseResult);
+            else if (choice === "exit") exit({ kind: "exit" } satisfies HostDiagnoseResult);
             else if (choice === "retry") begin("diagnose.retrying", connectWith);
             else if (choice === "restart")
               begin("diagnose.restarting", async (controller) => {

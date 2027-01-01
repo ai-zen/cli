@@ -21,18 +21,15 @@ const NEW_WORKSPACE = "__new__";
 
 interface WorkspacePickScreenProps {
   connection: WorkspaceCaller;
-  onResult?: (result: WorkspacePickResult) => void;
-  terminalSize?: { columns: number; rows: number };
 }
 
 type Phase = "loading" | "list" | "path" | "failed";
 
 export function WorkspacePickScreen(props: WorkspacePickScreenProps) {
   const windowSize = useWindowSize();
-  const columns = props.terminalSize?.columns ?? windowSize.columns ?? 80;
-  const rows = props.terminalSize?.rows ?? windowSize.rows ?? 24;
+  const columns = windowSize.columns ?? 80;
+  const rows = windowSize.rows ?? 24;
   const { exit } = useApp();
-  const finish = props.onResult ?? exit;
 
   const [phase, setPhase] = useState<Phase>("loading");
   const [workspaces, setWorkspaces] = useState<WorkspaceSnapshot[]>([]);
@@ -72,7 +69,7 @@ export function WorkspacePickScreen(props: WorkspacePickScreenProps) {
     try {
       const workspace = await useOrRegisterWorkspace(props.connection, cwd);
       if (!alive.current) return;
-      finish({ kind: "chosen", workspace } satisfies WorkspacePickResult);
+      exit({ kind: "chosen", workspace } satisfies WorkspacePickResult);
     } catch (error) {
       if (!alive.current) return;
       setPathError(failureText(error));
@@ -80,8 +77,8 @@ export function WorkspacePickScreen(props: WorkspacePickScreenProps) {
   };
 
   useInput((input, key) => {
-    if (key.ctrl && input === "c") finish({ kind: "exit" } satisfies WorkspacePickResult);
-    else if (key.escape && phase !== "path") finish({ kind: "exit" } satisfies WorkspacePickResult);
+    if (key.ctrl && input === "c") exit({ kind: "exit" } satisfies WorkspacePickResult);
+    else if (key.escape && phase !== "path") exit({ kind: "exit" } satisfies WorkspacePickResult);
   });
 
   if (phase === "loading") {
@@ -152,7 +149,7 @@ export function WorkspacePickScreen(props: WorkspacePickScreenProps) {
           }
           const workspace = workspaces.find((item) => item.id === value);
           if (workspace !== undefined) {
-            finish({ kind: "chosen", workspace } satisfies WorkspacePickResult);
+            exit({ kind: "chosen", workspace } satisfies WorkspacePickResult);
           }
         }}
       />

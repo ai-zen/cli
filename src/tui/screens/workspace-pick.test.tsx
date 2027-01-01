@@ -22,12 +22,10 @@ const row = (id: string, cwd: string) => ({ id, name: id, cwd, created_at: 0 });
 
 function mountScreen(connection: ReturnType<typeof hostWith>) {
   const results: WorkspacePickResult[] = [];
-  const view = render(
-    <WorkspacePickScreen
-      connection={connection.handles}
-      onResult={(result) => results.push(result)}
-    />,
-  );
+  const view = render(<WorkspacePickScreen connection={connection.handles} />);
+  void view.waitUntilExit().then((result) => {
+    results.push(result as WorkspacePickResult);
+  });
   return { view, results, frame: () => view.lastFrame() ?? "", stdin: view.stdin };
 }
 

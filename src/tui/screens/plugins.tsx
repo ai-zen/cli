@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { Box, Text, useCursor, useInput } from "ink";
+import { Text, useCursor, useInput } from "ink";
 import type { PluginRow } from "../../plugins.js";
-import { KeyHints } from "../components.js";
+import { listHints, padDisplay } from "../components.js";
 import { theme } from "../theme.js";
-import { clipWidth, displayWidth, usableFrameRows } from "../text.js";
-import { Header, Row, WizardFrame, padDisplay, textRows } from "../config-wizard/frame.js";
+import { clipWidth, displayWidth } from "../text.js";
+import { ListScreenFrame, Row, textRows } from "../config-wizard/frame.js";
 import { t } from "../../i18n/index.js";
 
 interface PluginsScreenProps {
@@ -164,7 +164,7 @@ export function PluginsScreen(props: PluginsScreenProps) {
 
   const blocks = plugins.map((row, at) => pluginLines(row, columns, at === current, layout));
   const tableChrome = headerRows.length + (plugins.length > 0 ? 2 : 0);
-  const budget = Math.max(1, usableFrameRows(rows) - (tableChrome + 3));
+  const budget = Math.max(1, Math.max(1, rows) - (tableChrome + 3));
   let from = current < 0 ? 0 : current;
   let to = current < 0 ? 0 : current + 1;
   let used = current < 0 ? 0 : (blocks[current]?.length ?? 0);
@@ -183,33 +183,29 @@ export function PluginsScreen(props: PluginsScreenProps) {
     headerRows.length + 1 + (plugins.length > 0 ? 1 : 0) + Math.max(visibleLines.length, 1) + 1;
 
   return (
-    <WizardFrame columns={columns} rows={rows} contentLines={contentLines}>
-      <Header rows={headerRows} />
-      <Box marginTop={1} flexDirection="column" paddingX={1}>
-        {plugins.length > 0 ? (
-          <Text color={theme.faint} wrap="truncate">
-            {columnHeader}
+    <ListScreenFrame
+      columns={columns}
+      rows={rows}
+      contentLines={contentLines}
+      headerRows={headerRows}
+      hints={listHints()}
+    >
+      {plugins.length > 0 ? (
+        <Text color={theme.faint} wrap="truncate">
+          {columnHeader}
+        </Text>
+      ) : null}
+      {visibleLines.length > 0 ? (
+        visibleLines.map((line, at) => (
+          <Text key={at} color={line.color} bold={line.bold} wrap="truncate">
+            {line.text}
           </Text>
-        ) : null}
-        {visibleLines.length > 0 ? (
-          visibleLines.map((line, at) => (
-            <Text key={at} color={line.color} bold={line.bold} wrap="truncate">
-              {line.text}
-            </Text>
-          ))
-        ) : (
-          <Text color={theme.faint} wrap="truncate">
-            {t("wiz.listEmpty")}
-          </Text>
-        )}
-      </Box>
-      <KeyHints
-        hints={[
-          ["↑ ↓", t("ui.select")],
-          ["Enter", t("ui.confirm")],
-          ["Esc", t("ui.back")],
-        ]}
-      />
-    </WizardFrame>
+        ))
+      ) : (
+        <Text color={theme.faint} wrap="truncate">
+          {t("wiz.listEmpty")}
+        </Text>
+      )}
+    </ListScreenFrame>
   );
 }

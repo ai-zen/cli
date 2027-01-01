@@ -63,7 +63,7 @@ export function useChatOverlays(): ChatOverlays {
         kind: "picker",
         title,
         items,
-        ...(options?.initialValue === undefined ? {} : { initialValue: options.initialValue }),
+        initialValue: options?.initialValue,
         resolve,
       })),
     [push],
@@ -81,7 +81,7 @@ export function useChatOverlays(): ChatOverlays {
             kind: "picker",
             title: request.message,
             items: choice.items,
-            ...(choice.initialValue === undefined ? {} : { initialValue: choice.initialValue }),
+            initialValue: choice.initialValue,
             resolve: (value) =>
               resolve(
                 value === null
@@ -94,7 +94,7 @@ export function useChatOverlays(): ChatOverlays {
           kind: "form",
           title: request.message,
           schema: request.requestedSchema,
-          ...(request.buttons === undefined ? {} : { buttons: request.buttons }),
+          buttons: request.buttons,
           resolve,
         };
       }),
@@ -107,32 +107,32 @@ export function useChatOverlays(): ChatOverlays {
     [push],
   );
 
-  const answerPicker = useCallback((value: string | null) => {
-    setLayers((current) => {
-      const top = current[current.length - 1];
-      if (top?.kind !== "picker") return current;
-      top.resolve(value);
-      return current.slice(0, -1);
-    });
-  }, []);
+  const settle = useCallback(
+    <K extends OverlayLayer["kind"]>(
+      kind: K,
+      handle: (layer: Extract<OverlayLayer, { kind: K }>) => void,
+    ) => {
+      setLayers((current) => {
+        const top = current[current.length - 1];
+        if (top?.kind !== kind) return current;
+        handle(top as Extract<OverlayLayer, { kind: K }>);
+        return current.slice(0, -1);
+      });
+    },
+    [],
+  );
 
-  const answerForm = useCallback((answer: FormAnswerView) => {
-    setLayers((current) => {
-      const top = current[current.length - 1];
-      if (top?.kind !== "form") return current;
-      top.resolve(answer);
-      return current.slice(0, -1);
-    });
-  }, []);
+  const answerPicker = useCallback(
+    (value: string | null) => settle("picker", (top) => top.resolve(value)),
+    [settle],
+  );
 
-  const closeDetail = useCallback(() => {
-    setLayers((current) => {
-      const top = current[current.length - 1];
-      if (top?.kind !== "detail") return current;
-      top.resolve();
-      return current.slice(0, -1);
-    });
-  }, []);
+  const answerForm = useCallback(
+    (answer: FormAnswerView) => settle("form", (top) => top.resolve(answer)),
+    [settle],
+  );
+
+  const closeDetail = useCallback(() => settle("detail", (top) => top.resolve()), [settle]);
 
   return {
     top: layers[layers.length - 1] ?? null,

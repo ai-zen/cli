@@ -18,8 +18,6 @@ import type { ConnectAttempt, ConnectScreenResult } from "./screens/connect.js";
 import type { HostDiagnoseResult } from "./screens/host-diagnose.js";
 import type { HostDownloadScreenResult, HostLaunchHooks } from "./screens/host-download.js";
 
-export type { ConnectScreenResult, HostDiagnoseResult, HostDownloadScreenResult };
-
 type ShowConnectScreen = (input: {
   reason?: string;
   initial: StoredConnection | null;
@@ -55,7 +53,7 @@ type ConnectionGateResult =
 
 const RECONNECT_DELAYS_MS = [0, 500, 1_000, 2_000, 4_000] as const;
 
-export interface ReconnectLocalDeps {
+interface ReconnectLocalDeps {
   readonly env: CliEnv;
   readonly host: HostHandles;
   readonly open?: (options: OpenHostOptions) => Promise<HostHandles>;
@@ -154,7 +152,7 @@ export async function settleConnection(deps: ConnectionGateDeps): Promise<Connec
     }
 
     const outcome = await deps.showConnect({
-      ...(reason === undefined ? {} : { reason }),
+      reason,
       initial: stored,
       connect: (chosen) => connectOnce(chosen),
     });
@@ -181,14 +179,14 @@ function openOptionsOf(
   const entry = hostEntry();
   return {
     dataRoot: env.aiZenDir,
-    ...(entry === undefined ? {} : { entry }),
+    entry,
     ...(plan.mode === "remote"
       ? {
           url: plan.url,
-          ...(plan.token === undefined ? {} : { token: plan.token }),
+          token: plan.token,
         }
       : {}),
-    ...(hooks.onStage === undefined ? {} : { onStage: hooks.onStage }),
-    ...(hooks.signal === undefined ? {} : { signal: hooks.signal }),
+    onStage: hooks.onStage,
+    signal: hooks.signal,
   };
 }

@@ -3,7 +3,7 @@ import { render } from "../../test-support/ink.js";
 import { DEFAULT_LOCALE, setLocale } from "../../i18n/index.js";
 import { displayWidth } from "../text.js";
 import { NoticeBar, noticeBarWidth } from "./notice-bar.js";
-import { noticeBarContent, noticeTextWidth, type Notice } from "./notice.js";
+import { noticeLines, noticeTextWidth, type Notice } from "./notice.js";
 
 beforeEach(() => setLocale("zh"));
 afterEach(() => setLocale(DEFAULT_LOCALE));
@@ -11,8 +11,8 @@ afterEach(() => setLocale(DEFAULT_LOCALE));
 const notice = (text: string, tone: "info" | "error" = "info"): Notice => ({ text, tone });
 
 const draw = (notices: Notice[], columns = 80): string => {
-  const content = noticeBarContent(notices, columns);
-  const { lastFrame, unmount } = render(<NoticeBar lines={content.lines} columns={columns} />);
+  const lines = noticeLines(notices, columns);
+  const { lastFrame, unmount } = render(<NoticeBar lines={lines} columns={columns} />);
   const frame = lastFrame() ?? "";
   unmount();
   return frame;
@@ -71,7 +71,7 @@ describe("NoticeBar（照输入块那副样子：左边色条 + 右边底色块�
   it("折行宽度跟着块内宽走（与输入块里那一列同宽：整屏宽 − 9）", () => {
     expect(noticeTextWidth(80)).toBe(71);
     const text = "长".repeat(200);
-    const content = noticeBarContent([notice(text, "info")], 80);
-    for (const line of content.lines) expect(displayWidth(line.text)).toBeLessThanOrEqual(71);
+    const lines = noticeLines([notice(text, "info")], 80);
+    for (const line of lines) expect(displayWidth(line.text)).toBeLessThanOrEqual(71);
   });
 });

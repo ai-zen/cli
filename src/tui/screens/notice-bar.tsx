@@ -1,10 +1,7 @@
 import { Box, Text } from "ink";
 import { theme } from "../theme.js";
 import type { NoticeLine, NoticeTone } from "./notice.js";
-
-const SCREEN_INSET = 4;
-const BAR_WIDTH = 1;
-const PADDING_X = 2;
+import { SCREEN_INSET, SIDE_BAR_WIDTH, SIDE_PADDING_X } from "../layout-constants.js";
 
 function toneBarColor(tone: NoticeTone): string {
   if (tone === "warn") return theme.warn;
@@ -27,16 +24,16 @@ export function NoticeBar({ lines, columns, dim }: NoticeBarProps) {
   const width = noticeBarWidth(columns);
   return (
     <Box flexDirection="row" width={width} flexShrink={0}>
-      <Box flexDirection="column" width={BAR_WIDTH} flexShrink={0}>
+      <Box flexDirection="column" width={SIDE_BAR_WIDTH} flexShrink={0}>
         {lines.map((line, i) => (
           <Box key={i} height={1} backgroundColor={toneBarColor(line.tone)} />
         ))}
       </Box>
       <Box
         flexDirection="column"
-        width={width - BAR_WIDTH}
-        paddingLeft={PADDING_X}
-        paddingRight={PADDING_X}
+        width={width - SIDE_BAR_WIDTH}
+        paddingLeft={SIDE_PADDING_X}
+        paddingRight={SIDE_PADDING_X}
         backgroundColor={theme.surfaceRaised}
       >
         {lines.map((line, i) => (

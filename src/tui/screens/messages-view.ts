@@ -19,7 +19,7 @@ import { isRequestOpened, messagePhaseLine } from "../../session-phase.js";
 
 export type MessageViewMode = ViewMode;
 
-export interface MessageRenderOptions {
+interface MessageRenderOptions {
   mode?: MessageViewMode;
   reasoningSeconds?: number | null;
   closed?: boolean;
@@ -27,7 +27,7 @@ export interface MessageRenderOptions {
   aborted_strategy?: string;
 }
 
-export interface TranscriptRenderOptions {
+interface TranscriptRenderOptions {
   mode?: MessageViewMode;
   reasoningSecondsOf?: (message_id: string) => number | null | undefined;
   working?: boolean;
@@ -35,19 +35,7 @@ export interface TranscriptRenderOptions {
   aborted_strategy?: string;
 }
 
-function messageOptionsOf(
-  options: MessageRenderOptions | MessageViewMode | undefined,
-): MessageRenderOptions {
-  return typeof options === "string" ? { mode: options } : (options ?? {});
-}
-
-function transcriptOptionsOf(
-  options: TranscriptRenderOptions | MessageViewMode | undefined,
-): TranscriptRenderOptions {
-  return typeof options === "string" ? { mode: options } : (options ?? {});
-}
-
-export function messageText(content: AgentNS.MessageContent | undefined): string {
+function messageText(content: AgentNS.MessageContent | undefined): string {
   if (content == null) return "";
   if (typeof content === "string") return content;
   let out = "";
@@ -90,7 +78,7 @@ function keepsAborted(message: AgentNS.Message): boolean {
   );
 }
 
-export function entersContext(message: AgentNS.Message, aborted_strategy = "drop"): boolean {
+function entersContext(message: AgentNS.Message, aborted_strategy = "drop"): boolean {
   const status = message.status;
   if (status == null || status === AgentNS.MessageStatus.Completed) return !message.omit;
   if (status === AgentNS.MessageStatus.Aborted && aborted_strategy === "keep") {
@@ -118,12 +106,11 @@ export function messageToLines(
   message: AgentNS.Message,
   columns: number,
   stream?: MessageStream,
-  options: MessageRenderOptions | MessageViewMode = {},
+  options: MessageRenderOptions = {},
 ): RLine[] {
   if (message.hidden) return [];
-  const normalized = messageOptionsOf(options);
-  const lines = renderMessageLines(message, columns, stream, normalized);
-  if (entersContext(message, normalized.aborted_strategy) || isInFlight(message)) return lines;
+  const lines = renderMessageLines(message, columns, stream, options);
+  if (entersContext(message, options.aborted_strategy) || isInFlight(message)) return lines;
   return lines.map((line) => (line.kind === "gap" ? line : { ...line, struck: true }));
 }
 
@@ -296,19 +283,14 @@ export function cachedMessageToLines(
   message: AgentNS.Message,
   columns: number,
   stream?: MessageStream,
-  options: MessageRenderOptions | MessageViewMode = {},
+  options: MessageRenderOptions = {},
 ): RLine[] {
-  const normalized = messageOptionsOf(options);
-  const sig = signature(message, stream, normalized);
+  const sig = signature(message, stream, options);
   const hit = messageLineCache.get(message);
   if (hit && hit.columns === columns && hit.sig === sig) return hit.lines;
-  const lines = messageToLines(message, columns, stream, normalized);
+  const lines = messageToLines(message, columns, stream, options);
   messageLineCache.set(message, { columns, sig, lines });
   return lines;
-}
-
-function isSettledInTranscript(message: AgentNS.Message): boolean {
-  return !isInFlight(message);
 }
 
 function isClosedInTranscript(
@@ -318,7 +300,7 @@ function isClosedInTranscript(
   working: boolean,
 ): boolean {
   if (message.role !== AgentNS.Role.Assistant) return true;
-  if (isSettledInTranscript(message) === false) return false;
+  if (isInFlight(message)) return false;
   if (
     message.status === AgentNS.MessageStatus.Aborted ||
     message.status === AgentNS.MessageStatus.Error
@@ -336,7 +318,7 @@ function isClosedInTranscript(
     if (candidate.role !== AgentNS.Role.Tool) continue;
     const callId = candidate.tool_call_id;
     if (callId === undefined) continue;
-    const done = isSettledInTranscript(candidate);
+    const done = !isInFlight(candidate);
     settled.set(callId, (settled.get(callId) ?? true) && done);
   }
   const allDone = tools.every((tool) =>
@@ -350,13 +332,12 @@ export function transcriptLines(
   messages: AgentNS.Message[],
   columns: number,
   streamOf?: (message_id: string) => MessageStream,
-  options: TranscriptRenderOptions | MessageViewMode = {},
+  options: TranscriptRenderOptions = {},
 ): RLine[] {
   const out: RLine[] = [];
-  const resolved = transcriptOptionsOf(options);
-  const mode = resolved.mode ?? "detailed";
-  const opened_message_id = resolved.opened_message_id ?? null;
-  const aborted_strategy = resolved.aborted_strategy;
+  const mode = options.mode ?? "detailed";
+  const opened_message_id = options.opened_message_id ?? null;
+  const aborted_strategy = options.aborted_strategy;
   for (let index = 0; index < messages.length; index += 1) {
     const message = messages[index]!;
     const stream = message.id === undefined ? undefined : streamOf?.(message.id);
@@ -364,9 +345,9 @@ export function transcriptLines(
       mode === "brief"
         ? {
             mode,
-            closed: isClosedInTranscript(message, messages, index, resolved.working === true),
+            closed: isClosedInTranscript(message, messages, index, options.working === true),
             reasoningSeconds:
-              message.id === undefined ? null : (resolved.reasoningSecondsOf?.(message.id) ?? null),
+              message.id === undefined ? null : (options.reasoningSecondsOf?.(message.id) ?? null),
             opened_message_id,
             aborted_strategy,
           }

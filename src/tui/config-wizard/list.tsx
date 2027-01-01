@@ -1,8 +1,7 @@
-import { Box, Text, useCursor, useInput } from "ink";
+import { Text, useCursor, useInput } from "ink";
 import { theme } from "../theme.js";
-import { SelectList, KeyHints, SelectItem } from "../components.js";
-import { usableFrameRows } from "../text.js";
-import { Header, WizardFrame, Row, textRows } from "./frame.js";
+import { SelectList, listHints, SelectItem } from "../components.js";
+import { ListScreenFrame, Row, textRows } from "./frame.js";
 import { t } from "../../i18n/index.js";
 
 interface ListStepProps<T> {
@@ -10,7 +9,9 @@ interface ListStepProps<T> {
   rows: number;
   title: string;
   subtitle?: string;
-  warning?: string;
+  notice?: string | null;
+  said?: string | null;
+  warning?: string | null;
   items: SelectItem<T>[];
   onPick: (value: T) => void;
   onCancel: () => void;
@@ -21,6 +22,8 @@ export function ListStep<T>({
   rows,
   title,
   subtitle,
+  notice,
+  said,
   warning,
   items,
   onPick,
@@ -35,37 +38,35 @@ export function ListStep<T>({
   const headerRows: Row[] = [
     ...textRows(title, columns, theme.accent, true),
     ...(subtitle ? textRows(subtitle, columns, theme.dim) : []),
+    ...(notice ? textRows(notice, columns, theme.dim) : []),
+    ...(said ? textRows(`✔ ${said}`, columns, theme.ok) : []),
     ...(warning ? textRows(`✖ ${warning}`, columns, theme.error) : []),
   ];
-  const maxItems = Math.max(1, usableFrameRows(rows) - (headerRows.length + 3));
+  const maxItems = Math.max(1, Math.max(1, rows) - (headerRows.length + 3));
   const visibleCount = Math.min(items.length, maxItems);
   const contentLines = headerRows.length + 1 + Math.max(visibleCount, 1) + 1;
 
   return (
-    <WizardFrame columns={columns} rows={rows} contentLines={contentLines}>
-      <Header rows={headerRows} />
-      <Box marginTop={1} flexDirection="column" paddingX={1}>
-        {items.length > 0 ? (
-          <SelectList
-            key={title}
-            items={items}
-            onSelect={onPick}
-            columns={Math.max(8, columns - 2)}
-            maxRows={maxItems}
-          />
-        ) : (
-          <Text color={theme.faint} wrap="truncate">
-            {t("wiz.listEmpty")}
-          </Text>
-        )}
-      </Box>
-      <KeyHints
-        hints={[
-          ["↑ ↓", t("ui.select")],
-          ["Enter", t("ui.confirm")],
-          ["Esc", t("ui.back")],
-        ]}
-      />
-    </WizardFrame>
+    <ListScreenFrame
+      columns={columns}
+      rows={rows}
+      contentLines={contentLines}
+      headerRows={headerRows}
+      hints={listHints()}
+    >
+      {items.length > 0 ? (
+        <SelectList
+          key={title}
+          items={items}
+          onSelect={onPick}
+          columns={Math.max(8, columns - 2)}
+          maxRows={maxItems}
+        />
+      ) : (
+        <Text color={theme.faint} wrap="truncate">
+          {t("wiz.listEmpty")}
+        </Text>
+      )}
+    </ListScreenFrame>
   );
 }

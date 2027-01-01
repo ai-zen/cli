@@ -81,13 +81,3 @@ export function noticeLines(notices: readonly Notice[], columns: number): Notice
   }
   return blocks.slice(start).flat();
 }
-
-interface NoticeBarContent {
-  lines: NoticeLine[];
-  height: number;
-}
-
-export function noticeBarContent(notices: readonly Notice[], columns: number): NoticeBarContent {
-  const lines = noticeLines(notices, columns);
-  return { lines, height: lines.length };
-}

@@ -1,4 +1,4 @@
-export const BELL = "\u0007";
+const BELL = "\u0007";
 
 export const BELL_IDLE_MS = 10_000;
 

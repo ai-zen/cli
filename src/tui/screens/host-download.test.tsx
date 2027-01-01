@@ -35,9 +35,10 @@ function scriptedConnect(scenes: Array<{ stages?: HostLaunchStage[]; reason: str
 
 function mountScreen(connect: Parameters<typeof HostDownloadScreen>[0]["connect"]) {
   const results: HostDownloadScreenResult[] = [];
-  const view = render(
-    <HostDownloadScreen connect={connect} onResult={(result) => results.push(result)} />,
-  );
+  const view = render(<HostDownloadScreen connect={connect} />);
+  void view.waitUntilExit().then((result) => {
+    results.push(result as HostDownloadScreenResult);
+  });
   return {
     results,
     stdin: view.stdin,
@@ -105,7 +106,7 @@ describe("阶段：一行行往下换，不报百分比", () => {
     await delay(10);
     expect(screen.frame()).toBe("");
     await until(() => screen.results.length > 0, "connected 的结局回来");
-    expect(screen.frame()).toBe("");
+    expect(screen.frame().trim()).toBe("");
     expect(screen.results).toEqual([{ kind: "connected" }]);
     screen.unmount();
   });

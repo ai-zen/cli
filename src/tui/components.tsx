@@ -11,6 +11,8 @@ import type { SelectItem } from "../commands/types.js";
 import type { AsyncTaskItem, InboxItem } from "../session.js";
 
 import type { StatusBlock } from "../status-blocks.js";
+import { SCREEN_INSET, SIDE_BAR_WIDTH, SIDE_PADDING_X } from "./layout-constants.js";
+
 export type { StatusBlock };
 
 const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
@@ -57,7 +59,7 @@ interface SelectListProps<T> {
   maxRows?: number;
 }
 
-function padToWidth(text: string, width: number): string {
+export function padDisplay(text: string, width: number): string {
   const missing = width - displayWidth(text);
   return missing > 0 ? `${text}${" ".repeat(missing)}` : text;
 }
@@ -80,7 +82,7 @@ function alignColumns(
   const hintWidth = available - width - gap;
 
   return rows.map((row, index) => {
-    const label = padToWidth(clipWidth(texts[index]!, width), width);
+    const label = padDisplay(clipWidth(texts[index]!, width), width);
     if (row.hint === undefined || hintWidth < minHint) return { label };
     return { label, hint: clipWidth(row.hint, hintWidth) };
   });
@@ -164,7 +166,7 @@ export function SelectList<T>({
   );
 }
 
-export interface StatusBarProps {
+interface StatusBarProps {
   blocks: readonly StatusBlock[];
   hint?: string;
   columns?: number;
@@ -446,10 +448,6 @@ function inboxBarColor(priority: InboxItem["priority"]): string {
   return priority === "high" ? theme.warn : theme.dim;
 }
 
-const SCREEN_INSET = 4;
-const INBOX_BAR_WIDTH = 1;
-const INBOX_PADDING_X = 2;
-
 export function inboxAreaWidth(columns: number): number {
   return Math.max(8, columns - SCREEN_INSET);
 }
@@ -470,7 +468,7 @@ export function InboxArea({
   const width = inboxAreaWidth(columns);
   return (
     <Box flexDirection="row" width={width} flexShrink={0}>
-      <Box flexDirection="column" width={INBOX_BAR_WIDTH} flexShrink={0}>
+      <Box flexDirection="column" width={SIDE_BAR_WIDTH} flexShrink={0}>
         {shown.map((item) => (
           <Box key={item.message_id} height={1} backgroundColor={inboxBarColor(item.priority)} />
         ))}
@@ -478,9 +476,9 @@ export function InboxArea({
       </Box>
       <Box
         flexDirection="column"
-        width={width - INBOX_BAR_WIDTH}
-        paddingLeft={INBOX_PADDING_X}
-        paddingRight={INBOX_PADDING_X}
+        width={width - SIDE_BAR_WIDTH}
+        paddingLeft={SIDE_PADDING_X}
+        paddingRight={SIDE_PADDING_X}
         backgroundColor={theme.surfaceRaised}
       >
         {shown.map((item) => (
@@ -515,12 +513,12 @@ export function AsyncTasksLine({
   const width = inboxAreaWidth(columns);
   return (
     <Box flexDirection="row" width={width} flexShrink={0}>
-      <Box width={INBOX_BAR_WIDTH} height={1} flexShrink={0} backgroundColor={theme.tool} />
+      <Box width={SIDE_BAR_WIDTH} height={1} flexShrink={0} backgroundColor={theme.tool} />
       <Box
         flexDirection="row"
-        width={width - INBOX_BAR_WIDTH}
-        paddingLeft={INBOX_PADDING_X}
-        paddingRight={INBOX_PADDING_X}
+        width={width - SIDE_BAR_WIDTH}
+        paddingLeft={SIDE_PADDING_X}
+        paddingRight={SIDE_PADDING_X}
         backgroundColor={theme.surfaceRaised}
       >
         <Text color={theme.reasoning} wrap="truncate" dimColor={dim}>
@@ -533,7 +531,6 @@ export function AsyncTasksLine({
 
 const PANEL_BAR_WIDTH = 2;
 const PANEL_PADDING_X = 2;
-export const PANEL_CHROME_ROWS = 6;
 const PANEL_MIN_WIDTH = 28;
 
 export function panelWidth(columns: number, contentWidth: number): number {
@@ -592,6 +589,14 @@ export function Panel({ tone, title, width, hints, children }: PanelProps) {
       </Box>
     </Box>
   );
+}
+
+export function listHints(backLabel: string = t("ui.back")): [string, string][] {
+  return [
+    ["↑ ↓", t("ui.select")],
+    ["Enter", t("ui.confirm")],
+    ["Esc", backLabel],
+  ];
 }
 
 export function KeyHints({ hints }: { hints: [string, string][] }) {

@@ -1,11 +1,8 @@
 import { useState } from "react";
-import { Box, Text, useCursor, useInput } from "ink";
 import type { SettingCellWithLayer } from "../../settings.js";
 
-import { theme } from "../theme.js";
-import { KeyHints, SelectList, type SelectItem } from "../components.js";
-import { usableFrameRows } from "../text.js";
-import { Header, Row, WizardFrame, textRows } from "../config-wizard/frame.js";
+import type { SelectItem } from "../components.js";
+import { ListStep } from "../config-wizard/list.js";
 import { PromptScreen } from "../config-wizard/prompt.js";
 import { t } from "../../i18n/index.js";
 
@@ -133,11 +130,11 @@ export function SettingsScreen(props: SettingsScreenProps) {
   if (step.kind === "groups") {
     const { row, groups } = step;
     return (
-      <SettingsList
+      <ListStep
         columns={columns}
         rows={rows}
         title={rowTitle(row)}
-        description={rowDescription(row)}
+        subtitle={rowDescription(row)}
         warning={failure}
         items={groups.map((group, index) => ({
           label: group.label ?? "",
@@ -162,11 +159,11 @@ export function SettingsScreen(props: SettingsScreenProps) {
     const { row, group } = step;
     const groupLabel = group?.label;
     return (
-      <SettingsList
+      <ListStep
         columns={columns}
         rows={rows}
         title={groupLabel ? `${rowTitle(row)} · ${groupLabel}` : rowTitle(row)}
-        description={rowDescription(row)}
+        subtitle={rowDescription(row)}
         warning={failure}
         items={[...(group?.items ?? []), { label: t("settings.reset"), value: RESET }]}
         onPick={(value) => {
@@ -220,7 +217,7 @@ export function SettingsScreen(props: SettingsScreenProps) {
   }
 
   return (
-    <SettingsList
+    <ListStep
       columns={columns}
       rows={rows}
       title={t("settings.title")}
@@ -255,62 +252,3 @@ export function SettingsScreen(props: SettingsScreenProps) {
 }
 
 const RESET = "\u0000settings-reset";
-
-function SettingsList(props: {
-  columns: number;
-  rows: number;
-  title: string;
-  description?: string;
-  items: SelectItem<string>[];
-  notice?: string | null;
-  said?: string | null;
-  warning?: string | null;
-  onPick: (value: string) => void;
-  onCancel: () => void;
-}) {
-  const { columns, rows, title, description, items, notice, said, warning, onPick, onCancel } =
-    props;
-  const { setCursorPosition } = useCursor();
-  setCursorPosition(undefined);
-  useInput((char, key) => {
-    if (key.escape || (key.ctrl && char === "c")) onCancel();
-  });
-
-  const headerRows: Row[] = [
-    ...textRows(title, columns, theme.accent, true),
-    ...(description === undefined ? [] : textRows(description, columns, theme.dim)),
-    ...(notice ? textRows(notice, columns, theme.dim) : []),
-    ...(said ? textRows(`✔ ${said}`, columns, theme.ok) : []),
-    ...(warning ? textRows(`✖ ${warning}`, columns, theme.error) : []),
-  ];
-  const maxLines = Math.max(1, usableFrameRows(rows) - (headerRows.length + 3));
-  const contentLines = headerRows.length + 1 + Math.max(Math.min(items.length, maxLines), 1) + 1;
-
-  return (
-    <WizardFrame columns={columns} rows={rows} contentLines={contentLines}>
-      <Header rows={headerRows} />
-      <Box marginTop={1} flexDirection="column" paddingX={1}>
-        {items.length > 0 ? (
-          <SelectList
-            key={title}
-            items={items}
-            onSelect={onPick}
-            columns={Math.max(8, columns - 2)}
-            maxRows={maxLines}
-          />
-        ) : (
-          <Text color={theme.faint} wrap="truncate">
-            {t("wiz.listEmpty")}
-          </Text>
-        )}
-      </Box>
-      <KeyHints
-        hints={[
-          ["↑ ↓", t("ui.select")],
-          ["Enter", t("ui.confirm")],
-          ["Esc", t("ui.back")],
-        ]}
-      />
-    </WizardFrame>
-  );
-}

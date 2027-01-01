@@ -17,12 +17,10 @@ export interface HostLaunchHooks {
 
 interface HostDownloadScreenProps {
   connect: (hooks: HostLaunchHooks) => Promise<string | null>;
-  onResult?: (result: HostDownloadScreenResult) => void;
 }
 
 export function HostDownloadScreen(props: HostDownloadScreenProps) {
   const { exit } = useApp();
-  const finish = props.onResult ?? exit;
 
   const [stage, setStage] = useState<HostLaunchStage | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -52,7 +50,7 @@ export function HostDownloadScreen(props: HostDownloadScreenProps) {
       if (!alive.current || running.current !== controller) return;
       running.current = null;
       if (reason === null) {
-        finish({ kind: "connected" });
+        exit({ kind: "connected" });
         return;
       }
       setFailure(reason);
@@ -62,7 +60,7 @@ export function HostDownloadScreen(props: HostDownloadScreenProps) {
   const giveUp = (reason: string): void => {
     running.current?.abort();
     running.current = null;
-    finish({ kind: "fallback", reason });
+    exit({ kind: "fallback", reason });
   };
 
   useEffect(() => {

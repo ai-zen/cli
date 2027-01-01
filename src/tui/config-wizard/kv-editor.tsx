@@ -2,7 +2,6 @@ import { useState } from "react";
 import { Box, Text, useCursor, useInput } from "ink";
 import { theme } from "../theme.js";
 import { KeyHints } from "../components.js";
-import { usableFrameRows } from "../text.js";
 import { kvEntries, parseKvInput } from "../../config-editor.js";
 import { Header, WizardFrame, Row, textRows } from "./frame.js";
 import { PromptScreen } from "./prompt.js";
@@ -142,7 +141,7 @@ export function KvEditorScreen({
     ...(notice ? textRows(`✔ ${notice}`, columns, theme.ok) : []),
     ...(error ? textRows(`✖ ${error}`, columns, theme.error) : []),
   ];
-  const maxEntries = Math.max(1, usableFrameRows(rows) - (headerRows.length + 4));
+  const maxEntries = Math.max(1, Math.max(1, rows) - (headerRows.length + 4));
   const shown = entries.slice(0, maxEntries);
   const truncated = entries.length > shown.length;
   const listLines = 1 + Math.max(shown.length, 1) + (truncated ? 1 : 0);

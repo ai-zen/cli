@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { Box, Text, useApp, useCursor, useInput } from "ink";
 import { theme } from "../theme.js";
 import { KeyHints } from "../components.js";
-import { usableFrameRows, wrapText } from "../text.js";
+import { wrapText } from "../text.js";
 import { openInSystemEditor, systemEditorCommand } from "../../system-editor.js";
 import { Header, WizardFrame, Row, textRows } from "./frame.js";
 import { ListStep } from "./list.js";
@@ -142,7 +142,7 @@ export function PromptEditorScreen({
     ...(hint ? textRows(`· ${hint}`, columns, theme.dim) : []),
     ...(error ? textRows(`✖ ${error}`, columns, theme.error) : []),
   ];
-  const previewBudget = Math.max(3, usableFrameRows(rows) - headerRows.length - 3);
+  const previewBudget = Math.max(3, Math.max(1, rows) - headerRows.length - 3);
   const preview = current
     ? wrapText(current, Math.max(8, columns - 4)).slice(0, previewBudget)
     : [t("common.empty")];

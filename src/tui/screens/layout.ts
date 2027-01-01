@@ -1,19 +1,13 @@
 import { RLine } from "./lines.js";
-import { usableFrameRows } from "../text.js";
-import { PANEL_CHROME_ROWS } from "../components.js";
-
-// PANEL_CHROME_ROWS 必须与 Panel 的固定行数是一份：对不上算出来的条数会把面板撑出屏
-export function pickerLines(itemCount: number): number {
-  return PANEL_CHROME_ROWS + itemCount;
-}
+import { PANEL_CHROME_ROWS } from "../layout-constants.js";
 
 export function pickerCapacity(terminalRows: number): number {
-  return Math.max(1, usableFrameRows(terminalRows) - pickerLines(0));
+  return Math.max(1, Math.max(1, terminalRows) - PANEL_CHROME_ROWS);
 }
 
 export const TRANSCRIPT_GAP_LINES = 1;
 
-export interface ChatLayoutInput {
+interface ChatLayoutInput {
   transcript: RLine[];
   viewTop?: number | null;
   visibleRows: number;

@@ -10,6 +10,7 @@ import {
   SelectList,
   SelectItem,
   SELECT_TONE_WIDTH,
+  listHints,
 } from "../components.js";
 import { t } from "../../i18n/index.js";
 import type { FormAnswerView, FormSchemaView } from "../../types/index.js";
@@ -47,6 +48,15 @@ function formContentWidth(lines: readonly FormLine[]): number {
   return lines.reduce((max, line) => Math.max(max, displayWidth(lineText(line))), 0);
 }
 
+function overlayWidth(
+  columns: number,
+  contentWidth: number,
+  title: string,
+  hints: readonly (readonly [string, string])[],
+): number {
+  return panelWidth(columns, Math.max(contentWidth, hintRowWidth(hints), displayWidth(title)));
+}
+
 export function PickerOverlay({
   title,
   items,
@@ -65,19 +75,12 @@ export function PickerOverlay({
   useInput((input, key) => {
     if (key.escape || (key.ctrl && input === "c")) onPick(null);
   });
-  const hints: [string, string][] = [
-    ["↑ ↓", t("ui.select")],
-    ["Enter", t("ui.confirm")],
-    ["Esc", t("ui.cancel")],
-  ];
+  const hints = listHints(t("ui.cancel"));
   const titleText = `? ${title}`;
   const found =
     initialValue === undefined ? -1 : items.findIndex((item) => item.value === initialValue);
   const initialIndex = Math.max(0, found);
-  const width = panelWidth(
-    columns,
-    Math.max(pickerContentWidth(items), hintRowWidth(hints), displayWidth(titleText)),
-  );
+  const width = overlayWidth(columns, pickerContentWidth(items), titleText, hints);
   return (
     <Panel tone={theme.accent} title={titleText} width={width} hints={hints}>
       <SelectList
@@ -152,10 +155,7 @@ export function FormOverlay({
 
   const hints = hintsOf(schema, editing, buttons);
   const titleText = `? ${title}`;
-  const width = panelWidth(
-    columns,
-    Math.max(formContentWidth(lines), hintRowWidth(hints), displayWidth(titleText)),
-  );
+  const width = overlayWidth(columns, formContentWidth(lines), titleText, hints);
 
   return (
     <Panel tone={theme.warn} title={titleText} width={width} hints={hints}>
@@ -317,7 +317,7 @@ export function DetailOverlay({
     ["Esc", t("ui.detail.close")],
   ];
   const widest = lines.reduce((max, line) => Math.max(max, displayWidth(line)), 0);
-  const width = panelWidth(columns, Math.max(widest, hintRowWidth(hints), displayWidth(title)));
+  const width = overlayWidth(columns, widest, title, hints);
   return (
     <Panel tone={theme.brand[0]} title={title} width={width} hints={hints}>
       {shown.map((line, index) => (

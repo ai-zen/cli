@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { BELL, BELL_IDLE_MS, ringBell } from "./bell.js";
+import { BELL_IDLE_MS, ringBell } from "./bell.js";
 
 describe("ringBell：终端才响", () => {
   it("是 TTY → 写一个 BEL（\\u0007）并回 true", () => {
@@ -8,8 +8,7 @@ describe("ringBell：终端才响", () => {
 
     expect(ringBell({ isTTY: true, write })).toBe(true);
     expect(write).toHaveBeenCalledTimes(1);
-    expect(write).toHaveBeenCalledWith(BELL);
-    expect(BELL).toBe("\u0007");
+    expect(write).toHaveBeenCalledWith("\u0007");
   });
 
   it("不是 TTY（或没报 isTTY）→ 一个字节都不写", () => {

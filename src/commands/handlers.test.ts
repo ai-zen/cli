@@ -358,7 +358,6 @@ function createHost(
   options: {
     session?: SessionOverrides;
     routes?: Routes;
-    localHost?: boolean;
     hostMode?: "local" | "remote";
     modules?: readonly string[];
     liveSessions?: CommandLiveSession[];
@@ -402,7 +401,6 @@ function createHost(
     setInputText: vi.fn(),
     refreshLocale: vi.fn(),
     refreshTheme: vi.fn(),
-    localHost: options.localHost ?? true,
     hostMode: options.hostMode ?? "local",
     ...(options.modules === undefined ? {} : { modules: options.modules }),
   };

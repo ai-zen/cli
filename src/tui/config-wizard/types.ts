@@ -22,7 +22,7 @@ export type ModelChange = Partial<Omit<ModelDefinition, "id">>;
 export type EndpointChange = Partial<Omit<EndpointDefinition, "id">>;
 export type ImageModelChange = Partial<Omit<ImageModelDefinition, "id">>;
 
-export type EndpointField = "api_key" | "base_url";
+type EndpointField = "api_key" | "base_url";
 
 type AgentTextField = "prompt";
 
@@ -83,7 +83,6 @@ export interface ConfigWizardProps {
   sessionsByAgent?: Record<string, number> | null;
   initialStep?: WizardStep;
   openEditor?: OpenEditor;
-  terminalSize?: { columns: number; rows: number };
   onboarding?: boolean;
   closeOnSave?: boolean;
   onClose: (result: WizardCloseResult) => void;

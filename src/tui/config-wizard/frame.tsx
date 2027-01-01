@@ -1,6 +1,7 @@
 import { ReactNode } from "react";
 import { Box, Text } from "ink";
-import { bottomPadding, displayWidth, wrapText } from "../text.js";
+import { bottomPadding, wrapText } from "../text.js";
+import { KeyHints } from "../components.js";
 
 export interface Row {
   text: string;
@@ -10,11 +11,6 @@ export interface Row {
 
 export function textRows(text: string, columns: number, color: string, bold = false): Row[] {
   return wrapText(text, Math.max(8, columns - 2)).map((line) => ({ text: line, color, bold }));
-}
-
-export function padDisplay(text: string, width: number): string {
-  const w = displayWidth(text);
-  return w >= width ? text : text + " ".repeat(width - w);
 }
 
 export function Header({ rows: headerRows }: { rows: Row[] }) {
@@ -50,5 +46,31 @@ export function WizardFrame({
       ))}
       {children}
     </Box>
+  );
+}
+
+export function ListScreenFrame({
+  columns,
+  rows,
+  contentLines,
+  headerRows,
+  hints,
+  children,
+}: {
+  columns: number;
+  rows: number;
+  contentLines: number;
+  headerRows: Row[];
+  hints: [string, string][];
+  children: ReactNode;
+}) {
+  return (
+    <WizardFrame columns={columns} rows={rows} contentLines={contentLines}>
+      <Header rows={headerRows} />
+      <Box marginTop={1} flexDirection="column" paddingX={1}>
+        {children}
+      </Box>
+      <KeyHints hints={hints} />
+    </WizardFrame>
   );
 }

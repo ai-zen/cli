@@ -26,7 +26,6 @@ function mountScreen(props: Partial<Parameters<typeof ConnectScreen>[0]> = {}) {
     <ConnectScreen
       initial={props.initial ?? null}
       {...(props.reason === undefined ? {} : { reason: props.reason })}
-      onResult={(result) => results.push(result)}
       connect={
         props.connect ??
         (async (plan) => {
@@ -36,6 +35,9 @@ function mountScreen(props: Partial<Parameters<typeof ConnectScreen>[0]> = {}) {
       }
     />,
   );
+  void view.waitUntilExit().then((result) => {
+    results.push(result as ConnectScreenResult);
+  });
   return { view, seen, results, frame: () => view.lastFrame() ?? "", stdin: view.stdin };
 }
 

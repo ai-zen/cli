@@ -46,10 +46,12 @@ function mountScreen(overrides: Partial<HostDiagnoseProps> = {}) {
         calls.push("upgrade");
         return { version: "9.9.9" } satisfies LocalHostUpgrade;
       }}
-      onResult={(result) => results.push(result)}
       {...overrides}
     />,
   );
+  void view.waitUntilExit().then((result) => {
+    results.push(result as HostDiagnoseResult);
+  });
   return {
     view,
     calls,

@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
   detectTerminalTheme,
   installTerminalReplyFilter,
-  parseTerminalBackground,
   queryTerminalBackground,
   TerminalReplyFilter,
   themeOfBackground,
@@ -52,6 +51,12 @@ function fakeStdout(isTTY = true): { stream: NodeJS.WriteStream; written: string
   } as unknown as NodeJS.WriteStream;
   return { stream, written };
 }
+
+const parseTerminalBackground = (text: string): string | undefined => {
+  const filter = new TerminalReplyFilter();
+  filter.feed(text);
+  return filter.takeBackground();
+};
 
 describe("终端底色（OSC 11）", () => {
   it("四位十六进制（16 位色）归一成 8 位", () => {

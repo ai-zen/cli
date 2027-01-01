@@ -14,7 +14,7 @@ export interface ChatTarget {
   resume?: boolean;
 }
 
-export interface TargetPlan {
+interface TargetPlan {
   readonly target: ChatTarget;
   readonly bootError?: string;
 }

@@ -8,42 +8,35 @@ import {
   BottomMenu,
   SelectList,
   Panel,
-  PANEL_CHROME_ROWS,
   panelWidth,
   formatTokens,
   contextPercent,
 } from "./components.js";
-import { truncate } from "../text.js";
+import { displayWidth, isTerminalReply, stripCwdNote, truncate } from "./text.js";
+import { innerWidth, type RLine } from "./screens/lines.js";
 import {
-  displayWidth,
   messageToLines,
   cachedMessageToLines,
   transcriptLines,
   ReasoningClock,
-  innerWidth,
+} from "./screens/messages-view.js";
+import {
   inputLines,
   inputWindow,
   INPUT_MAX_ROWS,
-  usableFrameRows,
+  moveCursorRow,
   wordLeft,
   wordRight,
   deleteWordLeft,
   deleteWordRight,
   deleteToLineEnd,
   deleteToLineStart,
-  computeChatLayout,
-  pickerLines,
-  pickerCapacity,
-  moveCursorRow,
-  clampViewTop,
-  resolveSubmitText,
-  workingSpinnerLabel,
-  stripCwdNote,
-  type RLine,
-} from "./screens/index.js";
+} from "./screens/input.js";
+import { computeChatLayout, pickerCapacity, clampViewTop } from "./screens/layout.js";
+import { resolveSubmitText, workingSpinnerLabel } from "./screens/chat.js";
 import { matchCommandHints } from "../commands/registry.js";
-import { isTerminalReply } from "./text.js";
-import { RENDER_OPTIONS } from "./index.js";
+import { RENDER_OPTIONS } from "./screens/index.js";
+import { PANEL_CHROME_ROWS } from "./layout-constants.js";
 import { AgentNS } from "@ai-zen/agents-core";
 import { setLocale, t, DEFAULT_LOCALE } from "../i18n/index.js";
 import { statusBlocksOf, type StatusBlock } from "../status-blocks.js";
@@ -1639,17 +1632,6 @@ describe("clampViewTop（翻页 / 按行 / 滚轮共用的滚动钳制）", () =
   });
 });
 
-describe("usableFrameRows（用满终端行数：键位提示落在最后一行）", () => {
-  it("整帧高度 = 终端行数", () => {
-    expect(usableFrameRows(24)).toBe(24);
-    expect(usableFrameRows(80)).toBe(80);
-  });
-  it("退化场景下不小于 1", () => {
-    expect(usableFrameRows(1)).toBe(1);
-    expect(usableFrameRows(0)).toBe(1);
-  });
-});
-
 describe("Panel（浮层面板）", () => {
   const hints: [string, string][] = [
     ["↑ ↓", "选择"],
@@ -1694,7 +1676,7 @@ describe("Panel（浮层面板）", () => {
 
 describe("pickerCapacity（选择器条数上限）", () => {
   const fits = (terminalRows: number, pickerItems: number): boolean =>
-    pickerLines(pickerItems) <= usableFrameRows(terminalRows);
+    PANEL_CHROME_ROWS + pickerItems <= Math.max(1, terminalRows);
 
   it("给多少条就刚好装得下，多一条就装不下", () => {
     for (const rows of [16, 24, 40]) {

@@ -175,26 +175,6 @@ export function clipCells(text: string, max: number): string {
   return out;
 }
 
-export function clipCellsStart(text: string, max: number): string {
-  const limit = Math.max(0, max);
-  if (displayWidth(text) <= limit) return text;
-  const chars = graphemes(text);
-  const kept: string[] = [];
-  let width = 0;
-  for (let i = chars.length - 1; i >= 0; i -= 1) {
-    const ch = chars[i]!;
-    const w = clusterWidth(ch);
-    if (width + w > limit) break;
-    kept.push(ch);
-    width += w;
-  }
-  return kept.reverse().join("");
-}
-
-export function usableFrameRows(terminalRows: number): number {
-  return Math.max(1, terminalRows);
-}
-
 export function bottomPadding(terminalRows: number, contentLines: number): number {
-  return Math.max(0, usableFrameRows(terminalRows) - Math.max(0, contentLines));
+  return Math.max(0, Math.max(1, terminalRows) - Math.max(0, contentLines));
 }
