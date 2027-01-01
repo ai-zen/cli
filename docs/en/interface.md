@@ -37,14 +37,14 @@ When the terminal supports the kitty keyboard protocol, `⌘[` / `⌘]` page and
 |---|---|
 | `Ctrl+C` | While generating: interrupt this request. Idle with a draft: clear the input. With an empty input: exit |
 | `Esc` | While generating: interrupt this request; while handing off: abandon the handoff and restore the state before it; otherwise close the `@` candidate menu, clear attached images, clear the input and return to the bottom of the transcript, in that order |
-| `Ctrl+R` | Resume accepting input when the output gate is closed (the hint row shows "Ctrl+R continue accepting") |
+| `Ctrl+R` | Resume accepting input when the output gate is closed (the hint row shows "Ctrl+R resumes taking input") |
 | `Ctrl+D` | With a draft: delete the character after the cursor. With an empty draft: press twice to exit |
 
 ## Behaviour while the Agent is running
 
 While the Agent is running you can still type in the input box, but only two kinds of keys take effect: interruption (`Ctrl+C`) and review (scrolling, paging). What you send is not lost: it enters the queue and is taken once the current answer finishes.
 
-Commands that need an idle session (`/model`, `/think`, `/revert`, `/handoff`) are refused while the session is answering a round and report "unavailable while busy".
+Commands that need an idle session (`/model`, `/think`, `/revert`, `/handoff`) are refused while the session is answering a round and report "Needs an idle session: unavailable while a response is in progress".
 
 ## Notices
 

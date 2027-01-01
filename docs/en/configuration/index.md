@@ -19,7 +19,7 @@ Settings files are JSONC: an unknown key is reported once without being modified
 
 ## The configuration centre
 
-Run `/config` to open the configuration centre, choose a group, make changes, and choose "完成" (done) to return to the session:
+Run `/config` to open the configuration centre, choose a group, make changes, and choose "Done" to return to the session:
 
 | Group | Editable items |
 |---|---|
@@ -39,7 +39,7 @@ The host validates before saving: a name cannot be empty, the model name under a
 
 ## Interface language
 
-`/lang` switches the interface language and writes it to `<data root>/v2/cli/preferences.json`. The host language is a separate setting in the `language` field of `settings.json`, affecting text the host generates (notices, forms, error messages). The client syncs its language to the host on connect, so the two usually match.
+On the first start the interface language is detected in the order `LC_ALL` → `LC_MESSAGES` → `LANG` → system locale, falling back to `en` when none matches, and the detected value is written to `<data root>/v2/cli/preferences.json`. `/lang` switches the interface language: it writes `preferences.json` and also updates the host's `language` field in `settings.json` (that field affects the text the host generates: notices, forms, error messages). When the two sides differ on entering the interface, the client syncs its language to the host, so they usually match.
 
 ## Interface theme
 

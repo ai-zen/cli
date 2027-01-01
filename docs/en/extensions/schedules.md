@@ -20,7 +20,7 @@ A session can only see, change and delete the tasks it created; another session'
 | Item | Description |
 |---|---|
 | Target | The current session (default), or a new session at firing time (in the caller's workspace, with the caller's assistant definition) |
-| Message | The text delivered at firing time, non-empty; delivered as a high-priority message with the source label "定时任务" (scheduled task) |
+| Message | The text delivered at firing time, non-empty; delivered as a high-priority message with the source label "scheduled task" (「定时任务」 in Chinese) |
 | Rule | A one-off time, a fixed interval or a cron expression — one of the three |
 | Missed policy | `once` (default) or `skip`, deciding whether a missed slot fires late |
 | Enabled | When off, the task does not fire; a one-off task disables itself after firing |

@@ -73,7 +73,7 @@ AI-Zen CLI（`@ai-zen/cli`）是 AI-Zen 宿主的终端客户端。一个可执�
 
 ## 语言与主题
 
-- **语言**：`zh` / `en` 两本词典；探测顺序 LC_ALL → LC_MESSAGES → LANG → 系统语言，无命中用 `en`；语言记在 `preferences.json`。界面语言与宿主的 `language` 设置双向对齐：`/lang` 同时写宿主；进界面时若两边不一致，把界面语言写过去。
+- **语言**：界面语言以英文为源（`en` / `zh` 两语，词典四份：主词典 + 向导词典各一份中英）；首次启动按 LC_ALL → LC_MESSAGES → LANG → 系统语言探测，无命中用 `en`，探测结果写进 `preferences.json`。界面语言与宿主的 `language` 设置对齐：`/lang` 同时写宿主；进界面时若两边不一致，把界面语言写过去。
 - **主题**：`dark` / `light` 两套调色板与语法高亮配色；`auto` 按终端背景（OSC 11 查询，80 毫秒超时，`COLORFGBG` 兜底，都没有按暗色）；面板底色从背景亮度推 12 级坡道。主题偏好记在 `preferences.json`。
 
 ## 明确不做

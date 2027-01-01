@@ -16,7 +16,7 @@
 
 ## 二、src 布局
 
-非测试源文件 133 个、约 2.2 万行。按目录：
+非测试源文件 140 个、约 2.3 万行。按目录：
 
 | 目录 / 模块 | 内容 |
 |---|---|
@@ -27,8 +27,8 @@
 | `stdio.ts` | `runStdio`：stdin 合并、连接、`runOnce` 或 `--save` 建会话、取消 race、EPIPE |
 | `session.ts` | `ChatSession`：一段宿主会话的客户端活物（下述） |
 | `server-client/` | `connection.ts`（`openHost`：`baseConnectOptions` 汇总选项透传、`HandlesInput` 命名接口、判死、握手、本地宿主丢失监听；`goneAfterMs` 仅测试 seam）、`mirror.ts`（`SessionMirror` / `SessionListMirror`）、`index.ts`（出口） |
-| `commands/` | `registry.ts`（33 条命令元数据与解析）、`context.ts`（`ChatCommandHost` 由 `CommandSessionHost` / `CommandUiHost` / `CommandFlowHost` / `CommandHostFacts` 分组接口组合；`CommandContext` / `CommandHandler` 与 `rowOf` / `confirmCommand` / `moveAfterGone` 等公共骨架）、`session.ts` / `model.ts` / `host.ts` / `ui.ts`（按域拆开的 33 个命令实现与各域 `xxxCommands` 表）、`handlers.ts`（50 行骨架：汇总 `HANDLERS` 与 `runCommand`，re-export `moveAfterGone` / `ChatCommandHost` / `CommandExitValue` 以及 `CommandSessionHost` / `CommandUiHost` / `CommandFlowHost` / `CommandHostFacts` 兼容既有导入与测试按组注入）、`types.ts`、`index.ts`（对外出口：`runCommand` / `moveAfterGone`） |
-| `tui/` | `index.tsx`（`runTui` 主循环：连接闸 → boot → Chat，挂载 / 卸载 / 信号安全）、`boot.ts`、`connection-gate.ts`、`boot-credential.tsx`（onboarding 闸）、`frame.tsx`（`WizardFrame` / `ListScreenFrame` / `Header` / `textRows`）、`list.tsx`（`ListStep` 与 `SettingChoiceGroup` / `SettingChoiceLists` 类型；`screens/settings.tsx` 与向导共用）、`prompt.tsx`（`PromptScreen` / `promptLayout`）、`line-edit.ts`（单行编辑器 `useLineEdit` / `handleLineEditKey`，`DetailStep` 与 `PromptScreen` 共用）、`layout-constants.ts`（列宽计算函数 `blockTextWidth` / `contentColumns` / `screenWidth` / `innerColumns`、聊天输入块列宽、默认终端 80×24、面板 / 状态栏 / 提示行 / 插件详情嵌边与侧栏宽度）；主题与 ↑ 历史共用事实已移到根级 `theme.ts` / `chat-history.ts`，TUI 从根部导入 |
+| `commands/` | `registry.ts`（33 条命令元数据与解析）、`context.ts`（`ChatCommandHost` 由 `CommandSessionHost` / `CommandUiHost` / `CommandFlowHost` / `CommandHostFacts` 分组接口组合；`CommandContext` / `CommandHandler` 与 `rowOf` / `confirmCommand` / `moveAfterGone` 等公共骨架）、`session.ts` / `model.ts` / `host.ts` / `ui.ts`（按域拆开的 33 个命令实现与各域 `xxxCommands` 表）、`handlers.ts`（骨架：汇总 `HANDLERS` 与 `runCommand`，re-export `moveAfterGone` / `ChatCommandHost` / `CommandExitValue` 以及 `CommandSessionHost` / `CommandUiHost` / `CommandFlowHost` / `CommandHostFacts` 兼容既有导入与测试按组注入）、`types.ts`、`index.ts`（对外出口：`runCommand` / `moveAfterGone`） |
+| `tui/` | `index.tsx`（`runTui` 主循环：连接闸 → boot → Chat，挂载 / 卸载 / 信号安全）、`boot.ts`、`connection-gate.ts`、`boot-credential.tsx`（onboarding 闸）、`frame.tsx`（`WizardFrame` / `ListScreenFrame` / `Header` / `textRows`）、`list.tsx`（`ListStep` 与 `SettingChoiceGroup` / `SettingChoiceLists` 类型；`screens/settings.tsx` 与向导共用）、`prompt.tsx`（`PromptScreen` / `promptLayout`）、`line-edit.ts`（单行编辑器 `useLineEdit` / `handleLineEditKey`，`DetailStep` 与 `PromptScreen` 共用）、`layout-constants.ts`（列宽计算函数 `blockTextWidth` / `contentColumns` / `screenWidth` / `innerColumns`、聊天输入块列宽、默认终端 80×24、面板 / 状态栏 / 提示行 / 插件详情嵌边与侧栏宽度）；主题与 ↑ 历史共用事实已移到根级 `theme.ts` / `chat-history.ts`，TUI 从根部导入。其余终端与输入基建：`components.tsx`（共享基础组件与 `padDisplay`）、`highlight.ts`（lowlight 代码高亮）、`mouse.ts`（滚轮 SGR 解析）、`paste.ts`（跨块括号粘贴组装）、`terminal-background.ts`（OSC 11 背景探测）、`cursor-quiet.ts`（滤 ink 光标序列）、`fatal-notices.ts`（致命通知收场）、`input-editing.ts`（`useInputEditing` 草稿编辑器）、`mention.ts`（@ 补全）、`bell.ts`（闲置响铃）、`key-debug.ts`、`status-segments.ts`、`text.ts` |
 | `tui/screens/` | `chat.tsx`（主屏薄入口：`useChatController` 取 controller → 向导分支 → 渲染 `ChatView`）、`chat/`（`types` / `support` / `use-chat-session` / `use-chat-input` / `use-chat-keymap` / `use-chat-controller` / `chat-view`；`ChatView` 子组件为 `TranscriptArea` / `ComposerArea` / `InputArea` / `MenuArea` / `OverlayArea`）、connect / host-download / host-diagnose / workspace-pick / settings / plugins、overlays + use-overlays、form-fields、messages-view + lines + render、input + input-row + use-input-editing、layout、frame-buffer、notice + notice-bar、welcome、common-keys、use-chat-viewport、use-wizard-host、use-screen-frame（`useScreenFrame` / `useAlive`）、`index.ts`（生产 barrel：仅 `Chat` / `RENDER_OPTIONS` / `MessageViewMode`，测试直接按模块路径导入） |
 | `tui/config-wizard/` | `wizard.tsx`（`STEP_RENDERERS` 表分发）+ `engine.ts` + `fields.ts`（组装层）+ `fields-kit.ts` + `fields-{endpoint,model,mcp,agent}.ts` + 十个 step 渲染器、`detail.tsx` / `prompt-editor.tsx` / `kv-editor.tsx` / `menu.tsx` / `factory.ts` / `mcp-helpers.ts` / `types.ts`、`index.ts`（生产出口：`ConfigWizard` 与向导公共类型；`PromptScreen` / `promptLayout` 从 `tui/prompt.tsx` 导入，`ListStep` 与 `SettingChoice*` 类型从 `tui/list.tsx` 导入；`detail` / `kv-editor` / `menu` / `prompt-editor` 统一用 `ListScreenFrame` 作屏幕壳；`screens/settings.tsx` 不再反向依赖本目录） |
 | `i18n/` | `index.ts`（`t`、词典合并、语言探测）、`preferences.ts`（preferences.json、主题、与宿主同步语言）、`zh.ts` / `en.ts` / `zh-wizard.ts` / `en-wizard.ts` |
@@ -74,7 +74,7 @@
 ## 七、客户端数据与 i18n
 
 - **CLI 自己的文件**（都在 `<数据根>/v2/cli/` 下）：`preferences.json`（语言、主题）、`connection.json`（连接方式与可选令牌）、`last-workspace.json`（按宿主键记 workspace_id）、`last-session.json`（按 workspace_id 记 session_id）。读写走 `local-memory.ts`：坏文件按无记录继续且不覆写原文件。
-- **i18n**：原生语言是英语；dotted 键（`session.notVisible`、`cmd.upgrade.remoteHost`…），`t(key, params)` 做 `{name}` 插值，缺 key 时先回落 `en` 词典（两本都缺才返回 key 本身）。`SUPPORTED_LOCALES` 为 `["en", "zh"]`、`DEFAULT_LOCALE` 为 `en`；词典四份（en / zh 主词典 + en / zh 向导词典）在 `i18n/` 合并，中英词条一一对应且占位符一致。与 SDK 的「英文源串当键 + 中文译文表」是两套机制，不强合：CLI 是自家界面，键名要稳。`dict-guard.test.ts` 守「键在中英词典里」「占位符一致」与「词典没有死键」；`i18n-guard.test.ts` + `i18n-baseline.json` 守生产源码不许新增裸中文（P2 清理硬编码后清零基线）。
+- **i18n**：原生语言是英语；dotted 键（`session.notVisible`、`cmd.upgrade.remoteHost`…），`t(key, params)` 做 `{name}` 插值，缺 key 时先回落 `en` 词典（两本都缺才返回 key 本身）。`SUPPORTED_LOCALES` 为 `["en", "zh"]`、`DEFAULT_LOCALE` 为 `en`；词典四份（en / zh 主词典 + en / zh 向导词典）在 `i18n/` 合并，中英词条一一对应且占位符一致。与 SDK 的「英文源串当键 + 中文译文表」是两套机制，不强合：CLI 是自家界面，键名要稳。`dict-guard.test.ts` 守「键在中英词典里」「占位符一致」与「词典没有死键」，扫描生产源码里的 `t()` 调用时排除四本词典文件本身；`i18n-guard.test.ts` 守生产源码没有裸中文——硬编码中文清零后基线文件已删，白名单只剩 `hook.ts` 写进用户 shell rc 的两个标记（`# === ai hook (开始) ===` / `# === ai hook (结束) ===`，卸载按字面匹配，不可翻译）。
 - **错误文本**：`failure.ts` 只产出结构化事实与掩码后的一句话；具体文案在词典里。
 
 ## 八、构建
@@ -86,7 +86,7 @@
 ## 九、测试
 
 - **vitest 单进程不隔离**：`fileParallelism: false`、`isolate: false`、`pool: "forks"`、60 秒超时。共享模块图意味着用例改过的模块级状态（语言、`AI_ZEN_DIR`、`cliEnv()`、主题）必须自己还原——主题统一在 `beforeEach(resetTheme)` 复位；不用 `vi.mock`。
-- **规模**：79 个测试文件（单元 + `agent-switch` / `app` 等根级用例），e2e 单独一册。用例条数本册未跑不记。
+- **规模**：单元册 79 个测试文件（含 `agent-switch` / `app` 等根级用例），e2e 单独一册（`src/__tests__/e2e.test.ts`），共 80 个。用例条数本册未跑不记。
 - **test-support/**：`temp-dir.ts`（临时数据根 + `applyCliEnv`）、`entities.ts`（直接写 SQLite 的端点 / 模型种子）、`settings.ts`、`clock.ts`、`ansi.ts`、`ink.ts`、`fake-client.ts` / `fake-connection.ts` / `host-error.ts`（假的宿主连接与错误）、`plugins.ts`。
 - **e2e**（`src/__tests__/e2e.test.ts`，单独 `vitest.e2e.config.ts`）：跑真 `dist/index.js`，起真宿主（`@ai-zen/agents-host` 的 `serve`）与 `@ai-zen/fake-llm` 假端点，断言退出码、stdout 的纯净性与 stderr 的中文提示；覆盖 help / version / 符号链接启动 / `-p` / `--save` / 空输入 / `--server-status` / hook 用法 / `--tui` 无 TTY。
 - **scripts/**：`dev.mjs`（编 agents host → 编 CLI → 起 / 复用本机宿主 → 跑 dist 的开发循环，可 `r` 重启宿主）、`check-imports.mjs`、`check-publish.mjs`（必须 pnpm 发布；检查依赖字段里的 `link:` / `file:` / 相对路径不外泄）、`scan-secrets.mjs`（pre-commit 密钥扫描，配置在 `.secret-scan.json`）。
