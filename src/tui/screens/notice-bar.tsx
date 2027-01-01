@@ -1,7 +1,7 @@
 import { Box, Text } from "ink";
 import { theme } from "../theme.js";
 import type { NoticeLine, NoticeTone } from "./notice.js";
-import { SCREEN_INSET, SIDE_BAR_WIDTH, SIDE_PADDING_X } from "../layout-constants.js";
+import { SIDE_BAR_WIDTH, SIDE_PADDING_X, screenWidth } from "../layout-constants.js";
 
 function toneBarColor(tone: NoticeTone): string {
   if (tone === "warn") return theme.warn;
@@ -10,7 +10,7 @@ function toneBarColor(tone: NoticeTone): string {
 }
 
 export function noticeBarWidth(columns: number): number {
-  return Math.max(8, columns - SCREEN_INSET);
+  return screenWidth(columns);
 }
 
 interface NoticeBarProps {

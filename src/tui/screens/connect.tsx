@@ -1,5 +1,6 @@
-import { Box, Text, useApp, useInput, useWindowSize } from "ink";
-import { useEffect, useRef, useState } from "react";
+import { Box, Text, useInput } from "ink";
+import { contentColumns } from "../layout-constants.js";
+import { useState } from "react";
 
 import type { ConnectPlan, StoredConnection } from "../../connect-plan.js";
 import { failureText } from "../../failure.js";
@@ -7,8 +8,9 @@ import { t } from "../../i18n/index.js";
 import { normalizeAddress } from "../../server-address.js";
 import type { HostHandles } from "../../server-client/index.js";
 import { SelectList, Spinner, type SelectItem } from "../components.js";
-import { PromptScreen } from "../config-wizard/index.js";
+import { PromptScreen } from "../prompt.js";
 import { theme } from "../theme.js";
+import { useScreenFrame } from "./use-screen-frame.js";
 
 export type ConnectAttempt =
   | { readonly ok: true; readonly host: HostHandles }
@@ -30,10 +32,7 @@ type Choice = "local" | "remote" | "retry" | "exit";
 type Phase = "choice" | "address" | "token" | "remember" | "pending";
 
 export function ConnectScreen(props: ConnectScreenProps) {
-  const windowSize = useWindowSize();
-  const columns = windowSize.columns ?? 80;
-  const rows = windowSize.rows ?? 24;
-  const { exit } = useApp();
+  const { columns, rows, exit, alive } = useScreenFrame();
 
   const [phase, setPhase] = useState<Phase>("choice");
   const [reason, setReason] = useState<string | undefined>(props.reason);
@@ -41,14 +40,6 @@ export function ConnectScreen(props: ConnectScreenProps) {
   const [addressError, setAddressError] = useState<string | null>(null);
   const [token, setToken] = useState(initialTokenOf(props.initial));
   const [rememberToken, setRememberToken] = useState(initialRememberOf(props.initial));
-
-  const alive = useRef(true);
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-    };
-  }, []);
 
   const submit = async (plan: ConnectPlan, remember: boolean): Promise<void> => {
     setLastTried(plan);
@@ -161,7 +152,7 @@ export function ConnectScreen(props: ConnectScreenProps) {
         <Text> </Text>
         <SelectList
           items={items}
-          columns={Math.max(8, columns - 2)}
+          columns={contentColumns(columns)}
           onSelect={(remember) => {
             if (plan !== null) void submit(plan, remember);
           }}
@@ -201,7 +192,7 @@ export function ConnectScreen(props: ConnectScreenProps) {
       ) : (
         <SelectList
           items={items}
-          columns={Math.max(8, columns - 2)}
+          columns={contentColumns(columns)}
           onSelect={(choice) => {
             if (choice === "local") {
               exit({ kind: "chosen", plan: { mode: "local" } } satisfies ConnectScreenResult);

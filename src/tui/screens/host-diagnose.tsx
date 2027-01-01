@@ -1,5 +1,6 @@
-import { Box, Text, useApp, useInput, useWindowSize } from "ink";
-import { useEffect, useRef, useState } from "react";
+import { Box, Text, useInput } from "ink";
+import { contentColumns } from "../layout-constants.js";
+import { useRef, useState } from "react";
 
 import { failureText } from "../../failure.js";
 import { STAGE_TEXT, type ProgressStage } from "../../host-stage.js";
@@ -8,6 +9,7 @@ import type { LocalHostFacts, LocalHostStop, LocalHostUpgrade } from "../../loca
 import type { HostHandles, HostLaunchStage } from "../../server-client/index.js";
 import { SelectList, Spinner, type SelectItem } from "../components.js";
 import { theme } from "../theme.js";
+import { useScreenFrame } from "./use-screen-frame.js";
 
 export type HostDiagnoseResult =
   | { readonly kind: "connected"; readonly host: HostHandles }
@@ -30,24 +32,13 @@ export interface HostDiagnoseProps {
 type Choice = "retry" | "restart" | "kill" | "upgrade" | "back" | "exit";
 
 export function HostDiagnoseScreen(props: HostDiagnoseProps) {
-  const windowSize = useWindowSize();
-  const columns = windowSize.columns ?? 80;
-  const { exit } = useApp();
-
   const [facts, setFacts] = useState<LocalHostFacts>(() => props.facts());
   const [busy, setBusy] = useState<string | null>(null);
   const [stage, setStage] = useState<HostLaunchStage | null>(null);
   const [note, setNote] = useState<string | null>(null);
 
-  const alive = useRef(true);
   const running = useRef<AbortController | null>(null);
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-      running.current?.abort();
-    };
-  }, []);
+  const { columns, exit, alive } = useScreenFrame(() => running.current?.abort());
 
   const settle = (controller: AbortController, text: string): void => {
     if (!alive.current || running.current !== controller) return;
@@ -125,7 +116,7 @@ export function HostDiagnoseScreen(props: HostDiagnoseProps) {
       {busy === null ? (
         <SelectList
           items={items}
-          columns={Math.max(8, columns - 2)}
+          columns={contentColumns(columns)}
           onSelect={(choice) => {
             if (choice === "back") exit({ kind: "back" } satisfies HostDiagnoseResult);
             else if (choice === "exit") exit({ kind: "exit" } satisfies HostDiagnoseResult);

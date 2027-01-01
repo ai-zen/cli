@@ -1,11 +1,12 @@
 import { Box, useCursor, useInput } from "ink";
+import { contentColumns } from "../layout-constants.js";
 import { theme } from "../theme.js";
 import { SelectList, KeyHints, listHints, SelectItem } from "../components.js";
 import type { AgentList } from "../../agents-store.js";
 import { summarizeEndpoints } from "../../config-editor.js";
 import type { AppConfig, McpEntry } from "../../config.js";
 import { mcpEntriesOf } from "../../mcp-command.js";
-import { Header, WizardFrame, Row, textRows } from "./frame.js";
+import { Header, WizardFrame, Row, textRows } from "../frame.js";
 import { t } from "../../i18n/index.js";
 
 interface MenuStepProps {
@@ -104,7 +105,7 @@ export function MenuStep({
     <WizardFrame columns={columns} rows={rows} contentLines={contentLines}>
       <Header rows={headerRows} />
       <Box marginTop={1} paddingX={1}>
-        <SelectList items={items} onSelect={onPick} columns={Math.max(8, columns - 2)} />
+        <SelectList items={items} onSelect={onPick} columns={contentColumns(columns)} />
       </Box>
       <KeyHints hints={listHints(t("wiz.menu.doneReturn"))} />
     </WizardFrame>

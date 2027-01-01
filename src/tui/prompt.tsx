@@ -1,7 +1,6 @@
-import { useState } from "react";
 import { Box, Text, useCursor, useInput } from "ink";
-import { theme } from "../theme.js";
-import { KeyHints } from "../components.js";
+import { theme } from "./theme.js";
+import { KeyHints } from "./components.js";
 import {
   INPUT_PREFIX_WIDTH,
   bottomPadding,
@@ -9,9 +8,11 @@ import {
   graphemes,
   layoutInput,
   isTerminalReply,
-} from "../text.js";
+} from "./text.js";
+import { handleLineEditKey, useLineEdit } from "./line-edit.js";
+import { innerColumns } from "./layout-constants.js";
 import { Header, WizardFrame, Row, textRows } from "./frame.js";
-import { t } from "../../i18n/index.js";
+import { t } from "../i18n/index.js";
 
 interface PromptLayoutInput {
   terminalRows: number;
@@ -59,13 +60,10 @@ interface PromptScreenProps {
 
 export function PromptScreen(props: PromptScreenProps) {
   const { setCursorPosition } = useCursor();
-  const [value, setValue] = useState(props.initialValue ?? "");
-  const [cursor, setCursor] = useState(graphemes(props.initialValue ?? "").length);
-
-  const chars = graphemes(value);
-  const caret = Math.max(0, Math.min(cursor, chars.length));
-  const display = props.mask ? "•".repeat(chars.length) : value;
-  const layout = layoutInput(display, caret, Math.max(4, props.columns - 4));
+  const edit = useLineEdit(props.initialValue ?? "", props.mask === true);
+  const chars = edit.chars;
+  const caret = edit.caret;
+  const layout = layoutInput(edit.display, caret, innerColumns(props.columns));
 
   const header: Row[] = [
     ...textRows(`? ${props.title}`, props.columns, theme.warn, true),
@@ -84,64 +82,12 @@ export function PromptScreen(props: PromptScreenProps) {
   });
   setCursorPosition(position.cursor);
 
-  const update = (next: string, nextCursor: number) => {
-    setValue(next);
-    setCursor(nextCursor);
-  };
-  const insert = (text: string) => {
-    update(
-      chars.slice(0, caret).join("") + text + chars.slice(caret).join(""),
-      caret + graphemes(text).length,
-    );
-  };
-  const deleteBefore = () => {
-    if (caret === 0) return;
-    update(chars.slice(0, caret - 1).join("") + chars.slice(caret).join(""), caret - 1);
-  };
-  const deleteAfter = () => {
-    if (caret >= chars.length) return;
-    update(chars.slice(0, caret).join("") + chars.slice(caret + 1).join(""), caret);
-  };
-
   useInput((char, key) => {
     if (isTerminalReply(char)) return;
-    if (key.escape || (char === "c" && key.ctrl)) {
-      props.onCancel();
-      return;
-    }
-    if (key.return) {
-      props.onSubmit(value);
-      return;
-    }
-    if (char === "u" && key.ctrl) {
-      update("", 0);
-      return;
-    }
-    if (key.leftArrow) {
-      setCursor(Math.max(0, caret - 1));
-      return;
-    }
-    if (key.rightArrow) {
-      setCursor(Math.min(chars.length, caret + 1));
-      return;
-    }
-    if (key.home) {
-      setCursor(0);
-      return;
-    }
-    if (key.end) {
-      setCursor(chars.length);
-      return;
-    }
-    if (key.backspace) {
-      deleteBefore();
-      return;
-    }
-    if (key.delete) {
-      deleteAfter();
-      return;
-    }
-    if (char && !key.ctrl && !key.meta) insert(char);
+    handleLineEditKey(char, key, edit, {
+      cancel: props.onCancel,
+      submit: () => props.onSubmit(edit.value),
+    });
   });
 
   return (

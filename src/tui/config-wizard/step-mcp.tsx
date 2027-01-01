@@ -6,7 +6,7 @@ import { WizardContext } from "./engine.js";
 import { ListStep } from "./list.js";
 import { DetailStep } from "./detail.js";
 import { KvEditorScreen } from "./kv-editor.js";
-import { PromptScreen } from "./prompt.js";
+import { PromptScreen } from "../prompt.js";
 import { mcpEntryHint, mcpOauthSecretHint, otherScope, scopeLabel } from "./mcp-helpers.js";
 import { t } from "../../i18n/index.js";
 

@@ -1,5 +1,6 @@
-import { Box, Text, useApp, useInput, useWindowSize } from "ink";
-import { useEffect, useRef, useState } from "react";
+import { Box, Text, useInput } from "ink";
+import { contentColumns } from "../layout-constants.js";
+import { useEffect, useState } from "react";
 
 import { failureText } from "../../failure.js";
 import { t } from "../../i18n/index.js";
@@ -11,8 +12,9 @@ import {
   type WorkspaceSnapshot,
 } from "../../workspace.js";
 import { SelectList, Spinner, type SelectItem } from "../components.js";
-import { PromptScreen } from "../config-wizard/index.js";
+import { PromptScreen } from "../prompt.js";
 import { theme } from "../theme.js";
+import { useScreenFrame } from "./use-screen-frame.js";
 
 export type WorkspacePickResult =
   { kind: "chosen"; workspace: WorkspaceSnapshot } | { kind: "exit" };
@@ -26,23 +28,12 @@ interface WorkspacePickScreenProps {
 type Phase = "loading" | "list" | "path" | "failed";
 
 export function WorkspacePickScreen(props: WorkspacePickScreenProps) {
-  const windowSize = useWindowSize();
-  const columns = windowSize.columns ?? 80;
-  const rows = windowSize.rows ?? 24;
-  const { exit } = useApp();
+  const { columns, rows, exit, alive } = useScreenFrame();
 
   const [phase, setPhase] = useState<Phase>("loading");
   const [workspaces, setWorkspaces] = useState<WorkspaceSnapshot[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [pathError, setPathError] = useState<string | null>(null);
-
-  const alive = useRef(true);
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-    };
-  }, []);
 
   useEffect(() => {
     void (async () => {
@@ -140,7 +131,7 @@ export function WorkspacePickScreen(props: WorkspacePickScreenProps) {
       <Text> </Text>
       <SelectList
         items={items}
-        columns={Math.max(8, columns - 2)}
+        columns={contentColumns(columns)}
         onSelect={(value) => {
           if (value === NEW_WORKSPACE) {
             setPathError(null);

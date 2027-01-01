@@ -3,8 +3,8 @@ import { Box, Text, useCursor, useInput } from "ink";
 import { theme } from "../theme.js";
 import { KeyHints } from "../components.js";
 import { kvEntries, parseKvInput } from "../../config-editor.js";
-import { Header, WizardFrame, Row, textRows } from "./frame.js";
-import { PromptScreen } from "./prompt.js";
+import { Header, WizardFrame, Row, textRows } from "../frame.js";
+import { PromptScreen } from "../prompt.js";
 import { t } from "../../i18n/index.js";
 
 interface KvEditorScreenProps {

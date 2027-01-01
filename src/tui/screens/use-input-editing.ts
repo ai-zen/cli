@@ -9,6 +9,7 @@ import {
   wordRight,
 } from "./input.js";
 import {
+  clampCursor,
   deleteToPrevWhitespace,
   killedText,
   killAt,
@@ -76,27 +77,27 @@ export function useInputEditing({
     setCursor(graphemes(clean).length);
   };
 
-  const clampCursor = () => {
+  const clamp = () => {
     const chars = graphemes(input);
-    return { chars, cp: Math.max(0, Math.min(cursor, chars.length)) };
+    return { chars, cp: clampCursor(chars, cursor) };
   };
 
   const insertAtCursor = (text: string) => {
-    const { chars, cp } = clampCursor();
+    const { chars, cp } = clamp();
     const clean = newLine(text);
     setInput(chars.slice(0, cp).join("") + clean + chars.slice(cp).join(""));
     setCursor(cp + graphemes(clean).length);
   };
 
   const deleteBeforeCursor = () => {
-    const { chars, cp } = clampCursor();
+    const { chars, cp } = clamp();
     if (cp === 0) return;
     setInput(chars.slice(0, cp - 1).join("") + chars.slice(cp).join(""));
     setCursor(cp - 1);
   };
 
   const deleteAfterCursor = () => {
-    const { chars, cp } = clampCursor();
+    const { chars, cp } = clamp();
     if (cp >= chars.length) return;
     setInput(chars.slice(0, cp).join("") + chars.slice(cp + 1).join(""));
   };
@@ -109,7 +110,7 @@ export function useInputEditing({
   };
 
   const replaceRange = (start: number, end: number, text: string) => {
-    const { chars } = clampCursor();
+    const { chars } = clamp();
     const from = Math.max(0, Math.min(start, chars.length));
     const to = Math.max(from, Math.min(end, chars.length));
     const clean = newLine(text);
@@ -164,14 +165,14 @@ export function useInputEditing({
   };
 
   const moveCursorToLineStart = () => {
-    const { chars, cp } = clampCursor();
+    const { chars, cp } = clamp();
     let i = cp;
     while (i > 0 && chars[i - 1] !== "\n") i -= 1;
     setCursor(i);
   };
 
   const moveCursorToLineEnd = () => {
-    const { chars, cp } = clampCursor();
+    const { chars, cp } = clamp();
     let i = cp;
     while (i < chars.length && chars[i] !== "\n") i += 1;
     setCursor(i);

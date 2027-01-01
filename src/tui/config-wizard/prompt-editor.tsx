@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { INNER_INSET, MIN_CONTENT_COLUMNS } from "../layout-constants.js";
 import { readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,7 +8,7 @@ import { theme } from "../theme.js";
 import { KeyHints } from "../components.js";
 import { wrapText } from "../text.js";
 import { openInSystemEditor, systemEditorCommand } from "../../system-editor.js";
-import { Header, WizardFrame, Row, textRows } from "./frame.js";
+import { Header, WizardFrame, Row, textRows } from "../frame.js";
 import { ListStep } from "./list.js";
 import { t } from "../../i18n/index.js";
 import { failureText } from "../../failure.js";
@@ -144,7 +145,10 @@ export function PromptEditorScreen({
   ];
   const previewBudget = Math.max(3, Math.max(1, rows) - headerRows.length - 3);
   const preview = current
-    ? wrapText(current, Math.max(8, columns - 4)).slice(0, previewBudget)
+    ? wrapText(current, Math.max(MIN_CONTENT_COLUMNS, columns - INNER_INSET)).slice(
+        0,
+        previewBudget,
+      )
     : [t("common.empty")];
   const contentLines = headerRows.length + 1 + preview.length + 1;
 

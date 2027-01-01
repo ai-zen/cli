@@ -1,7 +1,8 @@
 import { Text, useCursor, useInput } from "ink";
+import { contentColumns } from "../layout-constants.js";
 import { theme } from "../theme.js";
 import { SelectList, listHints, SelectItem } from "../components.js";
-import { ListScreenFrame, Row, textRows } from "./frame.js";
+import { ListScreenFrame, Row, textRows } from "../frame.js";
 import { t } from "../../i18n/index.js";
 
 interface ListStepProps<T> {
@@ -59,7 +60,7 @@ export function ListStep<T>({
           key={title}
           items={items}
           onSelect={onPick}
-          columns={Math.max(8, columns - 2)}
+          columns={contentColumns(columns)}
           maxRows={maxItems}
         />
       ) : (

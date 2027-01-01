@@ -1,12 +1,18 @@
 import { graphemes, layoutInput } from "../text.js";
+import { clampCursor } from "../input-editing.js";
+import { CHAT_INPUT_BAR_WIDTH, SCREEN_INSET, blockTextWidth } from "../layout-constants.js";
 import { t } from "../../i18n/index.js";
 
-const CHAT_INPUT_PREFIX_WIDTH = 5;
-
-const CHAT_INPUT_SUFFIX_WIDTH = 4;
-
 export function chatInputWidth(columns: number): number {
-  return Math.max(4, columns - CHAT_INPUT_PREFIX_WIDTH - CHAT_INPUT_SUFFIX_WIDTH);
+  return blockTextWidth(columns);
+}
+
+export function chatInputRowWidth(columns: number): number {
+  return columns - SCREEN_INSET;
+}
+
+export function chatInputInnerWidth(columns: number): number {
+  return columns - SCREEN_INSET - CHAT_INPUT_BAR_WIDTH;
 }
 
 export function inputLines(text: string, columns: number): string[] {
@@ -61,10 +67,6 @@ export function wordRight(text: string, cursor: number): number {
   while (i < chars.length && !isWordChar(chars[i])) i += 1;
   while (i < chars.length && isWordChar(chars[i])) i += 1;
   return i;
-}
-
-function clampCursor(chars: string[], cursor: number): number {
-  return Math.max(0, Math.min(cursor, chars.length));
 }
 
 export function deleteWordLeft(text: string, cursor: number): { text: string; cursor: number } {

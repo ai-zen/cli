@@ -1,10 +1,11 @@
 import { useState } from "react";
+import { CONTENT_INSET, MIN_CONTENT_COLUMNS, PLUGIN_DETAIL_INSET } from "../layout-constants.js";
 import { Text, useCursor, useInput } from "ink";
 import type { PluginRow } from "../../plugins.js";
 import { listHints, padDisplay } from "../components.js";
 import { theme } from "../theme.js";
 import { clipWidth, displayWidth } from "../text.js";
-import { ListScreenFrame, Row, textRows } from "../config-wizard/frame.js";
+import { ListScreenFrame, Row, textRows } from "../frame.js";
 import { t } from "../../i18n/index.js";
 
 interface PluginsScreenProps {
@@ -57,7 +58,7 @@ function layoutOf(plugins: readonly PluginRow[], columns: number): TableLayout {
   const stateWidth = widest([t("plugins.col.state"), ...plugins.map(stateText)]);
   const idHeader = displayWidth(t("plugins.col.plugin"));
   const fixed = ROW_MARKER + 3 * ROW_GAP + originWidth + switchWidth + stateWidth;
-  const room = Math.max(idHeader, columns - 2 - fixed);
+  const room = Math.max(idHeader, columns - CONTENT_INSET - fixed);
   const idWidth = Math.min(Math.max(idHeader, ...plugins.map((row) => displayWidth(row.id))), room);
   return { idWidth, originWidth, switchWidth, stateWidth };
 }
@@ -100,12 +101,20 @@ function pluginLines(
   ];
   const pending = pendingOf(row);
   if (pending !== null) {
-    for (const line of textRows(pending, Math.max(8, columns - 8), theme.dim)) {
+    for (const line of textRows(
+      pending,
+      Math.max(MIN_CONTENT_COLUMNS, columns - PLUGIN_DETAIL_INSET),
+      theme.dim,
+    )) {
       lines.push({ text: `    ${line.text}`, color: theme.dim, bold: false });
     }
   }
   if (row.reason !== undefined) {
-    for (const line of textRows(row.reason, Math.max(8, columns - 8), theme.error)) {
+    for (const line of textRows(
+      row.reason,
+      Math.max(MIN_CONTENT_COLUMNS, columns - PLUGIN_DETAIL_INSET),
+      theme.error,
+    )) {
       lines.push({ text: `    ${line.text}`, color: theme.error, bold: false });
     }
   }

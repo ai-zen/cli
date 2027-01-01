@@ -1,7 +1,8 @@
 import { ReactNode } from "react";
 import { Box, Text } from "ink";
-import { bottomPadding, wrapText } from "../text.js";
-import { KeyHints } from "../components.js";
+import { bottomPadding, wrapText } from "./text.js";
+import { KeyHints } from "./components.js";
+import { contentColumns } from "./layout-constants.js";
 
 export interface Row {
   text: string;
@@ -10,7 +11,7 @@ export interface Row {
 }
 
 export function textRows(text: string, columns: number, color: string, bold = false): Row[] {
-  return wrapText(text, Math.max(8, columns - 2)).map((line) => ({ text: line, color, bold }));
+  return wrapText(text, contentColumns(columns)).map((line) => ({ text: line, color, bold }));
 }
 
 export function Header({ rows: headerRows }: { rows: Row[] }) {

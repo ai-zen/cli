@@ -1,7 +1,7 @@
 import { ReactNode } from "react";
 import { apiKeyGuide, uniqueEndpointId } from "../../config-editor.js";
 import { WizardContext } from "./engine.js";
-import { PromptScreen } from "./prompt.js";
+import { PromptScreen } from "../prompt.js";
 import type { WizardStep } from "./types.js";
 import { t } from "../../i18n/index.js";
 

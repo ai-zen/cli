@@ -5,7 +5,7 @@ export interface EditState {
   cursor: number;
 }
 
-function clampCursor(chars: string[], cursor: number): number {
+export function clampCursor(chars: readonly string[], cursor: number): number {
   return Math.max(0, Math.min(cursor, chars.length));
 }
 

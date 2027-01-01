@@ -7,6 +7,7 @@ import { t } from "../../i18n/index.js";
 import type { HostLaunchStage } from "../../server-client/index.js";
 import { Spinner } from "../components.js";
 import { theme } from "../theme.js";
+import { useAlive } from "./use-screen-frame.js";
 
 export type HostDownloadScreenResult = { kind: "connected" } | { kind: "fallback"; reason: string };
 
@@ -20,13 +21,12 @@ interface HostDownloadScreenProps {
 }
 
 export function HostDownloadScreen(props: HostDownloadScreenProps) {
-  const { exit } = useApp();
-
   const [stage, setStage] = useState<HostLaunchStage | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
 
+  const { exit } = useApp();
   const running = useRef<AbortController | null>(null);
-  const alive = useRef(true);
+  const alive = useAlive(() => running.current?.abort());
 
   // 取消/重试各带自己的 controller：上一趟还活着就丢掉它回调来的阶段与结局，不然屏上会出现上一趟的字
   const start = (): void => {
@@ -64,12 +64,7 @@ export function HostDownloadScreen(props: HostDownloadScreenProps) {
   };
 
   useEffect(() => {
-    alive.current = true;
     start();
-    return () => {
-      alive.current = false;
-      running.current?.abort();
-    };
   }, []);
 
   useInput((input, key) => {

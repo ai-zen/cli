@@ -1,4 +1,5 @@
 import { displayWidth, clusterWidth, graphemes } from "../text.js";
+import { innerColumns } from "../layout-constants.js";
 import { theme, syntaxStyle } from "../theme.js";
 import { highlightCode, highlightJson, splitFences, type HlToken } from "../highlight.js";
 
@@ -32,7 +33,7 @@ export interface RLine {
 }
 
 export function innerWidth(columns: number): number {
-  return Math.max(4, columns - 4);
+  return innerColumns(columns);
 }
 
 function scopeSpan(text: string, scope: string): Span {

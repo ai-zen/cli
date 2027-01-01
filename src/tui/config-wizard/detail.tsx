@@ -3,7 +3,8 @@ import { Box, Text, useCursor, useInput } from "ink";
 import { theme } from "../theme.js";
 import { KeyHints, padDisplay } from "../components.js";
 import { bottomPadding, displayWidth, graphemes, isTerminalReply } from "../text.js";
-import { Header, WizardFrame, Row, textRows } from "./frame.js";
+import { handleLineEditKey, useLineEdit } from "../line-edit.js";
+import { Header, WizardFrame, Row, textRows } from "../frame.js";
 import { ListStep } from "./list.js";
 import { t } from "../../i18n/index.js";
 
@@ -41,6 +42,37 @@ interface DetailStepProps {
   onBack: () => void;
 }
 
+const FIELD_ACTION_KEY: Record<DetailFieldKind, string> = {
+  text: "ui.edit",
+  secret: "ui.edit",
+  number: "ui.edit",
+  enum: "ui.select",
+  bool: "ui.toggle",
+  open: "ui.open",
+};
+
+function hintsFor(
+  editing: boolean,
+  masked: boolean,
+  onActionRow: boolean,
+  field: DetailField | undefined,
+): [string, string][] {
+  if (editing) {
+    const hints: [string, string][] = [["Enter", t("ui.save")]];
+    if (masked) hints.push(["Tab", t("ui.plainOrMasked")]);
+    hints.push(["Esc", t("ui.cancel")]);
+    return hints;
+  }
+  const action = onActionRow
+    ? t("ui.run")
+    : field?.readOnly
+      ? null
+      : t(FIELD_ACTION_KEY[field?.kind ?? "text"]);
+  const move: [string, string] = ["↑ ↓", t("ui.move")];
+  const back: [string, string] = ["Esc", t("ui.back")];
+  return action === null ? [move, back] : [["Enter", action], move, back];
+}
+
 export function DetailStep({
   columns,
   rows,
@@ -55,8 +87,6 @@ export function DetailStep({
   const rowCount = Math.max(1, fields.length + (actions?.length ?? 0));
   const [index, setIndex] = useState(0);
   const [editing, setEditing] = useState(false);
-  const [value, setValue] = useState("");
-  const [cursor, setCursor] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [choosing, setChoosing] = useState(false);
   const [confirming, setConfirming] = useState<number | null>(null);
@@ -71,35 +101,16 @@ export function DetailStep({
   const field = index < fields.length ? fields[index] : undefined;
   const currentAction = actions?.[index - fields.length];
   const onActionRow = Boolean(currentAction);
-
-  const chars = graphemes(value);
-  const caret = Math.max(0, Math.min(cursor, chars.length));
   const masked = field?.kind === "secret";
+  const edit = useLineEdit("", masked);
+  const caret = edit.caret;
 
   const beginEdit = () => {
     if (!field || field.readOnly) return;
     const current = field.initial ?? field.value;
-    setValue(current);
-    setCursor(graphemes(current).length);
+    edit.start(current);
     setError(null);
     setEditing(true);
-  };
-  const update = (next: string, nextCursor: number) => {
-    setValue(next);
-    setCursor(nextCursor);
-  };
-  const insert = (text: string) =>
-    update(
-      chars.slice(0, caret).join("") + text + chars.slice(caret).join(""),
-      caret + graphemes(text).length,
-    );
-  const deleteBefore = () => {
-    if (caret === 0) return;
-    update(chars.slice(0, caret - 1).join("") + chars.slice(caret).join(""), caret - 1);
-  };
-  const deleteAfter = () => {
-    if (caret >= chars.length) return;
-    update(chars.slice(0, caret).join("") + chars.slice(caret + 1).join(""), caret);
   };
 
   const apply = async (run: () => string | null | Promise<string | null>) => {
@@ -122,7 +133,7 @@ export function DetailStep({
 
   const submit = async () => {
     if (!field?.commit) return;
-    const raw = value.trim();
+    const raw = edit.value.trim();
     const current = (field.initial ?? field.value).trim();
     if (raw === current) {
       setEditing(false);
@@ -140,44 +151,13 @@ export function DetailStep({
     (char, key) => {
       if (isTerminalReply(char)) return;
       if (editing) {
-        if (key.escape || (char === "c" && key.ctrl)) {
-          setEditing(false);
-          setError(null);
-          return;
-        }
-        if (key.return) {
-          void submit();
-          return;
-        }
-        if (char === "u" && key.ctrl) {
-          update("", 0);
-          return;
-        }
-        if (key.leftArrow) {
-          setCursor(Math.max(0, caret - 1));
-          return;
-        }
-        if (key.rightArrow) {
-          setCursor(Math.min(chars.length, caret + 1));
-          return;
-        }
-        if (key.home) {
-          setCursor(0);
-          return;
-        }
-        if (key.end) {
-          setCursor(chars.length);
-          return;
-        }
-        if (key.backspace) {
-          deleteBefore();
-          return;
-        }
-        if (key.delete) {
-          deleteAfter();
-          return;
-        }
-        if (char && !key.ctrl && !key.meta) insert(char);
+        handleLineEditKey(char, key, edit, {
+          cancel: () => {
+            setEditing(false);
+            setError(null);
+          },
+          submit: () => void submit(),
+        });
         return;
       }
       if (key.escape || (char === "c" && key.ctrl)) {
@@ -293,8 +273,7 @@ export function DetailStep({
   const contentLines = headerRows.length + 1 + fields.length + (actions?.length ?? 0) + 1;
 
   if (editing && field) {
-    const shown = masked ? "•".repeat(chars.length) : value;
-    const shownChars = graphemes(shown);
+    const shownChars = graphemes(edit.display);
     setCursorPosition({
       x: valueX + displayWidth(shownChars.slice(0, caret).join("")),
       y: bottomPadding(rows, contentLines) + headerRows.length + 1 + index,
@@ -303,51 +282,7 @@ export function DetailStep({
     setCursorPosition(undefined);
   }
 
-  const hints: [string, string][] = editing
-    ? masked
-      ? [
-          ["Enter", t("ui.save")],
-          ["Tab", t("ui.plainOrMasked")],
-          ["Esc", t("ui.cancel")],
-        ]
-      : [
-          ["Enter", t("ui.save")],
-          ["Esc", t("ui.cancel")],
-        ]
-    : onActionRow
-      ? [
-          ["Enter", t("ui.run")],
-          ["↑ ↓", t("ui.move")],
-          ["Esc", t("ui.back")],
-        ]
-      : field?.readOnly
-        ? [
-            ["↑ ↓", t("ui.move")],
-            ["Esc", t("ui.back")],
-          ]
-        : field?.kind === "bool"
-          ? [
-              ["Enter", t("ui.toggle")],
-              ["↑ ↓", t("ui.move")],
-              ["Esc", t("ui.back")],
-            ]
-          : field?.kind === "enum"
-            ? [
-                ["Enter", t("ui.select")],
-                ["↑ ↓", t("ui.move")],
-                ["Esc", t("ui.back")],
-              ]
-            : field?.kind === "open"
-              ? [
-                  ["Enter", t("ui.open")],
-                  ["↑ ↓", t("ui.move")],
-                  ["Esc", t("ui.back")],
-                ]
-              : [
-                  ["Enter", t("ui.edit")],
-                  ["↑ ↓", t("ui.move")],
-                  ["Esc", t("ui.back")],
-                ];
+  const hints = hintsFor(editing, masked === true, onActionRow, field);
 
   return (
     <WizardFrame columns={columns} rows={rows} contentLines={contentLines}>
@@ -356,13 +291,11 @@ export function DetailStep({
         {fields.map((f, i) => {
           const selected = i === index;
           const active = editing && selected;
-          const rowMasked = f.kind === "secret";
           let before = f.value;
           let at = "";
           let after = "";
           if (active) {
-            const shown = rowMasked ? "•".repeat(chars.length) : value;
-            const shownChars = graphemes(shown);
+            const shownChars = graphemes(edit.display);
             before = shownChars.slice(0, caret).join("");
             at = shownChars[caret] ?? " ";
             after = shownChars.slice(caret + 1).join("");

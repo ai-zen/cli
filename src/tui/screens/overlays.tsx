@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { MIN_CONTENT_COLUMNS, PANEL_CHROME_COLUMNS } from "../layout-constants.js";
 import { Text, useInput } from "ink";
 import { theme } from "../theme.js";
 import { displayWidth, wrapText } from "../text.js";
@@ -278,7 +279,9 @@ function translateKey(
 
 // 折行宽度 = 终端宽 − 面板左右栏与内边距（2 + 2×2），面板可占满终端
 export function detailWindow(lines: readonly string[], columns: number): string[] {
-  return lines.flatMap((line) => wrapText(line, Math.max(8, columns - 6)));
+  return lines.flatMap((line) =>
+    wrapText(line, Math.max(MIN_CONTENT_COLUMNS, columns - PANEL_CHROME_COLUMNS)),
+  );
 }
 
 export function DetailOverlay({

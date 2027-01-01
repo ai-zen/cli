@@ -11,7 +11,15 @@ import type { SelectItem } from "../commands/types.js";
 import type { AsyncTaskItem, InboxItem } from "../session.js";
 
 import type { StatusBlock } from "../status-blocks.js";
-import { SCREEN_INSET, SIDE_BAR_WIDTH, SIDE_PADDING_X } from "./layout-constants.js";
+import {
+  MIN_CONTENT_COLUMNS,
+  PANEL_BAR_WIDTH,
+  PANEL_PADDING_X,
+  SIDE_BAR_WIDTH,
+  SIDE_PADDING_X,
+  STATUS_BAR_INSET,
+  screenWidth,
+} from "./layout-constants.js";
 
 export type { StatusBlock };
 
@@ -288,7 +296,7 @@ function statusBarBlocks(props: StatusBarProps): StatusSegment[][] {
 }
 
 export function statusBarRows(props: StatusBarProps, columns = 80): StatusSegment[][] {
-  const width = Math.max(8, columns - 3);
+  const width = Math.max(MIN_CONTENT_COLUMNS, columns - STATUS_BAR_INSET);
   return packSegments(statusBarBlocks(props), width, [{ text: INNER_SEPARATOR, color: theme.dim }]);
 }
 
@@ -449,7 +457,7 @@ function inboxBarColor(priority: InboxItem["priority"]): string {
 }
 
 export function inboxAreaWidth(columns: number): number {
-  return Math.max(8, columns - SCREEN_INSET);
+  return screenWidth(columns);
 }
 
 export function InboxArea({
@@ -529,8 +537,6 @@ export function AsyncTasksLine({
   );
 }
 
-const PANEL_BAR_WIDTH = 2;
-const PANEL_PADDING_X = 2;
 const PANEL_MIN_WIDTH = 28;
 
 export function panelWidth(columns: number, contentWidth: number): number {

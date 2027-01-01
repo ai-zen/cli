@@ -3,7 +3,7 @@ import type { SettingCellWithLayer } from "../../settings.js";
 
 import type { SelectItem } from "../components.js";
 import { ListStep } from "../config-wizard/list.js";
-import { PromptScreen } from "../config-wizard/prompt.js";
+import { PromptScreen } from "../prompt.js";
 import { t } from "../../i18n/index.js";
 
 declare type SettingChoices = NonNullable<SettingCellWithLayer["choices"]>;

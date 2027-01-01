@@ -4,13 +4,8 @@ import { Message } from "@ai-zen/agents-core";
 import { render, waitUntilRenderFlush } from "../test-support/ink.js";
 import type { AgentDefinition, AppConfig, McpEntry } from "../config.js";
 import type { HostHandles } from "../server-client/index.js";
-import {
-  ConfigWizard,
-  PromptScreen,
-  promptLayout,
-  type WizardHost,
-  type WizardStep,
-} from "./config-wizard/index.js";
+import { ConfigWizard, type WizardHost, type WizardStep } from "./config-wizard/index.js";
+import { PromptScreen, promptLayout } from "./prompt.js";
 import { DEFAULT_LOCALE, setLocale, t } from "../i18n/index.js";
 import { settingRows } from "../test-support/settings.js";
 import { pluginRows, pluginsListing } from "../test-support/plugins.js";

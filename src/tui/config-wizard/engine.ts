@@ -181,6 +181,30 @@ export function useWizardEngine(props: ConfigWizardProps): WizardEngine {
     }
   };
 
+  const mutate = async <T>(
+    write: () => Promise<T>,
+    apply: (result: T) => void,
+  ): Promise<string | null> => {
+    const outcome = await attempt(write);
+    if (!outcome.ok) return outcome.message;
+    apply(outcome.result);
+    return null;
+  };
+
+  const writeAndRecord = async <T>(
+    write: () => Promise<T>,
+    apply: (result: T) => void,
+    message: string,
+    after?: () => Promise<void>,
+  ): Promise<string | null> => {
+    const outcome = await attempt(write);
+    if (!outcome.ok) return outcome.message;
+    apply(outcome.result);
+    record(message);
+    if (after !== undefined) await after();
+    return null;
+  };
+
   const refreshConfig = async () => {
     const outcome = await attempt(() => readSettingsConfig(client));
     if (!outcome.ok) return;
@@ -201,33 +225,26 @@ export function useWizardEngine(props: ConfigWizardProps): WizardEngine {
     });
   };
 
-  const addEndpoint: WizardWriters["addEndpoint"] = async (endpoint, message) => {
-    const outcome = await attempt(() =>
-      client.models.endpoints.create.mutate({ endpoint: { ...endpoint } }),
+  const addEndpoint: WizardWriters["addEndpoint"] = (endpoint, message) =>
+    writeAndRecord(
+      () => client.models.endpoints.create.mutate({ endpoint: { ...endpoint } }),
+      (result) => mergeRow("endpoints", result.endpoint),
+      message,
     );
-    if (!outcome.ok) return outcome.message;
-    mergeRow("endpoints", outcome.result.endpoint);
-    record(message);
-    return null;
-  };
 
-  const updateEndpoint: FieldWriters["updateEndpoint"] = async (id, change, message) => {
-    const outcome = await attempt(() =>
-      client.models.endpoints.update.mutate({ endpoint_id: id, change: { ...change } }),
+  const updateEndpoint: FieldWriters["updateEndpoint"] = (id, change, message) =>
+    writeAndRecord(
+      () => client.models.endpoints.update.mutate({ endpoint_id: id, change: { ...change } }),
+      (result) => mergeRow("endpoints", result.endpoint),
+      message,
     );
-    if (!outcome.ok) return outcome.message;
-    mergeRow("endpoints", outcome.result.endpoint);
-    record(message);
-    return null;
-  };
 
-  const deleteEndpoint: WizardWriters["deleteEndpoint"] = async (endpoint_id, message) => {
-    const outcome = await attempt(() => client.models.endpoints.delete.mutate({ endpoint_id }));
-    if (!outcome.ok) return outcome.message;
-    removeRow("endpoints", endpoint_id);
-    record(message);
-    return null;
-  };
+  const deleteEndpoint: WizardWriters["deleteEndpoint"] = (endpoint_id, message) =>
+    writeAndRecord(
+      () => client.models.endpoints.delete.mutate({ endpoint_id }),
+      () => removeRow("endpoints", endpoint_id),
+      message,
+    );
 
   const readSettings = async (): Promise<readonly SettingCellWithLayer[]> => {
     const [rows, agents, models, image_models, endpoints] = await Promise.all([
@@ -253,18 +270,18 @@ export function useWizardEngine(props: ConfigWizardProps): WizardEngine {
     return rows.result.settings;
   };
 
-  const setSetting: WizardWriters["setSetting"] = async (key, value) => {
-    const value2 = value as object | null;
-    const outcome = await attempt(() => client.settings.set.mutate({ key, value: value2 }));
-    if (!outcome.ok) return outcome.message;
-    const written = outcome.result.setting;
-    setSettings((prev) =>
-      prev === null ? [written] : prev.map((row) => (row.key === written.key ? written : row)),
+  const setSetting: WizardWriters["setSetting"] = (key, value) =>
+    mutate(
+      () => client.settings.set.mutate({ key, value: value as object | null }),
+      (result) => {
+        const written = result.setting;
+        setSettings((prev) =>
+          prev === null ? [written] : prev.map((row) => (row.key === written.key ? written : row)),
+        );
+        setConfig((prev) => ({ ...prev, ...preferencesOf([written]) }));
+        acc.current.dirty = true;
+      },
     );
-    setConfig((prev) => ({ ...prev, ...preferencesOf([written]) }));
-    acc.current.dirty = true;
-    return null;
-  };
 
   const readPlugins: WizardWriters["readPlugins"] = async () => {
     const outcome = await attempt(() => client.userPlugins.list.query());
@@ -277,148 +294,112 @@ export function useWizardEngine(props: ConfigWizardProps): WizardEngine {
     setPlugins(outcome.result);
   };
 
-  const setPluginEnabled: WizardWriters["setPluginEnabled"] = async (id, enabled) => {
-    const outcome = await attempt(() =>
-      client.userPlugins.setEnabled.mutate({ plugin_id: id, enabled }),
+  const setPluginEnabled: WizardWriters["setPluginEnabled"] = (id, enabled) =>
+    mutate(
+      () => client.userPlugins.setEnabled.mutate({ plugin_id: id, enabled }),
+      (result) => {
+        setPlugins((prev) =>
+          prev === null ? prev : { ...prev, plugins: upsert(prev.plugins, result.plugin) },
+        );
+      },
     );
-    if (!outcome.ok) return outcome.message;
-    setPlugins((prev) =>
-      prev === null ? prev : { ...prev, plugins: upsert(prev.plugins, outcome.result.plugin) },
-    );
-    return null;
-  };
 
-  const createModel: WizardWriters["createModel"] = async (model, message) => {
-    const outcome = await attempt(() =>
-      client.models.text_models.create.mutate({ textModel: { ...model } }),
+  const createModel: WizardWriters["createModel"] = (model, message) =>
+    writeAndRecord(
+      () => client.models.text_models.create.mutate({ textModel: { ...model } }),
+      (result) => mergeRow("models", result.textModel),
+      message,
     );
-    if (!outcome.ok) return outcome.message;
-    mergeRow("models", outcome.result.textModel);
-    record(message);
-    return null;
-  };
 
-  const updateModel: FieldWriters["updateModel"] = async (id, change, message) => {
-    const outcome = await attempt(() =>
-      client.models.text_models.update.mutate({ text_model_id: id, change: { ...change } }),
+  const updateModel: FieldWriters["updateModel"] = (id, change, message) =>
+    writeAndRecord(
+      () => client.models.text_models.update.mutate({ text_model_id: id, change: { ...change } }),
+      (result) => mergeRow("models", result.textModel),
+      message,
     );
-    if (!outcome.ok) return outcome.message;
-    mergeRow("models", outcome.result.textModel);
-    record(message);
-    return null;
-  };
 
-  const deleteModel: WizardWriters["deleteModel"] = async (model_id, message) => {
-    const outcome = await attempt(() =>
-      client.models.text_models.delete.mutate({ text_model_id: model_id }),
+  const deleteModel: WizardWriters["deleteModel"] = (model_id, message) =>
+    writeAndRecord(
+      () => client.models.text_models.delete.mutate({ text_model_id: model_id }),
+      () => removeRow("models", model_id),
+      message,
     );
-    if (!outcome.ok) return outcome.message;
-    removeRow("models", model_id);
-    record(message);
-    return null;
-  };
 
-  const resetModel: WizardWriters["resetModel"] = async (model_id, message) => {
-    const outcome = await attempt(() =>
-      client.models.text_models.reset.mutate({ text_model_id: model_id }),
+  const resetModel: WizardWriters["resetModel"] = (model_id, message) =>
+    writeAndRecord(
+      () => client.models.text_models.reset.mutate({ text_model_id: model_id }),
+      (result) => mergeRow("models", result.textModel),
+      message,
     );
-    if (!outcome.ok) return outcome.message;
-    mergeRow("models", outcome.result.textModel);
-    record(message);
-    return null;
-  };
 
-  const resetImageModel: WizardWriters["resetImageModel"] = async (model_id, message) => {
-    const outcome = await attempt(() =>
-      client.models.image_models.reset.mutate({ image_model_id: model_id }),
+  const resetImageModel: WizardWriters["resetImageModel"] = (model_id, message) =>
+    writeAndRecord(
+      () => client.models.image_models.reset.mutate({ image_model_id: model_id }),
+      (result) => mergeRow("image_models", result.imageModel),
+      message,
     );
-    if (!outcome.ok) return outcome.message;
-    mergeRow("image_models", outcome.result.imageModel);
-    record(message);
-    return null;
-  };
 
-  const createImageModel: WizardWriters["createImageModel"] = async (model, message) => {
-    const outcome = await attempt(() =>
-      client.models.image_models.create.mutate({ imageModel: { ...model } }),
+  const createImageModel: WizardWriters["createImageModel"] = (model, message) =>
+    writeAndRecord(
+      () => client.models.image_models.create.mutate({ imageModel: { ...model } }),
+      (result) => mergeRow("image_models", result.imageModel),
+      message,
     );
-    if (!outcome.ok) return outcome.message;
-    mergeRow("image_models", outcome.result.imageModel);
-    record(message);
-    return null;
-  };
 
-  const updateImageModel: FieldWriters["updateImageModel"] = async (id, change, message) => {
-    const outcome = await attempt(() =>
-      client.models.image_models.update.mutate({ image_model_id: id, change: { ...change } }),
+  const updateImageModel: FieldWriters["updateImageModel"] = (id, change, message) =>
+    writeAndRecord(
+      () => client.models.image_models.update.mutate({ image_model_id: id, change: { ...change } }),
+      (result) => mergeRow("image_models", result.imageModel),
+      message,
     );
-    if (!outcome.ok) return outcome.message;
-    mergeRow("image_models", outcome.result.imageModel);
-    record(message);
-    return null;
-  };
 
-  const deleteImageModel: WizardWriters["deleteImageModel"] = async (model_id, message) => {
-    const outcome = await attempt(() =>
-      client.models.image_models.delete.mutate({ image_model_id: model_id }),
+  const deleteImageModel: WizardWriters["deleteImageModel"] = (model_id, message) =>
+    writeAndRecord(
+      () => client.models.image_models.delete.mutate({ image_model_id: model_id }),
+      () => removeRow("image_models", model_id),
+      message,
     );
-    if (!outcome.ok) return outcome.message;
-    removeRow("image_models", model_id);
-    record(message);
-    return null;
-  };
 
   const putDefinition = (definition: unknown) => {
     const converted = toDefinition(definition);
     setDefinitions((prev) => upsert(prev, converted));
   };
 
-  const createAgent: WizardWriters["createAgent"] = async (definition, message) => {
-    const outcome = await attempt(() => client.agents.create.mutate({ agent: { ...definition } }));
-    if (!outcome.ok) return outcome.message;
-    putDefinition(outcome.result.agent);
-    record(message);
-    return null;
-  };
-
-  const updateAgent: FieldWriters["updateAgent"] = async (agent_id, change, message) => {
-    const outcome = await attempt(() =>
-      client.agents.update.mutate({ agent_id, change: { ...change } }),
+  const createAgent: WizardWriters["createAgent"] = (definition, message) =>
+    writeAndRecord(
+      () => client.agents.create.mutate({ agent: { ...definition } }),
+      (result) => putDefinition(result.agent),
+      message,
     );
-    if (!outcome.ok) return outcome.message;
-    putDefinition(outcome.result.agent);
-    record(message);
-    return null;
-  };
 
-  const deleteAgent: WizardWriters["deleteAgent"] = async (agent_id, message) => {
-    const outcome = await attempt(() => client.agents.delete.mutate({ agent_id }));
-    if (!outcome.ok) return outcome.message;
-    setDefinitions((prev) => prev.filter((definition) => definition.id !== agent_id));
-    record(message);
-    await refreshConfig();
-    return null;
-  };
-
-  const setAgentModel: FieldWriters["setAgentModel"] = async (agent_id, model_id, message) => {
-    const outcome = await attempt(() =>
-      client.agents.update.mutate({ agent_id, change: { model_id } }),
+  const updateAgent: FieldWriters["updateAgent"] = (agent_id, change, message) =>
+    writeAndRecord(
+      () => client.agents.update.mutate({ agent_id, change: { ...change } }),
+      (result) => putDefinition(result.agent),
+      message,
     );
-    if (!outcome.ok) return outcome.message;
-    putDefinition(outcome.result.agent);
-    record(message);
-    return null;
-  };
 
-  const setAgentThinking: FieldWriters["setAgentThinking"] = async (agent_id, change, message) => {
-    const outcome = await attempt(() =>
-      client.agents.update.mutate({ agent_id, change: { ...change } }),
+  const deleteAgent: WizardWriters["deleteAgent"] = (agent_id, message) =>
+    writeAndRecord(
+      () => client.agents.delete.mutate({ agent_id }),
+      () => setDefinitions((prev) => prev.filter((definition) => definition.id !== agent_id)),
+      message,
+      refreshConfig,
     );
-    if (!outcome.ok) return outcome.message;
-    putDefinition(outcome.result.agent);
-    record(message);
-    return null;
-  };
+
+  const setAgentModel: FieldWriters["setAgentModel"] = (agent_id, model_id, message) =>
+    writeAndRecord(
+      () => client.agents.update.mutate({ agent_id, change: { model_id } }),
+      (result) => putDefinition(result.agent),
+      message,
+    );
+
+  const setAgentThinking: FieldWriters["setAgentThinking"] = (agent_id, change, message) =>
+    writeAndRecord(
+      () => client.agents.update.mutate({ agent_id, change: { ...change } }),
+      (result) => putDefinition(result.agent),
+      message,
+    );
 
   const saveMcp: WizardWriters["saveMcp"] = async (scope, server, message, previousName) => {
     const outcome = await attempt(() =>
@@ -511,37 +492,35 @@ export function useWizardEngine(props: ConfigWizardProps): WizardEngine {
   const agents = agentListOf(definitions, config);
 
   const normalize = (current: WizardStep): WizardStep => {
-    if (
-      (current.kind === "edit" || current.kind === "endpoint") &&
-      !config.endpoints.some((endpoint) => endpoint.id === current.endpoint_id)
-    ) {
-      return { kind: "endpoints" };
+    switch (current.kind) {
+      case "edit":
+      case "endpoint":
+        return config.endpoints.some((endpoint) => endpoint.id === current.endpoint_id)
+          ? current
+          : { kind: "endpoints" };
+      case "model":
+        return config.models.some((model) => model.id === current.model_id)
+          ? current
+          : { kind: "models" };
+      case "image-model":
+        return (config.image_models ?? []).some((model) => model.id === current.model_id)
+          ? current
+          : { kind: "image-models" };
+      case "mcp-server":
+      case "mcp-kv": {
+        const scope = MCP_SCOPE_OF[current.scope];
+        const exists = servers.some(
+          (entry) => entry.scope === scope && entry.server.id === current.serverName,
+        );
+        return exists ? current : { kind: "mcp", scope: current.scope };
+      }
+      case "agent":
+      case "agent-perms":
+      case "agent-text":
+        return findAgent(agents, current.agent_id) ? current : { kind: "agents" };
+      default:
+        return current;
     }
-    if (current.kind === "model" && !config.models.some((model) => model.id === current.model_id)) {
-      return { kind: "models" };
-    }
-    if (
-      current.kind === "image-model" &&
-      !(config.image_models ?? []).some((model) => model.id === current.model_id)
-    ) {
-      return { kind: "image-models" };
-    }
-    if (current.kind === "mcp-server" || current.kind === "mcp-kv") {
-      const scope = MCP_SCOPE_OF[current.scope];
-      const exists = servers.some(
-        (entry) => entry.scope === scope && entry.server.id === current.serverName,
-      );
-      if (!exists) return { kind: "mcp", scope: current.scope };
-    }
-    if (
-      (current.kind === "agent" ||
-        current.kind === "agent-perms" ||
-        current.kind === "agent-text") &&
-      !findAgent(agents, current.agent_id)
-    ) {
-      return { kind: "agents" };
-    }
-    return current;
   };
   const activeStep = normalize(step);
 

@@ -14,7 +14,7 @@ import { DetailAction, DetailStep } from "./detail.js";
 import { isCatalogEndpoint, isFactoryImageModel } from "./factory.js";
 import { familyNames } from "@ai-zen/agents-sdk";
 import type { ImageModelDefinition, ModelDefinition } from "../../config.js";
-import { PromptScreen } from "./prompt.js";
+import { PromptScreen } from "../prompt.js";
 import { t } from "../../i18n/index.js";
 
 function kindLabel(catalog: boolean): string {

@@ -1,4 +1,5 @@
 import type { NoticeTone } from "../../types/index.js";
+import { blockTextWidth } from "../layout-constants.js";
 import { wrapText } from "../text.js";
 
 export type { NoticeTone };
@@ -53,7 +54,7 @@ export class NoticeChannel {
 }
 
 export function noticeTextWidth(columns: number): number {
-  return Math.max(4, columns - 9);
+  return blockTextWidth(columns);
 }
 
 function noticeBlockLines(notice: Notice, width: number): NoticeLine[] {
