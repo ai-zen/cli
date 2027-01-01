@@ -6,7 +6,7 @@ import { pathsFor } from "@ai-zen/agents-sdk";
 import { cliEnv } from "../env.js";
 import { failureLogText } from "../failure.js";
 import { readMemoryFile, type MemoryRead } from "../local-memory.js";
-import { detectLocale, getLocale, setLocale, normalizeLocale, type Locale } from "./index.js";
+import { detectLocale, getLocale, normalizeLocale, setLocale, t, type Locale } from "./index.js";
 
 const THEME_PREFERENCES = ["auto", "dark", "light"] as const;
 export type ThemePreference = (typeof THEME_PREFERENCES)[number];
@@ -63,7 +63,7 @@ async function savePreferences(
     await writeFile(tmp, `${JSON.stringify(payload, null, 2)}\n`, "utf-8");
     await rename(tmp, file);
   } catch (error) {
-    logger(`无法保存界面偏好 ${file}：${failureLogText(error)}（下次启动时将重新检测语言与主题）`);
+    logger(t("preferences.saveFailed", { file, error: failureLogText(error) }));
   }
 }
 
@@ -127,7 +127,7 @@ export async function syncLocaleToHost(
   try {
     hostLanguage = normalizeLocale(await host.read());
   } catch (error) {
-    logger(`无法读取宿主的语言设置：${failureLogText(error)}（宿主侧保持不变）`);
+    logger(t("preferences.hostReadFailed", { error: failureLogText(error) }));
     return;
   }
 
@@ -137,6 +137,6 @@ export async function syncLocaleToHost(
   try {
     await host.write(locale);
   } catch (error) {
-    logger(`无法写入宿主的语言设置：${failureLogText(error)}（宿主侧保持不变）`);
+    logger(t("preferences.hostWriteFailed", { error: failureLogText(error) }));
   }
 }

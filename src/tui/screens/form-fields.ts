@@ -1,3 +1,4 @@
+import { t } from "../../i18n/index.js";
 import type { FormFieldView, FormSchemaView } from "../../types/index.js";
 
 type FormValues = Record<string, string | boolean | readonly string[]>;
@@ -342,32 +343,35 @@ function checkField(field: FormFieldView, value: unknown, required: boolean): st
   switch (field.type) {
     case "string": {
       const text = typeof value === "string" ? value : "";
-      if (required && text.length === 0) return "此项为必填项";
+      if (required && text.length === 0) return t("form.required");
       if (!required && text.length === 0) return undefined;
-      if (field.minLength !== undefined && text.length < field.minLength) return "长度不足";
-      if (field.maxLength !== undefined && text.length > field.maxLength) return "长度超出上限";
-      if (field.enum !== undefined && !field.enum.includes(text)) return "不在可选范围内";
+      if (field.minLength !== undefined && text.length < field.minLength) return t("form.tooShort");
+      if (field.maxLength !== undefined && text.length > field.maxLength) return t("form.tooLong");
+      if (field.enum !== undefined && !field.enum.includes(text)) return t("form.notInOptions");
       return formatProblem(field.format, text);
     }
     case "number":
     case "integer": {
       const text = String(value ?? "");
-      if (text.length === 0) return required ? "此项为必填项" : undefined;
+      if (text.length === 0) return required ? t("form.required") : undefined;
       const parsed = Number(text);
-      if (!Number.isFinite(parsed)) return "请输入数字";
-      if (field.type === "integer" && !Number.isInteger(parsed)) return "请输入整数";
-      if (field.minimum !== undefined && parsed < field.minimum) return "不得小于下限";
-      if (field.maximum !== undefined && parsed > field.maximum) return "不得大于上限";
+      if (!Number.isFinite(parsed)) return t("form.number");
+      if (field.type === "integer" && !Number.isInteger(parsed)) return t("form.integer");
+      if (field.minimum !== undefined && parsed < field.minimum) return t("form.min");
+      if (field.maximum !== undefined && parsed > field.maximum) return t("form.max");
       return undefined;
     }
     case "boolean":
       return undefined;
     case "array": {
       const picked = (value as readonly string[] | undefined) ?? [];
-      if (required && picked.length === 0) return "此项为必选项";
-      if (!picked.every((item) => field.items.enum.includes(item))) return "包含不在可选范围内的项";
-      if (field.minItems !== undefined && picked.length < field.minItems) return "项数不足";
-      if (field.maxItems !== undefined && picked.length > field.maxItems) return "项数超出上限";
+      if (required && picked.length === 0) return t("form.requiredChoice");
+      if (!picked.every((item) => field.items.enum.includes(item)))
+        return t("form.itemNotInOptions");
+      if (field.minItems !== undefined && picked.length < field.minItems)
+        return t("form.tooFewItems");
+      if (field.maxItems !== undefined && picked.length > field.maxItems)
+        return t("form.tooManyItems");
       return undefined;
     }
   }
@@ -381,15 +385,13 @@ function formatProblem(
     case undefined:
       return undefined;
     case "email":
-      return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text) ? undefined : "请输入有效的邮箱地址";
+      return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text) ? undefined : t("form.email");
     case "uri":
-      return /^[a-z][a-z0-9+.-]*:\S*$/i.test(text) ? undefined : "请输入有效的链接";
+      return /^[a-z][a-z0-9+.-]*:\S*$/i.test(text) ? undefined : t("form.uri");
     case "date":
-      return /^\d{4}-\d{2}-\d{2}$/.test(text) ? undefined : "请输入 YYYY-MM-DD 格式的日期";
+      return /^\d{4}-\d{2}-\d{2}$/.test(text) ? undefined : t("form.date");
     case "date-time":
-      return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(text)
-        ? undefined
-        : "请输入 ISO 8601 格式的日期时间";
+      return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(text) ? undefined : t("form.dateTime");
   }
 }
 
@@ -537,8 +539,8 @@ function clip(lines: FormLine[], focusAt: number, maxRows: number | undefined): 
   const half = Math.floor((maxRows - 1) / 2);
   const start = Math.min(Math.max(0, focusAt - half), lines.length - maxRows);
   const slice = lines.slice(start, start + maxRows);
-  if (start > 0) slice[0] = { text: `   …（上面还有 ${start} 行）` };
+  if (start > 0) slice[0] = { text: t("form.moreAbove", { n: start }) };
   const below = lines.length - (start + maxRows);
-  if (below > 0) slice[slice.length - 1] = { text: `   …（下面还有 ${below} 行）` };
+  if (below > 0) slice[slice.length - 1] = { text: t("form.moreBelow", { n: below }) };
   return slice;
 }

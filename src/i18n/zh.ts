@@ -535,4 +535,60 @@ export const zh: Record<string, string> = {
     "尚未进入工作区：请先使用 /ws 选择工作区（无法从本机推断远端宿主上的目录）",
   "settings.fieldMissing": "宿主返回的设置中没有字段「{key}」：该字段可能未登记，或当前版本不支持",
   "settings.badViewMode": "设置「view_mode」的值不是 detailed 或 brief（实际为 {value}）",
+  "settings.viewModeReadFailed": "无法读取宿主的显示模式设置：{error}（将按详细模式启动）",
+
+  "form.required": "此项为必填项",
+  "form.tooShort": "长度不足",
+  "form.tooLong": "长度超出上限",
+  "form.notInOptions": "不在可选范围内",
+  "form.number": "请输入数字",
+  "form.integer": "请输入整数",
+  "form.min": "不得小于下限",
+  "form.max": "不得大于上限",
+  "form.requiredChoice": "此项为必选项",
+  "form.itemNotInOptions": "包含不在可选范围内的项",
+  "form.tooFewItems": "项数不足",
+  "form.tooManyItems": "项数超出上限",
+  "form.email": "请输入有效的邮箱地址",
+  "form.uri": "请输入有效的链接",
+  "form.date": "请输入 YYYY-MM-DD 格式的日期",
+  "form.dateTime": "请输入 ISO 8601 格式的日期时间",
+  "form.moreAbove": "   …（上面还有 {n} 行）",
+  "form.moreBelow": "   …（下面还有 {n} 行）",
+
+  "session.inboxFile": "[文件]",
+  "session.inboxImage": "[图片]",
+  "session.reloadFormsFailed": "cli: 无法补读表单（{id}）：{error}",
+  "session.reloadNoticesFailed": "cli: 无法补读通知（{id}）：{error}",
+  "session.refreshSnapshotFailed": "cli: 无法刷新会话快照（{id}）：{error}",
+  "session.attendFailed": "cli: 无法上报会话在场状态（{id}）：{error}",
+
+  "sessions.resumeFailed": "无法续接上一次的会话（{target}）：{error}（将改为新建会话）",
+  "sessions.listFailed":
+    "无法获取该工作区的会话列表（{error}）：将改为按已记录的会话续接（{remembered}）",
+
+  "connect.readUnusable": "无法读取 {path}：{why}（将按未连接过继续，文件保持不变）",
+  "connect.badMode": "mode 字段只能为 local 或 remote",
+  "connect.missingUrl": "选择了远端但未记录地址",
+  "connect.badUrl": "记录的地址不是有效的宿主地址：{url}",
+  "connect.addressUnusable": "给定的宿主地址不可用：{error}",
+  "connect.forgetCredentials": "下次连接该宿主时需要重新输入地址与令牌",
+  "connect.forgetHost": "下次进入时需要重新选择要连接的宿主",
+
+  "ws.forgetWorkspace": "下次连接该宿主时需要重新选择工作区",
+  "ws.forgetSession": "下次在该工作区中不会续接该会话",
+
+  "memory.shapeArray": "数组",
+  "memory.notObject": "顶层不是「键 → 值」对象（实际类型为 {shape}）",
+  "memory.readFailed": "无法读取 {path}：{error}（将按无记录继续，文件保持不变）",
+  "memory.writeFailed": "无法写入 {path}：{error}（{forgotten}）",
+
+  "preferences.saveFailed": "无法保存界面偏好 {file}：{error}（下次启动时将重新检测语言与主题）",
+  "preferences.hostReadFailed": "无法读取宿主的语言设置：{error}（宿主侧保持不变）",
+  "preferences.hostWriteFailed": "无法写入宿主的语言设置：{error}（宿主侧保持不变）",
+
+  "host.closeFailed": "关闭宿主连接失败：{error}",
+  "host.discoveryReadFailed": "cli: 无法读取发现文件 {hostFile}：{error}（继续按原状态监听）",
+
+  "npm.timeout": "{cli} 执行超时（{ms}ms 内未返回）",
 };

@@ -34,17 +34,19 @@ const DYNAMIC_KEYS = new Set(
   DYNAMIC_KEY_FAMILIES.flatMap(({ prefix, values }) => values.map((value) => `${prefix}${value}`)),
 );
 
+const DICT_FILES = new Set(["en.ts", "en-wizard.ts", "zh.ts", "zh-wizard.ts"]);
+
 async function sourceFiles(dir: string): Promise<string[]> {
   const out: string[] = [];
   for (const entry of await readdir(dir, { withFileTypes: true })) {
     const path = join(dir, entry.name);
     if (entry.isDirectory()) {
-      if (entry.name === "i18n") continue;
       out.push(...(await sourceFiles(path)));
       continue;
     }
     if (!/\.tsx?$/.test(entry.name)) continue;
     if (/\.test\.tsx?$/.test(entry.name)) continue;
+    if (DICT_FILES.has(entry.name)) continue;
     out.push(path);
   }
   return out;

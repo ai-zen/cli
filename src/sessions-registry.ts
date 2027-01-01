@@ -171,9 +171,7 @@ export class SessionRegistry {
           try {
             return await this.openOne(target, channel);
           } catch (error) {
-            this.warn(
-              `无法续接上一次的会话（${target}）：${failureLogText(error)}（将改为新建会话）`,
-            );
+            this.warn(t("sessions.resumeFailed", { target, error: failureLogText(error) }));
           }
         }
       }
@@ -190,9 +188,7 @@ export class SessionRegistry {
     try {
       rows = (await this.host.client.session.list.query({ workspace_id })).sessions;
     } catch (error) {
-      this.warn(
-        `无法获取该工作区的会话列表（${failureLogText(error)}）：将改为按已记录的会话续接（${remembered}）`,
-      );
+      this.warn(t("sessions.listFailed", { error: failureLogText(error), remembered }));
       return remembered;
     }
     return resumeTarget(rows, remembered);

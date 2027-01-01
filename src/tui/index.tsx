@@ -248,7 +248,7 @@ export async function runTui(options: RunTuiOptions): Promise<number> {
       closeConnection = () => void host.close();
       const outcome = await runWithHost(host, options, warn);
       await host.close().catch((error: unknown) => {
-        warn(`关闭宿主连接失败：${failureLogText(error)}`);
+        warn(t("host.closeFailed", { error: failureLogText(error) }));
       });
       closeConnection = null;
       if (outcome.kind === "host-lost") continue;
@@ -402,7 +402,7 @@ async function runWithHost(
 
       sessions.disposeAll();
       await host.close().catch((error: unknown) => {
-        warn(`关闭宿主连接失败：${failureLogText(error)}`);
+        warn(t("host.closeFailed", { error: failureLogText(error) }));
       });
       try {
         host = await reconnectLocalHost({ env: options.env, host });

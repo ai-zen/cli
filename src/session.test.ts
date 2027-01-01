@@ -543,7 +543,7 @@ describe("会话动作层", () => {
     }
   });
 
-  it("带图的排队条目：预览写「[图片]」，摊开来看不到「[文件]」", async () => {
+  it("带图的排队条目：预览写「[image]」，摊开来看不到「[file]」", async () => {
     const bench = await makeBench(
       [{ role: "assistant", content: LONG_REPLY, usage: { inputTokens: 3, outputTokens: 2 } }],
       { chunks: 24, chunkDelayMs: 40 },
@@ -563,8 +563,8 @@ describe("会话动作层", () => {
       await until(() => chat.inboxPending === 1, "等不到那一条进排队区");
 
       const item = chat.inbox[0]!;
-      expect(item.preview).toBe(`${QUEUED_TEXT} [图片]`);
-      expect(item.preview).not.toContain("文件");
+      expect(item.preview).toBe(`${QUEUED_TEXT} [image]`);
+      expect(item.preview).not.toContain("[file]");
     } finally {
       chat.dispose();
     }

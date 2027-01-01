@@ -117,7 +117,7 @@ export async function readViewMode(
     if (parsed !== null) return parsed;
     throw new Error(t("settings.badViewMode", { value: String(value) }));
   } catch (error) {
-    warn(`无法读取宿主的显示模式设置：${failureLogText(error)}（将按详细模式启动）`);
+    warn(t("settings.viewModeReadFailed", { error: failureLogText(error) }));
     return "detailed";
   }
 }

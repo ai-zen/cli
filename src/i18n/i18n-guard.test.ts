@@ -15,9 +15,11 @@ interface Occurrence {
   readonly text: string;
 }
 
-interface Baseline {
-  readonly rawChinese: readonly Occurrence[];
-}
+// 写入用户 shell rc 的持久化标记：不可翻译或改名，卸载时按字面匹配
+const ALLOWED_RAW_CHINESE: readonly Occurrence[] = [
+  { file: "src/hook.ts", text: "# === ai hook (开始) ===" },
+  { file: "src/hook.ts", text: "# === ai hook (结束) ===" },
+];
 
 interface ScannedString {
   readonly kind: "string" | "template";
@@ -271,12 +273,9 @@ function diffCounts(
   return { unexpected: unexpected.sort(), stale: stale.sort() };
 }
 
-describe("i18n 守卫（基线在 P2 清理硬编码后清零）", () => {
-  it("生产源码里的裸中文与基线一致（只许减少，不许新增）", async () => {
-    const baseline = JSON.parse(
-      await readFile(fileURLToPath(new URL("./i18n-baseline.json", import.meta.url)), "utf8"),
-    ) as Baseline;
-    const diff = diffCounts(countsOf(baseline.rawChinese), countsOf(await scanAll()));
+describe("i18n 守卫（生产源码只允许持久化的 hook 标记含中文）", () => {
+  it("生产源码里的裸中文只出现在白名单的 hook 标记上", async () => {
+    const diff = diffCounts(countsOf(ALLOWED_RAW_CHINESE), countsOf(await scanAll()));
     expect(diff).toEqual({ unexpected: [], stale: [] });
   });
 });

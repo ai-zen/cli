@@ -117,6 +117,6 @@ function textOf(value: unknown): string | undefined {
 
 function shapeOf(value: unknown): string {
   if (value === null) return "null";
-  if (Array.isArray(value)) return "数组";
+  if (Array.isArray(value)) return "array";
   return typeof value;
 }

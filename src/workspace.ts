@@ -119,7 +119,7 @@ export async function rememberWorkspace(
     workspaceMemoryPath(env),
     { [host.key]: workspace_id },
     warn,
-    "下次连接该宿主时需要重新选择工作区",
+    t("ws.forgetWorkspace"),
   );
 }
 
@@ -141,7 +141,7 @@ export async function rememberSession(
     sessionMemoryPath(env),
     { [workspace_id]: session_id },
     warn,
-    "下次在该工作区中不会续接该会话",
+    t("ws.forgetSession"),
   );
 }
 

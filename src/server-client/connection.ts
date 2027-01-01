@@ -317,7 +317,7 @@ export function watchLocalHostFile(
       const text = failureLogText(error);
       if (text !== readProblem) {
         readProblem = text;
-        console.error(`cli: 无法读取发现文件 ${paths.hostFile}：${text}（继续按原状态监听）`);
+        console.error(t("host.discoveryReadFailed", { hostFile: paths.hostFile, error: text }));
       }
       return undefined;
     }

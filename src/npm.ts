@@ -1,5 +1,7 @@
 import { spawn } from "node:child_process";
 
+import { t } from "./i18n/index.js";
+
 const NPM_TIMEOUT_MS = 120_000;
 
 const WINDOWS = process.platform === "win32";
@@ -82,7 +84,7 @@ export function runNpm(cli: NpmCli, args: string[]): Promise<NpmResult> {
         code: null,
         stdout,
         stderr,
-        error: `${cli} 执行超时（${NPM_TIMEOUT_MS}ms 内未返回）`,
+        error: t("npm.timeout", { cli, ms: NPM_TIMEOUT_MS }),
       });
     }, NPM_TIMEOUT_MS);
   });

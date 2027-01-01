@@ -86,7 +86,7 @@ export async function runStdio(instruction: string, deps: StdioDeps = {}): Promi
     stopped = reason;
     callStopped();
     void host?.close().catch((error: unknown) => {
-      io.writeErr(`关闭宿主连接失败：${sentenceOf(error)}`);
+      io.writeErr(t("host.closeFailed", { error: sentenceOf(error) }));
     });
   };
   const onSigint = (): void => stop("sigint");
@@ -147,7 +147,7 @@ export async function runStdio(instruction: string, deps: StdioDeps = {}): Promi
     process.off("SIGINT", onSigint);
     process.stdout.off("error", onStdoutError);
     await host?.close().catch((error: unknown) => {
-      io.writeErr(`关闭宿主连接失败：${sentenceOf(error)}`);
+      io.writeErr(t("host.closeFailed", { error: sentenceOf(error) }));
     });
   }
 }

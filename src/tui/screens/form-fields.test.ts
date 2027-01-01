@@ -399,14 +399,14 @@ describe("表单：摊成一行行", () => {
 
     expect(lines).toHaveLength(4);
     expect(lines.some((line) => lineText(line).includes("多选"))).toBe(true);
-    expect(lineText(lines.at(-1)!)).toContain("下面还有");
+    expect(lineText(lines.at(-1)!)).toContain("more lines below");
 
     const atSubmit = fieldNames(PICKS).reduce<FormEditing>(
       (current) => press(current, [next], PICKS),
       initialEditing(PICKS),
     );
     const tail = formLines(PICKS, press(press(atSubmit, [next], PICKS), [next], PICKS), TEXTS, 2);
-    expect(lineText(tail[0]!)).toContain("上面还有");
+    expect(lineText(tail[0]!)).toContain("more lines above");
   });
 
   it("校验失败那句排在最后（不参与滚动窗口的居中）", () => {

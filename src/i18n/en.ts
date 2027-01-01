@@ -592,4 +592,70 @@ export const en: Record<string, string> = {
   "settings.fieldMissing":
     'The settings returned by the host have no field "{key}": the field may be unregistered, or this version does not support it',
   "settings.badViewMode": 'The "view_mode" setting is neither detailed nor brief (it is {value})',
+  "settings.viewModeReadFailed":
+    "Could not read the host's display mode setting: {error} (starting in detailed mode)",
+
+  "form.required": "This field is required",
+  "form.tooShort": "Too short",
+  "form.tooLong": "Exceeds the maximum length",
+  "form.notInOptions": "Not one of the available options",
+  "form.number": "Enter a number",
+  "form.integer": "Enter an integer",
+  "form.min": "Cannot be less than the minimum",
+  "form.max": "Cannot be greater than the maximum",
+  "form.requiredChoice": "Select at least one option",
+  "form.itemNotInOptions": "Contains an item that is not one of the available options",
+  "form.tooFewItems": "Too few items",
+  "form.tooManyItems": "Too many items",
+  "form.email": "Enter a valid email address",
+  "form.uri": "Enter a valid URL",
+  "form.date": "Enter a date in YYYY-MM-DD format",
+  "form.dateTime": "Enter a date and time in ISO 8601 format",
+  "form.moreAbove": "   … ({n} more lines above)",
+  "form.moreBelow": "   … ({n} more lines below)",
+
+  "session.inboxFile": "[file]",
+  "session.inboxImage": "[image]",
+  "session.reloadFormsFailed": "cli: could not reload forms ({id}): {error}",
+  "session.reloadNoticesFailed": "cli: could not reload notices ({id}): {error}",
+  "session.refreshSnapshotFailed": "cli: could not refresh the session snapshot ({id}): {error}",
+  "session.attendFailed": "cli: could not report session presence ({id}): {error}",
+
+  "sessions.resumeFailed":
+    "Could not resume the previous session ({target}): {error} (a new session will be created instead)",
+  "sessions.listFailed":
+    "Could not list the sessions in this workspace ({error}): resuming from the recorded session instead ({remembered})",
+
+  "connect.readUnusable":
+    "Could not read {path}: {why} (continuing as never connected; the file is left unchanged)",
+  "connect.badMode": 'The "mode" field must be local or remote',
+  "connect.missingUrl": "Remote was selected but no address was recorded",
+  "connect.badUrl": "The recorded address is not a valid host address: {url}",
+  "connect.addressUnusable": "The given host address is not usable: {error}",
+  "connect.forgetCredentials":
+    "The address and token will have to be entered again the next time this host is connected",
+  "connect.forgetHost": "The host to connect to will have to be chosen again next time",
+
+  "ws.forgetWorkspace":
+    "The workspace will have to be chosen again the next time this host is connected",
+  "ws.forgetSession": "This session will not be resumed in this workspace next time",
+
+  "memory.shapeArray": "array",
+  "memory.notObject": 'The top level is not a "key → value" object (actual type: {shape})',
+  "memory.readFailed":
+    "Could not read {path}: {error} (continuing as if there were no record; the file is left unchanged)",
+  "memory.writeFailed": "Could not write {path}: {error} ({forgotten})",
+
+  "preferences.saveFailed":
+    "Could not save interface preferences to {file}: {error} (language and theme will be detected again on the next start)",
+  "preferences.hostReadFailed":
+    "Could not read the host's language setting: {error} (the host side is left unchanged)",
+  "preferences.hostWriteFailed":
+    "Could not write the host's language setting: {error} (the host side is left unchanged)",
+
+  "host.closeFailed": "Could not close the host connection: {error}",
+  "host.discoveryReadFailed":
+    "cli: could not read the discovery file {hostFile}: {error} (continuing to listen in the same state)",
+
+  "npm.timeout": "{cli} timed out (did not return within {ms}ms)",
 };

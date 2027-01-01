@@ -338,7 +338,7 @@ describe("ChatSession.waitForReply：等这一句有了下文", () => {
 });
 
 describe("ChatSession.inbox：排队区那一条的预览", () => {
-  it("长正文截到 120 字加省略号；段数组里图片素材写 `[图片]`、别的写 `[文件]`；来源缺的是用户本人", async () => {
+  it("长正文截到 120 字加省略号；段数组里图片素材写 `[image]`、别的写 `[file]`；来源缺的是用户本人", async () => {
     const host = fakeHost();
     const chat = await open(host);
     const long = "字".repeat(200);
@@ -363,7 +363,7 @@ describe("ChatSession.inbox：排队区那一条的预览", () => {
     const [first, second] = chat.inbox;
     expect(first?.preview).toBe(`${"字".repeat(120)}…`);
     expect(first?.source).toEqual({ kind: "user" });
-    expect(second?.preview).toBe("看这个 [图片] [文件]");
+    expect(second?.preview).toBe("看这个 [image] [file]");
     expect(chat.inboxPending).toBe(2);
     chat.dispose();
   });

@@ -1,6 +1,7 @@
 import { promises as fs } from "node:fs";
 import { dirname } from "node:path";
 import { failureLogText } from "./failure.js";
+import { t } from "./i18n/index.js";
 
 export type MemoryRead =
   | { readonly kind: "absent" }
@@ -25,14 +26,15 @@ export async function readMemoryFile(
     return broken(path, error, logger);
   }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    const shape = parsed === null ? "null" : Array.isArray(parsed) ? "数组" : typeof parsed;
-    return broken(path, `顶层不是「键 → 值」对象（实际类型为 ${shape}）`, logger);
+    const shape =
+      parsed === null ? "null" : Array.isArray(parsed) ? t("memory.shapeArray") : typeof parsed;
+    return broken(path, t("memory.notObject", { shape }), logger);
   }
   return { kind: "value", entries: parsed as Record<string, unknown> };
 }
 
 function broken(path: string, reason: unknown, logger: (line: string) => void): MemoryRead {
-  logger(`无法读取 ${path}：${failureLogText(reason)}（将按无记录继续，文件保持不变）`);
+  logger(t("memory.readFailed", { path, error: failureLogText(reason) }));
   return { kind: "broken" };
 }
 
@@ -65,6 +67,6 @@ export async function patchMemoryFile(
     await fs.mkdir(dirname(path), { recursive: true });
     await fs.writeFile(path, JSON.stringify(merged, null, 2));
   } catch (error) {
-    logger(`无法写入 ${path}：${failureLogText(error)}（${forgotten}）`);
+    logger(t("memory.writeFailed", { path, error: failureLogText(error), forgotten }));
   }
 }

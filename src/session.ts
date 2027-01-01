@@ -664,7 +664,12 @@ export class ChatSession {
       this.applyForms((await this.client.form.list.query({ session_id: this.session_id })).forms);
     } catch (error) {
       if (strict) throw error;
-      console.error(`cli: 无法补读表单（${this.session_id}）：${failureLogText(error)}`);
+      console.error(
+        t("session.reloadFormsFailed", {
+          id: this.session_id,
+          error: failureLogText(error),
+        }),
+      );
     }
     try {
       const { notices } = await this.client.notice.list.query({ session_id: this.session_id });
@@ -677,7 +682,12 @@ export class ChatSession {
       this.notify();
     } catch (error) {
       if (strict) throw error;
-      console.error(`cli: 无法补读通知（${this.session_id}）：${failureLogText(error)}`);
+      console.error(
+        t("session.reloadNoticesFailed", {
+          id: this.session_id,
+          error: failureLogText(error),
+        }),
+      );
     }
   }
 
@@ -691,7 +701,12 @@ export class ChatSession {
       this.notify();
     } catch (error) {
       // 连接又断了或会话没在跑：留给下一次重订/恢复时补
-      console.error(`cli: 无法刷新会话快照（${this.session_id}）：${failureLogText(error)}`);
+      console.error(
+        t("session.refreshSnapshotFailed", {
+          id: this.session_id,
+          error: failureLogText(error),
+        }),
+      );
     }
   }
 
@@ -785,7 +800,12 @@ export class ChatSession {
     try {
       await this.client.session.attend.mutate({ session_id: this.session_id, attended });
     } catch (error) {
-      console.error(`cli: 无法上报会话在场状态（${this.session_id}）：${failureLogText(error)}`);
+      console.error(
+        t("session.attendFailed", {
+          id: this.session_id,
+          error: failureLogText(error),
+        }),
+      );
     }
   }
 }
@@ -824,8 +844,8 @@ function inboxItemOf(entry: SessionMirrorSnapshot["inbox"][number]): InboxItem {
           .map((section) => {
             if (section.type === "text") return section.text;
             return section.mime_type !== undefined && !section.mime_type.startsWith("image/")
-              ? "[文件]"
-              : "[图片]";
+              ? t("session.inboxFile")
+              : t("session.inboxImage");
           })
           .join(" ");
   const collapsed = text.replace(/\s+/g, " ").trim();

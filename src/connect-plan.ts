@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { pathsFor } from "@ai-zen/agents-sdk";
 
 import type { CliEnv } from "./env.js";
+import { t } from "./i18n/index.js";
 import { patchMemoryFile, readMemoryFile } from "./local-memory.js";
 import { normalizeAddress } from "./server-address.js";
 
@@ -31,20 +32,20 @@ export async function readConnection(
   const read = await readMemoryFile(path, warn);
   if (read.kind !== "value") return null;
   const unusable = (why: string): null => {
-    warn(`无法读取 ${path}：${why}（将按未连接过继续，文件保持不变）`);
+    warn(t("connect.readUnusable", { path, why }));
     return null;
   };
   const mode = read.entries["mode"];
-  if (mode !== "local" && mode !== "remote") return unusable("mode 字段只能为 local 或 remote");
+  if (mode !== "local" && mode !== "remote") return unusable(t("connect.badMode"));
   if (mode === "local") return { mode: "local" };
 
   const url = textOf(read.entries["url"]);
-  if (url === undefined) return unusable("选择了远端但未记录地址");
+  if (url === undefined) return unusable(t("connect.missingUrl"));
   let normalized: string;
   try {
     normalized = normalizeAddress(url);
   } catch {
-    return unusable(`记录的地址不是有效的宿主地址：${url}`);
+    return unusable(t("connect.badUrl", { url }));
   }
   const token = textOf(read.entries["token"]);
   const rememberToken = read.entries["rememberToken"] === "yes";
@@ -76,9 +77,7 @@ export async function saveConnection(
     connectionFile(env),
     patch,
     warn,
-    plan.mode === "remote"
-      ? "下次连接该宿主时需要重新输入地址与令牌"
-      : "下次进入时需要重新选择要连接的宿主",
+    plan.mode === "remote" ? t("connect.forgetCredentials") : t("connect.forgetHost"),
   );
 }
 
@@ -95,7 +94,11 @@ function planFromAddress(
       ...(serverToken === undefined ? {} : { token: serverToken }),
     };
   } catch (error) {
-    warn(`给定的宿主地址不可用：${error instanceof Error ? error.message : String(error)}`);
+    warn(
+      t("connect.addressUnusable", {
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    );
     return null;
   }
 }
