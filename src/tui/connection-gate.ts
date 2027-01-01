@@ -134,13 +134,13 @@ export async function settleConnection(deps: ConnectionGateDeps): Promise<Connec
     if (diagnose) {
       const outcome = await deps.showDiagnose({
         reason: reason ?? "",
-        facts: localHostFacts,
+        facts: () => localHostFacts(deps.env),
         connect: (hooks) =>
           connectOnce({ mode: "local" }, hooks).then((attempted) =>
             attempted.ok ? attempted.host : attempted.reason,
           ),
-        stop: stopLocalHostProcess,
-        upgrade: deps.upgrade ?? (() => upgradeLocalHost()),
+        stop: () => stopLocalHostProcess({}, deps.env),
+        upgrade: deps.upgrade ?? (() => upgradeLocalHost(deps.env)),
       });
       if (outcome.kind === "exit") return { kind: "exited" };
       if (outcome.kind === "connected") {

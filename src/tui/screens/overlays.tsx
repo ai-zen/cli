@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { MIN_CONTENT_COLUMNS, PANEL_CHROME_COLUMNS } from "../layout-constants.js";
 import { Text, useInput } from "ink";
-import { theme } from "../theme.js";
+import { theme } from "../../theme.js";
 import { displayWidth, wrapText } from "../text.js";
 import {
   Panel,

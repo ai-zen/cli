@@ -1,6 +1,7 @@
 import { ChatSession } from "./session.js";
 import type { SessionState } from "./session.js";
 import type { SessionView } from "@ai-zen/agents-sdk";
+import type { CliEnv } from "./env.js";
 import { failureLogText } from "./failure.js";
 import { t } from "./i18n/index.js";
 import { phaseLine } from "./session-phase.js";
@@ -46,6 +47,7 @@ export class SessionRegistry {
   constructor(
     private readonly host: HostHandles,
     private readonly warn: Warn,
+    private readonly env?: CliEnv,
   ) {}
 
   async open(request: EnterSessionRequest): Promise<ChatSession> {
@@ -148,7 +150,8 @@ export class SessionRegistry {
     if (chat.view === null) this.drop(chat.session_id);
     if (request.remember !== false) {
       const workspace_id = chat.workspace_id;
-      if (workspace_id !== null) await rememberSession(workspace_id, chat.session_id, this.warn);
+      if (workspace_id !== null)
+        await rememberSession(workspace_id, chat.session_id, this.warn, this.env);
     }
     return entry;
   }
@@ -161,7 +164,7 @@ export class SessionRegistry {
       throw new Error(t("sessions.noWorkspaceChosen"));
     }
     if (request.resume === true) {
-      const remembered = await recallSession(workspace_id, this.warn);
+      const remembered = await recallSession(workspace_id, this.warn, this.env);
       if (remembered !== null) {
         const target = await this.resumeTargetOf(workspace_id, remembered);
         if (target !== null) {

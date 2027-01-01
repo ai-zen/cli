@@ -9,7 +9,7 @@ import { normalizeAddress } from "../../server-address.js";
 import type { HostHandles } from "../../server-client/index.js";
 import { SelectList, Spinner, type SelectItem } from "../components.js";
 import { PromptScreen } from "../prompt.js";
-import { theme } from "../theme.js";
+import { theme } from "../../theme.js";
 import { useScreenFrame } from "./use-screen-frame.js";
 
 export type ConnectAttempt =

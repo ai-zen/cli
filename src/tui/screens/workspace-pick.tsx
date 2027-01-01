@@ -13,7 +13,7 @@ import {
 } from "../../workspace.js";
 import { SelectList, Spinner, type SelectItem } from "../components.js";
 import { PromptScreen } from "../prompt.js";
-import { theme } from "../theme.js";
+import { theme } from "../../theme.js";
 import { useScreenFrame } from "./use-screen-frame.js";
 
 export type WorkspacePickResult =

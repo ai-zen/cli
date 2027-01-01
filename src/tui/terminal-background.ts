@@ -1,4 +1,4 @@
-import { parseHex, toHex, type ThemeDetection, type ThemeName } from "./theme.js";
+import { parseHex, toHex, type ThemeDetection, type ThemeName } from "../theme.js";
 
 const TERMINAL_BG_QUERY = "\u001b]11;?\u0007";
 const OSC11_REPLY = /\u001b\]11;([^\u0007\u001b]*)(?:\u0007|\u001b\\)/;

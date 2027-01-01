@@ -3,7 +3,7 @@ import { render, waitUntilRenderFlush } from "../../test-support/ink.js";
 import { Text, useInput } from "ink";
 import { DEFAULT_LOCALE, setLocale } from "../../i18n/index.js";
 import { useInputEditing } from "./use-input-editing.js";
-import type { HistoryEntry } from "../chat-history.js";
+import type { HistoryEntry } from "../../chat-history.js";
 import { until } from "../../test-support/clock.js";
 
 afterEach(() => setLocale(DEFAULT_LOCALE));

@@ -6,7 +6,7 @@ import { STAGE_TEXT, type ProgressStage } from "../../host-stage.js";
 import { t } from "../../i18n/index.js";
 import type { HostLaunchStage } from "../../server-client/index.js";
 import { Spinner } from "../components.js";
-import { theme } from "../theme.js";
+import { theme } from "../../theme.js";
 import { useAlive } from "./use-screen-frame.js";
 
 export type HostDownloadScreenResult = { kind: "connected" } | { kind: "fallback"; reason: string };

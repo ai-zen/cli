@@ -1,6 +1,6 @@
 import { displayWidth, clusterWidth, graphemes } from "../text.js";
 import { innerColumns } from "../layout-constants.js";
-import { theme, syntaxStyle } from "../theme.js";
+import { theme, syntaxStyle } from "../../theme.js";
 import { highlightCode, highlightJson, splitFences, type HlToken } from "../highlight.js";
 
 export type LineKind =

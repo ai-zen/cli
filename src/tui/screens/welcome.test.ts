@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, beforeEach } from "vitest";
 import { welcomeLines } from "./welcome.js";
 import { DEFAULT_LOCALE, setLocale } from "../../i18n/index.js";
-import { LOGO_COMPACT, LOGO_WIDE } from "../theme.js";
+import { LOGO_COMPACT, LOGO_WIDE } from "../../theme.js";
 import { displayWidth } from "../text.js";
 import { CLI_VERSION, SDK_VERSION, CORE_VERSION } from "../../version.js";
 

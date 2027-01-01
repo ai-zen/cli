@@ -33,7 +33,7 @@ import { fakeClient } from "../../test-support/fake-client.js";
 import { hostError } from "../../test-support/host-error.js";
 import { ansiCells, withAnsiColors } from "../../test-support/ansi.js";
 import { chatInputWidth } from "./input.js";
-import { applyThemePreference, setDetectedTheme, syntax, theme } from "../theme.js";
+import { applyThemePreference, setDetectedTheme, syntax, theme } from "../../theme.js";
 
 const zen = useTempAiZenDir("aiz-chat-test-");
 

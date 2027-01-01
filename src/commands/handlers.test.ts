@@ -1,17 +1,20 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AgentNS } from "@ai-zen/agents-core";
 import type { SessionView, TitleOutcome } from "@ai-zen/agents-sdk";
-import { runCommand, moveAfterGone, type ChatCommandHost } from "./handlers.js";
+import {
+  runCommand,
+  moveAfterGone,
+  type ChatCommandHost,
+  type CommandFlowHost,
+  type CommandHostFacts,
+  type CommandSessionHost,
+  type CommandUiHost,
+} from "./handlers.js";
 import { failureText } from "../failure.js";
 import { forgetFailures, recentFailures } from "../failure-ledger.js";
 import { DEFAULT_LOCALE, setLocale, t } from "../i18n/index.js";
 import { readPreferences } from "../i18n/preferences.js";
-import {
-  applyThemePreference,
-  currentThemePreference,
-  setDetectedTheme,
-  theme,
-} from "../tui/theme.js";
+import { applyThemePreference, currentThemePreference, setDetectedTheme, theme } from "../theme.js";
 import { CLI_VERSION } from "../version.js";
 import type { AgentDefinition, AppConfig } from "../config.js";
 import type {
@@ -375,9 +378,14 @@ function createHost(
   const session = sessionStub(options.session);
   const routes = { ...baseRoutes(), ...options.routes };
   let view_mode: "detailed" | "brief" = "detailed";
-  const host: ChatCommandHost = {
+  const sessionHost: CommandSessionHost = {
     session: session as unknown as ChatSession,
     client: stubClient(routes, calls),
+    newSession: vi.fn(async () => "conv-new"),
+    liveSessions: options.liveSessions ?? [],
+    dropSession: vi.fn(),
+  };
+  const uiHost: CommandUiHost = {
     logger: (line) => logs.push(line),
     notice: (text, tone) => notices.push({ text, tone }),
     clearTranscript: vi.fn(),
@@ -385,25 +393,27 @@ function createHost(
       view_mode = view_mode === "brief" ? "detailed" : "brief";
       return view_mode;
     }),
-    exit: vi.fn(),
     suspendTerminal: async (fn: () => void | Promise<void>) => {
       await fn();
     },
     openWizard: vi.fn(async () => {}),
     openKeyEditor: vi.fn(async () => {}),
     ensureKey: vi.fn(async () => false),
-    doExit: vi.fn(async () => {}),
     pick: vi.fn(async () => null),
-    showDetail: vi.fn(async () => {}),
-    newSession: vi.fn(async () => "conv-new"),
-    liveSessions: options.liveSessions ?? [],
-    dropSession: vi.fn(),
     setInputText: vi.fn(),
     refreshLocale: vi.fn(),
     refreshTheme: vi.fn(),
+    showDetail: vi.fn(async () => {}),
+  };
+  const flowHost: CommandFlowHost = {
+    exit: vi.fn(),
+    doExit: vi.fn(async () => {}),
+  };
+  const facts: CommandHostFacts = {
     hostMode: options.hostMode ?? "local",
     ...(options.modules === undefined ? {} : { modules: options.modules }),
   };
+  const host: ChatCommandHost = { ...sessionHost, ...uiHost, ...flowHost, ...facts };
   return { host, session, calls, notices, logs };
 }
 

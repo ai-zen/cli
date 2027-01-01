@@ -23,7 +23,14 @@ import { DEFAULT_LOCALE, setLocale, t } from "../i18n/index.js";
 import type { RunNpm } from "../npm.js";
 import type { ChatSession } from "../session.js";
 import { openHost } from "../server-client/index.js";
-import { runCommand, type ChatCommandHost } from "./handlers.js";
+import {
+  runCommand,
+  type ChatCommandHost,
+  type CommandFlowHost,
+  type CommandHostFacts,
+  type CommandSessionHost,
+  type CommandUiHost,
+} from "./handlers.js";
 
 const CURRENT = "0.2.0";
 const TARGET = "9.9.9";
@@ -116,33 +123,40 @@ function chatHostOf(input: {
   readonly exits: unknown[];
   readonly target: string;
 }): ChatCommandHost {
-  return {
+  const sessionHost: CommandSessionHost = {
     session: fakeSession(),
     client: input.handles.client,
+    newSession: vi.fn(async () => "conv-new"),
+    liveSessions: [],
+    dropSession: vi.fn(),
+  };
+  const uiHost: CommandUiHost = {
     logger: () => {},
     notice: (text, tone) => input.notices.push({ text, tone }),
     clearTranscript: vi.fn(),
     toggleViewMode: vi.fn(() => "brief" as const),
-    exit: (value) => input.exits.push(value),
     suspendTerminal: async (fn) => {
       await fn();
     },
     openWizard: vi.fn(async () => {}),
     openKeyEditor: vi.fn(async () => {}),
     ensureKey: vi.fn(async () => true),
-    doExit: vi.fn(async () => {}),
     pick: vi.fn(async () => "yes"),
-    showDetail: vi.fn(async () => {}),
-    newSession: vi.fn(async () => "conv-new"),
-    liveSessions: [],
-    dropSession: vi.fn(),
     setInputText: vi.fn(),
     refreshLocale: vi.fn(),
     refreshTheme: vi.fn(),
+    showDetail: vi.fn(async () => {}),
+  };
+  const flowHost: CommandFlowHost = {
+    exit: (value) => input.exits.push(value),
+    doExit: vi.fn(async () => {}),
+  };
+  const facts: CommandHostFacts = {
     hostMode: input.handles.mode,
     ...(input.handles.launcher === undefined ? {} : { hostLauncher: input.handles.launcher }),
     runNpm: fakeNpm(input.target),
   };
+  return { ...sessionHost, ...uiHost, ...flowHost, ...facts };
 }
 
 describe("/upgrade：真远端 + 会按 pin 重拉它的启动方式", () => {

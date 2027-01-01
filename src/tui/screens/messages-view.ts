@@ -12,7 +12,7 @@ import {
 import { clipCells, stripCwdNote } from "../text.js";
 import { t } from "../../i18n/index.js";
 import { imagePlaceholderLines, type ImageSection } from "./message-images.js";
-import { themeSignature } from "../theme.js";
+import { themeSignature } from "../../theme.js";
 import type { MessageStream } from "../../server-client/index.js";
 import type { ViewMode } from "../../config.js";
 import { isRequestOpened, messagePhaseLine } from "../../session-phase.js";

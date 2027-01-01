@@ -3,7 +3,7 @@ import { Box, Text } from "ink";
 import { render, waitUntilRenderFlush } from "../../test-support/ink.js";
 import { ansiCells, withAnsiColors } from "../../test-support/ansi.js";
 import { displayWidth } from "../text.js";
-import { contrastRatio, readableTextOn, theme } from "../theme.js";
+import { contrastRatio, readableTextOn, theme } from "../../theme.js";
 import { CursorAnchor, CursorInputRow, type CursorPosition } from "./input-row.js";
 
 function renderRow(input: {

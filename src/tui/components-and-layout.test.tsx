@@ -40,7 +40,7 @@ import { PANEL_CHROME_ROWS } from "./layout-constants.js";
 import { AgentNS } from "@ai-zen/agents-core";
 import { setLocale, t, DEFAULT_LOCALE } from "../i18n/index.js";
 import { statusBlocksOf, type StatusBlock } from "../status-blocks.js";
-import { theme } from "./theme.js";
+import { theme } from "../theme.js";
 import { LineView } from "./screens/render.js";
 
 beforeEach(() => setLocale("zh"));

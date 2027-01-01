@@ -13,7 +13,14 @@ import { DEFAULT_LOCALE, setLocale, t } from "../i18n/index.js";
 import type { NpmCli, RunNpm } from "../npm.js";
 import type { HostReturn } from "../host-status.js";
 import type { ChatSession } from "../session.js";
-import { runCommand, type ChatCommandHost } from "./handlers.js";
+import {
+  runCommand,
+  type ChatCommandHost,
+  type CommandFlowHost,
+  type CommandHostFacts,
+  type CommandSessionHost,
+  type CommandUiHost,
+} from "./handlers.js";
 import type { CommandClient } from "./types.js";
 import { fakeClient } from "../test-support/fake-client.js";
 import { benchClock } from "../test-support/clock.js";
@@ -101,7 +108,7 @@ function createHost(scenario: Scenario = {}) {
     };
   });
 
-  const host: ChatCommandHost = {
+  const sessionHost: CommandSessionHost = {
     session: {
       session_id: "sess-1",
       agent_id: "default",
@@ -110,31 +117,35 @@ function createHost(scenario: Scenario = {}) {
       view: null,
     } as unknown as ChatSession,
     client: client as CommandClient,
+    newSession: vi.fn(async () => "conv-new"),
+    liveSessions: [],
+    dropSession: vi.fn(),
+  };
+  const uiHost: CommandUiHost = {
     logger: () => {},
     notice: (text, tone) => notices.push({ text, tone }),
     clearTranscript: vi.fn(),
     toggleViewMode: vi.fn(() => "brief" as const),
-    exit: vi.fn(),
     suspendTerminal: async (fn: () => void | Promise<void>) => {
       await fn();
     },
     openWizard: vi.fn(async () => {}),
     openKeyEditor: vi.fn(async () => {}),
     ensureKey: vi.fn(async () => true),
-    doExit: vi.fn(async () => {}),
     pick: vi.fn(async () => "yes"),
-    showDetail: vi.fn(async () => {}),
-    newSession: vi.fn(async () => "conv-new"),
-    liveSessions: [],
-    dropSession: vi.fn(),
     setInputText: vi.fn(),
     refreshLocale: vi.fn(),
     refreshTheme: vi.fn(),
+    showDetail: vi.fn(async () => {}),
+  };
+  const flowHost: CommandFlowHost = { exit: vi.fn(), doExit: vi.fn(async () => {}) };
+  const facts: CommandHostFacts = {
     hostMode: scenario.hostMode ?? "local",
     ...(scenario.hostLauncher === undefined ? {} : { hostLauncher: scenario.hostLauncher }),
     ...(scenario.waitHost === undefined ? {} : { waitHost: scenario.waitHost }),
     runNpm: fakeNpm(scenario, npmCalls),
   };
+  const host: ChatCommandHost = { ...sessionHost, ...uiHost, ...flowHost, ...facts };
   return {
     host,
     notices,

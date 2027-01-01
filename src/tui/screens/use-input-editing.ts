@@ -21,7 +21,7 @@ import {
 import { graphemes } from "../text.js";
 import { t } from "../../i18n/index.js";
 import type { ClipboardImage } from "../../clipboard.js";
-import type { HistoryEntry } from "../chat-history.js";
+import type { HistoryEntry } from "../../chat-history.js";
 import type { Notice } from "./notice.js";
 
 interface InputEditingDeps {

@@ -1,6 +1,6 @@
 import { applyCliEnv, resolveCliEnv, serverUrlError, type CliEnv } from "./env.js";
 import { readHostStatus, type HostStatus } from "./host-status.js";
-import { installHook, uninstallHook } from "./hook.js";
+import { installHook, uninstallHook, type HookDeps } from "./hook.js";
 import { t } from "./i18n/index.js";
 import { initLocale } from "./i18n/preferences.js";
 import { resolveInvocation, type Invocation, type TtyState } from "./mode.js";
@@ -67,8 +67,8 @@ export class CliApp {
         return runTui(options);
       });
     this.readStatusImpl = deps.readStatus ?? readHostStatus;
-    this.installHookImpl = deps.installHook ?? installHook;
-    this.uninstallHookImpl = deps.uninstallHook ?? uninstallHook;
+    this.installHookImpl = deps.installHook ?? (() => installHook(this.hookDeps()));
+    this.uninstallHookImpl = deps.uninstallHook ?? (() => uninstallHook(this.hookDeps()));
     this.initLocaleImpl = deps.initLocale ?? (() => initLocale(this.writeErr));
     this.version = deps.version ?? CLI_VERSION;
     this.cwd = deps.cwd;
@@ -138,6 +138,14 @@ export class CliApp {
         this.writeErr(`${t("cli.tuiRequiresTty")}\n`);
         return 2;
     }
+  }
+
+  private hookDeps(): HookDeps {
+    return {
+      log: (line) => this.writeOut(`${line}\n`),
+      error: (line) => this.writeErr(`${line}\n`),
+      exit: (code): never => process.exit(code),
+    };
   }
 
   private stdioDeps(): StdioDeps {

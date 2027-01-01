@@ -1,7 +1,7 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { Box, Text } from "ink";
 import { useInput } from "ink";
-import { theme } from "./theme.js";
+import { theme } from "../theme.js";
 import { clipWidth, displayWidth } from "./text.js";
 import type { AgentNS } from "@ai-zen/agents-core";
 import { packSegments, type StatusSegment } from "./status-segments.js";

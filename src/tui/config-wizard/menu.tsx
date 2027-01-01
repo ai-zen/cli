@@ -1,6 +1,6 @@
 import { Box, useCursor, useInput } from "ink";
 import { contentColumns } from "../layout-constants.js";
-import { theme } from "../theme.js";
+import { theme } from "../../theme.js";
 import { SelectList, KeyHints, listHints, SelectItem } from "../components.js";
 import type { AgentList } from "../../agents-store.js";
 import { summarizeEndpoints } from "../../config-editor.js";

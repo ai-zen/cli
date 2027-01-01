@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { render, waitUntilRenderFlush } from "../../test-support/ink.js";
 import { DEFAULT_LOCALE, setLocale } from "../../i18n/index.js";
 import { DetailOverlay, FormOverlay, PickerOverlay } from "./overlays.js";
-import { theme } from "../theme.js";
+import { theme } from "../../theme.js";
 import { until } from "../../test-support/clock.js";
 
 afterEach(() => setLocale(DEFAULT_LOCALE));

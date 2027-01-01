@@ -9,7 +9,14 @@ import { sessionCommands } from "./session.js";
 import { uiCommands } from "./ui.js";
 
 export { moveAfterGone } from "./context.js";
-export type { ChatCommandHost, CommandExitValue } from "./context.js";
+export type {
+  ChatCommandHost,
+  CommandExitValue,
+  CommandFlowHost,
+  CommandHostFacts,
+  CommandSessionHost,
+  CommandUiHost,
+} from "./context.js";
 
 const HANDLERS: Record<CommandName, CommandHandler> = {
   ...sessionCommands,

@@ -6,15 +6,46 @@ import { t } from "./i18n/index.js";
 const MARKER_START = "# === ai hook (开始) ===";
 const MARKER_END = "# === ai hook (结束) ===";
 
-function detectShell(): { rcFile: string; hookFn: string } | null {
-  const shell = process.env.SHELL || "";
-  const home = homedir();
+export interface HookDeps {
+  readonly env?: NodeJS.ProcessEnv;
+  readonly home?: string;
+  readonly readFile?: (path: string) => Promise<string>;
+  readonly writeFile?: (path: string, content: string) => Promise<void>;
+  readonly log?: (line: string) => void;
+  readonly error?: (line: string) => void;
+  readonly exit?: (code: number) => never;
+}
+
+interface HookIo {
+  readonly env: NodeJS.ProcessEnv;
+  readonly home: string;
+  readonly readFile: (path: string) => Promise<string>;
+  readonly writeFile: (path: string, content: string) => Promise<void>;
+  readonly log: (line: string) => void;
+  readonly error: (line: string) => void;
+  readonly exit: (code: number) => never;
+}
+
+function ioOf(deps: HookDeps): HookIo {
+  return {
+    env: deps.env ?? process.env,
+    home: deps.home ?? homedir(),
+    readFile: deps.readFile ?? ((path) => fs.readFile(path, "utf-8")),
+    writeFile: deps.writeFile ?? ((path, content) => fs.writeFile(path, content, "utf-8")),
+    log: deps.log ?? ((line) => console.log(line)),
+    error: deps.error ?? ((line) => console.error(line)),
+    exit: deps.exit ?? ((code): never => process.exit(code)),
+  };
+}
+
+function detectShell(io: HookIo): { rcFile: string; hookFn: string } | null {
+  const shell = io.env.SHELL || "";
 
   if (shell.includes("zsh")) {
-    return { rcFile: join(home, ".zshrc"), hookFn: "command_not_found_handler" };
+    return { rcFile: join(io.home, ".zshrc"), hookFn: "command_not_found_handler" };
   }
   if (shell.includes("bash")) {
-    return { rcFile: join(home, ".bashrc"), hookFn: "command_not_found_handle" };
+    return { rcFile: join(io.home, ".bashrc"), hookFn: "command_not_found_handle" };
   }
   return null;
 }
@@ -64,27 +95,28 @@ function scanHookBlocks(content: string): {
   return { blocks, content: kept.join("\n"), removed: matchedAny };
 }
 
-function shellRcOrExit(): { rcFile: string; hookFn: string } {
-  const shell = detectShell();
+function shellRcOrExit(io: HookIo): { rcFile: string; hookFn: string } {
+  const shell = detectShell(io);
   if (shell === null) {
-    console.error(t("hook.unsupportedShell"));
-    process.exit(1);
+    io.error(t("hook.unsupportedShell"));
+    return io.exit(1);
   }
   return shell;
 }
 
-async function readRc(rcFile: string): Promise<string | null> {
+async function readRc(io: HookIo, rcFile: string): Promise<string | null> {
   try {
-    return await fs.readFile(rcFile, "utf-8");
+    return await io.readFile(rcFile);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     return null;
   }
 }
 
-export async function installHook(): Promise<void> {
-  const shell = shellRcOrExit();
-  const current = (await readRc(shell.rcFile)) ?? "";
+export async function installHook(deps: HookDeps = {}): Promise<void> {
+  const io = ioOf(deps);
+  const shell = shellRcOrExit(io);
+  const current = (await readRc(io, shell.rcFile)) ?? "";
 
   const desired = hookCode(shell.hookFn);
 
@@ -93,37 +125,38 @@ export async function installHook(): Promise<void> {
     scanned.blocks.length === 1 &&
     normalizeBlock(scanned.blocks[0]!) === normalizeBlock(desired)
   ) {
-    console.log(t("hook.alreadyInstalled"));
+    io.log(t("hook.alreadyInstalled"));
     return;
   }
   const refreshed = scanned.blocks.length > 0;
 
   const base = scanned.content.replace(/\n+$/, "");
-  await fs.writeFile(shell.rcFile, base + "\n" + desired, "utf-8");
+  await io.writeFile(shell.rcFile, base + "\n" + desired);
 
-  console.log(
+  io.log(
     refreshed
       ? t("hook.updated", { file: shell.rcFile })
       : t("hook.installed", { file: shell.rcFile }),
   );
-  console.log(t("hook.restartHint", { file: shell.rcFile }));
-  console.log(t("hook.forwardHint"));
+  io.log(t("hook.restartHint", { file: shell.rcFile }));
+  io.log(t("hook.forwardHint"));
 }
 
-export async function uninstallHook(): Promise<void> {
-  const shell = shellRcOrExit();
-  const content = await readRc(shell.rcFile);
+export async function uninstallHook(deps: HookDeps = {}): Promise<void> {
+  const io = ioOf(deps);
+  const shell = shellRcOrExit(io);
+  const content = await readRc(io, shell.rcFile);
   if (content === null) {
-    console.log(t("hook.notInstalledNoFile"));
+    io.log(t("hook.notInstalledNoFile"));
     return;
   }
 
   const scanned = scanHookBlocks(content);
   if (!scanned.removed) {
-    console.log(t("hook.notInstalled"));
+    io.log(t("hook.notInstalled"));
     return;
   }
 
-  await fs.writeFile(shell.rcFile, scanned.content, "utf-8");
-  console.log(t("hook.uninstalled", { file: shell.rcFile }));
+  await io.writeFile(shell.rcFile, scanned.content);
+  io.log(t("hook.uninstalled", { file: shell.rcFile }));
 }

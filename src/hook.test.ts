@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { promises as fs } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { t } from "./i18n/index.js";
 import { installHook, uninstallHook } from "./hook.js";
 
 const MARKER_START = "# === ai hook (开始) ===";
@@ -122,6 +123,55 @@ describe("installHook", () => {
 
     await fs.chmod(rcFile, 0o600);
     expect(await read()).toBe("export FOO=1\n");
+  });
+
+  it("不支持的 shell：走注入的 error 与 exit，退出码 1", async () => {
+    const errors: string[] = [];
+    const exits: number[] = [];
+    const exit = (code: number): never => {
+      exits.push(code);
+      throw new Error("exit");
+    };
+
+    await expect(
+      installHook({
+        env: { SHELL: "/bin/fish" },
+        home,
+        error: (line) => errors.push(line),
+        exit,
+      }),
+    ).rejects.toThrow("exit");
+
+    expect(errors).toEqual([t("hook.unsupportedShell")]);
+    expect(exits).toEqual([1]);
+  });
+
+  it("注入读写与日志：不碰 console 与真实 rc 文件", async () => {
+    const files = new Map<string, string>();
+    const lines: string[] = [];
+
+    await installHook({
+      env: { SHELL: "/bin/bash" },
+      home: "/fake/home",
+      readFile: async (path) => {
+        const content = files.get(path);
+        if (content === undefined) {
+          throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+        }
+        return content;
+      },
+      writeFile: async (path, content) => {
+        files.set(path, content);
+      },
+      log: (line) => lines.push(line),
+    });
+
+    const rcFile = "/fake/home/.bashrc";
+    expect([...files.keys()]).toEqual([rcFile]);
+    expect(files.get(rcFile)).toContain(MARKER_START);
+    expect(files.get(rcFile)).toContain(MARKER_END);
+    expect(lines).toHaveLength(3);
+    expect(console.log).not.toHaveBeenCalled();
   });
 
   it("zsh 用 command_not_found_handler 并写入 .zshrc", async () => {

@@ -4,8 +4,8 @@ import type { AutoHandoff, SessionView } from "@ai-zen/agents-sdk";
 import { t } from "../i18n/index.js";
 import type { ChatSession } from "../session.js";
 import { contentText, truncate } from "../text.js";
-import { isOwnUserMessage } from "../tui/chat-history.js";
-import { sessionStateTone } from "../tui/theme.js";
+import { isOwnUserMessage } from "../chat-history.js";
+import { sessionStateTone } from "../theme.js";
 import type { CommandName } from "./registry.js";
 import {
   clockOf,
@@ -14,8 +14,9 @@ import {
   moveAfterGone,
   rowOf,
   sessionLabel,
-  type ChatCommandHost,
   type CommandHandler,
+  type CommandSessionHost,
+  type CommandUiHost,
 } from "./context.js";
 import type { CommandClient, CommandLiveSession, SelectItem } from "./types.js";
 
@@ -305,7 +306,7 @@ const cmdLow: CommandHandler = async ({ session, push, args }) => {
 
 type HandoffMode = "self" | "summary";
 
-async function pickHandoffMode(pick: ChatCommandHost["pick"]): Promise<HandoffMode | null> {
+async function pickHandoffMode(pick: CommandUiHost["pick"]): Promise<HandoffMode | null> {
   const picked = await pick(t("cmd.handoff.modeTitle"), [
     { label: t("cmd.handoff.modeSelf"), value: "self" },
     { label: t("cmd.handoff.modeSummary"), value: "summary" },
@@ -340,7 +341,7 @@ const cmdHandoff: CommandHandler = async ({ session, push, args, pick }) => {
   push(t("cmd.handoff.started"));
 };
 
-type KillCtx = Pick<ChatCommandHost, "client" | "liveSessions"> & { session: ChatSession };
+type KillCtx = Pick<CommandSessionHost, "client" | "liveSessions"> & { session: ChatSession };
 
 interface KillCandidate {
   id: string;

@@ -6,7 +6,7 @@ import {
   writeVersionPin,
 } from "@ai-zen/agents-sdk";
 
-import { cliEnv } from "./env.js";
+import { cliEnv, type CliEnv } from "./env.js";
 import { t } from "./i18n/index.js";
 import { readDistTags, runNpm as defaultRunNpm, type RunNpm } from "./npm.js";
 import { compareVersions, pickNewest } from "./version-compare.js";
@@ -25,8 +25,8 @@ export type LocalHostStop =
   | { readonly kind: "failed"; readonly why: string };
 
 // 本机那一台宿主在不在、是哪一号、报的是哪个版本：只看发现文件，不问它本人
-export function localHostFacts(): LocalHostFacts {
-  const info = readHostFile(pathsFor(cliEnv().aiZenDir).hostFile);
+export function localHostFacts(env: CliEnv = cliEnv()): LocalHostFacts {
+  const info = readHostFile(pathsFor(env.aiZenDir).hostFile);
   if (info === undefined) return { pid: null, running: false, version: null };
   return { pid: info.pid, running: isProcessAlive(info.pid), version: info.version };
 }
@@ -34,8 +34,9 @@ export function localHostFacts(): LocalHostFacts {
 // 连不上它的时候也要能把它关掉：按发现文件里的 pid 结束那个进程，等它真的没了再回话
 export async function stopLocalHostProcess(
   options: { timeoutMs?: number; pollMs?: number } = {},
+  env: CliEnv = cliEnv(),
 ): Promise<LocalHostStop> {
-  const info = readHostFile(pathsFor(cliEnv().aiZenDir).hostFile);
+  const info = readHostFile(pathsFor(env.aiZenDir).hostFile);
   if (info === undefined) return { kind: "not-running" };
   if (!isProcessAlive(info.pid)) return { kind: "not-running" };
   try {
@@ -58,21 +59,24 @@ export async function stopLocalHostProcess(
 }
 
 // 记着「下次启动该用哪个版本」的那一格（升级中途被关掉的宿主就靠它换版本）
-export function pinnedLocalHostVersion(): string | null {
-  return readVersionPin(pathsFor(cliEnv().aiZenDir).versionPinFile)?.version ?? null;
+export function pinnedLocalHostVersion(env: CliEnv = cliEnv()): string | null {
+  return readVersionPin(pathsFor(env.aiZenDir).versionPinFile)?.version ?? null;
 }
 
-function pinLocalHostVersion(version: string): void {
-  writeVersionPin(pathsFor(cliEnv().aiZenDir).versionPinFile, {
+function pinLocalHostVersion(version: string, env: CliEnv): void {
+  writeVersionPin(pathsFor(env.aiZenDir).versionPinFile, {
     version,
     requestedAt: new Date().toISOString(),
   });
 }
 
 // 升级前两件事固定连在一起：记下下次启动的版本，再停旧进程（停不掉按 failed 交回）
-export async function pinAndStopLocalHost(version: string): Promise<LocalHostStop> {
-  pinLocalHostVersion(version);
-  return await stopLocalHostProcess();
+export async function pinAndStopLocalHost(
+  version: string,
+  env: CliEnv = cliEnv(),
+): Promise<LocalHostStop> {
+  pinLocalHostVersion(version, env);
+  return await stopLocalHostProcess({}, env);
 }
 
 export type LocalHostUpgrade = { readonly version: string } | { readonly reason: string };
@@ -101,17 +105,21 @@ export async function resolveHostUpdate(
 }
 
 // 诊断屏里的「升级宿主」：查最新 tag、记下 startup 版本、停掉旧进程（回连时 ensureHost 按 pin 起新版）
-export async function upgradeLocalHost(runNpm: RunNpm = defaultRunNpm): Promise<LocalHostUpgrade> {
+export async function upgradeLocalHost(
+  env: CliEnv = cliEnv(),
+  runNpm: RunNpm = defaultRunNpm,
+): Promise<LocalHostUpgrade> {
   const update = await resolveHostUpdate(
     runNpm,
-    () => localHostFacts().version ?? pinnedLocalHostVersion() ?? t("diagnose.versionUnknown"),
+    () =>
+      localHostFacts(env).version ?? pinnedLocalHostVersion(env) ?? t("diagnose.versionUnknown"),
   );
   if (update.kind === "failed") return { reason: update.reason };
   if (update.kind === "newest") {
     return { reason: t("cmd.upgrade.newest", { version: update.current }) };
   }
 
-  const stopped = await pinAndStopLocalHost(update.target);
+  const stopped = await pinAndStopLocalHost(update.target, env);
   if (stopped.kind === "failed") {
     return { reason: t("cmd.upgrade.stopFailed", { version: update.target, error: stopped.why }) };
   }

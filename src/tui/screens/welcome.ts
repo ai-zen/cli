@@ -1,7 +1,7 @@
 import { CLI_VERSION, CORE_VERSION, SDK_VERSION } from "../../version.js";
 import { t } from "../../i18n/index.js";
 import { displayWidth } from "../text.js";
-import { logoGradientColors, pickLogo, theme } from "../theme.js";
+import { logoGradientColors, pickLogo, theme } from "../../theme.js";
 import { spanLine, type RLine, type Span } from "./lines.js";
 
 export function welcomeLines({ columns }: { columns: number }): RLine[] {

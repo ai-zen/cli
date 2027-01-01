@@ -22,9 +22,9 @@ import {
 } from "../reasoning-effort.js";
 import type { ChatSession } from "../session.js";
 import { readConfig } from "../settings.js";
-import { applyThemePreference, currentThemePreference } from "../tui/theme.js";
+import { applyThemePreference, currentThemePreference } from "../theme.js";
 import type { NoticeTone, ThinkingState } from "../types/index.js";
-import { rowOf, type ChatCommandHost, type CommandHandler } from "./context.js";
+import { rowOf, type CommandHandler, type CommandUiHost } from "./context.js";
 import type { CommandName } from "./registry.js";
 import type { CommandClient, SelectItem } from "./types.js";
 
@@ -80,7 +80,7 @@ async function pickModelId(
   session: ChatSession,
   scopeName: string,
   level: string,
-  pick: ChatCommandHost["pick"],
+  pick: CommandUiHost["pick"],
 ): Promise<string | null> {
   const models = config.models;
   const current = models.find((model) => model.id === session.model_id);
@@ -136,7 +136,7 @@ async function ensureModelKey(
   config: AppConfig,
   target: ModelDefinition,
   push: (text: string, tone?: NoticeTone) => void,
-  ensureKey: ChatCommandHost["ensureKey"],
+  ensureKey: CommandUiHost["ensureKey"],
 ): Promise<boolean> {
   const credential = resolveCredential(config, target.id);
   if (credential === undefined || credential.configured) return true;
@@ -174,7 +174,7 @@ interface ModelApplyContext {
   readonly chosen: string;
   readonly target: ModelDefinition;
   readonly push: (text: string, tone?: NoticeTone) => void;
-  readonly ensureKey: ChatCommandHost["ensureKey"];
+  readonly ensureKey: CommandUiHost["ensureKey"];
 }
 
 async function applyModelMatching(ctx: ModelApplyContext): Promise<void> {
@@ -350,7 +350,7 @@ async function resolveThinkTarget(
 
 async function pickThinkLevel(
   target: ThinkTarget,
-  pick: ChatCommandHost["pick"],
+  pick: CommandUiHost["pick"],
 ): Promise<string | null> {
   const items: SelectItem<string>[] = [
     {

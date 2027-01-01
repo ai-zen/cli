@@ -155,6 +155,22 @@ describe("last-workspace.json：一格一份记忆", () => {
     expect(await recallWorkspace(LOCAL, warn)).toBe("ws-local");
   });
 
+  it("传了 env 就按那一份数据根读写，不经过全局 cliEnv", async () => {
+    const other = { aiZenDir: join(zen.dir, "other-root") };
+    rmSync(pathsFor(other.aiZenDir).generationDir, { recursive: true, force: true });
+
+    await rememberWorkspace(LOCAL, "ws-other", warn, other);
+
+    expect(await recallWorkspace(LOCAL, warn, other)).toBe("ws-other");
+    expect(await recallWorkspace(LOCAL, warn)).toBeNull();
+    expect(
+      readFileSync(
+        join(pathsFor(other.aiZenDir).generationDir, "cli", "last-workspace.json"),
+        "utf-8",
+      ),
+    ).toContain("ws-other");
+  });
+
   it("别的键原样留着（老文件里按宿主分开记的那几格不许被覆盖掉）", async () => {
     const path = join(pathsFor(zen.dir).generationDir, "cli", "last-workspace.json");
     mkdirSync(join(pathsFor(zen.dir).generationDir, "cli"), { recursive: true });

@@ -1,10 +1,10 @@
 import type { SessionView } from "@ai-zen/agents-sdk";
 
+import type { ViewMode } from "../config.js";
 import type { HostReturn } from "../host-status.js";
 import { t } from "../i18n/index.js";
 import type { RunNpm } from "../npm.js";
 import type { ChatSession } from "../session.js";
-import type { MessageViewMode } from "../tui/screens/messages-view.js";
 import type { NoticeTone } from "../types/index.js";
 import type { CommandName } from "./registry.js";
 import type {
@@ -15,39 +15,50 @@ import type {
   WizardEntryStep,
 } from "./types.js";
 
-export interface ChatCommandHost {
+export interface CommandSessionHost {
   session: ChatSession | null;
   client: CommandClient;
+  liveSessions: readonly CommandLiveSession[];
+  newSession: () => Promise<string>;
+  dropSession: (session_id: string) => void;
+}
+
+export interface CommandUiHost {
   logger: (line: string) => void;
   notice: (text: string, tone?: NoticeTone) => void;
   clearTranscript: () => void;
-  toggleViewMode: () => MessageViewMode;
-
-  exit: (value?: CommandExitValue) => void;
+  toggleViewMode: () => ViewMode;
   suspendTerminal: (fn: () => void | Promise<void>) => Promise<void>;
   openWizard: (step: WizardEntryStep) => Promise<void>;
   openKeyEditor: () => Promise<unknown>;
   ensureKey: (endpoint_id: string) => Promise<boolean>;
-  doExit: () => void;
   pick: (
     title: string,
     items: SelectItem<string>[],
     options?: PickOptions,
   ) => Promise<string | null>;
-  runNpm?: RunNpm;
-  newSession: () => Promise<string>;
-  dropSession: (session_id: string) => void;
-  liveSessions: readonly CommandLiveSession[];
   setInputText: (text: string) => void;
   refreshLocale: () => void;
   refreshTheme: () => void;
   showDetail: (title: string, lines: readonly string[]) => Promise<void>;
+}
+
+export interface CommandFlowHost {
+  exit: (value?: CommandExitValue) => void;
+  doExit: () => void;
+}
+
+export interface CommandHostFacts {
   hostMode: "local" | "remote";
   hostLauncher?: boolean;
   waitHost?: (target: string) => Promise<HostReturn>;
   modules?: readonly string[];
+  runNpm?: RunNpm;
   // 这一趟没连上宿主：宿主过程一个都叫不动，管本机宿主的事由 cli 自己做
 }
+
+export interface ChatCommandHost
+  extends CommandSessionHost, CommandUiHost, CommandFlowHost, CommandHostFacts {}
 
 export interface CommandExitValue {
   restart?: boolean;
@@ -85,7 +96,7 @@ interface ConfirmPrompt {
 }
 
 export async function confirmCommand(
-  ui: { pick: ChatCommandHost["pick"]; push: (text: string, tone?: NoticeTone) => void },
+  ui: { pick: CommandUiHost["pick"]; push: (text: string, tone?: NoticeTone) => void },
   prompt: ConfirmPrompt,
 ): Promise<boolean> {
   const choice = await ui.pick(prompt.title, [
@@ -101,7 +112,9 @@ export async function listSessionsEverywhere(client: CommandClient): Promise<Ses
   return (await client.session.list.query({})).sessions;
 }
 
-export type GoneHost = Pick<ChatCommandHost, "client" | "notice" | "exit">;
+export type GoneHost = Pick<CommandSessionHost, "client"> &
+  Pick<CommandUiHost, "notice"> &
+  Pick<CommandFlowHost, "exit">;
 
 export interface AfterGone {
   gone: readonly string[];

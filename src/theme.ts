@@ -1,5 +1,5 @@
-import type { SessionState } from "../session.js";
-import type { ThemePreference } from "../i18n/preferences.js";
+import type { SessionState } from "./session.js";
+import type { ThemePreference } from "./i18n/preferences.js";
 
 export type ThemeName = "dark" | "light";
 

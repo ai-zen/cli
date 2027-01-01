@@ -19,7 +19,7 @@ import {
 } from "ink";
 import { AgentNS } from "@ai-zen/agents-core";
 import { keyDebug } from "../key-debug.js";
-import { theme } from "../theme.js";
+import { theme } from "../../theme.js";
 import {
   AnimationClock,
   StatusBar,
@@ -70,7 +70,7 @@ import {
 import { normalizePastedText, PasteAssembler } from "../paste.js";
 import { BELL_IDLE_MS, ringBell } from "../bell.js";
 import { extractMention, mentionInsertText, rankPaths } from "../mention.js";
-import { userDrafts } from "../chat-history.js";
+import { userDrafts } from "../../chat-history.js";
 import { chatInputWidth, chatInputInnerWidth, chatInputRowWidth, inputWindow } from "./input.js";
 import { TRANSCRIPT_GAP_LINES, computeChatLayout, pickerCapacity } from "./layout.js";
 import {

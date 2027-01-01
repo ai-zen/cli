@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import { pathsFor } from "@ai-zen/agents-sdk";
 
-import { cliEnv } from "./env.js";
+import { cliEnv, type CliEnv } from "./env.js";
 import { t } from "./i18n/index.js";
 import { patchMemoryFile, readMemoryValue } from "./local-memory.js";
 import { isLoopbackHost } from "./server-address.js";
@@ -61,6 +61,7 @@ interface EnterWorkspaceInput {
   workspaceHost: WorkspaceHost;
   cwd: string;
   warn: Warn;
+  env?: CliEnv;
 }
 
 // 绝不拿本进程的当前目录给远端顶上：那是这台机器上的路径
@@ -69,10 +70,10 @@ export async function enterWorkspace(
 ): Promise<WorkspaceSnapshot | null> {
   if (input.workspaceHost.local) {
     const workspace = await useOrRegisterWorkspace(input.host, input.cwd);
-    await rememberWorkspace(input.workspaceHost, workspace.id, input.warn);
+    await rememberWorkspace(input.workspaceHost, workspace.id, input.warn, input.env);
     return workspace;
   }
-  const remembered = await recallWorkspace(input.workspaceHost, input.warn);
+  const remembered = await recallWorkspace(input.workspaceHost, input.warn, input.env);
   if (remembered === null) return null;
   return await workspaceById(input.host, remembered);
 }
@@ -100,44 +101,54 @@ export function tildePath(cwd: string, home: string = homedir()): string {
   return cwd;
 }
 
-export async function recallWorkspace(host: WorkspaceHost, warn: Warn): Promise<string | null> {
-  return await readMemoryValue(workspaceMemoryPath(), host.key, warn);
+export async function recallWorkspace(
+  host: WorkspaceHost,
+  warn: Warn,
+  env: CliEnv = cliEnv(),
+): Promise<string | null> {
+  return await readMemoryValue(workspaceMemoryPath(env), host.key, warn);
 }
 
 export async function rememberWorkspace(
   host: WorkspaceHost,
   workspace_id: string,
   warn: Warn,
+  env: CliEnv = cliEnv(),
 ): Promise<void> {
   await patchMemoryFile(
-    workspaceMemoryPath(),
+    workspaceMemoryPath(env),
     { [host.key]: workspace_id },
     warn,
     "下次连接该宿主时需要重新选择工作区",
   );
 }
 
-export async function recallSession(workspace_id: string, warn: Warn): Promise<string | null> {
-  return await readMemoryValue(sessionMemoryPath(), workspace_id, warn);
+export async function recallSession(
+  workspace_id: string,
+  warn: Warn,
+  env: CliEnv = cliEnv(),
+): Promise<string | null> {
+  return await readMemoryValue(sessionMemoryPath(env), workspace_id, warn);
 }
 
 export async function rememberSession(
   workspace_id: string,
   session_id: string,
   warn: Warn,
+  env: CliEnv = cliEnv(),
 ): Promise<void> {
   await patchMemoryFile(
-    sessionMemoryPath(),
+    sessionMemoryPath(env),
     { [workspace_id]: session_id },
     warn,
     "下次在该工作区中不会续接该会话",
   );
 }
 
-function workspaceMemoryPath(): string {
-  return join(pathsFor(cliEnv().aiZenDir).generationDir, "cli", "last-workspace.json");
+function workspaceMemoryPath(env: CliEnv): string {
+  return join(pathsFor(env.aiZenDir).generationDir, "cli", "last-workspace.json");
 }
 
-function sessionMemoryPath(): string {
-  return join(pathsFor(cliEnv().aiZenDir).generationDir, "cli", "last-session.json");
+function sessionMemoryPath(env: CliEnv): string {
+  return join(pathsFor(env.aiZenDir).generationDir, "cli", "last-session.json");
 }

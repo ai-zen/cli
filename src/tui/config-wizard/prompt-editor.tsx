@@ -4,7 +4,7 @@ import { readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Box, Text, useApp, useCursor, useInput } from "ink";
-import { theme } from "../theme.js";
+import { theme } from "../../theme.js";
 import { KeyHints } from "../components.js";
 import { wrapText } from "../text.js";
 import { openInSystemEditor, systemEditorCommand } from "../../system-editor.js";

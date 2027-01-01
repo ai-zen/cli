@@ -15,9 +15,9 @@ import { CLI_VERSION } from "../version.js";
 import {
   confirmCommand,
   rowOf,
-  type ChatCommandHost,
   type CommandContext,
   type CommandHandler,
+  type CommandUiHost,
 } from "./context.js";
 import type { CommandName } from "./registry.js";
 
@@ -62,8 +62,8 @@ const cmdKey: CommandHandler = async ({ openKeyEditor }) => {
 };
 
 async function confirmUpgrade(
-  deps: Pick<ChatCommandHost, "pick">,
-  push: ChatCommandHost["notice"],
+  deps: Pick<CommandUiHost, "pick">,
+  push: CommandUiHost["notice"],
   current: string,
   target: string,
 ): Promise<boolean> {

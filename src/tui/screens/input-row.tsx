@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import { Box, measureElement, Text, type DOMElement } from "ink";
 import { displayWidth } from "../text.js";
-import { readableTextOn, theme } from "../theme.js";
+import { readableTextOn, theme } from "../../theme.js";
 
 export interface CursorPosition {
   x: number;

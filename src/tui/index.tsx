@@ -21,7 +21,7 @@ import {
   installTerminalReplyFilter,
   TerminalReplyFilter,
 } from "./terminal-background.js";
-import { applyThemePreference, setDetectedTheme } from "./theme.js";
+import { applyThemePreference, setDetectedTheme } from "../theme.js";
 import { disableBracketedPaste, enableBracketedPaste } from "./paste.js";
 import { Chat, RENDER_OPTIONS } from "./screens/index.js";
 import type { ChatExitValue } from "./screens/chat.js";
@@ -187,11 +187,12 @@ async function pickWorkspace(
   host: HostHandles,
   hostKey: WorkspaceHost,
   warn: (line: string) => void,
+  env: CliEnv,
 ): Promise<WorkspaceSnapshot | null> {
   const result = (await mount(<WorkspacePickScreen connection={host} />)) as
     WorkspacePickResult | undefined;
   if (result === undefined || result.kind !== "chosen") return null;
-  await rememberWorkspace(hostKey, result.workspace.id, warn);
+  await rememberWorkspace(hostKey, result.workspace.id, warn, env);
   return result.workspace;
 }
 
@@ -288,12 +289,18 @@ async function bootForHost(
   const hostKey = workspaceHost(host);
   let workspace: WorkspaceSnapshot | null = null;
   try {
-    workspace = await enterWorkspace({ host, workspaceHost: hostKey, cwd: process.cwd(), warn });
+    workspace = await enterWorkspace({
+      host,
+      workspaceHost: hostKey,
+      cwd: process.cwd(),
+      warn,
+      env: options.env,
+    });
   } catch (error) {
     warn(t("app.bootFailed", { error: failureText(error) }));
   }
   if (workspace === null) {
-    workspace = await pickWorkspace(host, hostKey, warn);
+    workspace = await pickWorkspace(host, hostKey, warn, options.env);
     if (workspace === null) return { target: { workspace_id: "" }, cancelled: true };
   }
 
@@ -363,7 +370,7 @@ async function runWithHost(
       ? undefined
       : t("host.handshakeFailed", { error: host.handshakeError });
 
-  let sessions = new SessionRegistry(host, warn);
+  let sessions = new SessionRegistry(host, warn, options.env);
   try {
     const booted: HostBoot = await bootForHost(host, options, sessions, warn);
     if (booted.cancelled) return { kind: "done" };
@@ -403,7 +410,7 @@ async function runWithHost(
         warn(t("host.reconnect.failed", { error: failureText(error) }));
         return { kind: "host-lost" };
       }
-      sessions = new SessionRegistry(host, warn);
+      sessions = new SessionRegistry(host, warn, options.env);
       if (outcome.session_id !== undefined) target = { ...target, session_id: outcome.session_id };
       if (outcome.view_mode !== undefined) viewModeNow = outcome.view_mode;
       initialNotice = t("host.reconnected");

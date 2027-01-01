@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
-import { toHex } from "../tui/theme.js";
+import { toHex } from "../theme.js";
 
 const requireFromInk = createRequire(import.meta.resolve("ink"));
 const chalkUrl = pathToFileURL(requireFromInk.resolve("chalk")).href;

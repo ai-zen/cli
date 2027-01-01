@@ -1,5 +1,5 @@
 import { Box, Text, useCursor, useInput } from "ink";
-import { theme } from "./theme.js";
+import { theme } from "../theme.js";
 import { KeyHints } from "./components.js";
 import {
   INPUT_PREFIX_WIDTH,

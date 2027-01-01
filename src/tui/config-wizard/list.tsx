@@ -1,6 +1,6 @@
 import { Text, useCursor, useInput } from "ink";
 import { contentColumns } from "../layout-constants.js";
-import { theme } from "../theme.js";
+import { theme } from "../../theme.js";
 import { SelectList, listHints, SelectItem } from "../components.js";
 import { ListScreenFrame, Row, textRows } from "../frame.js";
 import { t } from "../../i18n/index.js";

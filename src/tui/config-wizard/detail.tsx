@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Box, Text, useCursor, useInput } from "ink";
-import { theme } from "../theme.js";
+import { theme } from "../../theme.js";
 import { KeyHints, padDisplay } from "../components.js";
 import { bottomPadding, displayWidth, graphemes, isTerminalReply } from "../text.js";
 import { handleLineEditKey, useLineEdit } from "../line-edit.js";

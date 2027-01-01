@@ -3,7 +3,7 @@ import { CONTENT_INSET, MIN_CONTENT_COLUMNS, PLUGIN_DETAIL_INSET } from "../layo
 import { Text, useCursor, useInput } from "ink";
 import type { PluginRow } from "../../plugins.js";
 import { listHints, padDisplay } from "../components.js";
-import { theme } from "../theme.js";
+import { theme } from "../../theme.js";
 import { clipWidth, displayWidth } from "../text.js";
 import { ListScreenFrame, Row, textRows } from "../frame.js";
 import { t } from "../../i18n/index.js";

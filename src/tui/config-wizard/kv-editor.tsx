@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Box, Text, useCursor, useInput } from "ink";
-import { theme } from "../theme.js";
+import { theme } from "../../theme.js";
 import { KeyHints } from "../components.js";
 import { kvEntries, parseKvInput } from "../../config-editor.js";
 import { Header, WizardFrame, Row, textRows } from "../frame.js";

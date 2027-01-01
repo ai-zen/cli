@@ -1,5 +1,5 @@
 import { Box, Text } from "ink";
-import { theme } from "../theme.js";
+import { theme } from "../../theme.js";
 import type { NoticeLine, NoticeTone } from "./notice.js";
 import { SIDE_BAR_WIDTH, SIDE_PADDING_X, screenWidth } from "../layout-constants.js";
 
