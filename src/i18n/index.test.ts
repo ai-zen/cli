@@ -72,8 +72,10 @@ describe("t", () => {
     expect(t("cmd.sessions.inboxPending")).toBe("排队中 {n} 条");
   });
 
-  it("词条缺失时返回 key 本身（不做跨语言静默回退）", () => {
+  it("词条在中英词典都没有时返回 key 本身", () => {
     setLocale("en");
+    expect(t("nope.missing")).toBe("nope.missing");
+    setLocale("zh");
     expect(t("nope.missing")).toBe("nope.missing");
   });
 

@@ -69,11 +69,11 @@ describe("会话动作层", () => {
     const before = await host.client.session.open.query({ session_id });
     expect(before.session.alive).toBe(false);
     expect(before.messages.map((message) => message.role)).toEqual(["system", "system", "system"]);
-    expect(before.messages[0]?.source).toEqual({ kind: "system", label: "助手定义" });
+    expect(before.messages[0]?.source).toEqual({ kind: "system", label: "agent definition" });
     expect(before.messages[1]?.hidden).toBe(true);
-    expect(before.messages[1]?.source).toEqual({ kind: "system", label: "记忆" });
+    expect(before.messages[1]?.source).toEqual({ kind: "system", label: "memory" });
     expect(before.messages[2]?.hidden).toBe(true);
-    expect(before.messages[2]?.source).toEqual({ kind: "system", label: "会话标识" });
+    expect(before.messages[2]?.source).toEqual({ kind: "system", label: "session id" });
     expect(before.messages[2]?.content).toContain(session_id);
     expect(before.messages.filter((message) => message.role !== "system")).toEqual([]);
     expect(before.inbox).toEqual([]);

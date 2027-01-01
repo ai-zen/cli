@@ -46,8 +46,9 @@ export function settingRows(overrides: Record<string, unknown> = {}): SettingRow
       label: "单次工具调用输出提供给模型的最大字符数",
     }),
     rowOf("aborted_strategy", "string", value("aborted_strategy", "keep"), {
-      title: "中断的那一轮",
-      label: "被中断的那一轮是保留进下一轮请求（工具结果按理由补全），还是整块丢掉",
+      title: "中断的回合",
+      label:
+        "被中断的回合是保留进下一轮请求（缺的工具结果补一条中断结果，正文写理由），还是整块丢掉",
       values: ["keep", "drop"],
     }),
     rowOf("default_agent", "string", value("default_agent", "default"), {
