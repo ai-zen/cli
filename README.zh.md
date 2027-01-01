@@ -21,7 +21,7 @@ ai
 
 ```console
 $ ai --version
-2.0.0-alpha.29
+2.0.0-alpha.30
 ```
 
 `ai`、`aiz` 与 `zen` 是同一入口的三个命令名。如不进行全局安装，也可直接运行：
