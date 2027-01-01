@@ -55,6 +55,8 @@ of options.
 
 - The user documentation is rewritten around what a user does: it now covers sessions and collaboration (root, child and archived sessions, delegation tools, attendance, reclaim, handoff and search), every extension point in user terms (skills including the host's official `ai-zen` skill and the `handoff` template skill, user tools, MCP servers, user plugins, scheduled tasks), and configuration split into overview, models and thinking effort, assistant definitions and thresholds, settings and memory; `README.md` and `README.zh.md` follow the current command set (`/revert`, `/model a|g|r`, `/auto-handoff`, `/gc`, `/delete-history`, `default_model`).
 
+- `/help` and `/help <command>` now open in the scrollable detail panel (the same one `/error` uses) instead of going into the notice bar, where the command list was cut off after eight lines; the panel title is the command name for `/help <command>` (for example `/model`) and `Available commands` for the full list.
+
 ## [1.0.2] - 2026-11-09
 
 > The spinner no longer lies about what it is waiting for. A round can call several tools in

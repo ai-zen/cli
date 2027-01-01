@@ -1144,7 +1144,7 @@ function commandLine(label: string, usage: string | undefined): string {
   return usage === undefined ? label : `${label} ${usage}`;
 }
 
-function helpDetail(entry: ReturnType<typeof getCommandHelp>[number]): string {
+function helpDetail(entry: ReturnType<typeof getCommandHelp>[number]): string[] {
   const lines = [
     t("cmd.help.usage", { usage: commandLine(entry.label, entry.usage) }),
     `  ${entry.description}`,
@@ -1159,10 +1159,10 @@ function helpDetail(entry: ReturnType<typeof getCommandHelp>[number]): string {
   }
   if (entry.needsIdle === true) lines.push(`  ${t("cmd.help.needsIdle")}`);
   if (entry.blocksInput === true) lines.push(`  ${t("cmd.help.blocksInput")}`);
-  return lines.join("\n");
+  return lines;
 }
 
-const cmdHelp: CommandHandler = async ({ push, modules, args }) => {
+const cmdHelp: CommandHandler = async ({ push, modules, args, showDetail }) => {
   const help = getCommandHelp(modules);
   const wanted = args[0];
   if (wanted !== undefined) {
@@ -1173,17 +1173,18 @@ const cmdHelp: CommandHandler = async ({ push, modules, args }) => {
       push(t("cmd.unknown", { cmd: wanted }), "error");
       return;
     }
-    push(helpDetail(one));
+    await showDetail(`/${one.name}`, helpDetail(one));
     return;
   }
 
   const rows = help.map((entry) => commandLine(entry.label, entry.usage));
   const width = rows.reduce((max, row) => Math.max(max, displayWidth(row)), 0);
-  const lines = [t("cmd.help.title")];
+  const lines: string[] = [];
   for (const group of COMMAND_GROUPS) {
     const entries = help.filter((entry) => entry.group === group);
     if (entries.length === 0) continue;
-    lines.push("", entries[0]!.groupLabel);
+    if (lines.length > 0) lines.push("");
+    lines.push(entries[0]!.groupLabel);
     for (const entry of entries) {
       const row = commandLine(entry.label, entry.usage);
       const pad = " ".repeat(width - displayWidth(row) + 2);
@@ -1191,7 +1192,7 @@ const cmdHelp: CommandHandler = async ({ push, modules, args }) => {
     }
   }
   lines.push("", t("cmd.help.footer"));
-  push(lines.join("\n"));
+  await showDetail(t("cmd.help.title"), lines);
 };
 
 const cmdExit: CommandHandler = async ({ doExit }) => {

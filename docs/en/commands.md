@@ -1,6 +1,6 @@
 # Commands
 
-Enter `/` to open the candidate menu and `/help` to list all commands (grouped into session, run control, configuration and models, and other, each with its usage); `/help <command>` shows the usage, description and attributes of one command. Commands are handled by the client: the host provides only a method table and does not recognize command names such as `/revert` or `/pin`. `/mcp` and `/handoff` appear in the command list only when the host provides the corresponding capability (`mcp` / `handoff`); commands that manage the host, such as `/upgrade` and `/shutdown`, do not depend on the host module list and are always there.
+Enter `/` to open the candidate menu and `/help` to list all commands in a scrollable panel (grouped into session, run control, configuration and models, and other, each with its usage); `/help <command>` shows the usage, description and attributes of one command. Commands are handled by the client: the host provides only a method table and does not recognize command names such as `/revert` or `/pin`. `/mcp` and `/handoff` appear in the command list only when the host provides the corresponding capability (`mcp` / `handoff`); commands that manage the host, such as `/upgrade` and `/shutdown`, do not depend on the host module list and are always there.
 
 ## Common tasks
 

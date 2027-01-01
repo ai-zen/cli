@@ -189,7 +189,7 @@ export const zh: Record<string, string> = {
   "cmd.think.clearHintAgent": "清除助手定义上的思考参数",
   "cmd.think.cancelled": "已取消思考强度切换",
   "cmd.think.unchanged": "思考强度未变更",
-  "cmd.help.title": "可用命令：",
+  "cmd.help.title": "可用命令",
   "cmd.help.footer": "输入 /help <命令> 查看该命令的用法与说明",
   "cmd.help.usage": "用法：{usage}",
   "cmd.help.aliases": "别名：{list}",

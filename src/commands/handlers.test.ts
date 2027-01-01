@@ -2308,30 +2308,47 @@ describe("/handoff：生成交接文档并切换上下文；没写交接方式�
   });
 });
 
-describe("/help：说明就是命令表里的本地词条", () => {
-  it("一次宿主调用都不发，按分组逐条印用法与说明", async () => {
+describe("/help：可滚动面板里的命令表", () => {
+  function capture(
+    host: ReturnType<typeof createHost>["host"],
+  ): Array<{ title: string; lines: string[] }> {
+    const shown: Array<{ title: string; lines: string[] }> = [];
+    host.showDetail = async (title, lines) => {
+      shown.push({ title, lines: [...lines] });
+    };
+    return shown;
+  }
+
+  it("一次宿主调用都不发，在面板里按分组逐条列用法与说明", async () => {
     const { host, notices, calls } = createHost();
+    const shown = capture(host);
 
     await runCommand("help", "/help", host);
 
     expect(calls).toEqual([]);
-    const text = texts(notices);
-    expect(text).toContain(t("cmd.help.title"));
+    expect(notices).toEqual([]);
+    expect(shown).toHaveLength(1);
+    expect(shown[0]!.title).toBe(t("cmd.help.title"));
+    const text = shown[0]!.lines.join("\n");
     expect(text).toContain(t("cmd.new.desc"));
     expect(text).toContain("/revert");
     expect(text).toContain(t("cmd.group.session"));
     expect(text).toContain(t("cmd.group.other"));
     expect(text).toContain(t("cmd.help.footer"));
     expect(text).toContain(t("cmd.model.syntax"));
+    expect(text).not.toContain(t("cmd.help.title"));
   });
 
-  it("`/help <命令>` 印这一条的用法、说明、别名与属性；别名也认", async () => {
-    const { host, notices, calls } = createHost();
+  it("`/help <命令>` 用命令名作面板标题，列用法、说明、别名与属性；别名也认", async () => {
+    const { host, calls } = createHost();
+    const shown = capture(host);
 
     await runCommand("help", "/help model", host);
 
     expect(calls).toEqual([]);
-    const text = texts(notices);
+    expect(shown).toHaveLength(1);
+    expect(shown[0]!.title).toBe("/model");
+    const text = shown[0]!.lines.join("\n");
     expect(text).toContain(t("cmd.help.usage", { usage: `/model ${t("cmd.model.syntax")}` }));
     expect(text).toContain(t("cmd.model.desc"));
     expect(text).toContain(t("cmd.model.help").split("\n")[0]!);
@@ -2339,23 +2356,27 @@ describe("/help：说明就是命令表里的本地词条", () => {
     expect(text).not.toContain(t("cmd.help.footer"));
 
     await runCommand("help", "/help sessions", host);
-    expect(texts(notices)).toContain(t("cmd.help.aliases", { list: "/ps" }));
+    expect(shown[1]!.title).toBe("/sessions");
+    expect(shown[1]!.lines.join("\n")).toContain(t("cmd.help.aliases", { list: "/ps" }));
   });
 
-  it("`/help <未知>` 报未知命令（错误调）", async () => {
+  it("`/help <未知>` 报未知命令（错误调），不弹面板", async () => {
     const { host, notices } = createHost();
+    const shown = capture(host);
 
     await runCommand("help", "/help zzz", host);
 
+    expect(shown).toEqual([]);
     expect(notices.at(-1)).toEqual({ text: t("cmd.unknown", { cmd: "zzz" }), tone: "error" });
   });
 
   it("按宿主的模块快照印：没装 handoff 那一颗时不印 /handoff，/mcp 照样在", async () => {
-    const { host, notices } = createHost({ modules: ["mcp"] });
+    const { host } = createHost({ modules: ["mcp"] });
+    const shown = capture(host);
 
     await runCommand("help", "/help", host);
 
-    const text = texts(notices);
+    const text = shown[0]!.lines.join("\n");
     expect(text).toMatch(/\/mcp/);
     expect(text).not.toMatch(/\/handoff/);
     expect(text).not.toMatch(/\/migrate/);

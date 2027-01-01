@@ -62,3 +62,4 @@ The following overlays cover the session transcript:
 - **Pickers**: models, sessions, workspaces, thinking effort, handoff method, command candidates and file candidates. Use `↑↓` to choose, `Enter` to confirm, `Esc` to cancel
 - **Forms**: shown when an MCP server asks for parameters. Use `↑↓` to switch fields, `←→` to switch options, space to tick, `Enter` to submit, `Esc` to close
 - **Confirmations**: irreversible actions such as clearing all notices, upgrading the host and deleting a session ask for confirmation first
+- **Detail panel**: the results of `/help` and `/error` are shown in a scrollable panel. Use `↑↓` to scroll line by line, `PgUp` / `PgDn` to page, `Esc` to close

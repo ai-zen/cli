@@ -213,7 +213,7 @@ export const en: Record<string, string> = {
   "cmd.think.clearHintAgent": "Remove the agent's reasoning params",
   "cmd.think.cancelled": "Reasoning effort change cancelled",
   "cmd.think.unchanged": "Reasoning effort unchanged",
-  "cmd.help.title": "Available commands:",
+  "cmd.help.title": "Available commands",
   "cmd.help.footer": "Run /help <command> for the usage and details of one command",
   "cmd.help.usage": "Usage: {usage}",
   "cmd.help.aliases": "Aliases: {list}",
