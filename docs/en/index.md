@@ -1,14 +1,36 @@
 # AI-Zen CLI Documentation
 
-`@ai-zen/cli` is the terminal client for an AI-Zen host. The pages below follow the order of the main tasks — connecting to a host, the interface, commands, configuration, pipelines and troubleshooting — so you can go directly to the page you need.
+`@ai-zen/cli` is the terminal client for AI-Zen: it connects to a local or remote host, lets you talk to the Agent in your terminal, manage sessions and configuration, and makes the whole host available to scripts and pipes. The client does not call models and stores no session data: sessions, history, model configuration, skills, tools and plugins all live on the host side.
 
-| Page | Contents |
+These pages are written for users and follow the order — getting started, daily use, sessions and collaboration, extensions, configuration, scripts and troubleshooting. You can start from any entry in the table below.
+
+## By task
+
+| What you want to do | Read |
 |---|---|
-| [Quick start](getting-started.md) | Installation, the first start (connect screen, first-run setup), everyday use, workspaces, one-shot calls, connecting to a remote host, exiting and exit codes |
-| [Interface](interface.md) | Layout of the interface areas, keyboard shortcuts (grouped by sending, editing, interrupting, reviewing), behaviour while the Agent is running, overlays |
-| [Commands](commands.md) | Examples of common tasks; command groups and descriptions; the scopes of `/model`; command attributes |
-| [Configuration](configuration.md) | Configuration storage locations, the groups of the configuration centre, the three-level model resolution, thinking effort, the handoff and guard thresholds, MCP servers, interface language, the external editor |
-| [Pipeline and hooks](pipeline.md) | Output contract and exit codes of one-shot calls; the shell command-not-found hook |
-| [Troubleshooting](troubleshooting.md) | Cannot connect to a host, the first-run setup, refused commands, capabilities not taking effect, unresponsive keys, logs and upgrades |
+| Install, start for the first time and finish the first conversation | [Quick start](getting-started.md) |
+| Connect to a host on another machine | [Quick start: connecting to a remote host](getting-started.md) |
+| Learn keyboard shortcuts and interface behaviour | [Interface](interface.md) |
+| Look up every command with its arguments, scopes and attributes | [Commands](commands.md) |
+| Run several sessions in parallel, hand work to child sessions, compact a long context | [Sessions and collaboration](sessions.md) |
+| Give the Agent on-demand instructions (skills, handoff templates) | [Extensions: Skills](extensions/skills.md) |
+| Add script tools, or see which built-in tools the Agent has | [Extensions: Tools](extensions/tools.md) |
+| Connect external MCP servers | [Extensions: MCP servers](extensions/mcp.md) |
+| Change host behaviour with plugins: settings, capability sources, pipelines | [Extensions: User plugins](extensions/plugins.md) |
+| Have the Agent run tasks or send reminders on a schedule | [Extensions: Scheduled tasks](extensions/schedules.md) |
+| Add endpoints and models, adjust thinking effort, change assistant definitions and thresholds | [Configuration](configuration/index.md) |
+| Call from scripts and pipes, or let the shell hand mistyped commands to AI | [Pipeline and hooks](pipeline.md) |
+| Fix connection problems, refused commands and extensions that do not take effect | [Troubleshooting](troubleshooting.md) |
 
-The client does not call models and does not store session data: sessions, history and model configuration are all kept on the host side. For those topics, please refer to the documentation for `@ai-zen/agents-host`.
+## Documentation structure
+
+| Group | Pages |
+|---|---|
+| Getting started | [Quick start](getting-started.md) · [Interface](interface.md) · [Commands](commands.md) |
+| Sessions | [Sessions and collaboration](sessions.md) |
+| Extensions | [Overview](extensions/index.md) · [Skills](extensions/skills.md) · [Tools](extensions/tools.md) · [MCP servers](extensions/mcp.md) · [User plugins](extensions/plugins.md) · [Scheduled tasks](extensions/schedules.md) |
+| Configuration | [Overview](configuration/index.md) · [Models and thinking effort](configuration/models.md) · [Assistant definitions and thresholds](configuration/agents.md) · [Settings and memory](configuration/settings.md) |
+| Scripts | [Pipeline and hooks](pipeline.md) |
+| Troubleshooting | [Troubleshooting](troubleshooting.md) |
+
+Host deployment, tokens and relays belong to the `@ai-zen/agents-host` documentation; operations that use host capabilities from the terminal client are all described here.

@@ -81,24 +81,24 @@ Agent 运行期间仍可继续输入并发送消息：已发送的内容不会�
 |---|---|
 | `/new` · `/load` · `/sessions` | 新建、打开、列出并切换会话 |
 | `/low <正文>` · `/brief` | 以低优先级发送正文（当前回答结束后才会被取用）· 在简洁与详细两种显示模式之间切换 |
-| `/ws` | 工作区：列出、切换、新建、删除 |
-| `/model` · `/think` | 切换模型（本会话 / `-a` 助手定义 / `-g` 全局 / `-r` 同模型会话）· 切换思考强度 |
-| `/back` | 撤回上一条消息并重新编辑发送 |
+| `/model` · `/think` | 切换模型（本会话 / `a` 助手定义 / `g` 全局 / `r` 同模型会话）· 切换思考强度 |
+| `/revert` | 撤回自己发送的消息并重新编辑发送 |
 | `/free` · `/clear` | 清空收件箱 · 清屏 |
-| `/handoff` | 生成交接文档并切换到新上下文（原会话另存为存档会话） |
-| `/config` | 打开配置中心：端点、模型与助手定义 |
+| `/handoff` · `/auto-handoff` | 生成交接文档并切换到新上下文（原会话另存为存档会话）· 设置自动交接开关 |
+| `/config` | 打开配置中心：端点、模型、图片模型、MCP 服务器、助手定义、设置与插件 |
 | `/reload` | 重新加载工具、技能与 MCP 服务器 |
 | `/upgrade` | 将宿主升级到发布标签中的最高版本 |
 | `/version` · `/error` | 显示宿主侧版本信息 · 显示最近一次失败的步骤、原始信息与分类 |
-| `/kill` · `/delete` · `/shutdown` · `/exit` | 终止 Agent（保留历史记录）· 删除该会话 · 关闭宿主 · 退出程序 |
+| `/gc` · `/delete-history` · `/kill` · `/delete` | 回收空闲子会话 · 清理过期历史会话 · 终止 Agent（保留历史记录）· 删除该会话 |
+| `/shutdown` · `/exit` | 关闭宿主 · 退出程序 |
 
-`/model`、`/think`、`/back` 与 `/handoff` 在 Agent 运行期间会被拒绝：上述命令会修改该会话正在使用的设置，中途更改会导致工具调用格式不一致。全部命令、`/model` 的三档作用域与两类命令属性见[命令](docs/zh/commands.md)。
+`/model`、`/think`、`/revert` 与 `/handoff` 在 Agent 运行期间会被拒绝：上述命令会修改该会话正在使用的设置，中途更改会导致工具调用格式不一致。全部命令、`/model` 的各个作用域与两类命令属性见[命令](docs/zh/commands.md)。多会话并行、把工作交给子会话与交接见[会话与协作](docs/zh/sessions.md)；技能、用户工具、MCP 服务器、用户插件与定时任务见[扩展](docs/zh/extensions/index.md)。
 
 ## 配置
 
-配置保存在宿主侧，客户端仅保存自身的界面偏好。`<数据根>/v2/settings.json` 存放各项偏好，包括全局 `defaultModel`（工作区层位于 `<工作区>/.ai-zen/settings.json`）；端点、文本模型与图片模型保存在 `<数据根>/v2/models.json`（JSONC，权限 `0600`），通过宿主提供的 `models.*` 过程管理；助手定义位于 `<数据根>/v2/agents/*.json`；`<数据根>/v2/cli/preferences.json` 仅保存界面语言。`<数据根>` 由 `AI_ZEN_DIR` 指定，缺省为 `~/.ai-zen`。
+配置保存在宿主侧，客户端仅保存自身的界面偏好。`<数据根>/v2/settings.json` 存放各项偏好，包括全局 `default_model`（项目层位于 `<项目>/.ai-zen/settings.json`，优先于用户层）；端点、文本模型与图片模型保存在 `<数据根>/v2/models.json`（JSONC，权限 `0600`）；助手定义位于 `<数据根>/v2/agents/*.json`；技能、用户工具与用户插件分别位于 `<数据根>/v2/skills/`、`<数据根>/v2/tools/` 与 `<数据根>/v2/plugins/`（项目层可覆盖）；记忆位于 `<数据根>/v2/memory/memory.md`；`<数据根>/v2/cli/preferences.json` 仅保存界面语言与主题。`<数据根>` 由 `AI_ZEN_DIR` 指定，缺省为 `~/.ai-zen`。以上配置均可在配置中心（`/config`）中修改，详情见[配置](docs/zh/configuration/index.md)与[扩展](docs/zh/extensions/index.md)。
 
-模型按三个层级依次解析：会话覆盖、助手定义、全局回退（`settings.json` 中的 `defaultModel`）。三个层级均未取到时将报错，并指明哪份定义没有绑定模型，不会静默选用出厂模型。
+模型按三个层级依次解析：会话覆盖、助手定义、全局回退（`settings.json` 中的 `default_model`）。三个层级均未取到时将报错，并指明哪份定义没有绑定模型，不会静默选用出厂模型。
 
 `/think` 的档位来自当前模型记录中的 `reasoning_levels` 字段：该字段列出哪些档位，即可选择哪些档位；强制思考的模型没有关闭档位。
 
@@ -137,9 +137,11 @@ pnpm dev         # 编译本工作区的宿主与 CLI，并针对本机宿主运
 ## 文档索引
 
 - [快速开始](docs/zh/getting-started.md) —— 安装、连接界面、两种运行模式、首次对话、退出方式与退出码
-- [界面](docs/zh/interface.md) —— 各区域布局、全部快捷键、覆盖层
+- [界面](docs/zh/interface.md) —— 全部快捷键、界面行为与覆盖层
 - [命令](docs/zh/commands.md) —— 全部命令、作用域与命令属性
-- [配置](docs/zh/configuration.md) —— 配置存储、模型的三个解析层级、思考强度、两项阈值、MCP 服务器、界面语言
+- [会话与协作](docs/zh/sessions.md) —— 会话的种类、切换与整理、交给子会话、值守、回收、交接与检索
+- [扩展](docs/zh/extensions/index.md) —— 扩展点一览、生效时机与优先级、权限；技能、工具、MCP 服务器、用户插件、定时任务
+- [配置](docs/zh/configuration/index.md) —— 配置存放位置、配置中心、模型与思考强度、助手定义与阈值、设置与记忆、语言与主题
 - [管道与钩子](docs/zh/pipeline.md) —— 一次性调用的输出约定与退出码、shell 钩子
 - [故障排查](docs/zh/troubleshooting.md) —— 无法连接宿主、命令被拒绝、通知提示、能力未生效、按键诊断、日志与升级
 - [Issues](https://github.com/ai-zen/cli/issues) —— 缺陷报告与功能请求

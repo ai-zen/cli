@@ -49,11 +49,14 @@ ls -l <数据根>/v2/run/token    # 查看本机凭证是否存在
 
 ## 新添加的能力未生效
 
-请按顺序检查以下位置：
+请按顺序检查（各类扩展的位置、格式与生效时机见[扩展](extensions/index.md)）：
 
-1. 文件是否位于正确的目录。工具位于 `.agents/tools/`（工作区内）或 `<数据根>/v2/tools/`；技能为每个目录一份 `SKILL.md`，识别位置包括 `.ai-zen/skills/<id>/SKILL.md`、`.agents/skills/<id>/SKILL.md`（工作区内）、`<数据根>/v2/skills/<id>/SKILL.md` 与 `~/.agents/skills/<id>/SKILL.md`；`agents/`（`<数据根>/v2/agents/<id>.json`）中存放的是 Agent 定义，不是能力
-2. 名称是否被更近的一层占用。同名项以更近的一层为准：工作区中的同名文件会覆盖数据根中的文件
-3. 宿主侧的刷新时机。`settings.json` 中的 `autoRefreshTools` 字段有三档：`inner-loop-start`（出厂默认，每次请求前重新读取，放入后下一次请求即可见）、`outer-loop-start`（下一次唤醒 Agent 时可见）、`off`（仅 `/reload` 生效）
+1. 文件是否位于正确的目录。用户工具位于 `<项目>/.agents/tools/` 或 `<数据根>/v2/tools/`；技能为每个目录一份 `SKILL.md`，识别位置包括 `<项目>/.ai-zen/skills/<id>/SKILL.md`、`<项目>/.agents/skills/<id>/SKILL.md`、`<数据根>/v2/skills/<id>/SKILL.md` 与 `~/.agents/skills/<id>/SKILL.md`；MCP 服务器位于各层 `mcp.json`；用户插件位于 `<数据根>/v2/plugins/<id>/plugin.json`；`agents/`（`<数据根>/v2/agents/<id>.json`）中存放的是助手定义，不是能力
+2. 名称是否被更近的一层占用。同名项以更近的一层为准：项目目录中的同名项会覆盖数据根中的项
+3. 宿主侧的刷新时机。设置 `autoRefreshTools` 有三档：`inner-loop-start`（出厂默认，每次请求前重新扫描，下一次请求即可见）、`outer-loop-start`（下一批开始时可见）、`off`（仅 `/reload` 生效）
+4. 助手定义的权限是否放行该能力。未填写的维度等于全部拒绝，被排除的能力不会进入模型的能力清单
+5. 用户插件是否安装成功。在配置中心的「插件」分组查看运行状态与失败原因；修改插件文件后需在该分组中停用再启用
+6. 记忆是否在生效范围内。记忆仅在创建主会话与主会话交接时读取，当前已打开的会话继续使用旧内容
 
 `/reload` 的回复会说明结果：有会话正在使用该工作区时提示「已重新加载：已按磁盘上的配置重新读取该工作区正在使用的工具、技能与 MCP 服务器」；当前没有会话使用该工作区时提示「已重新加载：该工作区当前没有会话在使用，下次使用时将按新配置装配」；本次未刷新的工作区与无法读取的文件会分别列出。
 

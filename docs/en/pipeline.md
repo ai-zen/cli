@@ -37,6 +37,8 @@ A default invocation neither writes to the database nor creates a workspace reco
 
 A one-shot call has no interactive interface and therefore does not handle forms: forms from the host (handoff method selection, MCP server parameter entry) remain pending rather than being answered on your behalf. To use these features, please use the interactive interface.
 
+A one-shot call also has no session, so it does not offer the background-task tools (`async_exec`, `async_cancel`), the session collaboration tools, the schedule tools or the session search tools; the remaining capabilities follow the permissions of the assistant definition used for that call. See [Extensions](extensions/index.md) and [Sessions and collaboration](sessions.md).
+
 ## Exit codes
 
 | Exit code | Meaning |

@@ -2,8 +2,8 @@
   "name": "cli",
   "npm": "@ai-zen/cli",
   "description": {
-    "zh": "AI-Zen 宿主的终端客户端：连接本机或远端的 @ai-zen/agents-host，提供交互界面与纯 stdio 两种用法；文档涵盖命令、配置、界面与宿主关系",
-    "en": "The terminal client for an AI-Zen host: connects to a local or remote @ai-zen/agents-host over one WebSocket, with an interactive interface and a pure stdio mode; covers the commands, the configuration centre, the interface, and the relationship with the host"
+    "zh": "AI-Zen 宿主的终端客户端：连接本机或远端的 @ai-zen/agents-host，提供交互界面与纯 stdio 两种用法；文档涵盖会话与协作、扩展点、配置、管道与排障",
+    "en": "The terminal client for an AI-Zen host: connects to a local or remote @ai-zen/agents-host over one WebSocket, with an interactive interface and a pure stdio mode; covers sessions and collaboration, extension points, configuration, pipelines and troubleshooting"
   },
   "version": "2.0.0-alpha.29",
   "docsRoot": "docs",
@@ -31,8 +31,62 @@
         "path": "zh/interface.md"
       },
       {
+        "title": "命令",
+        "path": "zh/commands.md"
+      },
+      {
+        "title": "会话与协作",
+        "path": "zh/sessions.md"
+      },
+      {
+        "title": "扩展",
+        "items": [
+          {
+            "title": "概览",
+            "path": "zh/extensions/index.md"
+          },
+          {
+            "title": "技能",
+            "path": "zh/extensions/skills.md"
+          },
+          {
+            "title": "工具",
+            "path": "zh/extensions/tools.md"
+          },
+          {
+            "title": "MCP 服务器",
+            "path": "zh/extensions/mcp.md"
+          },
+          {
+            "title": "用户插件",
+            "path": "zh/extensions/plugins.md"
+          },
+          {
+            "title": "定时任务",
+            "path": "zh/extensions/schedules.md"
+          }
+        ]
+      },
+      {
         "title": "配置",
-        "path": "zh/configuration.md"
+        "items": [
+          {
+            "title": "概览",
+            "path": "zh/configuration/index.md"
+          },
+          {
+            "title": "模型与思考强度",
+            "path": "zh/configuration/models.md"
+          },
+          {
+            "title": "助手定义与阈值",
+            "path": "zh/configuration/agents.md"
+          },
+          {
+            "title": "设置与记忆",
+            "path": "zh/configuration/settings.md"
+          }
+        ]
       },
       {
         "title": "管道与钩子",
@@ -41,10 +95,6 @@
       {
         "title": "故障排查",
         "path": "zh/troubleshooting.md"
-      },
-      {
-        "title": "命令参考",
-        "path": "zh/commands.md"
       }
     ],
     "en": [
@@ -53,7 +103,7 @@
         "path": "en/index.md"
       },
       {
-        "title": "Getting started",
+        "title": "Quick start",
         "path": "en/getting-started.md"
       },
       {
@@ -61,8 +111,62 @@
         "path": "en/interface.md"
       },
       {
+        "title": "Commands",
+        "path": "en/commands.md"
+      },
+      {
+        "title": "Sessions and collaboration",
+        "path": "en/sessions.md"
+      },
+      {
+        "title": "Extensions",
+        "items": [
+          {
+            "title": "Overview",
+            "path": "en/extensions/index.md"
+          },
+          {
+            "title": "Skills",
+            "path": "en/extensions/skills.md"
+          },
+          {
+            "title": "Tools",
+            "path": "en/extensions/tools.md"
+          },
+          {
+            "title": "MCP servers",
+            "path": "en/extensions/mcp.md"
+          },
+          {
+            "title": "User plugins",
+            "path": "en/extensions/plugins.md"
+          },
+          {
+            "title": "Scheduled tasks",
+            "path": "en/extensions/schedules.md"
+          }
+        ]
+      },
+      {
         "title": "Configuration",
-        "path": "en/configuration.md"
+        "items": [
+          {
+            "title": "Overview",
+            "path": "en/configuration/index.md"
+          },
+          {
+            "title": "Models and thinking effort",
+            "path": "en/configuration/models.md"
+          },
+          {
+            "title": "Assistant definitions and thresholds",
+            "path": "en/configuration/agents.md"
+          },
+          {
+            "title": "Settings and memory",
+            "path": "en/configuration/settings.md"
+          }
+        ]
       },
       {
         "title": "Pipeline and hooks",
@@ -71,10 +175,6 @@
       {
         "title": "Troubleshooting",
         "path": "en/troubleshooting.md"
-      },
-      {
-        "title": "Command reference",
-        "path": "en/commands.md"
       }
     ]
   }

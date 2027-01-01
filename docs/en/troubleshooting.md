@@ -49,11 +49,14 @@ The input box is locked during `/title` and `/handoff`: these commands need to c
 
 ## Newly added capabilities not taking effect
 
-Please check three places in order:
+Please check in order (the complete locations, formats and timings of every extension point are in [Extensions](extensions/index.md)):
 
-1. Whether the file is in the correct directory. Tools belong in `.agents/tools/` (inside the workspace) or `<data root>/v2/tools/`; a skill is one `SKILL.md` per directory, recognized at `.ai-zen/skills/<id>/SKILL.md`, `.agents/skills/<id>/SKILL.md` (inside the workspace), `<data root>/v2/skills/<id>/SKILL.md` and `~/.agents/skills/<id>/SKILL.md`; what is stored in `agents/` (`<data root>/v2/agents/<id>.json`) are Agent definitions, not capabilities
-2. Whether the name is claimed by a nearer layer. A same-named item resolves to the nearer layer: a same-named file in the workspace shadows a file under the data root
-3. The refresh timing on the host side. The `autoRefreshTools` field in `settings.json` has three values: `inner-loop-start` (factory default; re-read before every request, so a file placed there is visible on the next request), `outer-loop-start` (visible the next time the Agent is woken), and `off` (takes effect only through `/reload`)
+1. Whether the file is in the correct directory. User tools belong in `<project>/.agents/tools/` or `<data root>/v2/tools/`; a skill is one `SKILL.md` per directory, recognized at `<project>/.ai-zen/skills/<id>/SKILL.md`, `<project>/.agents/skills/<id>/SKILL.md`, `<data root>/v2/skills/<id>/SKILL.md` and `~/.agents/skills/<id>/SKILL.md`; MCP servers live in the `mcp.json` files of the various layers; user plugins live in `<data root>/v2/plugins/<id>/plugin.json`; what is stored in `agents/` (`<data root>/v2/agents/<id>.json`) are assistant definitions, not capabilities
+2. Whether the name is claimed by a nearer layer. A same-named item resolves to the nearer layer: a same-named item in the project directory shadows one under the data root
+3. The refresh timing on the host side. The `autoRefreshTools` setting has three values: `inner-loop-start` (factory default; re-scanned before every request, so visible on the next request), `outer-loop-start` (visible when the next batch starts), and `off` (takes effect only through `/reload`)
+4. Whether the assistant definition's permissions let the capability through. A dimension that is not written denies everything, and a capability that is excluded never enters the model's capability list
+5. Whether the user plugin installed. The Plugins group of the configuration centre shows its state and failure reason; after editing plugin files, disable and enable it again in that group
+6. Whether memory is in effect. Memory is read only when a root session is created and at a root handoff; a session that is already open keeps the old content
 
 The reply from `/reload` reports the result: when sessions are using the workspace, it shows `Reloaded: tools, skills and MCP servers used by this workspace were re-read from disk`; when no session is using the workspace, it shows `Reloaded: no session is currently using this workspace; it will be assembled from the new settings on next use`. Workspaces not refreshed this time and files that could not be read are listed separately.
 

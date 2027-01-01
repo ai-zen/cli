@@ -1,14 +1,36 @@
 # AI-Zen CLI 文档
 
-`@ai-zen/cli` 是 AI-Zen 宿主的终端客户端。以下文档按「连接宿主、界面、命令、配置、管道、排障」的顺序组织，便于您按需查阅。
+`@ai-zen/cli` 是 AI-Zen 的终端客户端：连接本机或远端的宿主，在终端里与 Agent 对话，管理会话与配置，也可以把整台宿主当作脚本与管道的入口。客户端本身不调用模型，也不保存会话数据：会话、历史记录、模型配置、技能、工具与插件均存放在宿主一侧。
 
-| 页面 | 内容 |
+本套文档面向使用者，按「入门、日常使用、会话与协作、扩展、配置、脚本、排障」的顺序组织，您可以从下表中的任一入口开始。
+
+## 按需求导航
+
+| 您想做什么 | 请阅读 |
 |---|---|
-| [快速开始](getting-started.md) | 安装、首次启动（连接界面、首次配置）、日常使用、工作区、一次性调用、连接远端宿主、退出方式与退出码 |
-| [界面](interface.md) | 界面各区域的布局、快捷键（按发送、编辑、中断、回看分组）、Agent 运行期间的行为、覆盖层 |
-| [命令](commands.md) | 常用操作示例；命令分组与说明；`/model` 的作用域；命令属性 |
-| [配置](configuration.md) | 配置存放位置、配置中心的分组、模型的解析层级、思考强度、交接阈值与阻断阈值、MCP 服务器、界面语言、外部编辑器 |
-| [管道与钩子](pipeline.md) | 一次性调用的输出约定与退出码；shell 命令不存在钩子 |
-| [故障排查](troubleshooting.md) | 无法连接宿主、首次配置、命令被拒绝、能力未生效、按键无响应、日志与升级 |
+| 安装、第一次启动并完成第一次对话 | [快速开始](getting-started.md) |
+| 连接另一台机器上的宿主 | [快速开始：连接远端宿主](getting-started.md) |
+| 记住快捷键与界面行为 | [界面](interface.md) |
+| 查阅全部命令及其参数、作用域与属性 | [命令](commands.md) |
+| 同时处理多个会话、把工作交给子会话、压缩长上下文 | [会话与协作](sessions.md) |
+| 让 Agent 按需读取工作说明（技能、交接模板） | [扩展：技能](extensions/skills.md) |
+| 添加脚本工具，或查看 Agent 有哪些内置工具 | [扩展：工具](extensions/tools.md) |
+| 接入外部 MCP 服务器 | [扩展：MCP 服务器](extensions/mcp.md) |
+| 用插件改写宿主行为、增加设置项与能力来源 | [扩展：用户插件](extensions/plugins.md) |
+| 让 Agent 定时执行任务或提醒 | [扩展：定时任务](extensions/schedules.md) |
+| 添加端点与模型、调整思考强度、修改助手定义与阈值 | [配置](configuration/index.md) |
+| 在脚本与管道中调用，或让 shell 把输错的命令交给 AI | [管道与钩子](pipeline.md) |
+| 处理连接、命令与扩展不生效等问题 | [故障排查](troubleshooting.md) |
 
-客户端不调用模型，也不保存会话数据：会话、历史记录与模型配置均存放在宿主一侧。相关内容请查阅 `@ai-zen/agents-host` 的文档。
+## 文档结构
+
+| 分组 | 页面 |
+|---|---|
+| 入门 | [快速开始](getting-started.md) · [界面](interface.md) · [命令](commands.md) |
+| 会话 | [会话与协作](sessions.md) |
+| 扩展 | [概览](extensions/index.md) · [技能](extensions/skills.md) · [工具](extensions/tools.md) · [MCP 服务器](extensions/mcp.md) · [用户插件](extensions/plugins.md) · [定时任务](extensions/schedules.md) |
+| 配置 | [概览](configuration/index.md) · [模型与思考强度](configuration/models.md) · [助手定义与阈值](configuration/agents.md) · [设置与记忆](configuration/settings.md) |
+| 脚本 | [管道与钩子](pipeline.md) |
+| 排障 | [故障排查](troubleshooting.md) |
+
+宿主的部署、令牌与中继等运维内容属于 `@ai-zen/agents-host` 的文档；在终端客户端中使用宿主能力的操作均在本套文档中说明。

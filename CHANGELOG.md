@@ -53,6 +53,8 @@ of options.
 
 - Popup widths follow the content up to the full terminal width: pickers size their columns from the widest label and the widest hint across all items (previously one row's label and another row's hint were measured separately per row, clipping hints early), overlays use the full terminal width instead of leaving a two-column margin, the list marker width is no longer counted twice, and detail overlays wrap at the full panel inner width.
 
+- The user documentation is rewritten around what a user does: it now covers sessions and collaboration (root, child and archived sessions, delegation tools, attendance, reclaim, handoff and search), every extension point in user terms (skills including the host's official `ai-zen` skill and the `handoff` template skill, user tools, MCP servers, user plugins, scheduled tasks), and configuration split into overview, models and thinking effort, assistant definitions and thresholds, settings and memory; `README.md` and `README.zh.md` follow the current command set (`/revert`, `/model a|g|r`, `/auto-handoff`, `/gc`, `/delete-history`, `default_model`).
+
 ## [1.0.2] - 2026-11-09
 
 > The spinner no longer lies about what it is waiting for. A round can call several tools in

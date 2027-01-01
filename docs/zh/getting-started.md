@@ -126,8 +126,10 @@ ai --server ws://192.168.1.10:8790    # 跳过连接界面，直接连接
 
 ## 后续步骤
 
-- 界面布局与快捷键：[界面](interface.md)
+- 快捷键与界面行为：[界面](interface.md)
 - 全部命令：[命令](commands.md)
-- 配置中心、模型与思考强度：[配置](configuration.md)
+- 多会话并行、把工作交给子会话与交接：[会话与协作](sessions.md)
+- 技能、用户工具、MCP 服务器、用户插件与定时任务：[扩展](extensions/index.md)
+- 模型、助手定义、设置与记忆：[配置](configuration/index.md)
 - 管道用法与 shell 钩子：[管道与钩子](pipeline.md)
 - 连不上宿主、命令被拒绝等问题的处理：[故障排查](troubleshooting.md)

@@ -126,8 +126,10 @@ Scripts can rely on this distinction: `1` indicates a runtime failure and `2` an
 
 ## Next steps
 
-- Interface layout and keyboard shortcuts: [Interface](interface.md)
+- Keyboard shortcuts and interface behaviour: [Interface](interface.md)
 - All commands: [Commands](commands.md)
-- The configuration centre, models and thinking effort: [Configuration](configuration.md)
+- Parallel sessions, handing work to child sessions and handoff: [Sessions and collaboration](sessions.md)
+- Skills, user tools, MCP servers, user plugins and scheduled tasks: [Extensions](extensions/index.md)
+- Models, assistant definitions, settings and memory: [Configuration](configuration/index.md)
 - Pipeline usage and the shell hook: [Pipeline and hooks](pipeline.md)
 - Cannot connect, refused commands and other problems: [Troubleshooting](troubleshooting.md)

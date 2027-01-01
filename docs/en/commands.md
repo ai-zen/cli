@@ -35,7 +35,7 @@ Enter `/` to open the candidate menu and `/help` to list all commands (grouped i
 | `/gc` | Reclaim idle leaf child sessions now (only stops agents in memory; records and history stay) |
 | `/delete` | Delete the current session, including its messages and assets |
 
-`/new`, `/load` and `/sessions` do not interrupt a running session: switching views does not interrupt the original session, which continues to run in the background.
+`/new`, `/load` and `/sessions` do not interrupt a running session: switching views does not interrupt the original session, which continues to run in the background. For the full description of working across sessions, see [Sessions and collaboration](sessions.md).
 
 `/sessions` lists only running sessions and `/load` only sessions that are not running; both look at the current workspace's main sessions by default. Flags are letters: `m` main sessions, `s` sub-sessions, `ms` both, and adding `a` spans workspaces (for example `/ps msa`, `/load s`).
 
@@ -65,13 +65,13 @@ Enter `/` to open the candidate menu and `/help` to list all commands (grouped i
 
 | Command | Effect |
 |---|---|
-| `/config` | Open the configuration centre: endpoints, models and agent definitions |
+| `/config` | Open the configuration centre: endpoints, models, image models, MCP servers, agent definitions, settings and plugins (see [Configuration](configuration/index.md)) |
 | `/model` | Switch the model (this session by default; `a` agent definition; `g` global; `r` same-model sessions) |
 | `/think` | Switch thinking effort |
 | `/auto-handoff [off\|on\|smart]` | Set the automatic handoff switch of this session |
 | `/agent` | Set the default agent definition (affects new sessions only) |
 | `/key` | Set an endpoint's API key |
-| `/mcp` | Manage MCP servers: add, remove, edit, enable and disable |
+| `/mcp` | Manage MCP servers: add, remove, edit, enable and disable (see [Extensions: MCP servers](extensions/mcp.md)) |
 | `/lang` | Switch the interface language |
 | `/theme` | Switch the interface theme (`auto` / `dark` / `light`; stored in the CLI's local preferences, not in host settings) |
 

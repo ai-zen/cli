@@ -81,24 +81,24 @@ Enter `/` to open command candidates and `/help` to list every command. The comm
 |---|---|
 | `/new` · `/load` · `/sessions` | Create, open, list and switch sessions |
 | `/low <text>` · `/brief` | Send text at low priority (taken after the current answer finishes) · switch between the brief and detailed display modes |
-| `/ws` | Workspaces: list, switch, create and delete |
-| `/model` · `/think` | Switch the model (this session / `-a` agent definition / `-g` global / `-r` same-model sessions) · switch thinking effort |
-| `/back` | Take back the last message to edit and send again |
+| `/model` · `/think` | Switch the model (this session / `a` agent definition / `g` global / `r` same-model sessions) · switch thinking effort |
+| `/revert` | Take back a message you sent to edit and send again |
 | `/free` · `/clear` | Clear the inbox · clear the screen |
-| `/handoff` | Write a handoff document and switch to a new context (the old session is kept as an archived session) |
-| `/config` | Open the configuration centre: endpoints, models and agent definitions |
+| `/handoff` · `/auto-handoff` | Write a handoff document and switch to a new context (the old session is kept as an archived session) · set the automatic handoff switch |
+| `/config` | Open the configuration centre: endpoints, models, image models, MCP servers, agent definitions, settings and plugins |
 | `/reload` | Reload tools, skills and MCP servers |
 | `/upgrade` | Upgrade the host to the highest version among the release tags |
 | `/version` · `/error` | Show host-side version information · show the step, original message and category of the most recent failure |
-| `/kill` · `/delete` · `/shutdown` · `/exit` | Terminate the Agent (history is retained) · delete the session · shut the host down · exit the program |
+| `/gc` · `/delete-history` · `/kill` · `/delete` | Reclaim idle child sessions · remove expired historical sessions · terminate the Agent (history is retained) · delete the session |
+| `/shutdown` · `/exit` | Shut the host down · exit the program |
 
-`/model`, `/think`, `/back` and `/handoff` are refused while the Agent is running: these commands modify settings that the session is using, and changing them mid-run would make tool-call formats inconsistent. The complete command list, the three scopes of `/model` and the two command attributes are documented in [Commands](docs/en/commands.md).
+`/model`, `/think`, `/revert` and `/handoff` are refused while the Agent is running: these commands modify settings that the session is using, and changing them mid-run would make tool-call formats inconsistent. The complete command list, the scopes of `/model` and the two command attributes are documented in [Commands](docs/en/commands.md). Parallel sessions, handing work to child sessions and handoff are in [Sessions and collaboration](docs/en/sessions.md); skills, user tools, MCP servers, user plugins and scheduled tasks are in [Extensions](docs/en/extensions/index.md).
 
 ## Configuration
 
-Configuration is stored on the host side; the client keeps only its own interface preferences. `<data root>/v2/settings.json` holds preference items, including the global `defaultModel` (the workspace layer is at `<workspace>/.ai-zen/settings.json`); endpoints, text models and image models live in `<data root>/v2/models.json` (JSONC, mode `0600`) and are managed through the `models.*` procedures; agent definitions are in `<data root>/v2/agents/*.json`; `<data root>/v2/cli/preferences.json` stores only the interface language. `<data root>` is specified by `AI_ZEN_DIR` and defaults to `~/.ai-zen`.
+Configuration is stored on the host side; the client keeps only its own interface preferences. `<data root>/v2/settings.json` holds preference items, including the global `default_model` (the project layer at `<project>/.ai-zen/settings.json` wins over the user layer); endpoints, text models and image models live in `<data root>/v2/models.json` (JSONC, mode `0600`); assistant definitions are in `<data root>/v2/agents/*.json`; skills, user tools and user plugins live in `<data root>/v2/skills/`, `<data root>/v2/tools/` and `<data root>/v2/plugins/` (a project layer can override them); memory is in `<data root>/v2/memory/memory.md`; `<data root>/v2/cli/preferences.json` stores only the interface language and theme. `<data root>` is specified by `AI_ZEN_DIR` and defaults to `~/.ai-zen`. All of it can be edited in the configuration centre (`/config`); see [Configuration](docs/en/configuration/index.md) and [Extensions](docs/en/extensions/index.md).
 
-The model is resolved through three levels in order: a session override, then the agent definition, then the global fallback (`defaultModel` in `settings.json`). When none of the three levels resolves a model, the command reports an error and identifies which definition has no bound model, rather than silently choosing a factory model.
+The model is resolved through three levels in order: a session override, then the assistant definition, then the global fallback (`default_model` in `settings.json`). When none of the three levels resolves a model, the command reports an error and identifies which definition has no bound model, rather than silently choosing a factory model.
 
 The levels offered by `/think` come from the `reasoning_levels` field in the current model record: whichever levels that field lists are available. A model that must think has no off level.
 
@@ -137,9 +137,11 @@ pnpm dev         # build the workspace host and this CLI, then run the CLI again
 ## Documentation
 
 - [Quick start](docs/en/getting-started.md) — installation, the connect screen, the two run modes, the first conversation, exiting and exit codes
-- [Interface](docs/en/interface.md) — layout of the areas, all keyboard shortcuts, overlays
+- [Interface](docs/en/interface.md) — all keyboard shortcuts, interface behaviour and overlays
 - [Commands](docs/en/commands.md) — the complete command list, the scopes and command attributes
-- [Configuration](docs/en/configuration.md) — configuration storage, three-level model resolution, thinking effort, the two thresholds, MCP servers, interface language
+- [Sessions and collaboration](docs/en/sessions.md) — kinds of sessions, switching and tidying up, delegating to child sessions, attendance, reclaim, handoff and search
+- [Extensions](docs/en/extensions/index.md) — extension points at a glance, when changes take effect and precedence, permissions; skills, tools, MCP servers, user plugins, scheduled tasks
+- [Configuration](docs/en/configuration/index.md) — where configuration lives, the configuration centre, models and thinking effort, assistant definitions and thresholds, settings and memory, language and theme
 - [Pipeline and hooks](docs/en/pipeline.md) — the output contract and exit codes of one-shot calls, the shell hook
 - [Troubleshooting](docs/en/troubleshooting.md) — connection problems, refused commands, notices, capabilities not taking effect, key diagnostics, logs and upgrades
 - [Issues](https://github.com/ai-zen/cli/issues) — bug reports and feature requests
