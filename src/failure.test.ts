@@ -1,12 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import {
-  failureLines,
-  failureLogText,
-  failureOf,
-  failureText,
-  redactSecrets,
-  screenFailure,
-} from "./failure.js";
+import { failureLines, failureLogText, failureText, type Failure } from "./failure.js";
 import { forgetFailures, recentFailures } from "./failure-ledger.js";
 import { DEFAULT_LOCALE, setLocale } from "./i18n/index.js";
 
@@ -18,6 +11,11 @@ function hostFrame(message: string, data: Record<string, unknown>): Error {
 
 function withCause(message: string, inner: unknown): Error {
   return new Error(message, { cause: inner });
+}
+
+function failureOf(error: unknown): Failure {
+  failureText(error);
+  return recentFailures()[0]!;
 }
 
 beforeEach(() => {
@@ -71,7 +69,7 @@ describe("failureText：一句能上屏、同时带着原文的失败", () => {
     expect(text).toContain("fetch failed");
     expect(text).toContain("ECONNREFUSED");
     expect(failureLines(recentFailures()[0]!).join("\n")).toContain("ECONNREFUSED");
-    expect(failureOf(error).causes).toEqual(["fetch failed", "ECONNREFUSED"]);
+    expect(recentFailures()[0]!.causes).toEqual(["fetch failed", "ECONNREFUSED"]);
   });
 
   it("不是 Error 的抛出物也有一句话", () => {
@@ -123,18 +121,17 @@ describe("failureText：一句能上屏、同时带着原文的失败", () => {
     expect(text).not.toContain("sk-abcd1234efgh");
     expect(text).toContain("sk-***");
     expect(failureLines(recentFailures()[0]!).join("\n")).not.toContain("sk-abcd1234efgh");
-
-    const shown = screenFailure(recentFailures()[0]!);
-    expect(shown.original).toBe("Authorization: Bearer *** rejected");
+    expect(failureLines(recentFailures()[0]!).join("\n")).toContain(
+      "Authorization: Bearer *** rejected",
+    );
 
     expect(failureLogText(error)).toContain("sk-abcd1234efgh");
-    expect(failureOf(error).original).toBe("Authorization: Bearer sk-abcd1234efgh rejected");
+    expect(recentFailures()[0]!.original).toBe("Authorization: Bearer sk-abcd1234efgh rejected");
   });
 
-  it("本机那串令牌照样抹掉，短词与普通文字不动", () => {
-    expect(redactSecrets("凭证 local-token 不对", "local-token")).toBe("凭证 *** 不对");
-    expect(redactSecrets("sk-abc")).toBe("sk-abc");
-    expect(redactSecrets("藏着 Bearer of bad news")).toBe("藏着 Bearer of bad news");
+  it("短词与普通文字不打码", () => {
+    expect(failureText(new Error("sk-abc"))).toBe("sk-abc");
+    expect(failureText(new Error("藏着 Bearer of bad news"))).toBe("藏着 Bearer of bad news");
   });
 
   it("只有 tRPC 的 data.code 时不当成宿主失败帧：hostCode 仍是 null", () => {

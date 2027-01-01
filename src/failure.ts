@@ -8,10 +8,8 @@ const SECRET_RULES: readonly (readonly [RegExp, string])[] = [
   [/\bsk-[A-Za-z0-9_-]{8,}/g, "sk-***"],
 ];
 
-export function redactSecrets(text: string, known?: string): string {
+function redactSecrets(text: string): string {
   let out = text;
-  const token = known?.trim();
-  if (token) out = out.split(token).join("***");
   for (const [pattern, replacement] of SECRET_RULES) out = out.replace(pattern, replacement);
   return out;
 }
@@ -31,7 +29,7 @@ export interface Failure extends FailureFacts {
   readonly text: string;
 }
 
-export function failureOf(error: unknown): Failure {
+function failureOf(error: unknown): Failure {
   const facts = frameOf(error) ?? plainFacts(error);
   return { ...facts, text: redactSecrets(sentenceOf(facts)) };
 }
@@ -46,7 +44,7 @@ export function failureLogText(error: unknown): string {
   return sentenceOf(failureOf(error));
 }
 
-export function screenFailure(failure: Failure): Failure {
+function screenFailure(failure: Failure): Failure {
   return {
     ...failure,
     message: redactSecrets(failure.message),

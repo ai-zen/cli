@@ -1,14 +1,9 @@
 import { describe, expect, it } from "vitest";
-import {
-  parseAppleScriptPng,
-  readClipboardImage,
-  readClipboardText,
-  MAX_CLIPBOARD_IMAGE_BYTES,
-  MAX_CLIPBOARD_TEXT_BYTES,
-  type ClipboardDeps,
-} from "./clipboard.js";
+import { readClipboardImage, readClipboardText, MAX_CLIPBOARD_TEXT_BYTES } from "./clipboard.js";
 
+const MAX_CLIPBOARD_IMAGE_BYTES = 4 * 1024 * 1024;
 const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+type ClipboardDeps = NonNullable<Parameters<typeof readClipboardImage>[0]>;
 
 function fakeRun(table: Record<string, Buffer | string | null>) {
   const calls: { cmd: string; args: string[] }[] = [];
@@ -32,18 +27,24 @@ const linux = (
   run,
 });
 
-describe("parseAppleScriptPng：解析 osascript 的 «data PNGf<HEX>»", () => {
-  it("解出原始字节", () => {
+describe("osascript 的 «data PNGf<HEX>» 解析", () => {
+  it("解出原始字节", async () => {
     const hex = PNG_MAGIC.toString("hex").toUpperCase();
-    const bytes = parseAppleScriptPng(`«data PNGf${hex}»`);
-    expect(bytes?.equals(PNG_MAGIC)).toBe(true);
+    const { run } = fakeRun({
+      "osascript -e get the clipboard as «class PNGf»": `«data PNGf${hex}»`,
+    });
+    const result = await readClipboardImage(darwin(run));
+    expect(result).toEqual({
+      kind: "image",
+      image: { base64: PNG_MAGIC.toString("base64"), mime: "image/png" },
+    });
   });
 
-  it("格式不符返回 null（宁可放弃，也不猜半截字节）", () => {
-    expect(parseAppleScriptPng("hello")).toBeNull();
-    expect(parseAppleScriptPng("«data PNGfZZZ»")).toBeNull();
-    expect(parseAppleScriptPng("«data PNGf89504»")).toBeNull();
-    expect(parseAppleScriptPng("«data PNGf»")).toBeNull();
+  it("格式不符返回 none（宁可放弃，也不猜半截字节）", async () => {
+    for (const output of ["hello", "«data PNGfZZZ»", "«data PNGf89504»", "«data PNGf»"]) {
+      const { run } = fakeRun({ "osascript -e get the clipboard as «class PNGf»": output });
+      expect(await readClipboardImage(darwin(run))).toEqual({ kind: "none" });
+    }
   });
 });
 

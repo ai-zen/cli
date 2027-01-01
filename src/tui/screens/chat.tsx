@@ -354,9 +354,7 @@ export function Chat(props: ChatScreenProps) {
   }, [state]);
 
   const readConfig = async (agent_id: string | null): Promise<AppConfig> => {
-    const parsed = await readSettingsConfig(deps.connection.client, (line) =>
-      noticeChannel.push(line),
-    );
+    const parsed = await readSettingsConfig(deps.connection.client);
     setAppConfig(parsed);
     if (agent_id !== null) {
       try {

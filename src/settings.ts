@@ -27,10 +27,7 @@ export interface ConfigClient {
   };
 }
 
-export async function readConfig(
-  client: ConfigClient,
-  warn?: (line: string) => void,
-): Promise<AppConfig> {
+export async function readConfig(client: ConfigClient): Promise<AppConfig> {
   const [endpoints, text_models, image_models, { settings }] = await Promise.all([
     client.models.endpoints.list.query(),
     client.models.text_models.list.query(),
@@ -43,7 +40,7 @@ export async function readConfig(
       models: text_models.text_models,
       image_models: image_models.image_models,
     }),
-    ...preferencesOf(settings, warn),
+    ...preferencesOf(settings),
   };
 }
 
@@ -55,72 +52,42 @@ const FALLBACK = {
   bell_on_idle: true,
 };
 
-export function preferencesOf(
-  rows: readonly SettingCell[],
-  warn?: (line: string) => void,
-): Preferences {
+export function preferencesOf(rows: readonly SettingCell[]): Preferences {
   const at = new Map((Array.isArray(rows) ? rows : []).map((row) => [row.key, row] as const));
   const cellOf = (key: string): { readonly value?: unknown } => {
     const row = at.get(key);
-    if (row === undefined) {
-      warn?.(t("settings.fieldMissing", { key }));
-      return {};
-    }
+    if (row === undefined) return {};
     if (row.value !== undefined) return { value: row.value };
     if (row.default !== undefined) return { value: row.default };
-    warn?.(t("settings.fieldMissing", { key }));
     return {};
   };
-  const fellBack = (key: string, value: unknown, wanted: string): void =>
-    void warn?.(wrong(key, wanted, value).message);
-  const readCell = <T>(
-    key: string,
-    fallback: T,
-    accepts: (value: unknown) => value is T,
-    wanted: string,
-  ): T => {
+  const readCell = <T>(key: string, fallback: T, accepts: (value: unknown) => value is T): T => {
     const value = cellOf(key).value;
     if (value === undefined) return fallback;
-    if (!accepts(value)) {
-      fellBack(key, value, wanted);
-      return fallback;
-    }
-    return value;
+    return accepts(value) ? value : fallback;
   };
   const text = (key: string, fallback: string): string =>
-    readCell(key, fallback, (value): value is string => typeof value === "string", "a string");
+    readCell(key, fallback, (value): value is string => typeof value === "string");
   const viewModeOf = (): ViewMode => {
     const value = cellOf("view_mode").value;
     if (value === undefined) return FALLBACK.view_mode;
-    const parsed = parseViewMode(value);
-    if (parsed === null) {
-      void warn?.(t("settings.badViewMode", { value: String(value) }));
-      return FALLBACK.view_mode;
-    }
-    return parsed;
+    return parseViewMode(value) ?? FALLBACK.view_mode;
   };
   const idOf = (key: string): string | null => {
     const value = readCell<string | null>(
       key,
       null,
       (one): one is string | null => one === null || typeof one === "string",
-      "an id or null",
     );
     return value === "" ? null : value;
   };
   const boolOf = (key: string, fallback: boolean): boolean =>
-    readCell(
-      key,
-      fallback,
-      (value): value is boolean => typeof value === "boolean",
-      "true or false",
-    );
+    readCell(key, fallback, (value): value is boolean => typeof value === "boolean");
   const numberOr = (key: string, fallback: number): number =>
     readCell(
       key,
       fallback,
       (value): value is number => typeof value === "number" && Number.isFinite(value),
-      "a number",
     );
   return {
     language: text("language", getLocale()),
@@ -157,8 +124,4 @@ export async function readViewMode(
 
 function parseViewMode(value: unknown): ViewMode | null {
   return value === "detailed" || value === "brief" ? value : null;
-}
-
-function wrong(key: string, wanted: string, value: unknown): TypeError {
-  return new TypeError(`setting "${key}" came back as ${typeof value}; expected: ${wanted}`);
 }

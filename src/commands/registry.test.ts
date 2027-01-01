@@ -1,18 +1,19 @@
 import { afterEach, describe, it, expect, beforeEach } from "vitest";
 import {
   COMMAND_GROUPS,
-  COMMAND_REGISTRY,
   canonicalCommandName,
   commandBlocksInput,
-  commandNeedsIdle,
   findCommand,
   getCommandHelp,
-  getCommandHints,
   matchCommandHints,
   parseCommandArgs,
   parseCommandInput,
 } from "./registry.js";
 import { DEFAULT_LOCALE, setLocale } from "../i18n/index.js";
+
+const COMMAND_REGISTRY = matchCommandHints("");
+const commandNeedsIdle = (name: string): boolean => findCommand(name)?.needsIdle ?? false;
+const getCommandHints = (modules?: readonly string[]) => matchCommandHints("", modules);
 
 beforeEach(() => setLocale("zh"));
 afterEach(() => setLocale(DEFAULT_LOCALE));

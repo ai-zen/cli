@@ -77,21 +77,43 @@ export async function pinAndStopLocalHost(version: string): Promise<LocalHostSto
 
 export type LocalHostUpgrade = { readonly version: string } | { readonly reason: string };
 
-// 诊断屏里的「升级宿主」：查最新 tag、记下 startup 版本、停掉旧进程（回连时 ensureHost 按 pin 起新版）
-export async function upgradeLocalHost(runNpm: RunNpm = defaultRunNpm): Promise<LocalHostUpgrade> {
+export type HostUpdate =
+  | { readonly kind: "failed"; readonly reason: string }
+  | { readonly kind: "newest"; readonly current: string }
+  | { readonly kind: "available"; readonly current: string; readonly target: string };
+
+export type HostCurrentVersion = string | { readonly failed: string };
+
+export async function resolveHostUpdate(
+  runNpm: RunNpm,
+  current: () => HostCurrentVersion | Promise<HostCurrentVersion>,
+): Promise<HostUpdate> {
   const tags = await readDistTags(runNpm, HOST_PACKAGE);
   const target = tags === undefined ? undefined : pickNewest(Object.values(tags));
-  if (target === undefined) return { reason: t("cmd.upgrade.tagsFailed", { pkg: HOST_PACKAGE }) };
-
-  const current =
-    localHostFacts().version ?? pinnedLocalHostVersion() ?? t("diagnose.versionUnknown");
-  const order = compareVersions(target, current);
-  if (order !== null && order <= 0)
-    return { reason: t("cmd.upgrade.newest", { version: current }) };
-
-  const stopped = await pinAndStopLocalHost(target);
-  if (stopped.kind === "failed") {
-    return { reason: t("cmd.upgrade.stopFailed", { version: target, error: stopped.why }) };
+  if (target === undefined) {
+    return { kind: "failed", reason: t("cmd.upgrade.tagsFailed", { pkg: HOST_PACKAGE }) };
   }
-  return { version: target };
+  const resolved = await current();
+  if (typeof resolved !== "string") return { kind: "failed", reason: resolved.failed };
+  const order = compareVersions(target, resolved);
+  if (order !== null && order <= 0) return { kind: "newest", current: resolved };
+  return { kind: "available", current: resolved, target };
+}
+
+// 诊断屏里的「升级宿主」：查最新 tag、记下 startup 版本、停掉旧进程（回连时 ensureHost 按 pin 起新版）
+export async function upgradeLocalHost(runNpm: RunNpm = defaultRunNpm): Promise<LocalHostUpgrade> {
+  const update = await resolveHostUpdate(
+    runNpm,
+    () => localHostFacts().version ?? pinnedLocalHostVersion() ?? t("diagnose.versionUnknown"),
+  );
+  if (update.kind === "failed") return { reason: update.reason };
+  if (update.kind === "newest") {
+    return { reason: t("cmd.upgrade.newest", { version: update.current }) };
+  }
+
+  const stopped = await pinAndStopLocalHost(update.target);
+  if (stopped.kind === "failed") {
+    return { reason: t("cmd.upgrade.stopFailed", { version: update.target, error: stopped.why }) };
+  }
+  return { version: update.target };
 }

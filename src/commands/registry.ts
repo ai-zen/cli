@@ -196,7 +196,7 @@ function visibleCommands(modules: readonly string[] | undefined): readonly Comma
   });
 }
 
-export const COMMAND_REGISTRY: readonly CommandMeta<CommandName>[] = REGISTRY_ENTRIES;
+const COMMAND_REGISTRY: readonly CommandMeta<CommandName>[] = REGISTRY_ENTRIES;
 
 export function canonicalCommandName(name: string): CommandName | undefined {
   const normalized = name.trim().toLowerCase();
@@ -213,10 +213,6 @@ export function findCommand(name: string): CommandMeta<CommandName> | undefined 
 
 export function commandBlocksInput(name: string): boolean {
   return findCommand(name)?.blocksInput ?? false;
-}
-
-export function commandNeedsIdle(name: string): boolean {
-  return findCommand(name)?.needsIdle ?? false;
 }
 
 function splitCommandInput(text: string): string[] {
@@ -252,7 +248,7 @@ function hintOf(command: CommandMeta): CommandHint {
   };
 }
 
-export function getCommandHints(modules?: readonly string[]): CommandHint[] {
+function getCommandHints(modules?: readonly string[]): CommandHint[] {
   return visibleCommands(modules).map(hintOf);
 }
 

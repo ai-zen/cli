@@ -5,7 +5,7 @@ interface ParsedVersion {
 
 const NUMERIC = /^\d+$/;
 
-export function parseVersion(version: string): ParsedVersion | null {
+function parseVersion(version: string): ParsedVersion | null {
   const trimmed = version.trim().replace(/^v/i, "");
   if (!trimmed) return null;
   const plus = trimmed.indexOf("+");

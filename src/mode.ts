@@ -22,7 +22,19 @@ export function decideMode(tty: TtyState, hasArgs: boolean): RunMode {
   return "tui";
 }
 
-export function resolveInvocation(argv: string[], tty: TtyState): Invocation {
+interface ParsedFlags {
+  readonly positional: string[];
+  readonly save: boolean;
+  readonly wantHelp: boolean;
+  readonly wantVersion: boolean;
+  readonly wantServerStatus: boolean;
+  readonly wantTui: boolean;
+  readonly wantNew: boolean;
+  readonly serverUrl: string | undefined;
+  readonly promptOnly: boolean;
+}
+
+function parseFlags(argv: string[]): ParsedFlags {
   const positional: string[] = [];
   let save = false;
   let wantHelp = false;
@@ -83,6 +95,21 @@ export function resolveInvocation(argv: string[], tty: TtyState): Invocation {
     positional.push(arg);
   }
 
+  return {
+    positional,
+    save,
+    wantHelp,
+    wantVersion,
+    wantServerStatus,
+    wantTui,
+    wantNew,
+    serverUrl,
+    promptOnly,
+  };
+}
+
+function classifyInvocation(flags: ParsedFlags, tty: TtyState): Invocation {
+  const { positional, promptOnly, serverUrl } = flags;
   if (!promptOnly && positional[0] === "hook") {
     const action = positional[1];
     if (action && HOOK_ACTIONS.has(action))
@@ -90,26 +117,30 @@ export function resolveInvocation(argv: string[], tty: TtyState): Invocation {
     if (action === undefined) return { kind: "hook", action: "usage" };
     return { kind: "hook", action: "usage", invalidAction: action };
   }
-  if (wantServerStatus) return { kind: "server-status", serverUrl };
-  if (wantHelp) return { kind: "help" };
-  if (wantVersion) return { kind: "version" };
+  if (flags.wantServerStatus) return { kind: "server-status", serverUrl };
+  if (flags.wantHelp) return { kind: "help" };
+  if (flags.wantVersion) return { kind: "version" };
   if (!promptOnly && positional.length === 1 && positional[0] === "help") return { kind: "help" };
   if (!promptOnly && positional.length === 1 && positional[0] === "version")
     return { kind: "version" };
 
   const instruction = positional.join(" ").trim();
 
-  if (wantTui) {
+  if (flags.wantTui) {
     if (!tty.stdinIsTTY || !tty.stdoutIsTTY) return { kind: "tui-rejected" };
     return {
       kind: "tui",
       initialPrompt: instruction || undefined,
-      newSession: wantNew || undefined,
+      newSession: flags.wantNew || undefined,
       serverUrl,
     };
   }
 
   const mode = decideMode(tty, positional.length > 0);
-  if (mode === "tui") return { kind: "tui", newSession: wantNew || undefined, serverUrl };
-  return { kind: "stdio", instruction, save, serverUrl };
+  if (mode === "tui") return { kind: "tui", newSession: flags.wantNew || undefined, serverUrl };
+  return { kind: "stdio", instruction, save: flags.save, serverUrl };
+}
+
+export function resolveInvocation(argv: string[], tty: TtyState): Invocation {
+  return classifyInvocation(parseFlags(argv), tty);
 }

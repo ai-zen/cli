@@ -10,13 +10,13 @@ type ClipboardImageResult =
   | { kind: "too-large"; bytes: number }
   | { kind: "none" };
 
-export const MAX_CLIPBOARD_IMAGE_BYTES = 4 * 1024 * 1024;
+const MAX_CLIPBOARD_IMAGE_BYTES = 4 * 1024 * 1024;
 
 export const MAX_CLIPBOARD_TEXT_BYTES = 256 * 1024;
 const CMD_TIMEOUT_MS = 3000;
 const MAX_STDOUT_BYTES = 64 * 1024 * 1024;
 
-export interface ClipboardDeps {
+interface ClipboardDeps {
   platform?: NodeJS.Platform;
   env?: NodeJS.ProcessEnv;
   run?: (cmd: string, args: string[]) => Promise<Buffer | null>;
@@ -51,7 +51,7 @@ function isWayland(env: NodeJS.ProcessEnv): boolean {
   return Boolean(env.WAYLAND_DISPLAY) || env.XDG_SESSION_TYPE === "wayland";
 }
 
-export function parseAppleScriptPng(stdout: string): Buffer | null {
+function parseAppleScriptPng(stdout: string): Buffer | null {
   const matched = /«data PNGf([0-9A-Fa-f]+)»/.exec(stdout);
   if (!matched) return null;
   const hex = matched[1]!;
@@ -174,7 +174,7 @@ export async function readClipboardImage(
   return { kind: "none" };
 }
 
-export type ClipboardTextResult =
+type ClipboardTextResult =
   { kind: "text"; text: string } | { kind: "too-large"; bytes: number } | { kind: "unavailable" };
 
 export async function readClipboardText(deps: ClipboardDeps = {}): Promise<ClipboardTextResult> {

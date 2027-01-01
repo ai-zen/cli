@@ -56,24 +56,20 @@ describe("preferencesOf：settings.get 那张表 → 十二格", () => {
     expect(preferencesOf(settingRows({ default_model: "" })).default_model).toBeNull();
   });
 
-  it("宿主交回的表里缺了哪一格：那一格用缺省值，并点名说一句", () => {
+  it("宿主交回的表里缺了哪一格：那一格用缺省值", () => {
     const rows = settingRows().filter((row) => row.key !== "max_tool_output");
-    const warned: string[] = [];
 
-    const prefs = preferencesOf(rows, (line) => void warned.push(line));
+    const prefs = preferencesOf(rows);
 
     expect(prefs.max_tool_output).toBe(32768);
-    expect(warned.join("\n")).toContain("max_tool_output");
   });
 
-  it("某一格的值不是它该有的那种：缺省值顶上，点名说一句，不抛", () => {
+  it("某一格的值不是它该有的那种：缺省值顶上，不抛", () => {
     const wrongType = settingRows().map((row) =>
       row.key === "auto_title" ? { ...row, value: "true" } : row,
     );
-    const warned: string[] = [];
 
-    expect(preferencesOf(wrongType, (line) => void warned.push(line)).auto_title).toBe(true);
-    expect(warned.join("\n")).toContain("auto_title");
+    expect(preferencesOf(wrongType).auto_title).toBe(true);
   });
 
   it("view_mode 那一格：缺行按 detailed；类型不对或值不在 detailed / brief 里也用 detailed，不抛", () => {
@@ -97,9 +93,7 @@ describe("preferencesOf：settings.get 那张表 → 十二格", () => {
   });
 
   it("宿主一行设置都没给（空表）：十二格全是缺省值，不抛", () => {
-    const warned: string[] = [];
-
-    const prefs = preferencesOf([], (line) => void warned.push(line));
+    const prefs = preferencesOf([]);
 
     expect(prefs).toMatchObject({
       auto_title: true,
@@ -110,7 +104,6 @@ describe("preferencesOf：settings.get 那张表 → 十二格", () => {
       view_mode: "detailed",
       bell_on_idle: true,
     });
-    expect(warned.length).toBeGreaterThan(0);
   });
 });
 

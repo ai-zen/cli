@@ -53,6 +53,7 @@ export interface OpenHostOptions {
   readonly signal?: AbortSignal;
   readonly entry?: string;
   readonly token?: string;
+  /** 测试 seam：断线判死的等待时长；生产不传，用默认 GONE_AFTER_MS。 */
   readonly goneAfterMs?: number;
 }
 
@@ -86,8 +87,7 @@ export async function openHost(options: OpenHostOptions = {}): Promise<HostHandl
     paths,
     version: at.info.version,
     mode: "local",
-    ...(options.onStage === undefined ? {} : { onStage: options.onStage }),
-    ...(options.goneAfterMs === undefined ? {} : { goneAfterMs: options.goneAfterMs }),
+    ...baseConnectOptions(options),
   });
 }
 
@@ -100,8 +100,7 @@ async function openRemote(options: OpenHostOptions, paths: Paths): Promise<HostH
     token,
     paths,
     mode: "remote",
-    ...(options.onStage === undefined ? {} : { onStage: options.onStage }),
-    ...(options.goneAfterMs === undefined ? {} : { goneAfterMs: options.goneAfterMs }),
+    ...baseConnectOptions(options),
   });
 }
 
@@ -114,6 +113,15 @@ interface ConnectInput {
   readonly version?: string;
   readonly onStage?: (stage: HostLaunchStage) => void;
   readonly goneAfterMs?: number;
+}
+
+function baseConnectOptions(
+  options: OpenHostOptions,
+): Pick<ConnectInput, "onStage" | "goneAfterMs"> {
+  return {
+    ...(options.onStage === undefined ? {} : { onStage: options.onStage }),
+    ...(options.goneAfterMs === undefined ? {} : { goneAfterMs: options.goneAfterMs }),
+  };
 }
 
 async function connectHostHandles(input: ConnectInput): Promise<HostHandles> {
@@ -245,14 +253,16 @@ export async function handshakeOf(connected: Connected): Promise<Handshake> {
   }
 }
 
-function handlesOf(input: {
-  connected: Connected;
-  handshake: Handshake;
-  url: string;
-  version: string;
-  paths: Paths;
-  mode: "local" | "remote";
-}): HostHandles {
+interface HandlesInput {
+  readonly connected: Connected;
+  readonly handshake: Handshake;
+  readonly url: string;
+  readonly version: string;
+  readonly paths: Paths;
+  readonly mode: "local" | "remote";
+}
+
+function handlesOf(input: HandlesInput): HostHandles {
   const watchLost =
     input.mode === "local"
       ? (listener: (reason: HostLostReason) => void, options?: HostWatchOptions): (() => void) => {

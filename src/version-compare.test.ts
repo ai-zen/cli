@@ -1,26 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compareVersions, parseVersion, pickNewest } from "./version-compare.js";
-
-describe("parseVersion", () => {
-  it("拆出核心段与预发布标识", () => {
-    expect(parseVersion("1.2.3")).toEqual({ core: [1, 2, 3], pre: [] });
-    expect(parseVersion("1.0.0-alpha.23")).toEqual({ core: [1, 0, 0], pre: ["alpha", "23"] });
-  });
-
-  it("忽略构建元数据与 v 前缀", () => {
-    expect(parseVersion("v1.2.3+build.7")).toEqual({ core: [1, 2, 3], pre: [] });
-    expect(parseVersion("1.2.3-alpha+exp.sha.5114f85")).toEqual({
-      core: [1, 2, 3],
-      pre: ["alpha"],
-    });
-  });
-
-  it("畸形输入返回 null（不抛错）", () => {
-    expect(parseVersion("")).toBeNull();
-    expect(parseVersion("abc")).toBeNull();
-    expect(parseVersion("1.x.3")).toBeNull();
-  });
-});
+import { compareVersions, pickNewest } from "./version-compare.js";
 
 describe("compareVersions", () => {
   it("核心段按数值比，不是字典序", () => {
@@ -45,8 +24,15 @@ describe("compareVersions", () => {
     expect(compareVersions("1.0.0+a", "1.0.0+b")).toBe(0);
   });
 
-  it("任一方畸形返回 null", () => {
+  it("忽略 v 前缀与构建元数据", () => {
+    expect(compareVersions("v1.2.3+build.7", "1.2.3")).toBe(0);
+    expect(compareVersions("1.2.3-alpha+exp.sha.5114f85", "1.2.3-alpha")).toBe(0);
+  });
+
+  it("畸形输入返回 null（不抛错）", () => {
     expect(compareVersions("1.0.0", "nope")).toBeNull();
+    expect(compareVersions("", "1.2.3")).toBeNull();
+    expect(compareVersions("1.x.3", "1.2.3")).toBeNull();
   });
 });
 

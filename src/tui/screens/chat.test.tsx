@@ -19,9 +19,11 @@ import { useTempAiZenDir } from "../../test-support/temp-dir.js";
 import { DEFAULT_LOCALE, setLocale, t } from "../../i18n/index.js";
 import { SessionRegistry } from "../../sessions-registry.js";
 import { recallSession, rememberSession } from "../../workspace.js";
-import { getCommandHints } from "../../commands/registry.js";
+import { matchCommandHints } from "../../commands/registry.js";
 import type { CommandClient } from "../../commands/types.js";
-import type { ClipboardTextResult } from "../../clipboard.js";
+import type { ClipboardImage, readClipboardText } from "../../clipboard.js";
+
+type ClipboardTextResult = Awaited<ReturnType<typeof readClipboardText>>;
 import { Chat, type ChatDeps, type ChatScreenProps } from "./chat.js";
 import { publishFatalNotice } from "../fatal-notices.js";
 import { cachedMessageToLines, messageToLines } from "./messages-view.js";
@@ -38,7 +40,7 @@ const zen = useTempAiZenDir("aiz-chat-test-");
 const clipboardMock = vi.hoisted(() => ({
   image: { kind: "none" } as {
     kind: string;
-    image?: { base64: string; mime: string };
+    image?: ClipboardImage;
     bytes?: number;
   },
   text: { kind: "unavailable" } as ClipboardTextResult,
@@ -2156,7 +2158,7 @@ describe("转录：滚动态与显示起点", () => {
     await waitFor(() => (lastFrame() ?? "").includes(MODEL_NAME));
     stdin.write("/");
     await waitUntilRenderFlush();
-    const hints = getCommandHints();
+    const hints = matchCommandHints("");
     const name = (i: number) => `/${hints[i]!.name}`;
     expect(hints.length).toBeGreaterThan(2);
     expect(highlightedCommand(lastFrame() ?? "")).toBe(name(0));
