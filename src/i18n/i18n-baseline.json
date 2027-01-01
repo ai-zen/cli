@@ -1,0 +1,216 @@
+{
+  "rawChinese": [
+    {
+      "file": "src/config.ts",
+      "text": "数组"
+    },
+    {
+      "file": "src/connect-plan.ts",
+      "text": "mode 字段只能为 local 或 remote"
+    },
+    {
+      "file": "src/connect-plan.ts",
+      "text": "下次进入时需要重新选择要连接的宿主"
+    },
+    {
+      "file": "src/connect-plan.ts",
+      "text": "下次连接该宿主时需要重新输入地址与令牌"
+    },
+    {
+      "file": "src/connect-plan.ts",
+      "text": "无法读取 ${path}：${why}（将按未连接过继续，文件保持不变）"
+    },
+    {
+      "file": "src/connect-plan.ts",
+      "text": "给定的宿主地址不可用：${error instanceof Error ? error.message : String(error)}"
+    },
+    {
+      "file": "src/connect-plan.ts",
+      "text": "记录的地址不是有效的宿主地址：${url}"
+    },
+    {
+      "file": "src/connect-plan.ts",
+      "text": "选择了远端但未记录地址"
+    },
+    {
+      "file": "src/hook.ts",
+      "text": "# === ai hook (开始) ==="
+    },
+    {
+      "file": "src/hook.ts",
+      "text": "# === ai hook (结束) ==="
+    },
+    {
+      "file": "src/i18n/preferences.ts",
+      "text": "无法保存界面偏好 ${file}：${failureLogText(error)}（下次启动时将重新检测语言与主题）"
+    },
+    {
+      "file": "src/i18n/preferences.ts",
+      "text": "无法写入宿主的语言设置：${failureLogText(error)}（宿主侧保持不变）"
+    },
+    {
+      "file": "src/i18n/preferences.ts",
+      "text": "无法读取宿主的语言设置：${failureLogText(error)}（宿主侧保持不变）"
+    },
+    {
+      "file": "src/local-memory.ts",
+      "text": "数组"
+    },
+    {
+      "file": "src/local-memory.ts",
+      "text": "无法写入 ${path}：${failureLogText(error)}（${forgotten}）"
+    },
+    {
+      "file": "src/local-memory.ts",
+      "text": "无法读取 ${path}：${failureLogText(reason)}（将按无记录继续，文件保持不变）"
+    },
+    {
+      "file": "src/local-memory.ts",
+      "text": "顶层不是「键 → 值」对象（实际类型为 ${shape}）"
+    },
+    {
+      "file": "src/npm.ts",
+      "text": "${cli} 执行超时（${NPM_TIMEOUT_MS}ms 内未返回）"
+    },
+    {
+      "file": "src/server-client/connection.ts",
+      "text": "cli: 无法读取发现文件 ${paths.hostFile}：${text}（继续按原状态监听）"
+    },
+    {
+      "file": "src/session.ts",
+      "text": "[图片]"
+    },
+    {
+      "file": "src/session.ts",
+      "text": "[文件]"
+    },
+    {
+      "file": "src/session.ts",
+      "text": "cli: 无法上报会话在场状态（${this.session_id}）：${failureLogText(error)}"
+    },
+    {
+      "file": "src/session.ts",
+      "text": "cli: 无法刷新会话快照（${this.session_id}）：${failureLogText(error)}"
+    },
+    {
+      "file": "src/session.ts",
+      "text": "cli: 无法补读表单（${this.session_id}）：${failureLogText(error)}"
+    },
+    {
+      "file": "src/session.ts",
+      "text": "cli: 无法补读通知（${this.session_id}）：${failureLogText(error)}"
+    },
+    {
+      "file": "src/sessions-registry.ts",
+      "text": "无法续接上一次的会话（${target}）：${failureLogText(error)}（将改为新建会话）"
+    },
+    {
+      "file": "src/sessions-registry.ts",
+      "text": "无法获取该工作区的会话列表（${failureLogText(error)}）：将改为按已记录的会话续接（${remembered}）"
+    },
+    {
+      "file": "src/settings.ts",
+      "text": "无法读取宿主的显示模式设置：${failureLogText(error)}（将按详细模式启动）"
+    },
+    {
+      "file": "src/stdio.ts",
+      "text": "关闭宿主连接失败：${sentenceOf(error)}"
+    },
+    {
+      "file": "src/stdio.ts",
+      "text": "关闭宿主连接失败：${sentenceOf(error)}"
+    },
+    {
+      "file": "src/tui/index.tsx",
+      "text": "关闭宿主连接失败：${failureLogText(error)}"
+    },
+    {
+      "file": "src/tui/index.tsx",
+      "text": "关闭宿主连接失败：${failureLogText(error)}"
+    },
+    {
+      "file": "src/tui/screens/form-fields.ts",
+      "text": "   …（上面还有 ${start} 行）"
+    },
+    {
+      "file": "src/tui/screens/form-fields.ts",
+      "text": "   …（下面还有 ${below} 行）"
+    },
+    {
+      "file": "src/tui/screens/form-fields.ts",
+      "text": "不在可选范围内"
+    },
+    {
+      "file": "src/tui/screens/form-fields.ts",
+      "text": "不得大于上限"
+    },
+    {
+      "file": "src/tui/screens/form-fields.ts",
+      "text": "不得小于下限"
+    },
+    {
+      "file": "src/tui/screens/form-fields.ts",
+      "text": "包含不在可选范围内的项"
+    },
+    {
+      "file": "src/tui/screens/form-fields.ts",
+      "text": "此项为必填项"
+    },
+    {
+      "file": "src/tui/screens/form-fields.ts",
+      "text": "此项为必填项"
+    },
+    {
+      "file": "src/tui/screens/form-fields.ts",
+      "text": "此项为必选项"
+    },
+    {
+      "file": "src/tui/screens/form-fields.ts",
+      "text": "请输入 ISO 8601 格式的日期时间"
+    },
+    {
+      "file": "src/tui/screens/form-fields.ts",
+      "text": "请输入 YYYY-MM-DD 格式的日期"
+    },
+    {
+      "file": "src/tui/screens/form-fields.ts",
+      "text": "请输入数字"
+    },
+    {
+      "file": "src/tui/screens/form-fields.ts",
+      "text": "请输入整数"
+    },
+    {
+      "file": "src/tui/screens/form-fields.ts",
+      "text": "请输入有效的邮箱地址"
+    },
+    {
+      "file": "src/tui/screens/form-fields.ts",
+      "text": "请输入有效的链接"
+    },
+    {
+      "file": "src/tui/screens/form-fields.ts",
+      "text": "长度不足"
+    },
+    {
+      "file": "src/tui/screens/form-fields.ts",
+      "text": "长度超出上限"
+    },
+    {
+      "file": "src/tui/screens/form-fields.ts",
+      "text": "项数不足"
+    },
+    {
+      "file": "src/tui/screens/form-fields.ts",
+      "text": "项数超出上限"
+    },
+    {
+      "file": "src/workspace.ts",
+      "text": "下次在该工作区中不会续接该会话"
+    },
+    {
+      "file": "src/workspace.ts",
+      "text": "下次连接该宿主时需要重新选择工作区"
+    }
+  ]
+}

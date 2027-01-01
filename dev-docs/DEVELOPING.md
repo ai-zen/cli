@@ -23,6 +23,7 @@ $ npm run test:all     # tsc + 格式检查 + 单元册 + build + check:imports 
 $ npm run check:imports # 对 dist 的 import 图查禁用依赖
 $ npm run format / format:check   # prettier
 $ npm run scan:secrets # 密钥扫描（pre-commit 钩子也走它）
+$ npm run guard:i18n     # i18n 守卫（裸中文基线与词典占位符）
 ```
 
 - 单元册是**单进程不隔离**（`vitest.config.ts`：`fileParallelism: false`、`isolate: false`、60 秒超时）：用例改过的模块级状态（语言、`AI_ZEN_DIR`、`applyCliEnv`、主题）必须自己还原（主题用 `beforeEach(resetTheme)`），别用 `vi.mock`；也别同时跑两套 vitest。
@@ -45,4 +46,4 @@ $ npm run scan:secrets # 密钥扫描（pre-commit 钩子也走它）
 
 ## 改完自检
 
-`tsc` 0 error（`npm test` 的 pretest 已覆盖）、`npm run build`、单元册全绿；动了命令或文案顺带跑一遍 dict-guard 相关用例；发布前 `npm run test:all`。
+`tsc` 0 error（`npm test` 的 pretest 已覆盖）、`npm run build`、单元册全绿；动了命令或文案顺带跑一遍 `npm run guard:i18n`（dict-guard 与裸中文基线）；发布前 `npm run test:all`。

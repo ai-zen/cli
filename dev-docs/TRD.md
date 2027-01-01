@@ -74,7 +74,7 @@
 ## 七、客户端数据与 i18n
 
 - **CLI 自己的文件**（都在 `<数据根>/v2/cli/` 下）：`preferences.json`（语言、主题）、`connection.json`（连接方式与可选令牌）、`last-workspace.json`（按宿主键记 workspace_id）、`last-session.json`（按 workspace_id 记 session_id）。读写走 `local-memory.ts`：坏文件按无记录继续且不覆写原文件。
-- **i18n**：dotted 键（`session.notVisible`、`cmd.upgrade.remoteHost`…），`t(key, params)` 做 `{name}` 插值，缺键回键名本身；词典四份（zh / en 主词典 + zh / en 向导词典）在 `i18n/` 合并。与 SDK 的「中文源串当键」是两套机制，不强合：CLI 是自家界面，键名要稳。`dict-guard.test.ts` 守「键在词典里」与「词典没有死键」。
+- **i18n**：原生语言是英语；dotted 键（`session.notVisible`、`cmd.upgrade.remoteHost`…），`t(key, params)` 做 `{name}` 插值，缺 key 时先回落 `en` 词典（两本都缺才返回 key 本身）。`SUPPORTED_LOCALES` 为 `["en", "zh"]`、`DEFAULT_LOCALE` 为 `en`；词典四份（en / zh 主词典 + en / zh 向导词典）在 `i18n/` 合并，中英词条一一对应且占位符一致。与 SDK 的「英文源串当键 + 中文译文表」是两套机制，不强合：CLI 是自家界面，键名要稳。`dict-guard.test.ts` 守「键在中英词典里」「占位符一致」与「词典没有死键」；`i18n-guard.test.ts` + `i18n-baseline.json` 守生产源码不许新增裸中文（P2 清理硬编码后清零基线）。
 - **错误文本**：`failure.ts` 只产出结构化事实与掩码后的一句话；具体文案在词典里。
 
 ## 八、构建

@@ -7,7 +7,7 @@ export type Locale = "zh" | "en";
 
 type InterpolateParams = Record<string, string | number>;
 
-export const SUPPORTED_LOCALES: readonly Locale[] = ["zh", "en"];
+export const SUPPORTED_LOCALES: readonly Locale[] = ["en", "zh"];
 
 export const DEFAULT_LOCALE: Locale = "en";
 
@@ -56,7 +56,7 @@ export function detectLocale(
 }
 
 export function t(key: string, params?: InterpolateParams): string {
-  const template = DICTS[currentLocale][key];
+  const template = DICTS[currentLocale][key] ?? DICTS.en[key];
   if (template === undefined) return key;
   return interpolate(template, params);
 }

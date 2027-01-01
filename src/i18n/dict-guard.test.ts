@@ -6,9 +6,12 @@ import { describe, expect, it } from "vitest";
 
 import { en } from "./en.js";
 import { en as enWizard } from "./en-wizard.js";
+import { zh } from "./zh.js";
+import { zh as zhWizard } from "./zh-wizard.js";
 import { KNOWN_EFFORT_LEVELS } from "../reasoning-effort.js";
 
 const DICT: Record<string, string> = { ...en, ...enWizard };
+const ZH_DICT: Record<string, string> = { ...zh, ...zhWizard };
 
 const SRC_ROOT = fileURLToPath(new URL("../", import.meta.url));
 
@@ -69,16 +72,35 @@ function appearsAsWholeKey(production: string, key: string): boolean {
 }
 
 describe("词典守卫", () => {
-  it('每个字面量 t("…") 的键都在词典里', async () => {
+  it('每个字面量 t("…") 的键都在中英词典里', async () => {
     const missing: string[] = [];
     for (const file of await sourceFiles(SRC_ROOT)) {
       const text = await readFile(file, "utf8");
       for (const match of text.matchAll(/\bt\(\s*"([A-Za-z][\w.]*)"/g)) {
         const key = match[1]!;
-        if (!(key in DICT)) missing.push(`${file.slice(SRC_ROOT.length)} → ${key}`);
+        if (!(key in DICT) || !(key in ZH_DICT))
+          missing.push(`${file.slice(SRC_ROOT.length)} → ${key}`);
       }
     }
     expect(missing).toEqual([]);
+  });
+
+  it("中英词典的词条一一对应且占位符一致", () => {
+    const placeholders = (template: string): string =>
+      [...template.matchAll(/\{(\w+)\}/g)]
+        .map((match) => match[1]!)
+        .sort()
+        .join(",");
+    const mismatches = Object.keys(DICT)
+      .filter(
+        (key) =>
+          !(key in ZH_DICT) ||
+          DICT[key] === undefined ||
+          ZH_DICT[key] === undefined ||
+          placeholders(DICT[key]) !== placeholders(ZH_DICT[key]),
+      )
+      .sort();
+    expect(mismatches).toEqual([]);
   });
 
   it("effort 词条与档位白名单一一对应（不许有取不到的死词条）", () => {

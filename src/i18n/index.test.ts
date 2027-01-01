@@ -99,6 +99,10 @@ describe("t", () => {
 });
 
 describe("setLocale / getLocale", () => {
+  it("支持的语言列表以 en 在前", () => {
+    expect(SUPPORTED_LOCALES).toEqual(["en", "zh"]);
+  });
+
   it("切换后 getLocale 跟随", () => {
     setLocale("zh");
     expect(getLocale()).toBe("zh");
