@@ -21,7 +21,7 @@ ai
 
 ```console
 $ ai --version
-2.0.0-alpha.30
+2.0.0-alpha.31
 ```
 
 `ai`, `aiz` and `zen` are three names for the same entry point. Without a global installation, run the package directly:
